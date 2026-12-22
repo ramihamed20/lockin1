@@ -1,0 +1,43 @@
+name: Lock-in Learning Hub Concepts Preview
+
+on:
+  push:
+    branches:
+      - "design/learning-hub-concepts-0-1-7"
+    paths:
+      - "design-prototypes/learning-hub/**"
+      - ".github/workflows/learning-hub-concepts-preview.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-design-artifacts:
+    name: Capture 3 Learning Hub Concepts (PNG + Interactive HTML)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Render 30 PNG Previews & Package Interactive Prototypes
+        run: node design-prototypes/learning-hub/capture.mjs design-prototypes/learning-hub/output
+
+      - name: Upload Learning Hub Concepts Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lockin-learning-hub-concepts-preview
+          path: design-prototypes/learning-hub/output
+          retention-days: 30
+          if-no-files-found: error

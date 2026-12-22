@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Concept C — Guided Flow | Lock-in Learning Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./shared-themes.css" />
+  <style>
+    /* ========================================================================
+       CONCEPT C: GUIDED FLOW (Coursera × Quizlet × AMBOSS)
+       Zero-sidebar airy Top-Nav Learning Hub!
+       Centered max-width 1180px canvas:
+         1) Unified Resume + Study Plan 3.0 Command Strip
+         2) 3-Column Subject Library Matrix with Direct Sheet Chips
+         3) Inline Spaced Recall Shelf (1-tap 5-min bursts)
+       ======================================================================== */
+    html[lang="en"] h1, html[lang="en"] h2, html[lang="en"] h3 {
+      font-family: "Outfit", "Inter", sans-serif;
+    }
+
+    /* Translucent Top Navigation Bar (No Left Sidebar!) */
+    .flow-header {
+      position: sticky; top: 0; z-index: 40;
+      height: 58px;
+      background: var(--chrome-bg);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+    }
+    .flow-header-inner {
+      max-width: 1180px; height: 100%; margin: 0 auto; padding: 0 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .flow-brand { display: flex; align-items: center; gap: 9px; font-weight: 750; font-size: 15.5px; }
+    .flow-brand img { width: 22px; height: 22px; }
+
+    .flow-nav {
+      display: flex; align-items: center; gap: 4px;
+      padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
+    }
+    .flow-nav-btn {
+      padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--muted);
+      transition: background 140ms, color 140ms;
+    }
+    .flow-nav-btn:hover { color: var(--text); }
+    .flow-nav-btn.is-active { background: var(--accent); color: var(--on-accent); }
+
+    .flow-actions { display: flex; align-items: center; gap: 8px; }
+    .flow-search-btn {
+      height: 36px; padding: 0 12px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted);
+    }
+    .flow-search-btn svg { width: 14px; height: 14px; }
+    .flow-search-btn kbd {
+      font-size: 10.5px; padding: 1px 5px; border-radius: 5px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--soft);
+    }
+    .flow-avatar-btn {
+      height: 36px; padding: 0 11px 0 6px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 700;
+    }
+    html[dir="rtl"] .flow-avatar-btn { padding: 0 6px 0 11px; }
+    .flow-avatar-btn:hover { border-color: var(--accent-border); }
+    .flow-av-circle {
+      width: 24px; height: 24px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent);
+      display: grid; place-items: center; font-size: 11px; font-weight: 800;
+    }
+
+    /* Main Centered Canvas */
+    .flow-main {
+      max-width: 1180px; margin: 0 auto;
+      padding: 24px 24px 56px;
+      display: flex; flex-direction: column; gap: 28px;
+    }
+
+    /* 1. Unified Command Strip: Resume Last Sheet + Today's Plan 3.0 */
+    .command-strip {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 16px;
+      align-items: stretch;
+    }
+    .cmd-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 20px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 14px;
+      box-shadow: var(--shadow-card);
+    }
+    .cmd-resume-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .cmd-tag {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11.5px; font-weight: 700; color: var(--t-fg);
+      background: var(--t-bg); padding: 4px 10px; border-radius: 999px;
+    }
+    .cmd-tag svg { width: 13px; height: 13px; }
+    .cmd-resume-title { margin: 10px 0 4px; font-size: 19px; font-weight: 700; line-height: 1.28; }
+    .cmd-resume-sub { margin: 0; font-size: 13px; color: var(--muted); }
+    .cmd-progress-bar { height: 5px; border-radius: 99px; background: var(--surface-3); overflow: hidden; margin-top: 12px; }
+    .cmd-progress-fill { height: 100%; border-radius: 99px; background: var(--accent); }
+    .cmd-resume-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding-top: 4px;
+    }
+
+    /* On-demand Starmo Pill inside Command Strip */
+    .starmo-chip {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 11px; border-radius: 999px;
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      font-size: 12px; font-weight: 650; color: var(--accent);
+    }
+    .starmo-chip img { width: 20px; height: 20px; border-radius: 999px; object-fit: cover; }
+
+    /* Compact Plan 3.0 Strip */
+    .cmd-plan-head { display: flex; align-items: center; justify-content: space-between; }
+    .cmd-plan-head h2 { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+    .cmd-plan-head h2 svg { width: 16px; height: 16px; color: var(--accent); }
+    .cmd-plan-list { display: flex; flex-direction: column; gap: 7px; }
+    .cmd-plan-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 10px; border-radius: 11px; background: var(--surface-2);
+      text-align: start; width: 100%;
+    }
+    .cmd-plan-row.is-done { opacity: 0.58; }
+    .cmd-chk {
+      width: 17px; height: 17px; border-radius: 999px; flex-shrink: 0;
+      border: 1.5px solid var(--border-strong); display: grid; place-items: center;
+    }
+    .cmd-plan-row.is-done .cmd-chk { background: var(--ok); border-color: var(--ok); color: #fff; }
+    .cmd-chk svg { width: 11px; height: 11px; }
+    .cmd-plan-row strong { font-size: 13px; font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cmd-plan-row.is-done strong { text-decoration: line-through; }
+    .cmd-plan-row small { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+    /* 2. 3-Column Subject Library Matrix */
+    .flow-sec-head {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+      margin-bottom: 14px;
+    }
+    .flow-sec-head h2 { margin: 0; font-size: 18px; font-weight: 750; letter-spacing: -0.015em; }
+    .flow-sec-head p { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
+    .matrix-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 15px;
+    }
+    .matrix-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 17px;
+      padding: 16px;
+      display: flex; flex-direction: column; gap: 12px;
+      box-shadow: var(--shadow-card);
+      transition: transform 150ms, border-color 150ms;
+    }
+    .matrix-card:hover { transform: translateY(-2px); border-color: var(--border-strong); }
+    .mc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .mc-icon {
+      width: 40px; height: 40px; border-radius: 12px;
+      background: var(--t-bg); color: var(--t-fg); display: grid; place-items: center;
+    }
+    .mc-icon svg { width: 20px; height: 20px; }
+    .mc-due {
+      font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      background: var(--warn-soft); color: var(--warn);
+    }
+    .mc-title h3 { margin: 0; font-size: 15.5px; font-weight: 700; line-height: 1.25; }
+    .mc-title small { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .mc-bar { height: 4px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+    .mc-bar span { display: block; height: 100%; border-radius: 99px; background: var(--t-fg); }
+
+    /* Direct Sheet Chips inside Matrix Card */
+    .mc-sheets { display: flex; flex-direction: column; gap: 5px; margin-top: 2px; }
+    .mc-sheet-btn {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 10px; border-radius: 10px; background: var(--surface-2);
+      font-size: 12.5px; text-align: start; transition: background 120ms;
+    }
+    .mc-sheet-btn:hover { background: var(--surface-3); }
+    .mc-sheet-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
+    .mc-sheet-btn b { font-size: 11px; color: var(--t-fg); font-weight: 700; flex-shrink: 0; }
+
+    /* 3. Inline Active Recall Shelf */
+    .recall-shelf {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 13px;
+    }
+    .recall-tile {
+      padding: 14px 16px; border-radius: 15px;
+      background: var(--surface); border: 1px solid var(--border);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+      text-align: start; transition: border-color 140ms;
+    }
+    .recall-tile:hover { border-color: var(--t-fg); }
+    .recall-tile-top { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 700; color: var(--t-fg); }
+    .recall-tile strong { font-size: 13.5px; font-weight: 650; line-height: 1.4; }
+    .recall-tile small { font-size: 11.5px; color: var(--muted); }
+
+    /* Phone Bottom Pill Bar */
+    .phone-dock {
+      display: none;
+      position: fixed; bottom: 0; inset-inline: 0; z-index: 40;
+      background: var(--chrome-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      grid-template-columns: repeat(4, 1fr); gap: 4px;
+    }
+    .dock-item {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 11px; font-weight: 650; color: var(--muted); padding: 4px 0;
+    }
+    .dock-item svg { width: 20px; height: 20px; }
+    .dock-item.is-active { color: var(--accent); }
+
+    /* iPad (640px – 1060px) */
+    @media (max-width: 1060px) {
+      .flow-nav { display: none; }
+      .command-strip { grid-template-columns: 1fr; }
+      .matrix-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .recall-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    /* Phone (< 640px) */
+    @media (max-width: 639px) {
+      .flow-header-inner { padding: 0 14px; }
+      .flow-search-btn span, .flow-search-btn kbd { display: none; }
+      .flow-search-btn { width: 36px; padding: 0; justify-content: center; }
+      .flow-main { padding: 14px 14px 86px; gap: 20px; }
+      .cmd-card { padding: 15px; }
+      .cmd-resume-title { font-size: 16.5px; }
+      .cmd-resume-foot { flex-direction: column; align-items: stretch; }
+      .cmd-resume-foot .btn-accent { justify-content: center; }
+      .matrix-grid, .recall-shelf { grid-template-columns: 1fr; gap: 12px; }
+      .phone-dock { display: grid; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div class="hub-backdrop" id="modalBackdrop" aria-hidden="true"></div>
+  <div class="hub-toast" id="toast" role="status"></div>
+
+  <script src="./shared-data.js"></script>
+  <script>
+    const H = window.LOCKIN_HUB;
+    const state = {
+      ...H.getUrlState(),
+      planDone: new Set(["sp-1"])
+    };
+
+    function t(key, ...args) {
+      const val = H.COPY[state.lang][key];
+      return typeof val === "function" ? val(...args) : val;
+    }
+    function L(obj, arKey = "ar", enKey = "en") {
+      return state.lang === "ar" ? obj[arKey] : obj[enKey];
+    }
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("is-show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("is-show"), 2200);
+    }
+
+    function openModal(type) {
+      const bd = document.getElementById("modalBackdrop");
+      const stats = state.mode === "active" ? H.SECONDARY_STATS.active : H.SECONDARY_STATS.newStudent;
+      const cue = state.mode === "active" ? H.STARMO_SIGNAL.active : H.STARMO_SIGNAL.newStudent;
+      const isAr = state.lang === "ar";
+      if (type === "stats") {
+        const pct = Math.round((stats.xpCurrent / stats.xpTarget) * 100);
+        bd.innerHTML = `
+          <div class="hub-modal" role="dialog" aria-modal="true">
+            <div class="hub-modal-head">
+              <h3>${t("statsTitle")}</h3>
+              <button class="hub-icon-btn" onclick="closeModal()">${H.ICONS.close}</button>
+            </div>
+            <p style="margin:0;font-size:12.5px;color:var(--muted);line-height:1.5">${t("statsNote")}</p>
+            <div class="sec-stats-grid">
+              <div class="sec-stat">
+                <strong class="num">${t("levelLabel", stats.level)}</strong>
+                <span class="num">${stats.xpCurrent} / ${stats.xpTarget} XP</span>
+                <div class="xp-bar-track"><div class="xp-bar-fill" style="width:${pct}%"></div></div>
+              </div>
+              <div class="sec-stat">
+                <strong class="num">${t("streakLabel", stats.streak)}</strong>
+                <span>${isAr ? `أفضل سلسلة: ${stats.bestStreak} يوم` : `Best: ${stats.bestStreak} days`}</span>
+              </div>
+              <div class="sec-stat">
+                <strong class="num">${stats.completedSheets} / ${stats.totalSheets}</strong>
+                <span>${t("completedLabel")}</span>
+              </div>
+              <div class="sec-stat">
+                <strong class="num">${stats.savedCount}</strong>
+                <span>${t("savedLabel")}</span>
+              </div>
+            </div>
+            <button class="btn-quiet" style="width:100%;justify-content:center" onclick="closeModal();showToast('${t("openFullProgress")}')">${t("openFullProgress")}</button>
+          </div>`;
+      } else {
+        const avatar = cue.companion === "starsea" ? "./assets/starsea.png" : "./assets/starmo.png";
+        bd.innerHTML = `
+          <div class="hub-modal" role="dialog" aria-modal="true">
+            <div class="hub-modal-head">
+              <h3>${L(cue, "badgeAr", "badgeEn")}</h3>
+              <button class="hub-icon-btn" onclick="closeModal()">${H.ICONS.close}</button>
+            </div>
+            <div class="companion-sheet-card">
+              <img class="companion-avatar" src="${avatar}" alt="${cue.companion}" />
+              <div>
+                <strong style="display:block;font-size:14px;margin-bottom:5px">${L(cue, "shortAr", "shortEn")}</strong>
+                <p style="margin:0;font-size:13px;color:var(--muted);line-height:1.55">${L(cue, "detailAr", "detailEn")}</p>
+              </div>
+            </div>
+            <div class="companion-actions">
+              <button class="btn-accent" onclick="closeModal();showToast('${L(cue, "ctaAr", "ctaEn")}')">${L(cue, "ctaAr", "ctaEn")}</button>
+              <button class="btn-quiet" onclick="closeModal()">${L(cue, "secondaryAr", "secondaryEn")}</button>
+            </div>
+          </div>`;
+      }
+      bd.classList.add("is-open");
+      bd.onclick = (e) => { if (e.target === bd) closeModal(); };
+    }
+    window.closeModal = () => document.getElementById("modalBackdrop").classList.remove("is-open");
+
+    function render() {
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
+      document.documentElement.dataset.theme = state.theme;
+
+      const isActive = state.mode === "active";
+      const stats = isActive ? H.SECONDARY_STATS.active : H.SECONDARY_STATS.newStudent;
+      const cue = isActive ? H.STARMO_SIGNAL.active : H.STARMO_SIGNAL.newStudent;
+      const activeSub = H.SUBJECTS[0];
+      const activeSheet = activeSub.sheets[0];
+      const doneCount = H.STUDY_PLAN_TODAY.filter(p => state.planDone.has(p.id)).length;
+      const avatar = cue.companion === "starsea" ? "./assets/starsea.png" : "./assets/starmo.png";
+
+      document.getElementById("app").innerHTML = `
+        <header class="flow-header">
+          <div class="flow-header-inner">
+            <a href="#" class="flow-brand" onclick="return false">
+              <img src="./assets/lockin-logo.svg" alt="Lock-in" />
+              <span>${t("brand")}</span>
+            </a>
+
+            <nav class="flow-nav" aria-label="Primary Navigation">
+              <button class="flow-nav-btn is-active">${t("hubTitle")}</button>
+              <button class="flow-nav-btn" onclick="showToast('${t("navLibrary")}')">${t("navLibrary")}</button>
+              <button class="flow-nav-btn" onclick="showToast('${t("planToast")}')">${t("navPlan")}</button>
+              <button class="flow-nav-btn" onclick="showToast('${t("navQuestions")}')">${t("navQuestions")}</button>
+              <button class="flow-nav-btn" onclick="showToast('${t("reviewToast")}')">${t("navReview")}</button>
+            </nav>
+
+            <div class="flow-actions">
+              <button class="flow-search-btn" onclick="showToast('${t("searchPlaceholder")}')">
+                ${H.ICONS.search}
+                <span>${state.lang === "ar" ? "بحث" : "Search"}</span>
+                <kbd>⌘K</kbd>
+              </button>
+              <button class="flow-avatar-btn" onclick="openModal('stats')" title="${t("statsTitle")}">
+                <span class="flow-av-circle">${L(stats, "initialsAr", "initialsEn")}</span>
+                <span class="num">${isActive ? `Lv.${stats.level}` : t("studentNew")}</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main class="flow-main">
+          <section class="command-strip" aria-label="Study Command">
+            ${isActive ? `
+              <article class="cmd-card" data-tone="${activeSub.tone}">
+                <div>
+                  <div class="cmd-resume-top">
+                    <span class="cmd-tag">${H.ICONS[activeSub.icon]} ${L(activeSub)}</span>
+                    <span class="num" style="font-size:12px;color:var(--muted);font-weight:600">${t("pageOf", activeSheet.page, activeSheet.pages)}</span>
+                  </div>
+                  <h1 class="cmd-resume-title">${L(activeSheet)}</h1>
+                  <p class="cmd-resume-sub num">${t("resumeEyebrow")} · ${activeSheet.progress}% · ${t("minLeft", 11)}</p>
+                  <div class="cmd-progress-bar"><div class="cmd-progress-fill" style="width:${activeSheet.progress}%"></div></div>
+                </div>
+                <div class="cmd-resume-foot">
+                  <button class="btn-accent" onclick="showToast('${t("sheetToast", L(activeSheet))}')">${H.ICONS.play}<span>${t("resumeBtn")}</span></button>
+                  <button class="starmo-chip" onclick="openModal('companion')">
+                    <img src="${avatar}" alt="${cue.companion}" />
+                    <span>${t("starmoOpen")}</span>
+                  </button>
+                </div>
+              </article>
+            ` : `
+              <article class="cmd-card" style="border-color:var(--accent-border)">
+                <div>
+                  <span class="cmd-tag" data-tone="cobalt">${H.ICONS.spark} ${t("hubTitle")}</span>
+                  <h1 class="cmd-resume-title">${t("newTitle")}</h1>
+                  <p class="cmd-resume-sub">${t("newSub")}</p>
+                </div>
+                <div class="cmd-resume-foot">
+                  <button class="btn-accent" onclick="showToast('${t("sheetToast", L(activeSheet))}')">${t("newPrimary")}</button>
+                  <button class="starmo-chip" onclick="openModal('companion')">
+                    <img src="${avatar}" alt="${cue.companion}" />
+                    <span>${t("starseaOpen")}</span>
+                  </button>
+                </div>
+              </article>
+            `}
+
+            <article class="cmd-card">
+              <div class="cmd-plan-head">
+                <h2>${H.ICONS.calendar} ${t("planTitle")}</h2>
+                <span class="num" style="font-size:12px;font-weight:700;color:var(--accent)">${isActive ? t("planProgress", doneCount, H.STUDY_PLAN_TODAY.length) : t("newSecondary")}</span>
+              </div>
+              ${isActive ? `
+                <div class="cmd-plan-list">
+                  ${H.STUDY_PLAN_TODAY.map(item => {
+                    const isDone = state.planDone.has(item.id);
+                    return `
+                      <button class="cmd-plan-row ${isDone ? "is-done" : ""}" onclick="togglePlan('${item.id}')">
+                        <span class="cmd-chk">${isDone ? H.ICONS.check : ""}</span>
+                        <strong>${L(item, "titleAr", "titleEn")}</strong>
+                        <small class="num">${L(item, "durationAr", "durationEn")}</small>
+                      </button>
+                    `;
+                  }).join("")}
+                </div>
+              ` : `
+                <p style="margin:0;font-size:13px;color:var(--muted);line-height:1.55">${t("newPlanEmptyBody")}</p>
+                <button class="btn-quiet" style="align-self:flex-start" onclick="showToast('${t("planToast")}')">${t("newSecondary")}</button>
+              `}
+            </article>
+          </section>
+
+          <section aria-label="${t("subjectsTitle")}">
+            <div class="flow-sec-head">
+              <div>
+                <h2>${t("subjectsTitle")}</h2>
+                <p>${t("subjectsSub")}</p>
+              </div>
+            </div>
+            <div class="matrix-grid">
+              ${H.SUBJECTS.map(sub => {
+                const done = isActive ? sub.completed : 0;
+                const pct = Math.round((done / sub.total) * 100);
+                const due = isActive ? sub.dueReviews : 0;
+                return `
+                  <article class="matrix-card" data-tone="${sub.tone}">
+                    <div class="mc-head">
+                      <div class="mc-icon">${H.ICONS[sub.icon]}</div>
+                      ${due > 0 ? `<span class="mc-due num">${t("dueCount", due)}</span>` : `<span class="num" style="font-size:11.5px;color:var(--soft);font-weight:600">${pct}%</span>`}
+                    </div>
+                    <div class="mc-title">
+                      <h3>${L(sub)}</h3>
+                      <small class="num">${sub.code} · ${t("sheetsCount", done, sub.total)}</small>
+                    </div>
+                    <div class="mc-bar"><span style="width:${pct}%"></span></div>
+                    <div class="mc-sheets">
+                      ${sub.sheets.slice(0, 2).map(sh => `
+                        <button class="mc-sheet-btn" onclick="showToast('${t("sheetToast", L(sh))}')">
+                          <span>${sh.num} · ${L(sh)}</span>
+                          <b>${t("openSheet")}</b>
+                        </button>
+                      `).join("")}
+                    </div>
+                  </article>
+                `;
+              }).join("")}
+            </div>
+          </section>
+
+          ${isActive ? `
+            <section aria-label="${t("dueTitle")}">
+              <div class="flow-sec-head">
+                <div>
+                  <h2>${t("dueTitle")}</h2>
+                </div>
+                <button class="btn-quiet" onclick="showToast('${t("reviewToast")}')">${t("dueStart")} (${stats.dueTotal})</button>
+              </div>
+              <div class="recall-shelf">
+                ${H.DUE_RECALL.map(item => `
+                  <button class="recall-tile" data-tone="${item.tone}" onclick="showToast('${t("reviewToast")}')">
+                    <span class="recall-tile-top">
+                      <span>${L(item, "subjectAr", "subjectEn")}</span>
+                      <span>${L(item, "reasonAr", "reasonEn")}</span>
+                    </span>
+                    <strong>${L(item, "promptAr", "promptEn")}</strong>
+                    <small>${state.lang === "ar" ? "اضغط لبدء المراجعة الفورية ←" : "Tap for instant recall →"}</small>
+                  </button>
+                `).join("")}
+              </div>
+            </section>
+          ` : ""}
+        </main>
+
+        <nav class="phone-dock" aria-label="Mobile Navigation">
+          <button class="dock-item is-active">${H.ICONS.home}<span>${t("navHub")}</span></button>
+          <button class="dock-item" onclick="showToast('${t("navLibrary")}')">${H.ICONS.book}<span>${t("navLibrary")}</span></button>
+          <button class="dock-item" onclick="showToast('${t("planToast")}')">${H.ICONS.calendar}<span>${t("navPlan")}</span></button>
+          <button class="dock-item" onclick="showToast('${t("reviewToast")}')">${H.ICONS.target}<span>${t("navReview")}</span></button>
+        </nav>
+
+        <div class="proto-bar ${state.capture ? "is-hidden" : ""}">
+          <button class="proto-pill ${state.mode === "active" ? "is-active" : ""}" onclick="setMode('active')">${t("studentActive")}</button>
+          <button class="proto-pill ${state.mode === "new" ? "is-active" : ""}" onclick="setMode('new')">${t("studentNew")}</button>
+          <span class="proto-sep"></span>
+          <button class="proto-pill" onclick="toggleLang()">${state.lang === "ar" ? "EN" : "عربي"}</button>
+          <span class="proto-sep"></span>
+          <div class="theme-dots">
+            ${["night","day","dawn","sunset"].map(th => `<button class="theme-dot ${state.theme === th ? "is-active" : ""}" data-t="${th}" onclick="setTheme('${th}')"></button>`).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    window.setMode = (m) => { state.mode = m; render(); };
+    window.toggleLang = () => { state.lang = state.lang === "ar" ? "en" : "ar"; render(); };
+    window.setTheme = (th) => { state.theme = th; render(); };
+    window.togglePlan = (id) => { if (state.planDone.has(id)) state.planDone.delete(id); else state.planDone.add(id); render(); };
+
+    render();
+  </script>
+</body>
+</html>

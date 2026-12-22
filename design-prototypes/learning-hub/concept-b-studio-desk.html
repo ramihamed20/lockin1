@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Concept B — Studio Desk | Lock-in Learning Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./shared-themes.css" />
+  <style>
+    /* ========================================================================
+       CONCEPT B: STUDIO DESK (Goodnotes 6 × RemNote)
+       3-Zone Interactive Study Studio:
+         1) Left Subject Binder (instant subject/sheet tree)
+         2) Center Tactile Subject Folder Canvas (direct sheet rows inside)
+         3) Right Tabbed Focus Inspector (Plan 3.0 | Due Recall | Starmo)
+       Signature iPad/Phone feature: Mini-Player Sticky Resume Dock!
+       ======================================================================== */
+    html[lang="en"] body { font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+
+    .studio-shell {
+      display: grid;
+      grid-template-columns: 236px minmax(0, 1fr) 304px;
+      min-height: 100vh;
+    }
+
+    /* 1. Left Subject Binder (Goodnotes/RemNote feel) */
+    .binder {
+      position: sticky; top: 0; height: 100vh;
+      display: flex; flex-direction: column;
+      background: var(--bg-subtle);
+      border-inline-end: 1px solid var(--border);
+      padding: 16px 12px 14px;
+      overflow-y: auto;
+    }
+    .binder-brand {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 4px 8px 16px;
+    }
+    .binder-logo { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15px; }
+    .binder-logo img { width: 22px; height: 22px; }
+    .binder-badge {
+      font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px;
+      background: var(--accent-soft); color: var(--accent);
+    }
+
+    .binder-group-label {
+      font-size: 11px; font-weight: 700; color: var(--soft);
+      padding: 10px 10px 6px; letter-spacing: 0.03em; text-transform: uppercase;
+    }
+    .binder-nav { display: flex; flex-direction: column; gap: 2px; }
+    .binder-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      color: var(--muted); text-align: start; transition: background 120ms, color 120ms;
+    }
+    .binder-item:hover { background: var(--surface-2); color: var(--text); }
+    .binder-item.is-active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-card); }
+    .binder-item-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .binder-item-left svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .binder-item-left span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .binder-dot { width: 8px; height: 8px; border-radius: 99px; background: var(--t-fg); flex-shrink: 0; }
+    .binder-count {
+      font-size: 11px; font-weight: 700; color: var(--soft);
+      padding: 1px 6px; border-radius: 99px; background: var(--surface-2);
+    }
+    .binder-count.is-due { background: var(--warn-soft); color: var(--warn); }
+
+    .binder-spacer { flex: 1; }
+    .binder-footer {
+      margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .binder-profile {
+      display: flex; align-items: center; gap: 10px; width: 100%;
+      padding: 8px 9px; border-radius: 12px; text-align: start;
+      transition: background 130ms;
+    }
+    .binder-profile:hover { background: var(--surface-2); }
+    .binder-av {
+      width: 32px; height: 32px; border-radius: 999px; flex-shrink: 0;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+      display: grid; place-items: center; font-size: 11.5px; font-weight: 800;
+    }
+    .binder-prof-meta { min-width: 0; flex: 1; }
+    .binder-prof-meta strong { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .binder-prof-meta small { display: block; font-size: 11px; color: var(--muted); }
+
+    /* 2. Center Sheet-First Studio Canvas */
+    .studio-canvas {
+      min-width: 0;
+      padding: 18px 24px 96px;
+      display: flex; flex-direction: column; gap: 18px;
+    }
+    .studio-topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .studio-search {
+      flex: 1; max-width: 360px; height: 38px;
+      display: flex; align-items: center; gap: 8px;
+      padding: 0 12px; border-radius: 11px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    }
+    .studio-search svg { width: 15px; height: 15px; flex-shrink: 0; }
+    .studio-search input {
+      border: none; background: transparent; color: var(--text); font: inherit; font-size: 13px; width: 100%; outline: none;
+    }
+    .studio-top-right { display: flex; align-items: center; gap: 8px; }
+    .studio-mobile-tabs {
+      display: none;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 3px;
+    }
+    .studio-mobile-tabs button {
+      padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; color: var(--muted);
+    }
+    .studio-mobile-tabs button.is-active { background: var(--accent); color: var(--on-accent); }
+
+    /* Compact Inline Resume Strip on Desktop */
+    .studio-resume-strip {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 12px 16px; border-radius: 14px;
+      background: var(--surface); border: 1px solid var(--accent-border);
+    }
+    .sr-left { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+    .sr-pill {
+      padding: 5px 9px; border-radius: 9px; background: var(--t-bg); color: var(--t-fg);
+      font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+    }
+    .sr-pill svg { width: 14px; height: 14px; }
+    .sr-copy { min-width: 0; }
+    .sr-copy strong { display: block; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sr-copy small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* New Student Studio Starter */
+    .studio-starter {
+      padding: 18px 20px; border-radius: 16px;
+      background: var(--surface); border: 1px dashed var(--accent-border);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .studio-starter h2 { margin: 0 0 4px; font-size: 17px; font-weight: 750; }
+    .studio-starter p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+    /* Tactile Goodnotes-style Subject Folders with Embedded Sheet Rows */
+    .folder-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .folder-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex; flex-direction: column;
+      box-shadow: var(--shadow-card);
+      transition: border-color 140ms;
+    }
+    .folder-card:hover { border-color: var(--border-strong); }
+    .folder-tab-bar {
+      height: 5px; background: var(--t-fg); opacity: 0.9;
+    }
+    .folder-head {
+      padding: 13px 15px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .folder-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .folder-icon {
+      width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+      background: var(--t-bg); color: var(--t-fg); display: grid; place-items: center;
+    }
+    .folder-icon svg { width: 18px; height: 18px; }
+    .folder-title-wrap h3 { margin: 0; font-size: 14.5px; font-weight: 750; line-height: 1.25; }
+    .folder-title-wrap small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+    .folder-ring {
+      font-size: 11.5px; font-weight: 700; color: var(--t-fg);
+      background: var(--t-bg); padding: 4px 8px; border-radius: 8px; flex-shrink: 0;
+    }
+
+    /* Embedded Direct Sheet Shelf */
+    .folder-sheets {
+      padding: 0 10px 10px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .fs-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 9px; border-radius: 10px; background: var(--surface-2);
+      text-align: start; transition: background 120ms;
+    }
+    .fs-row:hover { background: var(--surface-3); }
+    .fs-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .fs-code {
+      font-size: 11px; font-weight: 700; color: var(--muted);
+      width: 22px; text-align: center; flex-shrink: 0;
+    }
+    .fs-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fs-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .fs-pill {
+      font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 6px;
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+    }
+    .fs-pill.is-due { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+    .fs-pill.is-active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+    /* 3. Right Focus & Recall Inspector */
+    .inspector {
+      position: sticky; top: 0; height: 100vh;
+      background: var(--bg-subtle);
+      border-inline-start: 1px solid var(--border);
+      padding: 16px 14px;
+      display: flex; flex-direction: column; gap: 14px;
+      overflow-y: auto;
+    }
+    .insp-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      padding: 3px; border-radius: 11px; background: var(--surface); border: 1px solid var(--border);
+    }
+    .insp-tab {
+      padding: 7px 6px; border-radius: 8px; font-size: 12px; font-weight: 700;
+      color: var(--muted); text-align: center;
+    }
+    .insp-tab.is-active { background: var(--surface-3); color: var(--text); }
+
+    .insp-card {
+      padding: 13px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border);
+    }
+    .insp-card-title {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12.5px; font-weight: 750; margin-bottom: 10px;
+    }
+    .insp-list { display: flex; flex-direction: column; gap: 7px; }
+    .insp-task {
+      display: flex; align-items: flex-start; gap: 9px; width: 100%; text-align: start;
+      padding: 9px 10px; border-radius: 10px; background: var(--surface-2);
+    }
+    .insp-task.is-done { opacity: 0.58; }
+    .insp-box {
+      width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid var(--border-strong);
+      display: grid; place-items: center; flex-shrink: 0; margin-top: 2px;
+    }
+    .insp-task.is-done .insp-box { background: var(--ok); border-color: var(--ok); color: #fff; }
+    .insp-box svg { width: 11px; height: 11px; }
+    .insp-task strong { display: block; font-size: 12.5px; line-height: 1.3; }
+    .insp-task.is-done strong { text-decoration: line-through; }
+    .insp-task small { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .insp-recall-row {
+      padding: 10px; border-radius: 10px; background: var(--surface-2);
+      border-inline-start: 3px solid var(--t-fg); text-align: start; width: 100%;
+    }
+    .insp-recall-row strong { display: block; font-size: 12.5px; line-height: 1.35; }
+    .insp-recall-row small { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+    .insp-starmo {
+      display: flex; flex-direction: column; gap: 11px;
+    }
+    .insp-starmo-head { display: flex; align-items: center; gap: 10px; }
+    .insp-starmo-head img { width: 42px; height: 42px; border-radius: 12px; object-fit: cover; border: 1px solid var(--accent-border); }
+    .insp-starmo-head strong { display: block; font-size: 13px; }
+    .insp-starmo-head small { display: block; font-size: 11.5px; color: var(--accent); font-weight: 600; }
+    .insp-starmo p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+
+    /* Signature Mini-Player Sticky Resume Dock for iPad & Phone */
+    .mini-resume-dock {
+      display: none;
+      position: fixed; bottom: 14px; inset-inline: 16px; z-index: 45;
+      background: var(--chrome-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--accent-border); border-radius: 15px;
+      padding: 10px 14px; box-shadow: var(--shadow-float);
+      align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .mini-resume-dock .sr-copy strong { font-size: 13px; }
+
+    .phone-dock {
+      display: none;
+      position: fixed; bottom: 0; inset-inline: 0; z-index: 40;
+      background: var(--chrome-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      grid-template-columns: repeat(4, 1fr); gap: 4px;
+    }
+    .dock-item {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 11px; font-weight: 650; color: var(--muted); padding: 4px 0;
+    }
+    .dock-item svg { width: 20px; height: 20px; }
+    .dock-item.is-active { color: var(--accent); }
+
+    /* iPad (640px – 1180px): Binder collapses, Canvas + Inspector toggle cleanly */
+    @media (max-width: 1180px) {
+      .studio-shell { grid-template-columns: 1fr; }
+      .binder { display: none; }
+      .inspector { display: none; }
+      .inspector.is-mobile-shown { display: flex; position: static; height: auto; border: none; background: transparent; padding: 0; }
+      .studio-mobile-tabs { display: inline-flex; }
+      .studio-resume-strip { display: none; }
+      .mini-resume-dock.is-active-student { display: flex; }
+      .studio-canvas { padding: 16px 20px 100px; }
+    }
+
+    /* Phone (< 640px) */
+    @media (max-width: 639px) {
+      .studio-canvas { padding: 14px 14px 148px; gap: 14px; }
+      .studio-topbar { flex-wrap: wrap; }
+      .studio-search { max-width: none; width: 100%; order: 2; }
+      .folder-grid { grid-template-columns: 1fr; gap: 12px; }
+      .studio-starter { flex-direction: column; align-items: stretch; }
+      .mini-resume-dock.is-active-student { bottom: 68px; inset-inline: 10px; padding: 9px 11px; }
+      .phone-dock { display: grid; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div class="hub-backdrop" id="modalBackdrop" aria-hidden="true"></div>
+  <div class="hub-toast" id="toast" role="status"></div>
+
+  <script src="./shared-data.js"></script>
+  <script>
+    const H = window.LOCKIN_HUB;
+    const state = {
+      ...H.getUrlState(),
+      selectedSubject: "all",
+      inspectorTab: "plan",
+      mobilePane: "library",
+      query: "",
+      planDone: new Set(["sp-1"])
+    };
+
+    function t(key, ...args) {
+      const val = H.COPY[state.lang][key];
+      return typeof val === "function" ? val(...args) : val;
+    }
+    function L(obj, arKey = "ar", enKey = "en") {
+      return state.lang === "ar" ? obj[arKey] : obj[enKey];
+    }
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("is-show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("is-show"), 2200);
+    }
+
+    function openStatsModal() {
+      const bd = document.getElementById("modalBackdrop");
+      const stats = state.mode === "active" ? H.SECONDARY_STATS.active : H.SECONDARY_STATS.newStudent;
+      const isAr = state.lang === "ar";
+      const pct = Math.round((stats.xpCurrent / stats.xpTarget) * 100);
+      bd.innerHTML = `
+        <div class="hub-modal" role="dialog" aria-modal="true">
+          <div class="hub-modal-head">
+            <h3>${t("statsTitle")}</h3>
+            <button class="hub-icon-btn" onclick="closeModal()">${H.ICONS.close}</button>
+          </div>
+          <p style="margin:0;font-size:12.5px;color:var(--muted);line-height:1.5">${t("statsNote")}</p>
+          <div class="sec-stats-grid">
+            <div class="sec-stat">
+              <strong class="num">${t("levelLabel", stats.level)}</strong>
+              <span class="num">${stats.xpCurrent} / ${stats.xpTarget} XP</span>
+              <div class="xp-bar-track"><div class="xp-bar-fill" style="width:${pct}%"></div></div>
+            </div>
+            <div class="sec-stat">
+              <strong class="num">${t("streakLabel", stats.streak)}</strong>
+              <span>${isAr ? `أفضل سلسلة: ${stats.bestStreak} يوم` : `Best: ${stats.bestStreak} days`}</span>
+            </div>
+            <div class="sec-stat">
+              <strong class="num">${stats.completedSheets} / ${stats.totalSheets}</strong>
+              <span>${t("completedLabel")}</span>
+            </div>
+            <div class="sec-stat">
+              <strong class="num">${stats.savedCount}</strong>
+              <span>${t("savedLabel")}</span>
+            </div>
+          </div>
+          <button class="btn-quiet" style="width:100%;justify-content:center" onclick="closeModal();showToast('${t("openFullProgress")}')">${t("openFullProgress")}</button>
+        </div>`;
+      bd.classList.add("is-open");
+      bd.onclick = (e) => { if (e.target === bd) closeModal(); };
+    }
+    window.closeModal = () => document.getElementById("modalBackdrop").classList.remove("is-open");
+
+    function renderInspectorInner(isActive, stats, cue) {
+      const doneCount = H.STUDY_PLAN_TODAY.filter(p => state.planDone.has(p.id)).length;
+      const isAr = state.lang === "ar";
+      const avatar = cue.companion === "starsea" ? "./assets/starsea.png" : "./assets/starmo.png";
+
+      const planBlock = `
+        <div class="insp-card">
+          <div class="insp-card-title">
+            <span>${t("planTitle")}</span>
+            <span class="num" style="color:var(--accent)">${isActive ? t("planProgress", doneCount, H.STUDY_PLAN_TODAY.length) : "0/0"}</span>
+          </div>
+          ${isActive ? `
+            <div class="insp-list">
+              ${H.STUDY_PLAN_TODAY.map(item => {
+                const isDone = state.planDone.has(item.id);
+                return `
+                  <button class="insp-task ${isDone ? "is-done" : ""}" onclick="togglePlan('${item.id}')">
+                    <span class="insp-box">${isDone ? H.ICONS.check : ""}</span>
+                    <span>
+                      <strong>${L(item, "titleAr", "titleEn")}</strong>
+                      <small>${L(item, "subjectAr", "subjectEn")} · ${L(item, "durationAr", "durationEn")}</small>
+                    </span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          ` : `
+            <p style="margin:0 0 12px;font-size:12.5px;color:var(--muted);line-height:1.5">${t("newPlanEmptyBody")}</p>
+            <button class="btn-accent" style="width:100%;justify-content:center" onclick="showToast('${t("planToast")}')">${t("newSecondary")}</button>
+          `}
+        </div>`;
+
+      const recallBlock = `
+        <div class="insp-card">
+          <div class="insp-card-title">
+            <span>${t("dueTitle")}</span>
+            ${isActive ? `<span class="num" style="color:var(--warn)">${t("dueCount", stats.dueTotal)}</span>` : ""}
+          </div>
+          ${isActive ? `
+            <div class="insp-list" style="margin-bottom:10px">
+              ${H.DUE_RECALL.map(item => `
+                <button class="insp-recall-row" data-tone="${item.tone}" onclick="showToast('${t("reviewToast")}')">
+                  <strong>${L(item, "promptAr", "promptEn")}</strong>
+                  <small>${L(item, "subjectAr", "subjectEn")} · ${L(item, "reasonAr", "reasonEn")}</small>
+                </button>
+              `).join("")}
+            </div>
+            <button class="btn-quiet" style="width:100%;justify-content:center" onclick="showToast('${t("reviewToast")}')">${t("dueStart")}</button>
+          ` : `
+            <p style="margin:0;font-size:12.5px;color:var(--muted);line-height:1.5">${t("newRecallEmptyBody")}</p>
+          `}
+        </div>`;
+
+      const companionBlock = `
+        <div class="insp-card insp-starmo">
+          <div class="insp-starmo-head">
+            <img src="${avatar}" alt="${cue.companion}" />
+            <div>
+              <strong>${L(cue, "badgeAr", "badgeEn")}</strong>
+              <small>${isAr ? "عند الحاجة فقط" : "On-demand only"}</small>
+            </div>
+          </div>
+          <p>${L(cue, "detailAr", "detailEn")}</p>
+          <button class="btn-accent" style="width:100%;justify-content:center" onclick="showToast('${L(cue, "ctaAr", "ctaEn")}')">${L(cue, "ctaAr", "ctaEn")}</button>
+        </div>`;
+
+      return `
+        <div class="insp-tabs" role="tablist">
+          <button class="insp-tab ${state.inspectorTab === "plan" ? "is-active" : ""}" onclick="setInspector('plan')">${t("navPlan")}</button>
+          <button class="insp-tab ${state.inspectorTab === "recall" ? "is-active" : ""}" onclick="setInspector('recall')">${t("navReview")}${isActive ? ` (${stats.dueTotal})` : ""}</button>
+          <button class="insp-tab ${state.inspectorTab === "ai" ? "is-active" : ""}" onclick="setInspector('ai')">${cue.companion === "starsea" ? "Starsea" : "Starmo"}</button>
+        </div>
+        ${state.inspectorTab === "plan" ? planBlock + recallBlock : ""}
+        ${state.inspectorTab === "recall" ? recallBlock + companionBlock : ""}
+        ${state.inspectorTab === "ai" ? companionBlock + planBlock : ""}
+      `;
+    }
+
+    function render() {
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
+      document.documentElement.dataset.theme = state.theme;
+
+      const isActive = state.mode === "active";
+      const stats = isActive ? H.SECONDARY_STATS.active : H.SECONDARY_STATS.newStudent;
+      const cue = isActive ? H.STARMO_SIGNAL.active : H.STARMO_SIGNAL.newStudent;
+      const activeSub = H.SUBJECTS[0];
+      const activeSheet = activeSub.sheets[0];
+
+      const visibleSubjects = H.SUBJECTS.filter(s => {
+        if (state.selectedSubject !== "all" && s.id !== state.selectedSubject) return false;
+        if (state.query.trim()) {
+          const q = state.query.toLowerCase();
+          return `${s.ar} ${s.en} ${s.code} ${s.sheets.map(x => `${x.ar} ${x.en}`).join(" ")}`.toLowerCase().includes(q);
+        }
+        return true;
+      });
+
+      document.getElementById("app").innerHTML = `
+        <div class="studio-shell">
+          <aside class="binder" aria-label="Subject Binder">
+            <div class="binder-brand">
+              <span class="binder-logo"><img src="./assets/lockin-logo.svg" alt="" /> ${t("brand")}</span>
+              <span class="binder-badge">Hub</span>
+            </div>
+
+            <div class="binder-nav">
+              <button class="binder-item ${state.selectedSubject === "all" ? "is-active" : ""}" onclick="selectSubject('all')">
+                <span class="binder-item-left">${H.ICONS.layers}<span>${t("subjectsTitle")}</span></span>
+                <span class="binder-count num">${H.SUBJECTS.length}</span>
+              </button>
+              <button class="binder-item" onclick="showToast('${t("navQuestions")}')">
+                <span class="binder-item-left">${H.ICONS.help}<span>${t("navQuestions")}</span></span>
+              </button>
+              <button class="binder-item" onclick="showToast('${t("navBookmarks")}')">
+                <span class="binder-item-left">${H.ICONS.bookmark}<span>${t("navBookmarks")}</span></span>
+                ${isActive ? `<span class="binder-count num">${stats.savedCount}</span>` : ""}
+              </button>
+            </div>
+
+            <div class="binder-group-label">${state.lang === "ar" ? "مجلدات المواد" : "Subject Folders"}</div>
+            <div class="binder-nav">
+              ${H.SUBJECTS.map(sub => `
+                <button class="binder-item ${state.selectedSubject === sub.id ? "is-active" : ""}" data-tone="${sub.tone}" onclick="selectSubject('${sub.id}')">
+                  <span class="binder-item-left"><span class="binder-dot"></span><span>${L(sub)}</span></span>
+                  ${isActive && sub.dueReviews > 0 ? `<span class="binder-count is-due num">${sub.dueReviews}</span>` : `<span class="binder-count num">${sub.total}</span>`}
+                </button>
+              `).join("")}
+            </div>
+
+            <div class="binder-spacer"></div>
+            <div class="binder-footer">
+              <button class="binder-profile" onclick="openStatsModal()" title="${t("statsTitle")}">
+                <span class="binder-av">${L(stats, "initialsAr", "initialsEn")}</span>
+                <span class="binder-prof-meta">
+                  <strong>${L(stats, "nameAr", "nameEn")}</strong>
+                  <small class="num">${isActive ? `${t("levelLabel", stats.level)} · ${stats.streak}d` : t("studentNew")}</small>
+                </span>
+              </button>
+            </div>
+          </aside>
+
+          <main class="studio-canvas">
+            <header class="studio-topbar">
+              <label class="studio-search">
+                ${H.ICONS.search}
+                <input id="searchInput" type="search" value="${state.query}" placeholder="${t("searchPlaceholder")}" />
+              </label>
+              <div class="studio-top-right">
+                <div class="studio-mobile-tabs">
+                  <button class="${state.mobilePane === "library" ? "is-active" : ""}" onclick="setMobilePane('library')">${t("navLibrary")}</button>
+                  <button class="${state.mobilePane === "inspector" ? "is-active" : ""}" onclick="setMobilePane('inspector')">${t("navPlan")}</button>
+                </div>
+                <button class="hub-icon-btn" title="${t("statsTitle")}" onclick="openStatsModal()" style="font-size:12px;font-weight:700;width:auto;padding:0 11px;gap:6px">
+                  <span class="num">${isActive ? `Lv.${stats.level}` : t("studentNew")}</span>
+                </button>
+              </div>
+            </header>
+
+            ${isActive ? `
+              <section class="studio-resume-strip" data-tone="${activeSub.tone}">
+                <div class="sr-left">
+                  <span class="sr-pill">${H.ICONS[activeSub.icon]} <span class="mono">${activeSheet.num}</span></span>
+                  <div class="sr-copy">
+                    <strong>${L(activeSheet)}</strong>
+                    <small class="num">${L(activeSub)} · ${t("pageOf", activeSheet.page, activeSheet.pages)} · ${activeSheet.progress}%</small>
+                  </div>
+                </div>
+                <button class="btn-accent" onclick="showToast('${t("sheetToast", L(activeSheet))}')">${H.ICONS.play}<span>${t("resumeBtn")}</span></button>
+              </section>
+            ` : `
+              <section class="studio-starter">
+                <div>
+                  <h2>${t("newTitle")}</h2>
+                  <p>${t("newSub")}</p>
+                </div>
+                <button class="btn-accent" onclick="showToast('${t("sheetToast", L(activeSheet))}')">${t("newPrimary")}</button>
+              </section>
+            `}
+
+            ${state.mobilePane === "library" ? `
+              <section class="folder-grid" aria-label="${t("subjectsTitle")}">
+                ${visibleSubjects.map(sub => {
+                  const done = isActive ? sub.completed : 0;
+                  const pct = Math.round((done / sub.total) * 100);
+                  return `
+                    <article class="folder-card" data-tone="${sub.tone}">
+                      <div class="folder-tab-bar"></div>
+                      <div class="folder-head">
+                        <div class="folder-title-wrap">
+                          <div class="folder-icon">${H.ICONS[sub.icon]}</div>
+                          <div>
+                            <h3>${L(sub)}</h3>
+                            <small class="num">${sub.code} · ${t("sheetsCount", done, sub.total)}</small>
+                          </div>
+                        </div>
+                        <span class="folder-ring num">${pct}%</span>
+                      </div>
+                      <div class="folder-sheets">
+                        ${sub.sheets.map(sh => `
+                          <button class="fs-row" onclick="showToast('${t("sheetToast", L(sh))}')">
+                            <span class="fs-left">
+                              <span class="fs-code mono">${sh.num}</span>
+                              <span class="fs-title">${L(sh)}</span>
+                            </span>
+                            <span class="fs-right num">
+                              ${isActive && sh.due > 0 ? `<span class="fs-pill is-due">${t("dueCount", sh.due)}</span>` : ""}
+                              ${isActive && sh.active ? `<span class="fs-pill is-active">${sh.progress}%</span>` : `<span class="fs-pill">${sh.pages}p</span>`}
+                            </span>
+                          </button>
+                        `).join("")}
+                      </div>
+                    </article>
+                  `;
+                }).join("")}
+              </section>
+            ` : `
+              <div class="inspector is-mobile-shown">
+                ${renderInspectorInner(isActive, stats, cue)}
+              </div>
+            `}
+          </main>
+
+          <aside class="inspector" aria-label="Study Inspector">
+            ${renderInspectorInner(isActive, stats, cue)}
+          </aside>
+        </div>
+
+        <div class="mini-resume-dock ${isActive ? "is-active-student" : ""}" data-tone="${activeSub.tone}">
+          <div class="sr-left">
+            <span class="sr-pill">${H.ICONS[activeSub.icon]} <span class="mono">${activeSheet.num}</span></span>
+            <div class="sr-copy">
+              <strong>${L(activeSheet)}</strong>
+              <small class="num">${t("pageOf", activeSheet.page, activeSheet.pages)} · ${activeSheet.progress}%</small>
+            </div>
+          </div>
+          <button class="btn-accent" style="padding:8px 13px" onclick="showToast('${t("sheetToast", L(activeSheet))}')">${H.ICONS.play}</button>
+        </div>
+
+        <nav class="phone-dock" aria-label="Mobile Navigation">
+          <button class="dock-item ${state.mobilePane === "library" ? "is-active" : ""}" onclick="setMobilePane('library')">${H.ICONS.layers}<span>${t("navLibrary")}</span></button>
+          <button class="dock-item ${state.mobilePane === "inspector" && state.inspectorTab === "plan" ? "is-active" : ""}" onclick="openMobileTab('plan')">${H.ICONS.calendar}<span>${t("navPlan")}</span></button>
+          <button class="dock-item ${state.mobilePane === "inspector" && state.inspectorTab === "recall" ? "is-active" : ""}" onclick="openMobileTab('recall')">${H.ICONS.target}<span>${t("navReview")}</span></button>
+          <button class="dock-item" onclick="showToast('${t("navQuestions")}')">${H.ICONS.help}<span>${t("navQuestions")}</span></button>
+        </nav>
+
+        <div class="proto-bar ${state.capture ? "is-hidden" : ""}">
+          <button class="proto-pill ${state.mode === "active" ? "is-active" : ""}" onclick="setMode('active')">${t("studentActive")}</button>
+          <button class="proto-pill ${state.mode === "new" ? "is-active" : ""}" onclick="setMode('new')">${t("studentNew")}</button>
+          <span class="proto-sep"></span>
+          <button class="proto-pill" onclick="toggleLang()">${state.lang === "ar" ? "EN" : "عربي"}</button>
+          <span class="proto-sep"></span>
+          <div class="theme-dots">
+            ${["night","day","dawn","sunset"].map(th => `<button class="theme-dot ${state.theme === th ? "is-active" : ""}" data-t="${th}" onclick="setTheme('${th}')"></button>`).join("")}
+          </div>
+        </div>
+      `;
+
+      const inp = document.getElementById("searchInput");
+      if (inp) inp.oninput = (e) => { state.query = e.target.value; render(); };
+    }
+
+    window.selectSubject = (id) => { state.selectedSubject = id; state.mobilePane = "library"; render(); };
+    window.setInspector = (tab) => { state.inspectorTab = tab; render(); };
+    window.setMobilePane = (p) => { state.mobilePane = p; render(); };
+    window.openMobileTab = (tab) => { state.mobilePane = "inspector"; state.inspectorTab = tab; render(); };
+    window.setMode = (m) => { state.mode = m; render(); };
+    window.toggleLang = () => { state.lang = state.lang === "ar" ? "en" : "ar"; render(); };
+    window.setTheme = (th) => { state.theme = th; render(); };
+    window.togglePlan = (id) => { if (state.planDone.has(id)) state.planDone.delete(id); else state.planDone.add(id); render(); };
+
+    render();
+  </script>
+</body>
+</html>

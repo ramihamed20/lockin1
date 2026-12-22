@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lock-in Learning Hub — 3 Interactive Concepts Showcase</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./shared-themes.css" />
+  <style>
+    body { min-height: 100vh; display: flex; flex-direction: column; }
+    .hub-bar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--chrome-bg); backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .hub-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14.5px; }
+    .hub-brand img { width: 22px; height: 22px; }
+    .seg {
+      display: inline-flex; align-items: center; gap: 3px;
+      padding: 3px; border-radius: 11px; background: var(--surface); border: 1px solid var(--border);
+    }
+    .seg button {
+      padding: 6px 11px; border-radius: 8px; font-size: 12px; font-weight: 650; color: var(--muted);
+    }
+    .seg button.is-active { background: var(--accent); color: var(--on-accent); }
+    .controls-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .stage {
+      flex: 1; display: flex; flex-direction: column; align-items: center;
+      padding: 18px; gap: 14px;
+    }
+    .concept-meta {
+      width: 100%; max-width: 1440px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .concept-meta strong { color: var(--accent); }
+    .frame-wrap {
+      width: 100%; display: flex; justify-content: center;
+    }
+    iframe#previewFrame {
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      background: var(--bg);
+      box-shadow: var(--shadow-float);
+      transition: width 220ms ease, height 220ms ease;
+    }
+  </style>
+</head>
+<body>
+  <header class="hub-bar">
+    <div class="hub-brand">
+      <img src="./assets/lockin-logo.svg" alt="Lock-in" />
+      <span>Lock-in Learning Hub · 3 Concepts</span>
+    </div>
+
+    <div class="controls-row">
+      <div class="seg" id="conceptSeg">
+        <button data-c="a" class="is-active">A · Editorial Atlas</button>
+        <button data-c="b">B · Studio Desk</button>
+        <button data-c="c">C · Guided Flow</button>
+      </div>
+
+      <div class="seg" id="deviceSeg">
+        <button data-d="desktop" class="is-active">Desktop</button>
+        <button data-d="ipad">iPad</button>
+        <button data-d="phone">Phone</button>
+      </div>
+
+      <div class="seg" id="modeSeg">
+        <button data-m="active" class="is-active">طالب نشط</button>
+        <button data-m="new">طالب جديد</button>
+      </div>
+
+      <div class="seg" id="langSeg">
+        <button data-l="ar" class="is-active">عربي</button>
+        <button data-l="en">EN</button>
+      </div>
+
+      <div class="theme-dots" id="themeDots">
+        <button class="theme-dot is-active" data-t="night" title="Night"></button>
+        <button class="theme-dot" data-t="day" title="Day"></button>
+        <button class="theme-dot" data-t="dawn" title="Dawn"></button>
+        <button class="theme-dot" data-t="sunset" title="Sunset"></button>
+      </div>
+
+      <a class="btn-quiet" href="./gallery.html" style="padding:7px 12px;font-size:12px">معرض الصور PNG</a>
+      <a class="btn-accent" id="openFull" href="./concept-a-editorial-atlas.html" target="_blank" style="padding:7px 12px;font-size:12px">فتح ملء الشاشة ↗</a>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="concept-meta" id="conceptMeta"></div>
+    <div class="frame-wrap">
+      <iframe id="previewFrame" title="Interactive Concept Preview"></iframe>
+    </div>
+  </main>
+
+  <script>
+    const CONCEPTS = {
+      a: {
+        file: "./concept-a-editorial-atlas.html",
+        ar: "<strong>النموذج A — أطلس المعرفة (Apple Books × AMBOSS):</strong> شريط أيقونات فائق النحافة (68px)، شريط استئناف مدمج، مكتبة مواد بتصميم أغلفة كتب مع دخول مباشر للشيتات، وتدفق دراسة يومي (Plan 3.0 + المراجعات + ستارمو الهادئ).",
+        en: "<strong>Concept A — Editorial Atlas (Apple Books × AMBOSS):</strong> Ultra-slim 68px icon rail, compact resume ribbon, book-spine subject cards with direct sheet rows, and an integrated daily study stream."
+      },
+      b: {
+        file: "./concept-b-studio-desk.html",
+        ar: "<strong>النموذج B — مكتب الدراسة (Goodnotes 6 × RemNote):</strong> استوديو من 3 مناطق: مجلد المواد الجانبي، بطاقات مواد تعرض الشيتات مباشرة بداخلها، ومفتّش تركيز (Plan 3.0 | Recall | Starmo) + شريط استئناف عائم للآيباد والهاتف.",
+        en: "<strong>Concept B — Studio Desk (Goodnotes 6 × RemNote):</strong> 3-zone study studio with left subject binder, sheet-first subject folders, tabbed focus/recall inspector, and a mini-player sticky resume dock on iPad/Phone."
+      },
+      c: {
+        file: "./concept-c-guided-flow.html",
+        ar: "<strong>النموذج C — المسار الموجّه (Coursera × Quizlet × AMBOSS):</strong> واجهة حديثة بلا شريط جانبي، شريط علوي شفاف، صف موحّد لاستئناف الشيت مع خطة اليوم 3.0، وشبكة مواد ثلاثية الأعمدة بدخول مباشر للشيتات.",
+        en: "<strong>Concept C — Guided Flow (Coursera × Quizlet × AMBOSS):</strong> Zero-sidebar top-nav learning hub, unified Resume + Plan 3.0 command strip, 3-column subject matrix with direct sheet chips, and inline spaced-recall shelf."
+      }
+    };
+    const DEVICES = {
+      desktop: { w: "1440px", h: "840px" },
+      ipad: { w: "820px", h: "1020px" },
+      phone: { w: "390px", h: "844px" }
+    };
+
+    const st = { concept: "a", device: "desktop", mode: "active", lang: "ar", theme: "night" };
+
+    function update() {
+      document.documentElement.dataset.theme = st.theme;
+      document.documentElement.lang = st.lang;
+      document.documentElement.dir = st.lang === "ar" ? "rtl" : "ltr";
+
+      const c = CONCEPTS[st.concept];
+      const d = DEVICES[st.device];
+      const url = `${c.file}?lang=${st.lang}&theme=${st.theme}&mode=${st.mode}`;
+      const frame = document.getElementById("previewFrame");
+      frame.src = url;
+      frame.style.width = `min(100%, ${d.w})`;
+      frame.style.height = d.h;
+
+      document.getElementById("openFull").href = url;
+      document.getElementById("conceptMeta").innerHTML = st.lang === "ar" ? c.ar : c.en;
+
+      document.querySelectorAll("#conceptSeg button").forEach(b => b.classList.toggle("is-active", b.dataset.c === st.concept));
+      document.querySelectorAll("#deviceSeg button").forEach(b => b.classList.toggle("is-active", b.dataset.d === st.device));
+      document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("is-active", b.dataset.m === st.mode));
+      document.querySelectorAll("#langSeg button").forEach(b => b.classList.toggle("is-active", b.dataset.l === st.lang));
+      document.querySelectorAll("#themeDots button").forEach(b => b.classList.toggle("is-active", b.dataset.t === st.theme));
+    }
+
+    document.querySelectorAll("#conceptSeg button").forEach(b => b.onclick = () => { st.concept = b.dataset.c; update(); });
+    document.querySelectorAll("#deviceSeg button").forEach(b => b.onclick = () => { st.device = b.dataset.d; update(); });
+    document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => { st.mode = b.dataset.m; update(); });
+    document.querySelectorAll("#langSeg button").forEach(b => b.onclick = () => { st.lang = b.dataset.l; update(); });
+    document.querySelectorAll("#themeDots button").forEach(b => b.onclick = () => { st.theme = b.dataset.t; update(); });
+
+    update();
+  </script>
+</body>
+</html>

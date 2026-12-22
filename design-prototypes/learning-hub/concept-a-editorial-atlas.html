@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="night">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Concept A — Editorial Atlas | Lock-in Learning Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./shared-themes.css" />
+  <style>
+    /* ========================================================================
+       CONCEPT A: EDITORIAL ATLAS (Apple Books × AMBOSS)
+       Calm academic library, book-spine subject cards with direct sheet shelf,
+       ultra-slim 68px desktop icon rail, asymmetric Reading Desk (70% / 30%).
+       ======================================================================== */
+    html[lang="en"] .editorial-title {
+      font-family: "Newsreader", Georgia, serif;
+      letter-spacing: -0.02em;
+    }
+
+    .atlas-shell {
+      display: grid;
+      grid-template-columns: 68px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    /* Ultra-slim 68px Academic Icon Rail */
+    .atlas-rail {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 0 18px;
+      background: var(--bg-subtle);
+      border-inline-end: 1px solid var(--border);
+      z-index: 30;
+    }
+    .rail-brand {
+      width: 38px; height: 38px; border-radius: 12px;
+      display: grid; place-items: center;
+      background: var(--surface); border: 1px solid var(--border);
+      margin-bottom: 22px;
+    }
+    .rail-brand img { width: 22px; height: 22px; }
+    .rail-nav { display: flex; flex-direction: column; gap: 6px; width: 100%; align-items: center; }
+    .rail-btn {
+      width: 44px; height: 44px; border-radius: 13px;
+      display: grid; place-items: center; position: relative;
+      color: var(--muted); transition: background 140ms, color 140ms;
+    }
+    .rail-btn svg { width: 20px; height: 20px; }
+    .rail-btn:hover { background: var(--surface-2); color: var(--text); }
+    .rail-btn.is-active { background: var(--accent-soft); color: var(--accent); }
+    .rail-btn.is-active::before {
+      content: ""; position: absolute; inset-inline-start: -12px; top: 12px; bottom: 12px;
+      width: 3px; border-radius: 99px; background: var(--accent);
+    }
+    .rail-spacer { flex: 1; }
+    .rail-avatar {
+      width: 38px; height: 38px; border-radius: 999px;
+      background: var(--surface); border: 2px solid var(--accent-border);
+      display: grid; place-items: center; font-size: 12px; font-weight: 700;
+      color: var(--accent); position: relative;
+    }
+    .rail-avatar:hover { border-color: var(--accent); }
+
+    /* Main Column */
+    .atlas-main {
+      min-width: 0;
+      padding: 20px 32px 44px;
+      max-width: 1340px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* Quiet Top Bar (Search + Secondary Profile Ring + Theme/Lang) */
+    .atlas-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      margin-bottom: 22px;
+    }
+    .atlas-heading { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+    .atlas-heading h1 {
+      margin: 0; font-size: 26px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em;
+    }
+    .atlas-term-pill {
+      font-size: 12px; color: var(--muted); font-weight: 500;
+      padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .atlas-tools { display: flex; align-items: center; gap: 10px; }
+    .atlas-search {
+      display: flex; align-items: center; gap: 8px;
+      height: 38px; padding: 0 13px; border-radius: 11px;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--muted); width: 250px;
+    }
+    .atlas-search svg { width: 15px; height: 15px; flex-shrink: 0; }
+    .atlas-search input {
+      border: none; background: transparent; color: var(--text); font: inherit;
+      font-size: 13px; width: 100%; outline: none;
+    }
+    .atlas-search input::placeholder { color: var(--soft); }
+
+    /* Secondary XP/Level Pill (quiet, never shouts) */
+    .quiet-progress-pill {
+      height: 38px; padding: 0 12px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border);
+      display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted);
+      transition: border-color 140ms, color 140ms;
+    }
+    .quiet-progress-pill:hover { border-color: var(--accent-border); color: var(--text); }
+    .quiet-progress-pill strong { color: var(--text); font-weight: 650; }
+    .quiet-ring {
+      width: 20px; height: 20px; border-radius: 999px;
+      background: conic-gradient(var(--accent) 78%, var(--surface-3) 0);
+      display: grid; place-items: center;
+    }
+    .quiet-ring span { width: 14px; height: 14px; border-radius: 999px; background: var(--surface); }
+
+    /* Compact Resume Ribbon (Apple Books Reading Now + Coursera precision) */
+    .resume-ribbon {
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      padding: 14px 18px; border-radius: 16px;
+      background: var(--surface); border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+      margin-bottom: 26px;
+    }
+    .resume-left { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1; }
+    .sheet-spine-thumb {
+      width: 44px; height: 56px; border-radius: 8px; flex-shrink: 0;
+      background: var(--t-bg); border: 1px solid var(--border-strong);
+      border-inline-start: 4px solid var(--t-fg);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      color: var(--t-fg); gap: 2px;
+    }
+    .sheet-spine-thumb svg { width: 18px; height: 18px; }
+    .sheet-spine-thumb span { font-size: 10px; font-weight: 700; }
+    .resume-meta { min-width: 0; flex: 1; }
+    .resume-eyebrow {
+      display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); font-weight: 600;
+      margin-bottom: 3px;
+    }
+    .resume-dot { width: 6px; height: 6px; border-radius: 99px; background: var(--accent); }
+    .resume-title {
+      margin: 0; font-size: 16px; font-weight: 700; line-height: 1.3;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .resume-progress-row {
+      display: flex; align-items: center; gap: 10px; margin-top: 7px; max-width: 380px;
+    }
+    .hairline-track { flex: 1; height: 4px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+    .hairline-fill { height: 100%; border-radius: 99px; background: var(--accent); }
+    .resume-page-txt { font-size: 12px; color: var(--muted); white-space: nowrap; }
+    .resume-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
+    /* New Student Calm Welcome Ribbon */
+    .new-welcome-ribbon {
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+      padding: 20px 22px; border-radius: 18px;
+      background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+      border: 1px solid var(--accent-border);
+      margin-bottom: 26px;
+    }
+    .new-welcome-copy h2 { margin: 0 0 6px; font-size: 20px; font-weight: 700; }
+    .new-welcome-copy p { margin: 0; font-size: 13.5px; color: var(--muted); max-width: 560px; line-height: 1.55; }
+    .new-welcome-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+
+    /* Asymmetric Reading Desk: 70% Subject Library Shelf / 30% Study Stream */
+    .atlas-desk {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      gap: 28px;
+      align-items: start;
+    }
+
+    /* Section Header */
+    .sec-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 14px;
+    }
+    .sec-head h2 { margin: 0; font-size: 16.5px; font-weight: 700; letter-spacing: -0.01em; }
+    .filter-pills { display: flex; align-items: center; gap: 4px; background: var(--surface); padding: 3px; border-radius: 10px; border: 1px solid var(--border); }
+    .filter-pill {
+      padding: 5px 11px; border-radius: 7px; font-size: 12px; font-weight: 600; color: var(--muted);
+    }
+    .filter-pill.is-active { background: var(--surface-3); color: var(--text); }
+
+    /* Subject Library Book-Spine Cards (Direct entry into sheets!) */
+    .atlas-subject-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .atlas-book-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-inline-start: 4px solid var(--t-fg);
+      border-radius: 15px;
+      padding: 15px 16px 13px;
+      display: flex; flex-direction: column; gap: 11px;
+      transition: border-color 150ms, transform 150ms;
+      box-shadow: var(--shadow-card);
+    }
+    .atlas-book-card:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+    .book-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .book-ident { display: flex; align-items: center; gap: 11px; min-width: 0; }
+    .book-emblem {
+      width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
+      background: var(--t-bg); color: var(--t-fg);
+      display: grid; place-items: center;
+    }
+    .book-emblem svg { width: 19px; height: 19px; }
+    .book-titles { min-width: 0; }
+    .book-titles h3 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.25; }
+    .book-titles small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .due-dot-pill {
+      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: var(--warn-soft); color: var(--warn); white-space: nowrap; flex-shrink: 0;
+    }
+    .book-meter { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--soft); }
+    .book-meter .hairline-track { height: 3px; }
+    .book-meter .hairline-fill { background: var(--t-fg); }
+
+    /* Direct Sheet Links inside every subject card */
+    .direct-sheets {
+      display: flex; flex-direction: column; gap: 4px;
+      padding-top: 8px; border-top: 1px solid var(--border);
+    }
+    .sheet-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 8px; border-radius: 9px; text-align: start;
+      transition: background 120ms;
+    }
+    .sheet-row:hover { background: var(--surface-2); }
+    .sheet-row-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .sheet-num {
+      font-size: 11px; font-weight: 700; color: var(--t-fg); background: var(--t-bg);
+      padding: 2px 6px; border-radius: 6px; flex-shrink: 0;
+    }
+    .sheet-name {
+      font-size: 12.5px; font-weight: 500; color: var(--text);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .sheet-row-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 11px; color: var(--soft); }
+    .sheet-row-right svg { width: 13px; height: 13px; opacity: 0.65; }
+    html[dir="rtl"] .flip-rtl { transform: scaleX(-1); }
+
+    /* Right Study Stream (Study Plan 3.0 + Due Recall + Quiet Starmo Cue) */
+    .study-stream {
+      display: flex; flex-direction: column; gap: 18px;
+    }
+    .stream-section {
+      padding: 16px; border-radius: 16px;
+      background: var(--surface); border: 1px solid var(--border);
+    }
+    .stream-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 12px;
+    }
+    .stream-head h3 { margin: 0; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+    .stream-head h3 svg { width: 15px; height: 15px; color: var(--accent); }
+    .stream-sub { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+
+    /* Plan 3.0 Checkable Timeline */
+    .plan-list { display: flex; flex-direction: column; gap: 8px; }
+    .plan-item {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 9px 10px; border-radius: 11px; background: var(--surface-2);
+      border: 1px solid transparent; text-align: start; width: 100%;
+      transition: border-color 140ms, background 140ms;
+    }
+    .plan-item:hover { border-color: var(--border-strong); }
+    .plan-item.is-done { opacity: 0.62; }
+    .plan-check {
+      width: 18px; height: 18px; border-radius: 6px; flex-shrink: 0; margin-top: 2px;
+      border: 1.5px solid var(--border-strong); display: grid; place-items: center;
+      color: var(--on-accent);
+    }
+    .plan-item.is-done .plan-check { background: var(--ok); border-color: var(--ok); color: #fff; }
+    .plan-check svg { width: 12px; height: 12px; }
+    .plan-copy { min-width: 0; flex: 1; }
+    .plan-copy strong { display: block; font-size: 13px; font-weight: 600; line-height: 1.3; }
+    .plan-item.is-done .plan-copy strong { text-decoration: line-through; }
+    .plan-copy small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .plan-time { font-size: 11px; font-weight: 600; color: var(--soft); white-space: nowrap; }
+
+    /* Inline Due Recall */
+    .recall-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+    .recall-item {
+      padding: 9px 11px; border-radius: 11px; background: var(--surface-2);
+      border-inline-start: 3px solid var(--t-fg);
+      display: flex; flex-direction: column; gap: 4px; text-align: start; width: 100%;
+    }
+    .recall-item:hover { background: var(--surface-3); }
+    .recall-item strong { font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+    .recall-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
+    .recall-tag { color: var(--t-fg); font-weight: 600; }
+
+    /* Quiet On-Demand Starmo/Starsea Whisper (never a loud banner!) */
+    .starmo-whisper {
+      display: flex; align-items: center; gap: 11px;
+      padding: 12px 13px; border-radius: 14px;
+      background: var(--accent-soft); border: 1px solid var(--accent-border);
+      text-align: start; width: 100%; transition: background 140ms;
+    }
+    .starmo-whisper:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+    .starmo-whisper img {
+      width: 34px; height: 34px; border-radius: 10px; object-fit: cover; flex-shrink: 0;
+      border: 1px solid var(--accent-border);
+    }
+    .starmo-whisper-copy { min-width: 0; flex: 1; }
+    .starmo-whisper-copy span { display: block; font-size: 11px; font-weight: 700; color: var(--accent); margin-bottom: 2px; }
+    .starmo-whisper-copy p { margin: 0; font-size: 12.5px; color: var(--text); line-height: 1.4; }
+
+    /* Empty quiet note for New Student */
+    .calm-empty {
+      padding: 12px; border-radius: 11px; background: var(--surface-2);
+      font-size: 12.5px; color: var(--muted); line-height: 1.5;
+    }
+    .calm-empty strong { display: block; color: var(--text); margin-bottom: 3px; font-size: 13px; }
+
+    /* Phone Bottom Navigation */
+    .phone-dock {
+      display: none;
+      position: fixed; bottom: 0; inset-inline: 0; z-index: 40;
+      background: var(--chrome-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+      grid-template-columns: repeat(4, 1fr); gap: 4px;
+    }
+    .dock-item {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 0; border-radius: 10px;
+    }
+    .dock-item svg { width: 20px; height: 20px; }
+    .dock-item.is-active { color: var(--accent); }
+
+    /* iPad Layout (640px – 1120px) */
+    @media (max-width: 1120px) {
+      .atlas-main { padding: 18px 22px 40px; }
+      .atlas-desk { grid-template-columns: 1fr; gap: 22px; }
+      .study-stream { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+      .starmo-whisper { grid-column: 1 / -1; }
+      .atlas-search { width: 200px; }
+    }
+
+    /* Phone Layout (< 640px) — Independent Phone Ergonomics */
+    @media (max-width: 639px) {
+      .atlas-shell { grid-template-columns: 1fr; }
+      .atlas-rail { display: none; }
+      .phone-dock { display: grid; }
+      .atlas-main { padding: 14px 14px 86px; }
+      .atlas-top { margin-bottom: 14px; }
+      .atlas-heading h1 { font-size: 21px; }
+      .atlas-term-pill, .atlas-search { display: none; }
+      .resume-ribbon { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; margin-bottom: 18px; }
+      .resume-actions { justify-content: flex-end; }
+      .resume-actions .btn-accent { width: 100%; justify-content: center; }
+      .new-welcome-ribbon { flex-direction: column; align-items: stretch; padding: 16px; gap: 14px; }
+      .new-welcome-actions { flex-direction: column; }
+      .new-welcome-actions button { width: 100%; justify-content: center; }
+      .atlas-subject-grid { grid-template-columns: 1fr; gap: 12px; }
+      .study-stream { grid-template-columns: 1fr; gap: 12px; }
+      .sec-head { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div class="hub-backdrop" id="modalBackdrop" aria-hidden="true"></div>
+  <div class="hub-toast" id="toast" role="status"></div>
+
+  <script src="./shared-data.js"></script>
+  <script>
+    const H = window.LOCKIN_HUB;
+    const state = {
+      ...H.getUrlState(),
+      filter: "all",
+      query: "",
+      planDone: new Set(["sp-1"])
+    };
+
+    function t(key, ...args) {
+      const val = H.COPY[state.lang][key];
+      return typeof val === "function" ? val(...args) : val;
+    }
+    function L(obj, arKey = "ar", enKey = "en") {
+      return state.lang === "ar" ? obj[arKey] : obj[enKey];
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("is-show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("is-show"), 2200);
+    }
+
+    function openModal(type) {
+      const bd = document.getElementById("modalBackdrop");
+      const stats = state.mode === "active" ? H.SECONDARY_STATS.active : H.SECONDARY_STATS.newStudent;
+      const cue = state.mode === "active" ? H.STARMO_SIGNAL.active : H.STARMO_SIGNAL.newStudent;
+      const isAr = state.lang === "ar";
+      if (type === "stats") {
+        const pct = Math.round((stats.xpCurrent / stats.xpTarget) * 100);
+        bd.innerHTML = `
+          <div class="hub-modal" role="dialog" aria-modal="true">
+            <div class="hub-modal-head">
+              <h3>${t("statsTitle")}</h3>
+              <button class="hub-icon-btn" onclick="closeModal()">${H.ICONS.close}</button>
+            </div>
+            <p style="margin:0;font-size:12.5px;color:var(--muted);line-height:1.5">${t("statsNote")}</p>
+            <div class="sec-stats-grid">
+              <div class="sec-stat">
+                <strong class="num">${t("levelLabel", stats.level)}</strong>
+                <span class="num">${stats.xpCurrent} / ${stats.xpTarget} XP</span>
+                <div class="xp-bar-track"><div class="xp-bar-fill" style="width:${pct}%"></div></div>
+              </div>
+              <div class="sec-stat">
+                <strong class="num">${t("streakLabel", stats.streak)}</strong>
+                <span>${isAr ? `أفضل سلسلة: ${stats.bestStreak} يوم` : `Best: ${stats.bestStreak} days`}</span>
+              </div>
+              <div class="sec-stat">
+                <strong class="num">${stats.completedSheets} / ${stats.totalSheets}</strong>
+                <span>${t("completedLabel")}</span>
+              </div>
+              <div class="sec-stat">
+                <strong class="num">${stats.savedCount}</strong>
+                <span>${t("savedLabel")}</span>
+              </div>
+            </div>
+            <button class="btn-quiet" style="width:100%;justify-content:center" onclick="closeModal();showToast('${t("openFullProgress")}')">${t("openFullProgress")}</button>
+          </div>`;
+      } else {
+        const avatar = cue.companion === "starsea" ? "./assets/starsea.png" : "./assets/starmo.png";
+        bd.innerHTML = `
+          <div class="hub-modal" role="dialog" aria-modal="true">
+            <div class="hub-modal-head">
+              <h3>${L(cue, "badgeAr", "badgeEn")}</h3>
+              <button class="hub-icon-btn" onclick="closeModal()">${H.ICONS.close}</button>
+            </div>
+            <div class="companion-sheet-card">
+              <img class="companion-avatar" src="${avatar}" alt="${cue.companion}" />
+              <div>
+                <strong style="display:block;font-size:14px;margin-bottom:5px">${L(cue, "shortAr", "shortEn")}</strong>
+                <p style="margin:0;font-size:13px;color:var(--muted);line-height:1.55">${L(cue, "detailAr", "detailEn")}</p>
+              </div>
+            </div>
+            <div class="companion-actions">
+              <button class="btn-accent" onclick="closeModal();showToast('${L(cue, "ctaAr", "ctaEn")}')">${L(cue, "ctaAr", "ctaEn")}</button>
+              <button class="btn-quiet" onclick="closeModal()">${L(cue, "secondaryAr", "secondaryEn")}</button>
+            </div>
+          </div>`;
+      }
+      bd.classList.add("is-open");
+      bd.onclick = (e) => { if (e.target === bd) closeModal(); };
+    }
+    window.closeModal = () => document.getElementById("modalBackdrop").classList.remove("is-open");
+
+    function render() {
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = state.lang === "ar" ? "rtl" : "ltr";
+      document.documentElement.dataset.theme = state.theme;
+
+      const isActive = state.mode === "active";
+      const stats = isActive ? H.SECONDARY_STATS.active : H.SECONDARY_STATS.newStudent;
+      const cue = isActive ? H.STARMO_SIGNAL.active : H.STARMO_SIGNAL.newStudent;
+      const activeSub = H.SUBJECTS[0];
+      const activeSheet = activeSub.sheets[0];
+
+      const filteredSubjects = H.SUBJECTS.filter((s) => {
+        if (state.filter === "progress" && isActive && s.completed === 0) return false;
+        if (state.filter === "due" && (!isActive || s.dueReviews === 0)) return false;
+        if (state.query.trim()) {
+          const q = state.query.toLowerCase();
+          const hay = `${s.ar} ${s.en} ${s.code} ${s.sheets.map(x => `${x.ar} ${x.en}`).join(" ")}`.toLowerCase();
+          return hay.includes(q);
+        }
+        return true;
+      });
+
+      const doneCount = H.STUDY_PLAN_TODAY.filter(p => state.planDone.has(p.id)).length;
+
+      document.getElementById("app").innerHTML = `
+        <div class="atlas-shell">
+          <aside class="atlas-rail" aria-label="Primary Navigation">
+            <div class="rail-brand"><img src="./assets/lockin-logo.svg" alt="Lock-in" /></div>
+            <nav class="rail-nav">
+              <button class="rail-btn is-active" title="${t("navHub")}">${H.ICONS.home}</button>
+              <button class="rail-btn" title="${t("navLibrary")}" onclick="showToast('${t("navLibrary")}')">${H.ICONS.book}</button>
+              <button class="rail-btn" title="${t("navPlan")}" onclick="showToast('${t("planToast")}')">${H.ICONS.calendar}</button>
+              <button class="rail-btn" title="${t("navQuestions")}" onclick="showToast('${t("navQuestions")}')">${H.ICONS.help}</button>
+              <button class="rail-btn" title="${t("navReview")}" onclick="showToast('${t("reviewToast")}')">${H.ICONS.target}</button>
+              <button class="rail-btn" title="${t("navBookmarks")}" onclick="showToast('${t("navBookmarks")}')">${H.ICONS.bookmark}</button>
+            </nav>
+            <div class="rail-spacer"></div>
+            <button class="rail-avatar" title="${t("statsTitle")}" onclick="openModal('stats')">${L(stats, "initialsAr", "initialsEn")}</button>
+          </aside>
+
+          <main class="atlas-main">
+            <header class="atlas-top">
+              <div class="atlas-heading">
+                <h1 class="editorial-title">${t("hubTitle")}</h1>
+                <span class="atlas-term-pill">${L(stats, "roleAr", "roleEn")}</span>
+              </div>
+              <div class="atlas-tools">
+                <label class="atlas-search">
+                  ${H.ICONS.search}
+                  <input id="searchInput" type="search" value="${state.query}" placeholder="${t("searchPlaceholder")}" />
+                </label>
+                <button class="quiet-progress-pill" onclick="openModal('stats')" title="${t("statsTitle")}">
+                  <span class="quiet-ring"><span></span></span>
+                  <strong class="num">${isActive ? t("levelLabel", stats.level) : t("studentNew")}</strong>
+                  ${isActive ? `<span class="num">· ${stats.streak}d</span>` : ""}
+                </button>
+              </div>
+            </header>
+
+            ${isActive ? `
+              <section class="resume-ribbon" aria-label="${t("resumeEyebrow")}">
+                <div class="resume-left" data-tone="${activeSub.tone}">
+                  <div class="sheet-spine-thumb">
+                    ${H.ICONS[activeSub.icon]}
+                    <span class="num">${activeSheet.num}</span>
+                  </div>
+                  <div class="resume-meta">
+                    <div class="resume-eyebrow">
+                      <span class="resume-dot"></span>
+                      <span>${t("resumeEyebrow")}</span>
+                      <span>·</span>
+                      <span>${L(activeSub)}</span>
+                    </div>
+                    <h2 class="resume-title">${L(activeSheet)}</h2>
+                    <div class="resume-progress-row">
+                      <div class="hairline-track"><div class="hairline-fill" style="width:${activeSheet.progress}%"></div></div>
+                      <span class="resume-page-txt num">${t("pageOf", activeSheet.page, activeSheet.pages)} · ${t("minLeft", 11)}</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="resume-actions">
+                  <button class="btn-accent" onclick="showToast('${t("sheetToast", L(activeSheet))}')">
+                    ${H.ICONS.play}
+                    <span>${t("resumeBtn")}</span>
+                  </button>
+                </div>
+              </section>
+            ` : `
+              <section class="new-welcome-ribbon" aria-label="${t("newTitle")}">
+                <div class="new-welcome-copy">
+                  <h2 class="editorial-title">${t("newTitle")}</h2>
+                  <p>${t("newSub")}</p>
+                </div>
+                <div class="new-welcome-actions">
+                  <button class="btn-accent" onclick="showToast('${t("sheetToast", L(activeSheet))}')">${t("newPrimary")}</button>
+                  <button class="btn-quiet" onclick="showToast('${t("planToast")}')">${t("newSecondary")}</button>
+                </div>
+              </section>
+            `}
+
+            <div class="atlas-desk">
+              <section aria-label="${t("subjectsTitle")}">
+                <div class="sec-head">
+                  <h2>${t("subjectsTitle")}</h2>
+                  <div class="filter-pills" role="tablist">
+                    <button class="filter-pill ${state.filter === "all" ? "is-active" : ""}" onclick="setFilter('all')">${t("allSubjects")}</button>
+                    <button class="filter-pill ${state.filter === "progress" ? "is-active" : ""}" onclick="setFilter('progress')">${t("inProgress")}</button>
+                    <button class="filter-pill ${state.filter === "due" ? "is-active" : ""}" onclick="setFilter('due')">${t("hasDue")}</button>
+                  </div>
+                </div>
+
+                <div class="atlas-subject-grid">
+                  ${filteredSubjects.map(sub => {
+                    const done = isActive ? sub.completed : 0;
+                    const pct = Math.round((done / sub.total) * 100);
+                    const due = isActive ? sub.dueReviews : 0;
+                    const sheets = sub.sheets.slice(0, 2);
+                    return `
+                      <article class="atlas-book-card" data-tone="${sub.tone}">
+                        <div class="book-top">
+                          <div class="book-ident">
+                            <div class="book-emblem">${H.ICONS[sub.icon]}</div>
+                            <div class="book-titles">
+                              <h3>${L(sub)}</h3>
+                              <small class="num">${sub.code} · ${t("sheetsCount", done, sub.total)}</small>
+                            </div>
+                          </div>
+                          ${due > 0 ? `<span class="due-dot-pill num">${t("dueCount", due)}</span>` : ""}
+                        </div>
+                        <div class="book-meter">
+                          <div class="hairline-track"><div class="hairline-fill" style="width:${pct}%"></div></div>
+                          <span class="num">${pct}%</span>
+                        </div>
+                        <div class="direct-sheets" aria-label="${t("directSheets")}">
+                          ${sheets.map(sh => `
+                            <button class="sheet-row" onclick="showToast('${t("sheetToast", L(sh))}')">
+                              <span class="sheet-row-left">
+                                <span class="sheet-num num">${sh.num}</span>
+                                <span class="sheet-name">${L(sh)}</span>
+                              </span>
+                              <span class="sheet-row-right num">
+                                ${isActive && sh.progress > 0 && sh.progress < 100 ? `<span>${sh.progress}%</span>` : ""}
+                                <span class="flip-rtl">${H.ICONS.chevron}</span>
+                              </span>
+                            </button>
+                          `).join("")}
+                        </div>
+                      </article>
+                    `;
+                  }).join("")}
+                </div>
+              </section>
+
+              <aside class="study-stream" aria-label="Study Flow">
+                <section class="stream-section">
+                  <div class="stream-head">
+                    <h3>${H.ICONS.calendar} ${t("planTitle")}</h3>
+                    <span class="stream-sub num">${isActive ? t("planProgress", doneCount, H.STUDY_PLAN_TODAY.length) : "0/0"}</span>
+                  </div>
+                  ${isActive ? `
+                    <div class="plan-list">
+                      ${H.STUDY_PLAN_TODAY.map(item => {
+                        const isDone = state.planDone.has(item.id);
+                        return `
+                          <button class="plan-item ${isDone ? "is-done" : ""}" onclick="togglePlan('${item.id}')">
+                            <span class="plan-check">${isDone ? H.ICONS.check : ""}</span>
+                            <span class="plan-copy">
+                              <strong>${L(item, "titleAr", "titleEn")}</strong>
+                              <small>${L(item, "subjectAr", "subjectEn")} · ${L(item, "metaAr", "metaEn")}</small>
+                            </span>
+                            <span class="plan-time num">${L(item, "durationAr", "durationEn")}</span>
+                          </button>
+                        `;
+                      }).join("")}
+                    </div>
+                  ` : `
+                    <div class="calm-empty">
+                      <strong>${t("newPlanEmptyTitle")}</strong>
+                      ${t("newPlanEmptyBody")}
+                    </div>
+                  `}
+                </section>
+
+                <section class="stream-section">
+                  <div class="stream-head">
+                    <h3>${H.ICONS.target} ${t("dueTitle")}</h3>
+                    ${isActive ? `<span class="stream-sub num">${t("dueCount", stats.dueTotal)}</span>` : ""}
+                  </div>
+                  ${isActive ? `
+                    <div class="recall-list">
+                      ${H.DUE_RECALL.map(item => `
+                        <button class="recall-item" data-tone="${item.tone}" onclick="showToast('${t("reviewToast")}')">
+                          <strong>${L(item, "promptAr", "promptEn")}</strong>
+                          <span class="recall-meta">
+                            <span>${L(item, "subjectAr", "subjectEn")}</span>
+                            <span class="recall-tag">${L(item, "reasonAr", "reasonEn")}</span>
+                          </span>
+                        </button>
+                      `).join("")}
+                    </div>
+                    <button class="btn-quiet" style="width:100%;justify-content:center" onclick="showToast('${t("reviewToast")}')">${t("dueStart")}</button>
+                  ` : `
+                    <div class="calm-empty">
+                      <strong>${t("newRecallEmptyTitle")}</strong>
+                      ${t("newRecallEmptyBody")}
+                    </div>
+                  `}
+                </section>
+
+                <button class="starmo-whisper" onclick="openModal('companion')">
+                  <img src="${cue.companion === "starsea" ? "./assets/starsea.png" : "./assets/starmo.png"}" alt="${cue.companion}" />
+                  <span class="starmo-whisper-copy">
+                    <span>${L(cue, "badgeAr", "badgeEn")}</span>
+                    <p>${L(cue, "shortAr", "shortEn")}</p>
+                  </span>
+                </button>
+              </aside>
+            </div>
+          </main>
+        </div>
+
+        <nav class="phone-dock" aria-label="Mobile Navigation">
+          <button class="dock-item is-active">${H.ICONS.home}<span>${t("navHub")}</span></button>
+          <button class="dock-item" onclick="showToast('${t("navLibrary")}')">${H.ICONS.book}<span>${t("navLibrary")}</span></button>
+          <button class="dock-item" onclick="showToast('${t("planToast")}')">${H.ICONS.calendar}<span>${t("navPlan")}</span></button>
+          <button class="dock-item" onclick="showToast('${t("reviewToast")}')">${H.ICONS.target}<span>${t("navReview")}</span></button>
+        </nav>
+
+        <div class="proto-bar ${state.capture ? "is-hidden" : ""}" aria-label="Prototype Controls">
+          <button class="proto-pill ${state.mode === "active" ? "is-active" : ""}" onclick="setMode('active')">${t("studentActive")}</button>
+          <button class="proto-pill ${state.mode === "new" ? "is-active" : ""}" onclick="setMode('new')">${t("studentNew")}</button>
+          <span class="proto-sep"></span>
+          <button class="proto-pill" onclick="toggleLang()">${state.lang === "ar" ? "EN" : "عربي"}</button>
+          <span class="proto-sep"></span>
+          <div class="theme-dots">
+            ${["night","day","dawn","sunset"].map(th => `<button class="theme-dot ${state.theme === th ? "is-active" : ""}" data-t="${th}" title="${th}" onclick="setTheme('${th}')"></button>`).join("")}
+          </div>
+        </div>
+      `;
+
+      const inp = document.getElementById("searchInput");
+      if (inp) inp.oninput = (e) => { state.query = e.target.value; render(); };
+    }
+
+    window.setFilter = (f) => { state.filter = f; render(); };
+    window.setMode = (m) => { state.mode = m; render(); };
+    window.toggleLang = () => { state.lang = state.lang === "ar" ? "en" : "ar"; render(); };
+    window.setTheme = (th) => { state.theme = th; render(); };
+    window.togglePlan = (id) => {
+      if (state.planDone.has(id)) state.planDone.delete(id); else state.planDone.add(id);
+      render();
+    };
+
+    render();
+  </script>
+</body>
+</html>
