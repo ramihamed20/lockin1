@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lock-in 0.1.7 — معرض الواجهات الحالية (تحليل المرحلة الثانية)</title>
+  <style>
+    :root { --bg:#0b0d12; --surface:#12151e; --border:rgba(255,255,255,.1); --border-strong:rgba(255,255,255,.2); --ink:#f3f5f9; --muted:#98a2b3; --gold:#f0be3f; --gold-ink:#141108; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); line-height:1.5; }
+    .header { position:sticky; top:0; z-index:20; backdrop-filter:blur(12px); background:rgba(11,13,18,.9); border-bottom:1px solid var(--border); padding:14px 20px; }
+    .header-inner { max-width:1280px; margin:0 auto; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+    h1 { margin:0; font-size:17px; font-weight:650; }
+    .sub { margin:2px 0 0; font-size:12.5px; color:var(--muted); }
+    .main { max-width:1280px; margin:0 auto; padding:20px; display:grid; gap:20px; }
+    .tabs { display:flex; flex-wrap:wrap; gap:6px; }
+    .tabs button { border:1px solid var(--border); background:var(--surface); color:var(--muted); font:600 12.5px/1 inherit; padding:9px 13px; border-radius:10px; cursor:pointer; }
+    .tabs button.active { border-color:var(--gold); color:var(--gold); background:rgba(240,190,63,.1); }
+    .stage { background:var(--surface); border:1px solid var(--border); border-radius:18px; padding:18px; display:grid; gap:12px; justify-items:center; }
+    .caption { width:100%; font-size:13.5px; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+    .shot img { display:block; max-width:100%; max-height:74vh; width:auto; height:auto; border-radius:14px; border:1px solid var(--border-strong); box-shadow:0 20px 44px -16px rgba(0,0,0,.6); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:10px; display:grid; gap:8px; cursor:pointer; }
+    .card:hover, .card.active { border-color:var(--gold); }
+    .card img { width:100%; height:170px; object-fit:cover; object-position:top; border-radius:9px; border:1px solid var(--border); }
+    .card span { font-size:12px; color:var(--muted); text-align:center; }
+  </style>
+</head>
+<body>
+  <header class="header"><div class="header-inner">
+    <div>
+      <h1>Lock-in 0.1.7 — الوضع الحالي للوحة التحكم والتنقل (المرحلة 2 — قبل التعديل)</h1>
+      <p class="sub">19 لقطة شاشة حقيقية · Desktop / iPad / iPhone · العربية RTL / English LTR · السمات الأربع (Night / Day / Dawn / Sunset)</p>
+    </div>
+  </div></header>
+  <main class="main">
+    <nav class="tabs" id="filters">
+      <button data-group="all" class="active">الكل (19)</button>
+      <button data-group="dashboard">Dashboard والسمات الأربع</button>
+      <button data-group="nav">Sidebar وDrawer والتنقل</button>
+      <button data-group="overlays">الإشعارات وقائمة الحساب</button>
+      <button data-group="mobile">iPhone وiPad</button>
+    </nav>
+    <section class="stage">
+      <div class="caption"><strong id="cap-title"></strong><span id="cap-note"></span></div>
+      <div class="shot"><img id="main-img" src="" alt="" /></div>
+    </section>
+    <section class="grid" id="grid"></section>
+  </main>
+  <script>
+    const ITEMS = [
+      { file:"dashboard_desktop_ar_night.png", title:"Dashboard · كمبيوتر · العربية · ليلي (Night)", note:"Rail 88px ضيق + فراغ واسع في بطاقة البداية + تكرار الإشعارات والإعدادات", groups:["all","dashboard","nav"] },
+      { file:"dashboard_desktop_ar_day.png", title:"Dashboard · كمبيوتر · العربية · نهاري (Day)", note:"السمة النهارية (بنفسجي) — بدون خط LockinArabic بعد", groups:["all","dashboard"] },
+      { file:"dashboard_desktop_ar_dawn.png", title:"Dashboard · كمبيوتر · العربية · الفجر (Dawn)", note:"سمة الفجر (تيل دافئ) — لا يمكن الوصول لها من زر Topbar الحالي", groups:["all","dashboard"] },
+      { file:"dashboard_desktop_ar_sunset.png", title:"Dashboard · كمبيوتر · العربية · الغروب (Sunset)", note:"سمة الغروب (وردي توتي) — لا يمكن الوصول لها من زر Topbar الحالي", groups:["all","dashboard"] },
+      { file:"dashboard_desktop_en_night.png", title:"Dashboard · Desktop · English · Night", note:"English LTR layout — 88px rail with 10.5px labels", groups:["all","dashboard"] },
+      { file:"dashboard_desktop_en_day.png", title:"Dashboard · Desktop · English · Day", note:"English LTR Day theme", groups:["all","dashboard"] },
+      { file:"dashboard_ipad_ar_night.png", title:"Dashboard · iPad · العربية · ليلي", note:"مشكلة P0: ظهور زرّي قائمة (☰) في آن واحد (داخل Rail وداخل Topbar!)", groups:["all","dashboard","nav","mobile"] },
+      { file:"dashboard_ipad_en_night.png", title:"Dashboard · iPad · English · Night", note:"P0 duplicate menu triggers on iPad (Rail + Topbar)", groups:["all","dashboard","mobile"] },
+      { file:"dashboard_iphone_ar_night.png", title:"Dashboard · iPhone · العربية · ليلي", note:"مشكلة P0: زر ☰ في Topbar + تبويب المزيد في Bottom Nav + ضغط 4 أعمدة إحصاءات", groups:["all","dashboard","nav","mobile"] },
+      { file:"dashboard_iphone_ar_day.png", title:"Dashboard · iPhone · العربية · نهاري", note:"iPhone Day theme", groups:["all","dashboard","mobile"] },
+      { file:"dashboard_iphone_en_night.png", title:"Dashboard · iPhone · English · Night", note:"iPhone English LTR", groups:["all","dashboard","mobile"] },
+      { file:"drawer_desktop_ar_night.png", title:"الدرج الموسّع · كمبيوتر · العربية", note:"قائمة طويلة (17+ عنصرًا) تكرر الإعدادات والإشعارات وتسجيل الخروج وميزات قريبًا", groups:["all","nav"] },
+      { file:"drawer_iphone_ar_night.png", title:"درج التنقل · iPhone · العربية", note:"نفس القائمة الطويلة مع تكرارات أسفل الشاشة", groups:["all","nav","mobile"] },
+      { file:"materials_hub_desktop_ar_night.png", title:"مركز المواد (HubTabs) · كمبيوتر · العربية", note:"شريط التبويبات الفرعية يعمل بسلاسة، لكن Rail يستهلك خانات للإعدادات/الإشعارات", groups:["all","nav"] },
+      { file:"notifications_popover_desktop_ar_night.png", title:"قائمة الإشعارات · كمبيوتر · العربية", note:"سهم «عرض جميع الإشعارات» لا ينعكس في RTL + حدود بطاقات كثيفة", groups:["all","overlays"] },
+      { file:"notifications_popover_iphone_ar_night.png", title:"قائمة الإشعارات · iPhone · العربية", note:"الـ Popover على الهاتف", groups:["all","overlays","mobile"] },
+      { file:"notifications_page_desktop_ar_night.png", title:"صفحة الإشعارات الكاملة · كمبيوتر · العربية", note:"/notifications — عرض يومي مرتب مع تصفية الكل/غير المقروء", groups:["all","overlays"] },
+      { file:"account_menu_desktop_ar_night.png", title:"قائمة الحساب · كمبيوتر · العربية", note:"رابطان فقط + خروج — تفتقد تبديل اللغة والسمات والاشتراك", groups:["all","overlays"] },
+      { file:"account_menu_iphone_ar_night.png", title:"لوحة الحساب · iPhone · العربية", note:"مشكلة P0: لوحة بارتفاع 844px تحتوي رابطين فقط مع 65% فراغ أسود!", groups:["all","overlays","mobile"] }
+    ];
+    let group = "all";
+    let current = ITEMS[0].file;
+    function render() {
+      const list = ITEMS.filter(i => i.groups.includes(group));
+      const active = list.find(i => i.file === current) || list[0];
+      current = active.file;
+      document.getElementById("cap-title").textContent = active.title;
+      document.getElementById("cap-note").textContent = active.note;
+      const img = document.getElementById("main-img");
+      img.src = "phase2_current_audit/screenshots/" + active.file;
+      img.alt = active.title;
+      const grid = document.getElementById("grid");
+      grid.innerHTML = list.map(i => `<div class="card ${i.file === current ? "active" : ""}" data-file="${i.file}"><img src="phase2_current_audit/screenshots/${i.file}" loading="lazy" alt="${i.title}" /><span>${i.title}</span></div>`).join("");
+      grid.querySelectorAll(".card").forEach(el => el.onclick = () => { current = el.dataset.file; render(); window.scrollTo({ top:0, behavior:"smooth" }); });
+    }
+    document.querySelectorAll("#filters button").forEach(btn => btn.onclick = () => {
+      group = btn.dataset.group;
+      document.querySelectorAll("#filters button").forEach(b => b.classList.toggle("active", b === btn));
+      render();
+    });
+    render();
+  </script>
+</body>
+</html>

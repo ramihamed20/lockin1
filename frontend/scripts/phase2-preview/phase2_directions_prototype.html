@@ -1,0 +1,944 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="night">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lock-in 0.1.7 — نماذج المرحلة الثانية التفاعلية (3 اتجاهات بصرية)</title>
+  <style>
+    /* =====================================================================
+       Lock-in 0.1.7 Exact 4-Theme Design Tokens (from tokens.css)
+       ===================================================================== */
+    :root, :root[data-theme="night"] {
+      color-scheme: dark;
+      --bg: #080a10; --surface: #13161f; --surface-2: #1c202c; --surface-3: #262b3a;
+      --border: rgba(255,255,255,0.09); --border-strong: rgba(255,255,255,0.18);
+      --text: #f2f4f8; --muted: #a6afc2; --soft: #7f899e;
+      --accent: #f1c04f; --accent-hover: #f6cd6c; --accent-soft: rgba(241,192,79,0.13);
+      --accent-border: rgba(241,192,79,0.34); --accent-text: #f4c95f; --on-accent: #181305;
+      --success: #45cf8f; --success-soft: rgba(69,207,143,0.13);
+      --warning: #f0a54a; --warning-soft: rgba(240,165,74,0.14);
+      --danger: #f27272; --danger-soft: rgba(242,114,114,0.13);
+      --info: #72a8ff; --info-soft: rgba(114,168,255,0.13);
+      --shadow-float: 0 0 0 1px rgba(255,255,255,0.07), 0 18px 42px rgba(0,0,0,0.52);
+      --glass: rgba(19,22,31,0.84);
+    }
+    :root[data-theme="day"] {
+      color-scheme: light;
+      --bg: #f3f4f8; --surface: #ffffff; --surface-2: #f1f2f6; --surface-3: #e6e8f0;
+      --border: rgba(15,23,42,0.09); --border-strong: rgba(15,23,42,0.18);
+      --text: #131722; --muted: #525b6d; --soft: #70798c;
+      --accent: #5b4bd6; --accent-hover: #4c3dc2; --accent-soft: #efedfc;
+      --accent-border: #cbc5f3; --accent-text: #4a3bbf; --on-accent: #ffffff;
+      --success: #1d8a57; --success-soft: #e5f5ed;
+      --warning: #b4630b; --warning-soft: #fcf1e2;
+      --danger: #c73b3b; --danger-soft: #fcebeb;
+      --info: #2a64c7; --info-soft: #e8effb;
+      --shadow-float: 0 0 0 1px rgba(15,23,42,0.07), 0 16px 38px rgba(15,23,42,0.12);
+      --glass: rgba(255,255,255,0.86);
+    }
+    :root[data-theme="dawn"] {
+      color-scheme: light;
+      --bg: #f4f3ef; --surface: #ffffff; --surface-2: #f1efe9; --surface-3: #e7e5dd;
+      --border: rgba(24,32,28,0.09); --border-strong: rgba(24,32,28,0.18);
+      --text: #141a19; --muted: #505b59; --soft: #6e7876;
+      --accent: #1f7a78; --accent-hover: #186664; --accent-soft: #e4f2f1;
+      --accent-border: #b9dcda; --accent-text: #186563; --on-accent: #ffffff;
+      --success: #1d8a57; --success-soft: #e5f5ed;
+      --warning: #b4630b; --warning-soft: #fcf1e2;
+      --danger: #c73b3b; --danger-soft: #fcebeb;
+      --info: #2a64c7; --info-soft: #e8effb;
+      --shadow-float: 0 0 0 1px rgba(24,32,28,0.07), 0 16px 38px rgba(24,32,28,0.11);
+      --glass: rgba(255,255,255,0.88);
+    }
+    :root[data-theme="sunset"] {
+      color-scheme: light;
+      --bg: #f6f2f3; --surface: #ffffff; --surface-2: #f3eded; --surface-3: #eae2e3;
+      --border: rgba(34,18,26,0.09); --border-strong: rgba(34,18,26,0.18);
+      --text: #1b1318; --muted: #5f525a; --soft: #7d6f77;
+      --accent: #a8356f; --accent-hover: #8f2a5d; --accent-soft: #f8e9f0;
+      --accent-border: #e6bfd3; --accent-text: #8f2b5d; --on-accent: #ffffff;
+      --success: #1d8a57; --success-soft: #e5f5ed;
+      --warning: #b4630b; --warning-soft: #fcf1e2;
+      --danger: #c73b3b; --danger-soft: #fcebeb;
+      --info: #2a64c7; --info-soft: #e8effb;
+      --shadow-float: 0 0 0 1px rgba(34,18,26,0.07), 0 16px 38px rgba(34,18,26,0.11);
+      --glass: rgba(255,255,255,0.88);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, Roboto, sans-serif;
+      background: #05070b;
+      color: #f2f4f8;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input { font-family: inherit; }
+
+    /* ---- Prototype Controls Chrome (hidden in ?embed=1 screenshot mode) ---- */
+    .proto-bar {
+      position: sticky; top: 0; z-index: 100;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 18px;
+      background: rgba(8,10,16,0.94); backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    body.is-embed .proto-bar, body.is-embed .proto-meta { display: none !important; }
+    body.is-embed { background: var(--bg); }
+    body.is-embed .stage-wrap { padding: 0; min-height: 100vh; }
+    body.is-embed .device-frame { border: 0; border-radius: 0; box-shadow: none; width: 100% !important; height: 100vh !important; max-width: none !important; }
+
+    .proto-title { display: flex; align-items: center; gap: 10px; }
+    .proto-title strong { font-size: 14px; font-weight: 650; color: #f2f4f8; }
+    .proto-title span { font-size: 12px; color: #98a2b3; }
+    .proto-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .seg {
+      display: inline-flex; padding: 3px; gap: 2px;
+      background: #13161f; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px;
+    }
+    .seg button {
+      border: 0; background: transparent; color: #98a2b3; font-size: 12px; font-weight: 600;
+      padding: 6px 10px; border-radius: 7px; cursor: pointer; transition: 140ms ease;
+    }
+    .seg button.active { background: #f1c04f; color: #181305; }
+    .seg button:hover:not(.active) { color: #f2f4f8; }
+
+    .proto-meta {
+      max-width: 1440px; margin: 12px auto 0; padding: 0 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 12.5px; color: #aeb7c7;
+    }
+    .proto-meta .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .proto-pill {
+      padding: 4px 10px; border-radius: 999px;
+      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+      color: #e4e8f0; font-size: 12px;
+    }
+
+    /* ---- Device Stage ---- */
+    .stage-wrap {
+      display: flex; justify-content: center; align-items: flex-start;
+      padding: 16px 18px 36px; min-height: calc(100vh - 104px);
+    }
+    .device-frame {
+      position: relative;
+      background: var(--bg); color: var(--text);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 20px; overflow: hidden;
+      box-shadow: 0 28px 70px rgba(0,0,0,0.65);
+      transition: width 220ms ease, height 220ms ease, background 180ms ease;
+      display: flex; flex-direction: column;
+    }
+    .device-frame[data-device="desktop"] { width: min(1440px, 100%); height: 860px; }
+    .device-frame[data-device="ipad"] { width: 820px; max-width: 100%; height: 1040px; }
+    .device-frame[data-device="iphone"] { width: 390px; max-width: 100%; height: 844px; border-radius: 32px; }
+
+    /* =====================================================================
+       App Shell Architecture (Shared Foundation across all 3 Directions)
+       ===================================================================== */
+    .app {
+      position: relative; flex: 1; min-height: 0;
+      display: grid; grid-template-columns: var(--sb-w, 240px) minmax(0, 1fr);
+      background: var(--bg); color: var(--text);
+      overflow: hidden;
+    }
+    .device-frame[data-device="ipad"] .app { --sb-w: 80px; }
+    .device-frame[data-device="iphone"] .app { grid-template-columns: minmax(0, 1fr); }
+    .app.is-collapsed { --sb-w: 76px; }
+
+    /* ---- Sidebar ---- */
+    .sb {
+      display: flex; flex-direction: column; gap: 12px;
+      background: var(--surface);
+      border-inline-end: 1px solid var(--border);
+      padding: 14px 12px; overflow-y: auto; scrollbar-width: none;
+    }
+    .device-frame[data-device="iphone"] .sb { display: none; }
+    .sb-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      min-height: 40px; padding: 0 4px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .brand-mark {
+      width: 32px; height: 32px; border-radius: 9px; flex: 0 0 auto;
+      background: var(--text); color: var(--bg);
+      display: grid; place-items: center; font-weight: 800; font-size: 14px; letter-spacing: -0.04em;
+    }
+    .brand-name { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
+    .sb-toggle {
+      width: 32px; height: 32px; border-radius: 8px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+    }
+    .sb-toggle:hover { background: var(--surface-2); color: var(--text); }
+
+    .sb-group { display: grid; gap: 3px; }
+    .sb-label {
+      font-size: 11px; font-weight: 650; color: var(--soft);
+      padding: 6px 10px 3px; letter-spacing: 0.02em;
+    }
+    .sb-item {
+      display: flex; align-items: center; gap: 10px;
+      min-height: 40px; padding: 0 10px; border-radius: 10px;
+      border: 0; background: transparent; color: var(--muted);
+      font-size: 13.5px; font-weight: 550; cursor: pointer; text-align: start;
+      transition: 140ms ease; position: relative;
+    }
+    .sb-item:hover { background: var(--surface-2); color: var(--text); }
+    .sb-item.active { background: var(--accent-soft); color: var(--accent-text); font-weight: 650; }
+    .sb-item .badge {
+      margin-inline-start: auto; font-size: 11px; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent-text);
+    }
+    .sb-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+    .sb-foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border); display: grid; gap: 6px; }
+    .sb-subject-pill {
+      display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px;
+      font-size: 12.5px; color: var(--muted); cursor: pointer;
+    }
+    .sb-subject-pill:hover { background: var(--surface-2); color: var(--text); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+
+    /* Collapsed / iPad Rail Mode */
+    .device-frame[data-device="ipad"] .sb,
+    .app.is-collapsed .sb { padding: 12px 8px; align-items: center; }
+    .device-frame[data-device="ipad"] .sb-head,
+    .app.is-collapsed .sb-head { flex-direction: column; gap: 8px; }
+    .device-frame[data-device="ipad"] .brand-name,
+    .app.is-collapsed .brand-name,
+    .device-frame[data-device="ipad"] .sb-label,
+    .app.is-collapsed .sb-label,
+    .device-frame[data-device="ipad"] .sb-item .badge,
+    .app.is-collapsed .sb-item .badge,
+    .device-frame[data-device="ipad"] .sb-subjects,
+    .app.is-collapsed .sb-subjects { display: none; }
+    .device-frame[data-device="ipad"] .sb-item,
+    .app.is-collapsed .sb-item {
+      flex-direction: column; justify-content: center; gap: 3px;
+      width: 60px; min-height: 52px; padding: 6px 4px; font-size: 10.5px; text-align: center;
+    }
+
+    /* ---- Main Column + Topbar ---- */
+    .main-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .topbar {
+      flex: 0 0 auto; height: 60px; padding: 0 20px;
+      display: flex; align-items: center; gap: 12px;
+      background: var(--glass); backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      position: relative; z-index: 15;
+    }
+    .device-frame[data-device="iphone"] .topbar { padding: 0 14px; height: 56px; }
+    .tb-title { display: flex; flex-direction: column; min-width: 0; }
+    .tb-title strong { font-size: 15.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tb-title span { font-size: 11.5px; color: var(--muted); }
+    .device-frame[data-device="iphone"] .tb-title span { display: none; }
+
+    .tb-search {
+      margin-inline: auto; width: clamp(220px, 34%, 400px); height: 38px;
+      display: flex; align-items: center; gap: 8px; padding: 0 12px;
+      border-radius: 11px; background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--muted); font-size: 13px; cursor: pointer;
+    }
+    .tb-search kbd {
+      margin-inline-start: auto; font-size: 11px; padding: 2px 6px; border-radius: 6px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--soft);
+    }
+    .device-frame[data-device="iphone"] .tb-search { display: none; }
+    .tb-actions { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+    .device-frame[data-device="desktop"] .tb-actions,
+    .device-frame[data-device="ipad"] .tb-actions { margin-inline-start: 0; }
+    .icon-btn {
+      width: 38px; height: 38px; border-radius: 10px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); cursor: pointer;
+      display: grid; place-items: center; position: relative; transition: 140ms ease;
+    }
+    .icon-btn:hover { background: var(--surface-2); color: var(--text); }
+    .icon-btn.only-phone { display: none; }
+    .device-frame[data-device="iphone"] .icon-btn.only-phone { display: grid; }
+    .notif-badge {
+      position: absolute; top: 4px; inset-inline-end: 4px; min-width: 16px; height: 16px;
+      padding: 0 4px; border-radius: 999px; background: var(--accent); color: var(--on-accent);
+      font-size: 10px; font-weight: 800; display: grid; place-items: center;
+    }
+    .avatar-btn {
+      width: 36px; height: 36px; border-radius: 999px; border: 2px solid var(--accent-border);
+      background: var(--accent-soft); color: var(--accent-text); font-weight: 700; font-size: 13px;
+      cursor: pointer; display: grid; place-items: center;
+    }
+
+    /* ---- Scrollable Content Canvas ---- */
+    .canvas {
+      flex: 1; min-height: 0; overflow-y: auto;
+      padding: 20px 24px 32px;
+    }
+    .device-frame[data-device="ipad"] .canvas { padding: 18px 20px 28px; }
+    .device-frame[data-device="iphone"] .canvas { padding: 14px 14px 86px; }
+    .container { max-width: 1120px; margin: 0 auto; display: grid; gap: 16px; }
+
+    /* ---- Mobile Bottom Nav (Clean 4+1, ZERO duplicate topbar hamburger!) ---- */
+    .bottom-nav {
+      display: none;
+      position: absolute; inset-inline: 0; bottom: 0; z-index: 20;
+      height: 68px; padding: 6px 8px 10px;
+      background: var(--glass); backdrop-filter: blur(18px);
+      border-top: 1px solid var(--border);
+      grid-template-columns: repeat(5, 1fr); gap: 2px;
+    }
+    .device-frame[data-device="iphone"] .bottom-nav { display: grid; }
+    .bn-item {
+      border: 0; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      font-size: 10.5px; font-weight: 600; border-radius: 10px; cursor: pointer;
+    }
+    .bn-item.active { color: var(--accent-text); }
+
+    /* ---- Shared UI Primitives ---- */
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 18px 20px;
+    }
+    .device-frame[data-device="iphone"] .card { padding: 15px 16px; border-radius: 16px; }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .card-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
+    .card-link { font-size: 12.5px; font-weight: 600; color: var(--accent-text); background: none; border: 0; cursor: pointer; padding: 0; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 42px; padding: 0 18px; border-radius: 12px; border: 1px solid transparent;
+      font-size: 13.5px; font-weight: 650; cursor: pointer; transition: 140ms ease;
+    }
+    .btn-primary { background: var(--accent); color: var(--on-accent); }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-soft { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    .btn-soft:hover { background: var(--surface-3); }
+    .btn-sm { min-height: 34px; padding: 0 12px; font-size: 12.5px; border-radius: 9px; }
+    .tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 650;
+      background: var(--accent-soft); color: var(--accent-text);
+    }
+    .tag.ok { background: var(--success-soft); color: var(--success); }
+    .tag.warn { background: var(--warning-soft); color: var(--warning); }
+    .tag.info { background: var(--info-soft); color: var(--info); }
+    .meter { height: 6px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+    .meter > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+
+    /* =====================================================================
+       Direction-Specific Layouts
+       ===================================================================== */
+    /* Direction 1: Minimal UI */
+    .dir-minimal .container { max-width: 920px; gap: 18px; }
+    .min-hero {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px;
+      padding: 24px;
+    }
+    .min-hero-copy { flex: 1; min-width: 240px; display: grid; gap: 8px; }
+    .min-hero-copy h1 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+    .min-hero-copy p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .min-kpis {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+    }
+    .device-frame[data-device="iphone"] .min-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-tile {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 13px 15px; display: grid; gap: 4px;
+    }
+    .kpi-tile strong { font-size: 20px; font-weight: 750; font-variant-numeric: tabular-nums; }
+    .kpi-tile span { font-size: 12px; color: var(--muted); }
+    .two-col { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; }
+    .device-frame[data-device="ipad"] .two-col,
+    .device-frame[data-device="iphone"] .two-col { grid-template-columns: minmax(0, 1fr); }
+
+    /* Direction 2: Modern Study Workspace */
+    .dir-workspace .container { max-width: 1180px; gap: 14px; }
+    .ws-quickbar {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+    }
+    .device-frame[data-device="iphone"] .ws-quickbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ws-tool {
+      display: flex; align-items: center; gap: 11px; padding: 12px 14px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      color: var(--text); cursor: pointer; text-align: start; transition: 140ms ease;
+    }
+    .ws-tool:hover { border-color: var(--accent-border); background: var(--surface-2); }
+    .ws-tool-ico {
+      width: 36px; height: 36px; border-radius: 10px; flex: 0 0 auto;
+      background: var(--accent-soft); color: var(--accent-text); display: grid; place-items: center;
+    }
+    .ws-tool strong { display: block; font-size: 13.5px; font-weight: 650; }
+    .ws-tool small { display: block; font-size: 11.5px; color: var(--muted); }
+    .ws-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(290px, 0.95fr); gap: 16px; align-items: start; }
+    .device-frame[data-device="ipad"] .ws-grid,
+    .device-frame[data-device="iphone"] .ws-grid { grid-template-columns: minmax(0, 1fr); }
+    .ws-col { display: grid; gap: 14px; }
+
+    /* Direction 3: Personalized Learning Dashboard */
+    .dir-personalized .container { max-width: 1120px; gap: 16px; }
+    .coach-hero {
+      background: linear-gradient(135deg, var(--accent-soft), var(--surface) 62%);
+      border: 1px solid var(--accent-border); border-radius: 20px; padding: 22px;
+      display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(220px, 0.8fr); gap: 18px; align-items: center;
+    }
+    .device-frame[data-device="iphone"] .coach-hero { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .coach-goal-box {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px 16px; display: grid; gap: 10px;
+    }
+    .subject-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .device-frame[data-device="iphone"] .subject-grid { grid-template-columns: minmax(0, 1fr); }
+    .subj-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 15px;
+      padding: 14px 16px; display: grid; gap: 8px;
+    }
+    .subj-card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .subj-card strong { font-size: 13.5px; }
+    .subj-card small { font-size: 12px; color: var(--muted); }
+
+    /* Lists & Rows */
+    .list { display: grid; }
+    .row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 11px 0; border-bottom: 1px solid var(--border);
+    }
+    .row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .row:first-child { padding-top: 0; }
+    .row-copy { min-width: 0; flex: 1; }
+    .row-copy strong { display: block; font-size: 13.5px; font-weight: 600; }
+    .row-copy small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .starmo-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 16px; border-radius: 14px;
+      background: var(--surface); border: 1px solid var(--accent-border);
+    }
+    .starmo-copy { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 200px; font-size: 13px; }
+    .task-check {
+      width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid var(--border-strong);
+      flex: 0 0 auto; display: grid; place-items: center;
+    }
+    .task-check.done { background: var(--success); border-color: var(--success); color: #fff; }
+
+    /* ---- Interactive Overlays (4-Theme Picker, Notifications, Account Popover/Sheet) ---- */
+    .overlay-backdrop {
+      position: absolute; inset: 0; z-index: 30;
+      background: rgba(5,7,12,0.45); display: none;
+    }
+    .overlay-backdrop.open { display: block; }
+    .popover {
+      position: absolute; top: 64px; inset-inline-end: 18px; z-index: 35;
+      width: 310px; max-width: calc(100% - 24px);
+      background: var(--surface); border: 1px solid var(--border-strong);
+      border-radius: 16px; padding: 14px; box-shadow: var(--shadow-float);
+      display: none;
+    }
+    .popover.open { display: grid; gap: 10px; }
+    .device-frame[data-device="iphone"] .popover.is-sheet {
+      top: auto; bottom: 0; inset-inline: 0; width: 100%; max-width: 100%;
+      border-radius: 22px 22px 0 0; padding: 14px 18px 24px;
+    }
+    .sheet-handle { width: 38px; height: 4px; border-radius: 999px; background: var(--border-strong); margin: 0 auto 6px; display: none; }
+    .device-frame[data-device="iphone"] .popover.is-sheet .sheet-handle { display: block; }
+    .theme-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .theme-opt {
+      display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      font-size: 12.5px; font-weight: 600; cursor: pointer;
+    }
+    .theme-opt.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+    .swatch { width: 14px; height: 14px; border-radius: 50%; flex: 0 0 auto; }
+    .menu-link {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; border-radius: 10px; border: 0; background: transparent;
+      color: var(--text); font-size: 13.5px; font-weight: 550; cursor: pointer; width: 100%;
+    }
+    .menu-link:hover { background: var(--surface-2); }
+    .menu-link.danger { color: var(--danger); }
+    [dir="rtl"] .flip-rtl { transform: scaleX(-1); display: inline-block; }
+  </style>
+</head>
+<body>
+  <header class="proto-bar">
+    <div class="proto-title">
+      <strong>Lock-in 0.1.7 — نماذج المرحلة الثانية (Interactive Prototype)</strong>
+      <span>قارن الاتجاهات الثلاثة مباشرة عبر الأجهزة والسمات واللغتين</span>
+    </div>
+    <div class="proto-controls">
+      <div class="seg" id="ctrl-dir">
+        <button data-v="minimal" class="active">1. Minimal UI</button>
+        <button data-v="workspace">2. Modern Workspace</button>
+        <button data-v="personalized">3. Personalized Coach</button>
+      </div>
+      <div class="seg" id="ctrl-device">
+        <button data-v="desktop" class="active">Desktop</button>
+        <button data-v="ipad">iPad</button>
+        <button data-v="iphone">iPhone</button>
+      </div>
+      <div class="seg" id="ctrl-locale">
+        <button data-v="ar" class="active">العربية</button>
+        <button data-v="en">English</button>
+      </div>
+      <div class="seg" id="ctrl-theme">
+        <button data-v="night" class="active">Night</button>
+        <button data-v="day">Day</button>
+        <button data-v="dawn">Dawn</button>
+        <button data-v="sunset">Sunset</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="proto-meta" id="proto-meta"></div>
+
+  <main class="stage-wrap">
+    <div class="device-frame" id="frame" data-device="desktop">
+      <div class="app" id="app-root"></div>
+    </div>
+  </main>
+
+  <script>
+    const qs = new URLSearchParams(location.search);
+    const state = {
+      dir: qs.get("dir") || "minimal",
+      device: qs.get("device") || "desktop",
+      locale: qs.get("locale") || "ar",
+      theme: qs.get("theme") || "night",
+      collapsed: false,
+      overlay: null // 'theme' | 'notif' | 'account' | null
+    };
+    if (qs.get("embed") === "1") document.body.classList.add("is-embed");
+
+    const COPY = {
+      ar: {
+        greeting: "مساء الخير، رامي",
+        subtitle: "طب الأسنان · السنة الثانية · الثلاثاء 22 ديسمبر",
+        search: "ابحث في المواد، الشيتات، الأسئلة…",
+        navStudy: "الدراسة", navTools: "الأدوات والتقدم", navSubjects: "موادي النشطة",
+        home: "الرئيسية", materials: "المواد", questions: "الأسئلة", review: "المراجعة",
+        studyPlan: "خطة الدراسة", paper: "مساحة الورق", progress: "التقدم", bookmarks: "المحفوظات",
+        store: "المتجر", more: "المزيد",
+        resumeEyebrow: "آخر شيت مفتوح · تشريح الرأس والرقبة",
+        sheetTitle: "الأعصاب القحفية V وVII — المسارات السريرية",
+        sheetMeta: "صفحة 11 من 18 · 61% مكتمل",
+        resumeCta: "تابع الدراسة الآن",
+        starmoBadge: "Starmo الذكي",
+        starmoText: "رصدنا خطأً متكررًا في «تغذية العصب السابع» — حزمة تثبيت سريعة من 5 أسئلة جاهزة.",
+        starmoCta: "ابدأ التثبيت (3 د)",
+        kpiLevel: "المستوى 6", kpiXp: "320 / 500 XP", kpiStreak: "سلسلة الدراسة", kpiDays: "9 أيام",
+        kpiDue: "مستحق للمراجعة", kpiCompleted: "شيتات مكتملة",
+        todayPlan: "خطة اليوم (Study Plan 3.0)", openPlan: "فتح الخطة",
+        t1: "إكمال شيت 04 — تشريح الرأس والرقبة", t1m: "25 دقيقة · قيد التقدم",
+        t2: "مراجعة 7 أسئلة مستحقة اليوم", t2m: "10 دقائق · أولوية عالية",
+        t3: "قراءة شيت 02 — أنسجة الفم", t3m: "تم الإنجاز",
+        mistakesTitle: "أولويات المراجعة اليوم", startDaily: "ابدأ المراجعة اليومية",
+        m1: "أي فرع من العصب الوجهي يغذي التذوق في الثلثين الأماميين للسان؟", m1s: "تشريح الرأس والرقبة",
+        m2: "ما السمة النسيجية التي تميّز الخط الولادي في المينا؟", m2s: "أنسجة الفم",
+        recentTitle: "آخر الشيتات", openAll: "كل المواد",
+        r1: "شيت 02 · تخلّق المينا والخطوط النمائية", r1s: "أنسجة الفم · 43%",
+        r2: "شيت 01 · إفراز الغدد اللعابية والتحكم الذاتي", r2s: "فسيولوجيا الفم · 75%",
+        groupTitle: "مجموعتي (جدول اليوم)", groupMeta: "المجموعة B · محاضرة التشريح 10:00 — قاعة 3",
+        coachBadge: "تركيز اليوم المخصّص",
+        coachTitle: "أكمل شيت الأعصاب القحفية ثم راجع 7 أخطاء مستحقة",
+        coachSub: "بناءً على خطتك اليومية ونشاطك الفعلي — متبقٍ 35 دقيقة لإنجاز هدف اليوم.",
+        goalTitle: "هدف اليوم الدراسي", goalVal: "65% مكتمل",
+        subjectsTitle: "تقدّمك في المواد",
+        s1: "تشريح الرأس والرقبة", s1m: "5 / 12 شيت · 42%",
+        s2: "أنسجة الفم", s2m: "6 / 10 شيت · 60%",
+        s3: "فسيولوجيا الفم", s3m: "3 / 8 شيت · 38%",
+        qMaterials: "المواد والشيتات", qMaterialsSub: "3 مواد نشطة",
+        qQuestions: "بنك الأسئلة", qQuestionsSub: "تدريب سريع",
+        qPlan: "خطة الدراسة", qPlanSub: "مهمتان اليوم",
+        qPaper: "مساحة الورق", qPaperSub: "ملخصاتك وملاحظاتك",
+        themesTitle: "اختر السمة", thNight: "الليل", thDay: "النهار", thDawn: "الفجر", thSunset: "الغروب",
+        notifTitle: "الإشعارات", markAll: "تحديد الكل كمقروء", viewAll: "عرض جميع الإشعارات",
+        n1t: "مراجعة اليوم جاهزة", n1b: "لديك 7 أسئلة مستحقة في تشريح الرأس والرقبة.",
+        n2t: "شيت جديد متاح", n2b: "أنسجة الفم — شيت 07 أُضيف لمقررك.",
+        profile: "ملفي الشخصي", settings: "الإعدادات", sub: "الاشتراك والوصول", langSwitch: "اللغة: English", logout: "تسجيل الخروج",
+        metaMinimal: ["التركيز: هدوء بصري كامل", "النقرات لخطة الدراسة: 1", "السمات الأربع: نقرة من Topbar", "لا تكرار للأزرار"],
+        metaWorkspace: ["التركيز: سرعة الوصول لأدوات الدراسة", "شريط أدوات سريع (1 نقرة)", "عمود جانبي لخطة اليوم + المجموعات", "شجرة المواد في Sidebar"],
+        metaPersonalized: ["التركيز: توجيه يومي ذكي ببياناتك الفعلية", "دمج Study Plan 3.0 + Starmo + Review", "بطاقات إتقان المواد", "هدف يومي حي"]
+      },
+      en: {
+        greeting: "Good evening, Rami",
+        subtitle: "Dentistry · Year 2 · Tue Dec 22",
+        search: "Search subjects, sheets, questions…",
+        navStudy: "Study", navTools: "Tools & Progress", navSubjects: "Active Subjects",
+        home: "Home", materials: "Materials", questions: "Questions", review: "Review",
+        studyPlan: "Study Plan", paper: "Paper Space", progress: "Progress", bookmarks: "Bookmarks",
+        store: "Store", more: "More",
+        resumeEyebrow: "Last opened sheet · Head & Neck Anatomy",
+        sheetTitle: "Cranial Nerves V & VII — Clinical Pathways",
+        sheetMeta: "Page 11 of 18 · 61% complete",
+        resumeCta: "Resume studying",
+        starmoBadge: "Starmo Insight",
+        starmoText: "Repeated miss detected on Facial Nerve innervation — a 5-question reinforcement drill is ready.",
+        starmoCta: "Start drill (3m)",
+        kpiLevel: "Level 6", kpiXp: "320 / 500 XP", kpiStreak: "Study Streak", kpiDays: "9 days",
+        kpiDue: "Due for Review", kpiCompleted: "Sheets Completed",
+        todayPlan: "Today's Study Plan (v3)", openPlan: "Open Plan",
+        t1: "Finish Sheet 04 — Head & Neck Anatomy", t1m: "25 min · In progress",
+        t2: "Clear 7 due review questions", t2m: "10 min · High priority",
+        t3: "Read Sheet 02 — Oral Histology", t3m: "Completed",
+        mistakesTitle: "Due Review Queue", startDaily: "Start Daily Review",
+        m1: "Which branch of the facial nerve supplies taste to the anterior two-thirds of the tongue?", m1s: "Head & Neck Anatomy",
+        m2: "What histological feature marks the neonatal line in primary enamel?", m2s: "Oral Histology",
+        recentTitle: "Recent Sheets", openAll: "All Materials",
+        r1: "Sheet 02 · Amelogenesis & Incremental Lines", r1s: "Oral Histology · 43%",
+        r2: "Sheet 01 · Salivary Secretion & Autonomic Control", r2s: "Oral Physiology · 75%",
+        groupTitle: "My Group (Today)", groupMeta: "Group B · Anatomy Lecture 10:00 — Hall 3",
+        coachBadge: "Personalized Daily Focus",
+        coachTitle: "Finish Cranial Nerves sheet, then clear 7 due reviews",
+        coachSub: "Built from your live Study Plan & Review Bank — 35 min left to hit today's goal.",
+        goalTitle: "Today's Study Goal", goalVal: "65% complete",
+        subjectsTitle: "Subject Progress",
+        s1: "Head & Neck Anatomy", s1m: "5 / 12 sheets · 42%",
+        s2: "Oral Histology", s2m: "6 / 10 sheets · 60%",
+        s3: "Oral Physiology", s3m: "3 / 8 sheets · 38%",
+        qMaterials: "Materials & Sheets", qMaterialsSub: "3 active subjects",
+        qQuestions: "Question Bank", qQuestionsSub: "Quick practice",
+        qPlan: "Study Plan", qPlanSub: "2 tasks today",
+        qPaper: "Paper Workspace", qPaperSub: "Notes & summaries",
+        themesTitle: "Appearance", thNight: "Night", thDay: "Day", thDawn: "Dawn", thSunset: "Sunset",
+        notifTitle: "Notifications", markAll: "Mark all read", viewAll: "View all notifications",
+        n1t: "Daily review ready", n1b: "7 questions due in Head & Neck Anatomy.",
+        n2t: "New sheet published", n2b: "Oral Histology — Sheet 07 is now live.",
+        profile: "My Profile", settings: "Settings", sub: "Subscription & Access", langSwitch: "اللغة: العربية", logout: "Sign out",
+        metaMinimal: ["Focus: Calm, zero-clutter canvas", "Clicks to Study Plan: 1", "All 4 Themes in Topbar", "Zero duplicate menus"],
+        metaWorkspace: ["Focus: High-velocity study workspace", "1-click Quick Study Launchpad", "Live Today's Plan + Group rail", "Subject quick-tree in Sidebar"],
+        metaPersonalized: ["Focus: Adaptive daily learning coach", "Unifies Study Plan 3.0 + Starmo + Review", "Subject mastery progress cards", "Live daily goal tracker"]
+      }
+    };
+
+    const ICO = {
+      home: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>`,
+      book: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 5.5A2.5 2.5 0 0 1 4.5 3H12v18H4.5A2.5 2.5 0 0 1 2 18.5z"/><path d="M22 5.5A2.5 2.5 0 0 0 19.5 3H12v18h7.5a2.5 2.5 0 0 0 2.5-2.5z"/></svg>`,
+      help: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/></svg>`,
+      target: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>`,
+      cal: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>`,
+      file: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>`,
+      chart: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>`,
+      bookmark: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-6-4-6 4z"/></svg>`,
+      bag: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7h12l1 14H5z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/></svg>`,
+      search: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`,
+      palette: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1" fill="currentColor"/><circle cx="15" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="15" r="1" fill="currentColor"/></svg>`,
+      bell: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>`,
+      spark: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/></svg>`,
+      sidebar: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>`,
+      chev: `<svg class="flip-rtl" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>`,
+      check: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>`
+    };
+
+    function renderBody(c) {
+      if (state.dir === "minimal") {
+        return `
+          <div class="container">
+            <section class="card min-hero">
+              <div class="min-hero-copy">
+                <span class="tag">${c.resumeEyebrow}</span>
+                <h1>${c.sheetTitle}</h1>
+                <p>${c.sheetMeta}</p>
+                <div class="meter" style="max-width:340px;margin-top:4px"><i style="width:61%"></i></div>
+              </div>
+              <button class="btn btn-primary">${c.resumeCta} ${ICO.chev}</button>
+            </section>
+
+            <section class="starmo-bar">
+              <div class="starmo-copy"><span class="tag">${ICO.spark} ${c.starmoBadge}</span><span>${c.starmoText}</span></div>
+              <button class="btn btn-soft btn-sm">${c.starmoCta}</button>
+            </section>
+
+            <section class="min-kpis">
+              <div class="kpi-tile"><strong>${c.kpiLevel}</strong><span>${c.kpiXp}</span></div>
+              <div class="kpi-tile"><strong>${c.kpiDays}</strong><span>${c.kpiStreak}</span></div>
+              <div class="kpi-tile"><strong style="color:var(--accent-text)">7</strong><span>${c.kpiDue}</span></div>
+              <div class="kpi-tile"><strong>14</strong><span>${c.kpiCompleted}</span></div>
+            </section>
+
+            <section class="two-col">
+              <article class="card">
+                <div class="card-head"><h2>${c.mistakesTitle}</h2><button class="card-link">${c.startDaily}</button></div>
+                <div class="list">
+                  <div class="row"><div class="row-copy"><strong>${c.m1}</strong><small>${c.m1s}</small></div>${ICO.chev}</div>
+                  <div class="row"><div class="row-copy"><strong>${c.m2}</strong><small>${c.m2s}</small></div>${ICO.chev}</div>
+                </div>
+              </article>
+              <article class="card">
+                <div class="card-head"><h2>${c.recentTitle}</h2><button class="card-link">${c.openAll}</button></div>
+                <div class="list">
+                  <div class="row"><div class="row-copy"><strong>${c.r1}</strong><small>${c.r1s}</small></div>${ICO.chev}</div>
+                  <div class="row"><div class="row-copy"><strong>${c.r2}</strong><small>${c.r2s}</small></div>${ICO.chev}</div>
+                </div>
+              </article>
+            </section>
+          </div>`;
+      }
+
+      if (state.dir === "workspace") {
+        return `
+          <div class="container">
+            <section class="ws-quickbar">
+              <button class="ws-tool"><span class="ws-tool-ico">${ICO.book}</span><span><strong>${c.qMaterials}</strong><small>${c.qMaterialsSub}</small></span></button>
+              <button class="ws-tool"><span class="ws-tool-ico">${ICO.help}</span><span><strong>${c.qQuestions}</strong><small>${c.qQuestionsSub}</small></span></button>
+              <button class="ws-tool"><span class="ws-tool-ico">${ICO.cal}</span><span><strong>${c.qPlan}</strong><small>${c.qPlanSub}</small></span></button>
+              <button class="ws-tool"><span class="ws-tool-ico">${ICO.file}</span><span><strong>${c.qPaper}</strong><small>${c.qPaperSub}</small></span></button>
+            </section>
+
+            <section class="ws-grid">
+              <div class="ws-col">
+                <article class="card min-hero" style="padding:20px">
+                  <div class="min-hero-copy">
+                    <span class="tag">${c.resumeEyebrow}</span>
+                    <h1 style="font-size:19px">${c.sheetTitle}</h1>
+                    <p>${c.sheetMeta}</p>
+                    <div class="meter" style="max-width:300px"><i style="width:61%"></i></div>
+                  </div>
+                  <button class="btn btn-primary">${c.resumeCta} ${ICO.chev}</button>
+                </article>
+
+                <article class="card">
+                  <div class="card-head"><h2>${c.mistakesTitle}</h2><button class="btn btn-soft btn-sm">${c.startDaily}</button></div>
+                  <div class="list">
+                    <div class="row"><div class="row-copy"><strong>${c.m1}</strong><small>${c.m1s}</small></div>${ICO.chev}</div>
+                    <div class="row"><div class="row-copy"><strong>${c.m2}</strong><small>${c.m2s}</small></div>${ICO.chev}</div>
+                  </div>
+                </article>
+
+                <article class="card">
+                  <div class="card-head"><h2>${c.recentTitle}</h2><button class="card-link">${c.openAll}</button></div>
+                  <div class="list">
+                    <div class="row"><div class="row-copy"><strong>${c.r1}</strong><small>${c.r1s}</small></div>${ICO.chev}</div>
+                    <div class="row"><div class="row-copy"><strong>${c.r2}</strong><small>${c.r2s}</small></div>${ICO.chev}</div>
+                  </div>
+                </article>
+              </div>
+
+              <div class="ws-col">
+                <article class="card">
+                  <div class="card-head"><h2>${c.todayPlan}</h2><button class="card-link">${c.openPlan}</button></div>
+                  <div class="list">
+                    <div class="row"><span class="task-check"></span><div class="row-copy"><strong>${c.t1}</strong><small>${c.t1m}</small></div></div>
+                    <div class="row"><span class="task-check"></span><div class="row-copy"><strong>${c.t2}</strong><small>${c.t2m}</small></div></div>
+                    <div class="row"><span class="task-check done">${ICO.check}</span><div class="row-copy"><strong style="opacity:.6;text-decoration:line-through">${c.t3}</strong><small>${c.t3m}</small></div></div>
+                  </div>
+                </article>
+
+                <article class="card" style="border-color:var(--accent-border)">
+                  <div class="card-head"><span class="tag">${ICO.spark} ${c.starmoBadge}</span></div>
+                  <p style="margin:0 0 12px;font-size:13px;color:var(--muted)">${c.starmoText}</p>
+                  <button class="btn btn-soft btn-sm" style="width:100%">${c.starmoCta}</button>
+                </article>
+
+                <article class="card">
+                  <div class="card-head"><h2>${c.groupTitle}</h2></div>
+                  <p style="margin:0;font-size:13px;color:var(--muted)">${c.groupMeta}</p>
+                </article>
+              </div>
+            </section>
+          </div>`;
+      }
+
+      // Direction 3: Personalized Learning Dashboard
+      return `
+        <div class="container">
+          <section class="coach-hero">
+            <div class="min-hero-copy">
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <span class="tag">${ICO.spark} ${c.coachBadge}</span>
+                <span class="tag ok">${c.kpiDays} · ${c.kpiLevel}</span>
+              </div>
+              <h1 style="font-size:21px;margin:4px 0 0">${c.coachTitle}</h1>
+              <p>${c.coachSub}</p>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">
+                <button class="btn btn-primary">${c.resumeCta} ${ICO.chev}</button>
+                <button class="btn btn-soft">${c.startDaily} (7)</button>
+              </div>
+            </div>
+            <div class="coach-goal-box">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <strong style="font-size:13.5px">${c.goalTitle}</strong>
+                <span class="tag ok">${c.goalVal}</span>
+              </div>
+              <div class="meter"><i style="width:65%;background:var(--success)"></i></div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted)">
+                <span>${c.kpiXp}</span>
+                <span>${c.qPlanSub}</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="starmo-bar">
+            <div class="starmo-copy"><span class="tag warn">${ICO.spark} ${c.starmoBadge}</span><span>${c.starmoText}</span></div>
+            <button class="btn btn-soft btn-sm">${c.starmoCta}</button>
+          </section>
+
+          <section>
+            <div class="card-head" style="margin-bottom:10px"><h2>${c.subjectsTitle}</h2><button class="card-link">${c.openAll}</button></div>
+            <div class="subject-grid">
+              <div class="subj-card"><div class="subj-card-top"><strong>${c.s1}</strong><span class="tag">42%</span></div><small>${c.s1m}</small><div class="meter"><i style="width:42%"></i></div></div>
+              <div class="subj-card"><div class="subj-card-top"><strong>${c.s2}</strong><span class="tag ok">60%</span></div><small>${c.s2m}</small><div class="meter"><i style="width:60%;background:var(--success)"></i></div></div>
+              <div class="subj-card"><div class="subj-card-top"><strong>${c.s3}</strong><span class="tag info">38%</span></div><small>${c.s3m}</small><div class="meter"><i style="width:38%;background:var(--info)"></i></div></div>
+            </div>
+          </section>
+
+          <section class="two-col">
+            <article class="card">
+              <div class="card-head"><h2>${c.todayPlan}</h2><button class="card-link">${c.openPlan}</button></div>
+              <div class="list">
+                <div class="row"><span class="task-check"></span><div class="row-copy"><strong>${c.t1}</strong><small>${c.t1m}</small></div></div>
+                <div class="row"><span class="task-check"></span><div class="row-copy"><strong>${c.t2}</strong><small>${c.t2m}</small></div></div>
+                <div class="row"><span class="task-check done">${ICO.check}</span><div class="row-copy"><strong style="opacity:.6;text-decoration:line-through">${c.t3}</strong><small>${c.t3m}</small></div></div>
+              </div>
+            </article>
+            <article class="card">
+              <div class="card-head"><h2>${c.mistakesTitle}</h2><button class="card-link">${c.groupTitle}</button></div>
+              <div class="list">
+                <div class="row"><div class="row-copy"><strong>${c.m1}</strong><small>${c.m1s}</small></div>${ICO.chev}</div>
+                <div class="row"><div class="row-copy"><strong>${c.m2}</strong><small>${c.m2s}</small></div>${ICO.chev}</div>
+                <div class="row"><div class="row-copy"><strong>${c.groupTitle}</strong><small>${c.groupMeta}</small></div>${ICO.chev}</div>
+              </div>
+            </article>
+          </section>
+        </div>`;
+    }
+
+    function render() {
+      const c = COPY[state.locale];
+      document.documentElement.lang = state.locale;
+      document.documentElement.dir = state.locale === "ar" ? "rtl" : "ltr";
+      document.documentElement.setAttribute("data-theme", state.theme);
+
+      const frame = document.getElementById("frame");
+      frame.setAttribute("data-device", state.device);
+
+      const metaKey = state.dir === "minimal" ? "metaMinimal" : state.dir === "workspace" ? "metaWorkspace" : "metaPersonalized";
+      document.getElementById("proto-meta").innerHTML = `
+        <div class="pill-row">${c[metaKey].map(p => `<span class="proto-pill">${p}</span>`).join("")}</div>
+        <span>جرّب الضغط على: طي الشريط الجانبي · منتقي السمات الأربع · الجرس · صورة الحساب</span>`;
+
+      const root = document.getElementById("app-root");
+      root.className = `app dir-${state.dir}${state.collapsed && state.device === "desktop" ? " is-collapsed" : ""}`;
+      root.innerHTML = `
+        <aside class="sb">
+          <div class="sb-head">
+            <div class="brand"><span class="brand-mark">Li</span><strong class="brand-name">lock-in</strong></div>
+            ${state.device === "desktop" ? `<button class="sb-toggle" id="btn-collapse" title="Toggle sidebar">${ICO.sidebar}</button>` : ""}
+          </div>
+          <div class="sb-group">
+            <span class="sb-label">${c.navStudy}</span>
+            <button class="sb-item active">${ICO.home}<span>${c.home}</span></button>
+            <button class="sb-item">${ICO.book}<span>${c.materials}</span></button>
+            <button class="sb-item">${ICO.help}<span>${c.questions}</span></button>
+            <button class="sb-item">${ICO.target}<span>${c.review}</span><span class="badge">7</span></button>
+            <button class="sb-item">${ICO.cal}<span>${c.studyPlan}</span></button>
+          </div>
+          <div class="sb-sep"></div>
+          <div class="sb-group">
+            <span class="sb-label">${c.navTools}</span>
+            <button class="sb-item">${ICO.file}<span>${c.paper}</span></button>
+            <button class="sb-item">${ICO.chart}<span>${c.progress}</span></button>
+            <button class="sb-item">${ICO.bookmark}<span>${c.bookmarks}</span></button>
+            <button class="sb-item">${ICO.bag}<span>${c.store}</span></button>
+          </div>
+          ${state.dir === "workspace" ? `
+            <div class="sb-sep sb-subjects"></div>
+            <div class="sb-group sb-subjects">
+              <span class="sb-label">${c.navSubjects}</span>
+              <div class="sb-subject-pill"><span class="dot" style="background:#4f7cff"></span><span>${c.s1}</span></div>
+              <div class="sb-subject-pill"><span class="dot" style="background:#2ab78a"></span><span>${c.s2}</span></div>
+              <div class="sb-subject-pill"><span class="dot" style="background:#e5a336"></span><span>${c.s3}</span></div>
+            </div>` : ""}
+        </aside>
+
+        <div class="main-col">
+          <header class="topbar">
+            <div class="tb-title">
+              <strong>${c.greeting}</strong>
+              <span>${c.subtitle}</span>
+            </div>
+            <div class="tb-search">${ICO.search}<span>${c.search}</span><kbd>⌘K</kbd></div>
+            <div class="tb-actions">
+              <button class="icon-btn only-phone" aria-label="Search">${ICO.search}</button>
+              <button class="icon-btn" id="btn-theme" title="${c.themesTitle}">${ICO.palette}</button>
+              <button class="icon-btn" id="btn-notif" title="${c.notifTitle}">${ICO.bell}<span class="notif-badge">2</span></button>
+              <button class="avatar-btn" id="btn-account" title="${c.profile}">ر</button>
+            </div>
+          </header>
+
+          <main class="canvas">${renderBody(c)}</main>
+        </div>
+
+        <nav class="bottom-nav">
+          <button class="bn-item active">${ICO.home}<span>${c.home}</span></button>
+          <button class="bn-item">${ICO.book}<span>${c.materials}</span></button>
+          <button class="bn-item">${ICO.help}<span>${c.questions}</span></button>
+          <button class="bn-item">${ICO.target}<span>${c.review}</span></button>
+          <button class="bn-item">${ICO.cal}<span>${c.studyPlan}</span></button>
+        </nav>
+
+        <div class="overlay-backdrop ${state.overlay ? "open" : ""}" id="ov-bg"></div>
+
+        <div class="popover ${state.overlay === "theme" ? "open" : ""}" id="ov-theme">
+          <strong style="font-size:13.5px">${c.themesTitle}</strong>
+          <div class="theme-grid">
+            <button class="theme-opt ${state.theme === "night" ? "active" : ""}" data-pick-theme="night"><span class="swatch" style="background:#13161f;border:2px solid #f1c04f"></span>${c.thNight}</button>
+            <button class="theme-opt ${state.theme === "day" ? "active" : ""}" data-pick-theme="day"><span class="swatch" style="background:#5b4bd6"></span>${c.thDay}</button>
+            <button class="theme-opt ${state.theme === "dawn" ? "active" : ""}" data-pick-theme="dawn"><span class="swatch" style="background:#1f7a78"></span>${c.thDawn}</button>
+            <button class="theme-opt ${state.theme === "sunset" ? "active" : ""}" data-pick-theme="sunset"><span class="swatch" style="background:#a8356f"></span>${c.thSunset}</button>
+          </div>
+        </div>
+
+        <div class="popover ${state.overlay === "notif" ? "open" : ""}" id="ov-notif">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <strong style="font-size:14px">${c.notifTitle}</strong>
+            <button class="card-link">${c.markAll}</button>
+          </div>
+          <div class="list">
+            <div class="row"><div class="row-copy"><strong>${c.n1t}</strong><small>${c.n1b}</small></div><span class="dot" style="background:var(--accent)"></span></div>
+            <div class="row"><div class="row-copy"><strong>${c.n2t}</strong><small>${c.n2b}</small></div><span class="dot" style="background:var(--accent)"></span></div>
+          </div>
+          <button class="btn btn-soft btn-sm" style="width:100%">${c.viewAll} ${ICO.chev}</button>
+        </div>
+
+        <div class="popover is-sheet ${state.overlay === "account" ? "open" : ""}" id="ov-account">
+          <div class="sheet-handle"></div>
+          <div style="display:flex;align-items:center;gap:10px;padding-bottom:8px;border-bottom:1px solid var(--border)">
+            <span class="avatar-btn" style="pointer-events:none">ر</span>
+            <div><strong style="display:block;font-size:14px">${state.locale === "ar" ? "رامي حامد" : "Rami Hamed"}</strong><small style="color:var(--muted);font-size:12px">rami.student@lockin.ly</small></div>
+          </div>
+          <div style="display:grid;gap:2px">
+            <button class="menu-link"><span>${c.profile}</span>${ICO.chev}</button>
+            <button class="menu-link"><span>${c.settings}</span>${ICO.chev}</button>
+            <button class="menu-link"><span>${c.sub}</span>${ICO.chev}</button>
+            <button class="menu-link" id="btn-lang-quick"><span>${c.langSwitch}</span>${ICO.chev}</button>
+          </div>
+          <div style="height:1px;background:var(--border)"></div>
+          <button class="menu-link danger"><span>${c.logout}</span></button>
+        </div>`;
+
+      root.querySelector("#btn-collapse")?.addEventListener("click", () => { state.collapsed = !state.collapsed; render(); });
+      root.querySelector("#btn-theme")?.addEventListener("click", () => { state.overlay = state.overlay === "theme" ? null : "theme"; render(); });
+      root.querySelector("#btn-notif")?.addEventListener("click", () => { state.overlay = state.overlay === "notif" ? null : "notif"; render(); });
+      root.querySelector("#btn-account")?.addEventListener("click", () => { state.overlay = state.overlay === "account" ? null : "account"; render(); });
+      root.querySelector("#ov-bg")?.addEventListener("click", () => { state.overlay = null; render(); });
+      root.querySelectorAll("[data-pick-theme]").forEach(b => b.addEventListener("click", () => {
+        state.theme = b.dataset.pickTheme; state.overlay = null; syncControls(); render();
+      }));
+      root.querySelector("#btn-lang-quick")?.addEventListener("click", () => {
+        state.locale = state.locale === "ar" ? "en" : "ar"; state.overlay = null; syncControls(); render();
+      });
+    }
+
+    function syncControls() {
+      [["ctrl-dir", "dir"], ["ctrl-device", "device"], ["ctrl-locale", "locale"], ["ctrl-theme", "theme"]].forEach(([id, key]) => {
+        document.getElementById(id).querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.v === state[key]));
+      });
+    }
+
+    [["ctrl-dir", "dir"], ["ctrl-device", "device"], ["ctrl-locale", "locale"], ["ctrl-theme", "theme"]].forEach(([id, key]) => {
+      document.getElementById(id).querySelectorAll("button").forEach(btn => {
+        btn.onclick = () => { state[key] = btn.dataset.v; state.overlay = null; syncControls(); render(); };
+      });
+    });
+
+    syncControls();
+    render();
+  </script>
+</body>
+</html>

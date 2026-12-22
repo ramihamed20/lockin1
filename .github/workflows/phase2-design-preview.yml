@@ -1,0 +1,57 @@
+name: Phase 2 Design & Current Audit Preview
+
+on:
+  push:
+    branches:
+      - "design/phase2-*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    name: Capture current 19 screenshots & 3-direction prototypes
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Build unmodified frontend for current-UI capture
+        working-directory: frontend
+        run: pnpm run build
+
+      - name: Capture 19 current screenshots + phase2_current_audit.html
+        working-directory: frontend
+        run: node scripts/phase2-preview/capture-phase2-current.mjs output/phase2-current-audit
+
+      - name: Capture 3-direction prototype screenshots (Desktop/iPad/iPhone, AR/EN, 4 themes)
+        working-directory: frontend
+        run: node scripts/phase2-preview/capture-phase2-directions.mjs output/phase2-design-directions
+
+      - name: Upload current 19 screenshots + audit gallery
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase2-current-audit
+          path: frontend/output/phase2-current-audit
+          retention-days: 30
+
+      - name: Upload 3-direction interactive prototype + screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase2-design-directions
+          path: frontend/output/phase2-design-directions
+          retention-days: 30
