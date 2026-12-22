@@ -22,7 +22,7 @@ permissions:
 jobs:
   capture-preview:
     name: Capture Screenshots & Navigation Video
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout repository
@@ -44,7 +44,7 @@ jobs:
 
       - name: Install Playwright Chromium & FFmpeg
         working-directory: frontend
-        run: pnpm exec playwright install --with-deps chromium ffmpeg
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Build production frontend
         working-directory: frontend
