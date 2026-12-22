@@ -16,7 +16,7 @@ const launchOpts = process.env.PLAYWRIGHT_CHROME_PATH
   ? { executablePath: process.env.PLAYWRIGHT_CHROME_PATH }
   : {};
 
-const DIRECTIONS = ["minimal", "workspace", "personalized"];
+const DIRECTIONS = ["smart", "minimal", "workspace", "personalized"];
 const DEVICES = [
   { key: "desktop", width: 1440, height: 900 },
   { key: "ipad", width: 820, height: 1180 },
@@ -68,6 +68,20 @@ try {
         }
       }
     }
+  }
+
+  // 4. Key interactive overlays on Lock-in Smart Study Workspace
+  for (const [name, width, height, query] of [
+    ["smart_desktop_ar_theme_picker.png", 1440, 900, "dir=smart&device=desktop&locale=ar&theme=night&overlay=theme&embed=1"],
+    ["smart_iphone_ar_account_sheet.png", 390, 844, "dir=smart&device=iphone&locale=ar&theme=night&overlay=account&embed=1"]
+  ]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2 });
+    const page = await ctx.newPage();
+    await page.goto(`file://${protoSrc}?${query}`);
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: path.join(shotsDir, name) });
+    captured.push(name);
+    await ctx.close();
   }
 
   console.log(`Captured ${captured.length} Phase-2 direction screenshots in ${outRoot}`);
