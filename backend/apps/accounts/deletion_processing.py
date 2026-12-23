@@ -270,6 +270,10 @@ def erase_personal_data(*, request_id: UUID, actor: User) -> AccountDeletionRequ
             )
     AccountEmailDelivery.objects.filter(token__user=user).delete()
     SocialIdentity.objects.filter(user=user).delete()
+    from .models import UserPasskey, WebAuthnChallenge
+
+    UserPasskey.objects.filter(user=user).delete()
+    WebAuthnChallenge.objects.filter(user=user).delete()
     # Keep the consumed confirmation token as evidence, not as a reusable secret.
     OneTimeToken.objects.filter(user=user, account_deletion_request__isnull=True).delete()
     OneTimeToken.objects.filter(user=user).update(payload={})

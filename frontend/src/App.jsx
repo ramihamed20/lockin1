@@ -408,14 +408,23 @@ function App() {
   }, [setLocale, user?.preferredLanguage]);
 
   useEffect(() => {
-    if (!booting && user && new URLSearchParams(window.location.search).has("oauth")) {
-      window.history.replaceState(
-        window.history.state,
-        "",
-        `${window.location.pathname}${window.location.hash}`
-      );
+    if (booting || !user) return;
+    const isOAuth = new URLSearchParams(window.location.search).has("oauth");
+    const isAuthPath = !user.onboardingRequired && !user.welcomeRequired && /^\/(login|signup|register|forgot-password)$/i.test(location.pathname);
+    if (!isOAuth && !isAuthPath) return;
+    if (isOAuth) {
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.hash}`);
     }
-  }, [booting, user]);
+    let saved = "";
+    try {
+      const raw = window.sessionStorage.getItem("lockin.postAuthRoute") || "";
+      window.sessionStorage.removeItem("lockin.postAuthRoute");
+      if (raw.startsWith("/") && !raw.startsWith("//") && raw !== "/" && !/^\/(login|signup|register|forgot-password|reset-password|confirm-email|terms|privacy|refunds|support)(?:\/|\?|$)/i.test(raw)) {
+        saved = raw;
+      }
+    } catch { /* ignore storage errors */ }
+    if (saved || isAuthPath) navigate(saved || "/", { replace: true });
+  }, [booting, location.pathname, navigate, user]);
 
   useEffect(() => onUnauthorized(() => {
     // Losing a session mid-visit is not the same event as arriving without one.
@@ -797,7 +806,7 @@ function App() {
     return (
       <FullScreenState
         message={bootFailureMessage(bootError, { online, retrying: bootRetrying })}
-        actionLabel={bootRetrying ? "" : "Try again"}
+        actionLabel={bootRetrying ? "" : t("common.tryAgain")}
         onAction={bootRetrying ? null : retryBootstrap}
         startup={bootRetrying}
       />
@@ -1002,7 +1011,7 @@ function App() {
       )}
       {!inLockInMode && !inFocusWorkspace && sessionNotice && (
         <Suspense fallback={null}>
-          <ReminderToast title="Session" icon="alert-triangle" message={sessionNotice} onDismiss={() => setSessionNotice("")} />
+          <ReminderToast title={t("auth.sessionLabel")} icon="alert-triangle" message={sessionNotice} onDismiss={() => setSessionNotice("")} />
         </Suspense>
       )}
       {user && (

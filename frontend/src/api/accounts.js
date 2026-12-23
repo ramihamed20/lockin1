@@ -52,7 +52,7 @@ export function toAppUser(user) {
   };
 }
 
-function userFromPayload(payload, fallbackMessage) {
+export function userFromPayload(payload, fallbackMessage) {
   const source = payload && typeof payload === "object" ? payload : null;
   const user = toAppUser(source && "user" in source ? source.user : null);
   if (!user) throw new ApiError(500, payload, fallbackMessage, "invalid_response");
@@ -114,7 +114,7 @@ export const accountsApi = {
   async oauthProviders() {
     const payload = await request("/auth/oauth/providers");
     const source = payload && typeof payload === "object"
-      ? /** @type {{providers?: unknown}} */ (payload)
+      ? /** @type {{providers?: unknown, google_client_id?: unknown, passkeys?: unknown}} */ (payload)
       : null;
     const providers = source?.providers && typeof source.providers === "object"
       ? /** @type {Record<string, unknown>} */ (source.providers)
@@ -122,7 +122,12 @@ export const accountsApi = {
     if (!providers) {
       throw new ApiError(500, payload, "The sign-in provider status was incomplete.", "invalid_response");
     }
-    return { google: providers.google === true, apple: providers.apple === true };
+    return {
+      google: providers.google === true,
+      apple: false,
+      googleClientId: typeof source.google_client_id === "string" ? source.google_client_id : "",
+      passkeys: source.passkeys !== false
+    };
   },
 
   async startOAuth(provider, { intent, preferredLanguage, remember, acceptPolicies }) {
@@ -174,7 +179,6 @@ export const accountsApi = {
       method: "POST",
       body: { token, new_password: password, new_password_confirm: passwordConfirm }
     }),
-
   async login({ email, password, remember }) {
     const payload = await request("/auth/login", {
       method: "POST",
@@ -265,33 +269,7 @@ export const accountsApi = {
     }
     return source.sessions;
   },
-  revokeSession: (sessionId) => request(`/account/sessions/${sessionId}`, { method: "DELETE" }),
-  getDeletionStatus: () => request("/account/deletion"),
-  async startGoogleDeletion(action) {
-    if (action !== "request" && action !== "cancel") {
-      throw new ApiError(400, null, "Invalid deletion action.", "invalid_request");
-    }
-    const payload = await request(`/account/deletion/google/${action}`, { method: "POST", body: {} });
-    const authorizationUrl = payload && typeof payload === "object"
-      ? /** @type {{authorization_url?: unknown}} */ (payload).authorization_url
-      : null;
-    if (typeof authorizationUrl !== "string" || !isTrustedOAuthAuthorizationUrl("google", authorizationUrl)) {
-      throw new ApiError(500, payload, "The sign-in redirect was invalid.", "invalid_oauth_redirect");
-    }
-    return authorizationUrl;
-  },
-  requestDeletion: (currentPassword) =>
-    request("/account/deletion", {
-      method: "POST",
-      body: { current_password: currentPassword }
-    }),
-  confirmDeletion: (token) =>
-    request("/account/deletion/confirm", { method: "POST", body: { token } }),
-  cancelDeletion: (currentPassword) =>
-    request("/account/deletion", {
-      method: "DELETE",
-      body: { current_password: currentPassword }
-    })
+  revokeSession: (sessionId) => request(`/account/sessions/${sessionId}`, { method: "DELETE" })
 };
 
 accountsApi.completeWelcome = async function completeWelcome({ mascotPreference = undefined, themePreference = undefined, dynamicTheme = undefined, preferredLanguage = undefined } = {}) {

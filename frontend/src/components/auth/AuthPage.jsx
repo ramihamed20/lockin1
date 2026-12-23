@@ -8,7 +8,8 @@ import { educationPathFor, isSelectableStudyPath, uniqueEducationOptions } from 
 import { loadLocaleMessages, normalizeLocale, translate } from "../../lib/i18n.js";
 import { useI18n } from "../I18nProvider.jsx";
 import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../account/AccountFormErrors.jsx";
-import { fieldsForSignupStep, firstInvalidField, focusAuthField, normalizeAuthError, signupStepForField, validateAuthForm } from "../../lib/authValidation.js";
+import { fieldsForSignupStep, firstInvalidField, focusAuthField, MIN_PASSWORD_LENGTH, normalizeAuthError, signupStepForField, validateAuthForm } from "../../lib/authValidation.js";
+import { authModeFromPath, getPasskeyCredential, isConditionalMediationAvailable, isPasskeySupported, normalizeOtpDigits, rememberPostAuthRoute, passkeysApi } from "../../lib/webauthn.js";
 import "./auth.css";
 
 const SIGNUP_STEP_COUNT = 2;
@@ -61,15 +62,27 @@ function GoogleIcon() {
   );
 }
 
-function PasswordField({ id, label, value, onChange, autoComplete, placeholder, error, show, onToggle, t, hint = "", enterKeyHint = undefined }) {
-  const field = id === "auth-confirm" ? "password_confirm" : "password";
+function PasskeyIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="8.5" cy="11.5" r="4" />
+      <path d="M12.5 11.5h9" />
+      <path d="M18.5 11.5v3" />
+      <path d="M21 11.5v2" />
+    </svg>
+  );
+}
+
+function PasswordField({ id, name = undefined, label, value, onChange, autoComplete, placeholder, error, show, onToggle, t, hint = "", enterKeyHint = undefined, errorField = undefined }) {
+  const field = errorField || (id === "auth-confirm" ? "password_confirm" : "password");
   const errorId = `${id}-error`;
   const hintId = hint ? `${id}-hint` : "";
+  const inputName = name || (id === "auth-confirm" ? "password_confirm" : "password");
   return (
     <div className="auth-v2-field">
       <label htmlFor={id}>{label}</label>
       <div className="auth-v2-input-shell auth-v2-password-shell">
-        <input id={id} type={show ? "text" : "password"} value={value} onChange={onChange} autoComplete={autoComplete} autoCapitalize="none" autoCorrect="off" spellCheck="false" enterKeyHint={enterKeyHint} placeholder={placeholder} {...fieldErrorAttributes(error, field, errorId, hintId)} />
+        <input id={id} name={inputName} type={show ? "text" : "password"} value={value} onChange={onChange} autoComplete={autoComplete} autoCapitalize="none" autoCorrect="off" spellCheck="false" enterKeyHint={enterKeyHint} placeholder={placeholder} {...fieldErrorAttributes(error, field, errorId, hintId)} />
         <button className="auth-v2-password-toggle" type="button" onClick={onToggle} aria-label={show ? t("auth.hidePassword") : t("auth.showPassword")} aria-pressed={show}>
           <Icon name={show ? "eye-off" : "eye"} size={18} />
         </button>
@@ -85,42 +98,63 @@ const VERIFICATION_CODE_LENGTH = 6;
 const RESEND_COOLDOWN_SECONDS = 60;
 
 /**
+ * Wall-clock resend timer that stays accurate when switching to Mail/Gmail on mobile.
+ * @returns {[number, (seconds?: number) => void]}
+ */
+function useResendCooldown(initialSeconds = RESEND_COOLDOWN_SECONDS) {
+  const deadlineRef = useRef(Date.now() + initialSeconds * 1000);
+  const [wait, setWait] = useState(initialSeconds);
+
+  const syncWait = useCallback(() => {
+    const remaining = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
+    setWait(remaining);
+  }, []);
+
+  useEffect(() => {
+    if (wait <= 0) return undefined;
+    const timer = window.setInterval(syncWait, 500);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") syncWait();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [syncWait, wait]);
+
+  const restart = useCallback((seconds = RESEND_COOLDOWN_SECONDS) => {
+    deadlineRef.current = Date.now() + seconds * 1000;
+    setWait(seconds);
+  }, []);
+
+  return [wait, restart];
+}
+
+/**
  * The six digits mailed to a new account, and nothing else on screen.
  *
  * One input, not six boxes: a single `autocomplete="one-time-code"` field is
  * what iOS and Android offer to fill from the message, what a paste lands in
- * whole, and what a screen reader announces once instead of six times.
- *
- * It verifies itself the moment the sixth digit arrives -- a reader who has
- * typed the code has already told us everything the button would.
+ * whole, and what a screen reader announces once. Arabic-Indic numerals are
+ * normalized to ASCII digits before validation.
  */
 function VerificationCodeStep({ email, error, message, busy, loading, deliveryDelayed, t, onVerified, onFailed, onResend, onUseAnotherEmail }) {
   const [code, setCode] = useState("");
   const [checking, setChecking] = useState(false);
-  const [wait, setWait] = useState(RESEND_COOLDOWN_SECONDS);
+  const [wait, restartWait] = useResendCooldown(RESEND_COOLDOWN_SECONDS);
   const attempted = useRef("");
   const field = useRef(null);
-
-  useEffect(() => {
-    if (wait <= 0) return undefined;
-    const timer = setTimeout(() => setWait((current) => current - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [wait]);
 
   useEffect(() => { field.current?.focus(); }, []);
 
   const verify = useCallback(async (value) => {
-    // Each code is tried once: without this the auto-submit fires again on
-    // every keystroke-shaped re-render, spending the account's attempts.
     if (checking || attempted.current === value) return;
     attempted.current = value;
     setChecking(true);
     try {
       const result = await authApi.verifyEmailCode({ email, code: value });
       if (result.user) onVerified(result.user);
-      // Verified, but the server will not open a session for this account (a
-      // suspended one). Saying so is kinder than a generic failure on a code
-      // that was, in fact, correct.
       else onFailed({ message: t("auth.codeVerifiedNoSession"), fields: {}, code: "inactive_account" });
     } catch (nextError) {
       onFailed(normalizeAuthError(nextError, { t, mode: "verify" }));
@@ -133,9 +167,7 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
   }, [checking, email, onFailed, onVerified, t]);
 
   function change(value) {
-    // Digits only, however they arrive: a pasted "123 456" or a code copied
-    // with its surrounding words still reaches the field as six digits.
-    const digits = value.replace(/\D/g, "").slice(0, VERIFICATION_CODE_LENGTH);
+    const digits = normalizeOtpDigits(value, VERIFICATION_CODE_LENGTH);
     setCode(digits);
     if (digits.length < VERIFICATION_CODE_LENGTH) attempted.current = "";
     if (digits.length === VERIFICATION_CODE_LENGTH) verify(digits);
@@ -144,7 +176,7 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
   async function resend() {
     setCode("");
     attempted.current = "";
-    setWait(RESEND_COOLDOWN_SECONDS);
+    restartWait(RESEND_COOLDOWN_SECONDS);
     await onResend();
     field.current?.focus();
   }
@@ -152,12 +184,9 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
   const working = checking || loading;
   return (
     <div className="auth-v2-code">
-      <span className="auth-v2-sent-icon" aria-hidden="true"><Icon name="check" size={22} /></span>
-      <h2>{t("auth.codeTitle")}</h2>
+      <h1 id="auth-v2-title" tabIndex={-1}>{t("auth.codeTitle")}</h1>
       <p>{t("auth.codeSubtitle")}</p>
       <p className="auth-v2-sent-address" dir="ltr">{email}</p>
-      {/* The screen is the same whether or not the address already has an
-          account; this line is how a returning reader learns where to look. */}
       <p className="auth-v2-sent-note">{t("auth.codeExistingHint")}</p>
       {deliveryDelayed && <p className="form-alert warning auth-v2-delivery-note" role="status">{t("auth.emailDelayed")}</p>}
 
@@ -171,6 +200,7 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
           <input
             ref={field}
             id="auth-code"
+            name="one-time-code"
             className="auth-v2-code-input"
             type="text"
             dir="ltr"
@@ -182,10 +212,6 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
             autoCapitalize="none"
             spellCheck="false"
             enterKeyHint="go"
-            // No maxLength: the browser would clip a paste to six characters
-            // *before* this field saw it, so "123 456" arrived as "123 45" and
-            // five digits never submit. The change handler keeps the six digits
-            // it wants out of whatever arrives.
             placeholder="------"
             aria-label={t("auth.codeLabel")}
             aria-describedby="auth-code-hint"
@@ -193,7 +219,6 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
           />
         </label>
         <p id="auth-code-hint" className="auth-v2-field-hint">{t("auth.codeHint")}</p>
-        {/* A filtered message is the commonest reason a code "never came". */}
         <p className="auth-v2-field-hint auth-v2-code-spam">{t("auth.codeSpamHint")}</p>
         <AccountFieldErrors error={error} field="code" id="auth-code-error" />
         <AccountFormAlert error={error?.fields?.code ? null : error} message={message} />
@@ -212,12 +237,256 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
   );
 }
 
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+}
+
+function SuccessCheckStage({ label }) {
+  return (
+    <div className="auth-v2-verified-stage" role="status" aria-live="polite">
+      <svg className="auth-v2-check-svg" viewBox="0 0 52 52" width="52" height="52" aria-hidden="true">
+        <circle className="auth-v2-check-ring" cx="26" cy="26" r="24" fill="none" />
+        <path className="auth-v2-check-path" fill="none" d="M15 27.2l7.2 7.2L37.5 19" />
+      </svg>
+      <p className="auth-v2-verified-label">{label}</p>
+    </div>
+  );
+}
+
+/**
+ * Step 2 of Password Recovery: standalone 6-digit OTP verification.
+ * Verifies on the server, receives an HttpOnly single-use reset grant cookie,
+ * plays a brief checkmark confirmation (650ms), then advances to Step 3.
+ */
+function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryDelayed, t, onCodeVerified, onFailed, onResend, onUseAnotherEmail }) {
+  const [code, setCode] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [wait, restartWait] = useResendCooldown(RESEND_COOLDOWN_SECONDS);
+  const attempted = useRef("");
+  const codeField = useRef(null);
+  const advanceTimer = useRef(null);
+
+  useEffect(() => {
+    codeField.current?.focus();
+    return () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); };
+  }, []);
+
+  const verifyCode = useCallback(async (value) => {
+    if (checking || verified || attempted.current === value) return;
+    attempted.current = value;
+    setChecking(true);
+    try {
+      await passkeysApi.verifyPasswordResetCode({ email, code: value });
+      setVerified(true);
+      const delay = prefersReducedMotion() ? 0 : 650;
+      if (delay === 0) {
+        onCodeVerified();
+      } else {
+        advanceTimer.current = setTimeout(() => { onCodeVerified(); }, delay);
+      }
+    } catch (nextError) {
+      onFailed(normalizeAuthError(nextError, { t, mode: "verify" }));
+      setCode("");
+      attempted.current = "";
+      codeField.current?.focus();
+    } finally {
+      setChecking(false);
+    }
+  }, [checking, email, onCodeVerified, onFailed, t, verified]);
+
+  function handleCodeChange(value) {
+    const digits = normalizeOtpDigits(value, VERIFICATION_CODE_LENGTH);
+    setCode(digits);
+    if (digits.length < VERIFICATION_CODE_LENGTH) attempted.current = "";
+    if (digits.length === VERIFICATION_CODE_LENGTH) verifyCode(digits);
+  }
+
+  async function resend() {
+    setCode("");
+    attempted.current = "";
+    restartWait(RESEND_COOLDOWN_SECONDS);
+    await onResend();
+    codeField.current?.focus();
+  }
+
+  if (verified) {
+    return <SuccessCheckStage label={t("auth.codeVerified")} />;
+  }
+
+  const working = checking || loading;
+  return (
+    <div className="auth-v2-code">
+      <h1 id="auth-v2-title" tabIndex={-1}>{t("auth.resetCodeTitle")}</h1>
+      <p>{t("auth.resetCodeSubtitle")}</p>
+      <p className="auth-v2-sent-address" dir="ltr">{email}</p>
+      {message && <p className="auth-v2-sent-note" role="status">{message}</p>}
+      {deliveryDelayed && <p className="form-alert warning auth-v2-delivery-note" role="status">{t("auth.emailDelayed")}</p>}
+
+      <form
+        className="auth-v2-code-form"
+        onSubmit={(event) => { event.preventDefault(); if (code.length === VERIFICATION_CODE_LENGTH) verifyCode(code); }}
+        noValidate
+      >
+        <label className="auth-v2-field">
+          <span className="auth-v2-code-label">{t("auth.codeLabel")}</span>
+          <input
+            ref={codeField}
+            id="auth-reset-code"
+            name="one-time-code"
+            className="auth-v2-code-input"
+            type="text"
+            dir="ltr"
+            value={code}
+            onChange={(event) => handleCodeChange(event.target.value)}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck="false"
+            enterKeyHint="go"
+            placeholder="------"
+            aria-label={t("auth.codeLabel")}
+            aria-describedby="auth-reset-code-hint"
+            {...fieldErrorAttributes(error, "code", "auth-reset-code-error", "auth-reset-code-hint")}
+          />
+        </label>
+        <p id="auth-reset-code-hint" className="auth-v2-field-hint">{t("auth.codeHint")}</p>
+        <AccountFieldErrors error={error} field="code" id="auth-reset-code-error" />
+        <AccountFormAlert error={error?.fields?.code ? null : error} message="" />
+        {working && <p className="auth-v2-code-status" role="status">{t("auth.codeChecking")}</p>}
+      </form>
+
+      <div className="auth-v2-sent-actions">
+        <button className="auth-v2-text-action" type="button" disabled={busy || checking || wait > 0} onClick={resend}>
+          {wait > 0 ? t("auth.codeResendIn", { seconds: wait }) : t("auth.resetCodeResend")}
+        </button>
+        <button className="auth-v2-text-action" type="button" disabled={busy || checking} onClick={onUseAnotherEmail}>
+          {t("auth.codeChangeEmail")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Step 3 of Password Recovery: New password + confirmation ONLY, authorized by
+ * the server-side HttpOnly single-use reset grant cookie.
+ */
+function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, onFailed, onGrantExpired, onUseAnotherEmail }) {
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [succeeded, setSucceeded] = useState(false);
+  const advanceTimer = useRef(null);
+
+  useEffect(() => () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); }, []);
+
+  async function submitNewPassword(event) {
+    event.preventDefault();
+    if (submitting || succeeded) return;
+    const fields = {};
+    if (!newPassword) fields.new_password = [t("auth.errorRequired")];
+    else if (newPassword.length < MIN_PASSWORD_LENGTH) fields.new_password = [t("auth.errorPasswordShort")];
+    if (!confirmPassword) fields.new_password_confirm = [t("auth.errorRequired")];
+    else if (confirmPassword !== newPassword) fields.new_password_confirm = [t("auth.passwordMismatch")];
+    if (Object.keys(fields).length) {
+      onFailed({ message: Object.values(fields).flat()[0], fields, code: "client_validation" });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const result = await passkeysApi.confirmPasswordResetGrant({
+        password: newPassword,
+        passwordConfirm: confirmPassword
+      });
+      setSucceeded(true);
+      const delay = prefersReducedMotion() ? 0 : 650;
+      if (delay === 0) {
+        onResetComplete(result.user);
+      } else {
+        advanceTimer.current = setTimeout(() => { onResetComplete(result.user); }, delay);
+      }
+    } catch (nextError) {
+      const normalized = normalizeAuthError(nextError, { t, mode: "reset" });
+      if (["reset_link_expired", "reset_link_used", "invalid_reset_token", "invalid_or_expired_token"].includes(normalized?.code)) {
+        onGrantExpired(normalized);
+      } else {
+        onFailed(normalized);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (succeeded) {
+    return <SuccessCheckStage label={t("token.resetSuccess")} />;
+  }
+
+  return (
+    <div className="auth-v2-code">
+      <h1 id="auth-v2-title" tabIndex={-1}>{t("token.choosePassword")}</h1>
+      {email && <p className="auth-v2-sent-address" dir="ltr">{email}</p>}
+
+      <form className="auth-v2-form auth-v2-reset-code-form" onSubmit={submitNewPassword} noValidate>
+        {email && <input type="email" name="username" value={email} autoComplete="username" readOnly hidden aria-hidden="true" tabIndex={-1} />}
+        <PasswordField
+          id="auth-reset-password"
+          name="new-password"
+          errorField="new_password"
+          label={t("token.newPassword")}
+          value={newPassword}
+          onChange={(event) => setNewPassword(event.target.value)}
+          autoComplete="new-password"
+          placeholder={t("auth.passwordPlaceholder")}
+          error={error}
+          show={showNew}
+          onToggle={() => setShowNew((current) => !current)}
+          t={t}
+          hint={t("auth.passwordRule")}
+          enterKeyHint="next"
+        />
+        <PasswordField
+          id="auth-reset-confirm"
+          name="new-password-confirm"
+          errorField="new_password_confirm"
+          label={t("token.confirmNewPassword")}
+          value={confirmPassword}
+          onChange={(event) => setConfirmPassword(event.target.value)}
+          autoComplete="new-password"
+          placeholder={t("auth.confirmPasswordPlaceholder")}
+          error={error}
+          show={showConfirm}
+          onToggle={() => setShowConfirm((current) => !current)}
+          t={t}
+          enterKeyHint="go"
+        />
+
+        <AccountFormAlert error={error} message="" />
+        <button className="auth-v2-primary" type="submit" disabled={busy || submitting} aria-busy={submitting || undefined}>
+          {submitting && <span className="auth-v2-spinner auth-v2-spinner-light" aria-hidden="true" />}
+          <span>{submitting ? t("auth.working") : t("auth.resetCodeAction")}</span>
+        </button>
+      </form>
+
+      <div className="auth-v2-sent-actions">
+        <button className="auth-v2-text-action" type="button" disabled={busy || submitting} onClick={onUseAnotherEmail}>
+          {t("auth.codeChangeEmail")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function oauthMessage(t, outcome, code) {
   if (outcome === "cancelled") return t("auth.oauthCancelled");
   const keys = {
     account_link_required: "auth.oauthAccountLink",
     configuration: "auth.oauthConfiguration",
     flow_invalid: "auth.oauthFlow",
+    google_managed_email_required: "auth.oauthGoogleManagedEmail",
     rate_limited: "auth.oauthRateLimited",
     registration_unavailable: "auth.oauthRegistration",
     signup_required: "auth.oauthSignupRequired",
@@ -230,12 +499,8 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const { locale, direction, setLocale, t } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
-  const [mode, setMode] = useState(completionUser ? "complete" : "login");
+  const [mode, setMode] = useState(() => (completionUser ? "complete" : (authModeFromPath(location.pathname) || "login")));
   const [form, setForm] = useState(() => {
-    // Only a real cohort has a study path. Asked about nothing, `educationPathFor`
-    // answers with its "other" placeholders, and seeding those made the form
-    // believe a college and a specialty had already been chosen -- while both
-    // selects showed empty, because no option carries that id.
     const path = completionUser?.cohort ? educationPathFor(completionUser.cohort) : null;
     return {
       ...EMPTY_FORM,
@@ -250,35 +515,52 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const [cohortLoading, setCohortLoading] = useState(true);
   const [cohortError, setCohortError] = useState(false);
   const [cohortRetry, setCohortRetry] = useState(0);
-  const [providers, setProviders] = useState({ google: null });
+  const [providers, setProviders] = useState({ google: null, apple: false, googleClientId: "", passkeys: true });
   const [error, setError] = useState(null);
   const [message, setMessage] = useState("");
   const [verificationPending, setVerificationPending] = useState(false);
+  const [resetStage, setResetStage] = useState("email");
+  useEffect(() => {
+    if (completionUser || mode !== "forgot" || resetStage !== "email") return undefined;
+    let active = true;
+    passkeysApi.getPasswordResetGrant().then((payload) => {
+      if (!active || !payload?.active) return;
+      if (typeof payload.email === "string" && payload.email) {
+        setForm((current) => ({ ...current, email: payload.email }));
+      }
+      setResetStage("password");
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [completionUser, mode, resetStage]);
   const [loading, setLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState("");
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [slowRequest, setSlowRequest] = useState(false);
-  // What the server could say about the mail queue when it accepted the
-  // request: "queued" or "delayed". Never "delivered" -- it cannot know that.
   const [deliveryState, setDeliveryState] = useState("");
-  // Which way the last step change went, so the incoming screen slides in
-  // from the side the reader is moving towards. Empty on first paint: the
-  // screen a reader arrives on does not animate.
   const [stepMotion, setStepMotion] = useState("");
-  // What takes focus once a step change has rendered: the new screen's
-  // heading, the field a message sent the reader back to, or "none".
   const pendingFocus = useRef("");
   const headingRef = useRef(null);
-  // State lags a click by a render, so two clicks inside one frame both saw
-  // `loading === false` and both submitted. A ref is written before the first
-  // one returns, which is what a second click actually needs to read.
   const submitting = useRef(false);
   const socialRequest = useRef(null);
   const socialTimeout = useRef(null);
+  const passkeyAvailable = isPasskeySupported() && providers.passkeys !== false;
   const requiresName = !completionUser || completionUser.requiredProfileFields.includes("full_name");
   const requiresCohort = !completionUser || completionUser.requiredProfileFields.includes("cohort");
   const requiresUsername = Boolean(completionUser?.usernameRequired);
+
+  useEffect(() => {
+    if (completionUser) return;
+    const routeMode = authModeFromPath(location.pathname);
+    if (routeMode && routeMode !== mode) {
+      setMode(routeMode);
+      setError(null);
+      setMessage("");
+      setVerificationPending(false);
+      setResetStage("email");
+    }
+  }, [completionUser, location.pathname, mode]);
 
   // Creating an account is two screens over one form: the account, then the
   // study path. Both stay mounted so nothing typed is lost moving between them;
@@ -347,7 +629,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
   useEffect(() => {
     let active = true;
-    authApi.oauthProviders().then((status) => { if (active) setProviders(status); }).catch(() => { if (active) setProviders({ google: false }); });
+    authApi.oauthProviders().then((status) => { if (active) setProviders(status); }).catch(() => { if (active) setProviders({ google: false, apple: false, googleClientId: "", passkeys: true }); });
     return () => { active = false; };
   }, []);
 
@@ -490,42 +772,165 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     clearFieldError(...(FORM_FIELD_ERRORS[field] || []));
   }
 
+  // Arm WebAuthn Conditional UI on the login screen so tapping the email field
+  // offers saved Face ID / Touch ID / Android Passkeys right above the keyboard.
+  useEffect(() => {
+    if (completionUser || mode !== "login" || verificationPending || !passkeyAvailable) return undefined;
+    let disposed = false;
+    const controller = new AbortController();
+    void (async () => {
+      if (!(await isConditionalMediationAvailable()) || disposed) return;
+      try {
+        const challenge = await passkeysApi.passkeyLoginOptions({ remember: form.remember });
+        if (disposed) return;
+        const credential = await getPasskeyCredential(challenge.options, {
+          mediation: "conditional",
+          signal: controller.signal
+        });
+        if (disposed) return;
+        setPasskeyLoading(true);
+        const result = await passkeysApi.passkeyLoginVerify({
+          challengeId: challenge.challenge_id,
+          credential
+        });
+        if (!disposed && result.user) onAuthed(result.user, { newSession: true });
+      } catch {
+        // Conditional UI is passive; cancellations or aborts stay silent.
+      } finally {
+        if (!disposed) setPasskeyLoading(false);
+      }
+    })();
+    return () => {
+      disposed = true;
+      controller.abort();
+    };
+  }, [completionUser, form.remember, mode, onAuthed, passkeyAvailable, verificationPending]);
+
+  // Google One Tap / FedCM on desktop & Android Chrome when Google is enabled.
+  // Skipped in iOS standalone PWAs where the standard OAuth redirect is safer.
+  useEffect(() => {
+    const clientId = providers.googleClientId;
+    const win = /** @type {any} */ (typeof window !== "undefined" ? window : null);
+    const isStandaloneIos = Boolean(win?.navigator?.standalone);
+    if (completionUser || mode !== "login" || verificationPending || !providers.google || !clientId || isStandaloneIos) {
+      return undefined;
+    }
+    let cancelled = false;
+    const initOneTap = () => {
+      if (cancelled || !win?.google?.accounts?.id) return;
+      try {
+        win.google.accounts.id.initialize({
+          client_id: clientId,
+          use_fedcm_for_prompt: true,
+          cancel_on_tap_outside: true,
+          callback: async (response) => {
+            if (cancelled || !response?.credential) return;
+            setSocialLoading("google");
+            setError(null);
+            try {
+              const result = await passkeysApi.googleOneTap({
+                credential: response.credential,
+                preferredLanguage: locale,
+                remember: form.remember,
+                acceptPolicies: true
+              });
+              if (!cancelled && result.user) onAuthed(result.user, { newSession: true });
+            } catch (nextError) {
+              if (!cancelled) setError(normalizeAuthError(nextError, { t, mode: "login" }));
+            } finally {
+              if (!cancelled) setSocialLoading("");
+            }
+          }
+        });
+        win.google.accounts.id.prompt();
+      } catch {
+        // Fall back quietly to the standard Google OAuth button.
+      }
+    };
+    if (win?.google?.accounts?.id) {
+      initOneTap();
+      return () => {
+        cancelled = true;
+        try { win?.google?.accounts?.id?.cancel?.(); } catch { /* ignore */ }
+      };
+    }
+    let script = /** @type {HTMLScriptElement | null} */ (document.querySelector('script[data-lockin-gsi="1"]'));
+    if (!script) {
+      script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.async = true;
+      script.defer = true;
+      script.dataset.lockinGsi = "1";
+      document.head.appendChild(script);
+    }
+    script.addEventListener("load", initOneTap, { once: true });
+    return () => {
+      cancelled = true;
+      script?.removeEventListener("load", initOneTap);
+      try { win?.google?.accounts?.id?.cancel?.(); } catch { /* ignore */ }
+    };
+  }, [completionUser, form.remember, locale, mode, onAuthed, providers.google, providers.googleClientId, t, verificationPending]);
+
   function changeMode(nextMode) {
     onDismissNotice?.();
     setMode(nextMode);
     setError(null);
     setMessage("");
     setVerificationPending(false);
+    if (mode === "forgot" && nextMode !== "forgot" && resetStage === "password") {
+      passkeysApi.clearPasswordResetGrant();
+    }
+    setResetStage("email");
     setShowPassword(false);
     setShowConfirm(false);
-    // Leaving the create-account screen drops its step from this entry, so a
-    // later return starts from the account screen.
     if (historyStep === 2) navigate(historyTarget, { replace: true, state: historyStateWithout() });
     setStepMotion("");
     pendingFocus.current = "none";
-    // A provider hand-off that never left this document (a cancelled or
-    // restored navigation) must not leave every control disabled.
     if (socialTimeout.current) {
       window.clearTimeout(socialTimeout.current);
       socialTimeout.current = null;
     }
     socialRequest.current = null;
     setSocialLoading("");
+    setPasskeyLoading(false);
     window.scrollTo({ top: 0 });
+  }
+
+  async function beginPasskeyLogin() {
+    if (passkeyLoading || submitting.current || loading || socialRequest.current) return;
+    setPasskeyLoading(true);
+    setError(null);
+    setMessage("");
+    try {
+      const challenge = await passkeysApi.passkeyLoginOptions({
+        email: form.email.trim(),
+        remember: form.remember
+      });
+      const credential = await getPasskeyCredential(challenge.options, { mediation: "optional" });
+      const result = await passkeysApi.passkeyLoginVerify({
+        challengeId: challenge.challenge_id,
+        credential
+      });
+      if (result.user) onAuthed(result.user, { newSession: true });
+    } catch (nextError) {
+      if (nextError?.name !== "AbortError" && nextError?.name !== "NotAllowedError") {
+        setError(normalizeAuthError(nextError, { t, mode: "login" }));
+      }
+    } finally {
+      setPasskeyLoading(false);
+    }
   }
 
   async function beginSocial(provider) {
     if (socialRequest.current || submitting.current || loading) return;
+    if (passkeyLoading) return;
     const request = Symbol("oauth-start");
     socialRequest.current = request;
     setError(null);
     setMessage("");
-    // The notice under the provider button states that continuing accepts the
-    // policies, so pressing it is the acceptance — on the login screen just as
-    // on the create-account screen. The separate checkbox belongs to the
-    // email-and-password form, which has no such notice on its own button.
     setSocialLoading(provider);
     try {
+      rememberPostAuthRoute(`${location.pathname}${location.search}`);
       const authorizationUrl = await authApi.startOAuth(provider, {
         intent: mode === "signup" ? "register" : "login",
         preferredLanguage: locale,
@@ -534,8 +939,6 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       });
       if (socialRequest.current !== request) return;
       window.location.assign(authorizationUrl);
-      // If the browser or PWA blocks or cancels navigation without firing
-      // pageshow/visibilitychange, release the spinner so the student can retry.
       socialTimeout.current = window.setTimeout(() => {
         socialTimeout.current = null;
         if (socialRequest.current !== request) return;
@@ -570,6 +973,25 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     }
   }
 
+  async function resendPasswordReset() {
+    if (submitting.current || loading) return false;
+    submitting.current = true;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await authApi.requestPasswordReset(form.email.trim());
+      setDeliveryState(result?.email_delivery || "");
+      setMessage(t("auth.resetSent"));
+      return true;
+    } catch (nextError) {
+      setError(normalizeAuthError(nextError, { t, mode: "forgot" }));
+      return false;
+    } finally {
+      submitting.current = false;
+      setLoading(false);
+    }
+  }
+
   /** Send a fresh code and open the screen that asks for it. */
   async function startVerification() {
     const email = form.email.trim();
@@ -581,22 +1003,9 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     if (sent) setVerificationPending(true);
   }
 
-  /**
-   * Show the messages, then put the caret in the first box that needs changing.
-   * Focus is what turns "something is wrong" into "change this", and on a phone
-   * it also opens the keyboard on the right field instead of the top of a form
-   * the reader then has to hunt through.
-   */
   function reportFieldErrors(nextError) {
     setError(nextError);
-    // Focused straight away rather than from an animation frame: every field
-    // this can name is already mounted, and a frame callback never runs while
-    // the tab is in the background -- which is exactly where a slow request
-    // finishes.
     const target = firstInvalidField(nextError?.fields, mode);
-    // A message about the account (a taken or refused password, say) can come
-    // back while the study-path screen is showing. The reader is taken back to
-    // the screen that has the field; focus follows once it has rendered.
     if (target && mode === "signup" && signupStepForField(target) !== signupStep) {
       pendingFocus.current = target;
       leaveStudyPathStep();
@@ -607,18 +1016,14 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
   async function handleSubmit(event) {
     event.preventDefault();
-    // A second submit while the first is still in flight would create a second
-    // account or a second session. The button is disabled for the same reason;
-    // this covers the Enter key and an assistive click that races it.
     if (submitting.current || loading || socialRequest.current || socialLoading) return;
+    if (passkeyLoading) return;
     submitting.current = true;
     onDismissNotice?.();
     setError(null);
     setMessage("");
 
     const allInvalid = validateAuthForm({ mode, form, t, requiresName, requiresCohort, requiresUsername });
-    // The account screen is judged on its own fields only: the study path has
-    // not been shown yet, so it cannot be wrong yet.
     const accountStep = mode === "signup" && signupStep === 1;
     const invalid = accountStep ? fieldsForSignupStep(allInvalid, 1) : allInvalid;
     if (Object.keys(invalid).length) {
@@ -626,7 +1031,6 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       reportFieldErrors({ message: Object.values(invalid).flat()[0], fields: invalid, code: "client_validation" });
       return;
     }
-    // A valid account screen moves on; it never creates the account.
     if (accountStep) {
       submitting.current = false;
       goToSignupStep(2);
@@ -639,10 +1043,9 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
         const result = await authApi.requestPasswordReset(form.email.trim());
         setDeliveryState(result?.email_delivery || "");
         setMessage(t("auth.resetSent"));
+        setResetStage("code");
       } else if (mode === "signup") {
         const created = await authApi.register({ fullName: form.name.trim(), email: form.email.trim(), password: form.password, passwordConfirm: form.confirm, preferredLanguage: locale, cohortId: form.cohortId, acceptPolicies: form.acceptPolicies });
-        // The code screen that follows states where the code went and what to
-        // do with it; a banner repeating it would only push the field down.
         setDeliveryState(created?.email_delivery || "");
         setMessage("");
         setVerificationPending(true);
@@ -666,17 +1069,10 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     }
   }
 
-  const busy = loading || Boolean(socialLoading);
-  // Once the account exists the form has nothing left to ask, and leaving it on
-  // screen invited a second submit for an account that was already created.
-  // Reached two ways: straight after creating an account, and from a sign-in
-  // that was refused because the address has never been verified.
+  const busy = loading || Boolean(socialLoading) || passkeyLoading;
   const signedUp = verificationPending && (mode === "signup" || mode === "login");
-  // The provider button belongs to the account screen: on the study-path
-  // screen the reader has already chosen email and password.
+  const resettingWithCode = mode === "forgot" && resetStage !== "email";
   const socialVisible = (mode === "login" || (mode === "signup" && signupStep === 1)) && !signedUp;
-  // Google is switched off on this deployment rather than broken, so the page
-  // says so in words instead of leaving a dim button to be guessed at.
   const googleUnavailable = providers.google === false;
   const signupForm = mode === "signup" && !signedUp;
   const studyPathVisible = mode === "complete" && !requiresUsername && requiresCohort;
@@ -684,7 +1080,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const nameField = (
     <div className="auth-v2-field">
       <label htmlFor="auth-name">{t("auth.fullName")}</label>
-      <input id="auth-name" type="text" value={form.name} onChange={(event) => updateForm("name", event.target.value)} autoComplete="name" autoCapitalize="words" enterKeyHint="next" placeholder={t("auth.fullNamePlaceholder")} {...fieldErrorAttributes(error, "full_name", "auth-name-error")} />
+      <input id="auth-name" name="name" type="text" value={form.name} onChange={(event) => updateForm("name", event.target.value)} autoComplete="name" autoCapitalize="words" enterKeyHint="next" placeholder={t("auth.fullNamePlaceholder")} {...fieldErrorAttributes(error, "full_name", "auth-name-error")} />
       <AccountFieldErrors error={error} field="full_name" id="auth-name-error" />
     </div>
   );
@@ -692,7 +1088,23 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const emailField = (
     <div className="auth-v2-field">
       <label htmlFor="auth-email">{t("auth.email")}</label>
-      <input id="auth-email" className="auth-v2-email" type="email" dir="ltr" value={form.email} onChange={(event) => updateForm("email", event.target.value)} inputMode="email" autoComplete={mode === "signup" ? "username email" : "email"} autoCapitalize="none" autoCorrect="off" spellCheck="false" enterKeyHint={mode === "forgot" ? "send" : "next"} placeholder={t("auth.emailPlaceholder")} {...fieldErrorAttributes(error, "email", "auth-email-error")} />
+      <input
+        id="auth-email"
+        name={mode === "login" ? "username" : "email"}
+        className="auth-v2-email"
+        type="email"
+        dir="ltr"
+        value={form.email}
+        onChange={(event) => updateForm("email", event.target.value)}
+        inputMode="email"
+        autoComplete={mode === "login" ? "username webauthn" : mode === "signup" ? "username email" : "email"}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck="false"
+        enterKeyHint={mode === "forgot" ? "send" : "next"}
+        placeholder={t("auth.emailPlaceholder")}
+        {...fieldErrorAttributes(error, "email", "auth-email-error")}
+      />
       <AccountFieldErrors error={error} field="email" id="auth-email-error" />
     </div>
   );
@@ -713,7 +1125,6 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       <div className="auth-v2-field">
         <label htmlFor="auth-specialty">{t("auth.specialty")}</label>
         <select id="auth-specialty" value={form.specialtyId} onChange={(event) => { setForm((current) => ({ ...current, specialtyId: event.target.value, cohortId: "" })); clearFieldError("specialty", "cohort_id"); }} disabled={!form.collegeId || cohortLoading || !specialties.length || busy} {...fieldErrorAttributes(error, "specialty", "auth-specialty-error")}>
-          {/* A closed select says what opens it, so it reads as waiting rather than broken. */}
           <option value="">{form.collegeId ? t("auth.chooseSpecialty") : t("auth.chooseCollegeFirst")}</option>
           {specialties.map((specialty) => <option value={specialty.id} key={specialty.id}>{specialty.label}</option>)}
         </select>
@@ -777,10 +1188,12 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               </div>
             )}
 
-            <div className="auth-v2-heading" key={signupForm ? `signup-${signupStep}` : mode} data-motion={signupForm && stepMotion ? stepMotion : undefined}>
-              <h1 id="auth-v2-title" ref={headingRef} tabIndex={-1} aria-describedby={signupForm ? "auth-step-status" : undefined}>{heading[0]}</h1>
-              <p>{heading[1]}</p>
-            </div>
+            {!signedUp && !resettingWithCode && (
+              <div className="auth-v2-heading" key={signupForm ? `signup-${signupStep}` : mode} data-motion={signupForm && stepMotion ? stepMotion : undefined}>
+                <h1 id="auth-v2-title" ref={headingRef} tabIndex={-1} aria-describedby={signupForm ? "auth-step-status" : undefined}>{heading[0]}</h1>
+                <p>{heading[1]}</p>
+              </div>
+            )}
 
             {notice && (
               <p className="form-alert error auth-v2-session-notice" role="status" dir="auto">{notice}</p>
@@ -791,6 +1204,12 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                 <button type="button" className="auth-v2-social-button" onClick={() => beginSocial("google")} disabled={busy || providers.google !== true} aria-describedby={googleUnavailable ? "auth-social-unavailable" : "auth-social-consent"}>
                   {socialLoading === "google" ? <span className="auth-v2-spinner" /> : <GoogleIcon />}<span>{t("auth.continueGoogle")}</span>
                 </button>
+                {mode === "login" && passkeyAvailable && (
+                  <button type="button" className="auth-v2-social-button auth-v2-passkey-button" onClick={() => void beginPasskeyLogin()} disabled={busy}>
+                    {passkeyLoading ? <span className="auth-v2-spinner" /> : <PasskeyIcon />}
+                    <span>{passkeyLoading ? t("auth.passkeyWorking") : t("auth.continuePasskey")}</span>
+                  </button>
+                )}
                 {googleUnavailable ? (
                   <p className="auth-v2-social-consent auth-v2-social-unavailable" id="auth-social-unavailable">{t("auth.googleUnavailable")}</p>
                 ) : (
@@ -818,8 +1237,6 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                   setVerificationPending(false);
                   setError(null);
                   setMessage("");
-                  // The address is on the account screen, so that is where
-                  // the reader goes to change it.
                   if (mode === "signup" && signupStep !== 1) {
                     pendingFocus.current = "email";
                     leaveStudyPathStep();
@@ -828,16 +1245,70 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               />
             )}
 
-            {/* The browser's own bubbles cannot be placed under the field, cannot
-                be translated, and stop at the first box. This form states every
-                problem itself, beside the box it belongs to. */}
-            {!signedUp && (
+            {mode === "forgot" && resetStage === "code" && (
+              <PasswordResetCodeStep
+                email={form.email.trim()}
+                error={error}
+                message={message}
+                busy={busy}
+                loading={loading}
+                deliveryDelayed={deliveryState === "delayed"}
+                t={t}
+                onCodeVerified={() => {
+                  setError(null);
+                  setMessage("");
+                  setResetStage("password");
+                }}
+                onFailed={(nextError) => setError(nextError)}
+                onResend={resendPasswordReset}
+                onUseAnotherEmail={() => {
+                  passkeysApi.clearPasswordResetGrant();
+                  setResetStage("email");
+                  setError(null);
+                  setMessage("");
+                }}
+              />
+            )}
+
+            {mode === "forgot" && resetStage === "password" && (
+              <PasswordResetNewPasswordStep
+                email={form.email.trim()}
+                error={error}
+                busy={busy}
+                t={t}
+                onResetComplete={(user) => {
+                  setResetStage("email");
+                  if (user) {
+                    onAuthed(user, { newSession: true });
+                  } else {
+                    changeMode("login");
+                    setMessage(t("token.resetSuccess"));
+                  }
+                }}
+                onFailed={(nextError) => setError(nextError)}
+                onGrantExpired={(nextError) => {
+                  passkeysApi.clearPasswordResetGrant();
+                  setResetStage("email");
+                  setError(nextError);
+                  setMessage("");
+                }}
+                onUseAnotherEmail={() => {
+                  passkeysApi.clearPasswordResetGrant();
+                  setResetStage("email");
+                  setError(null);
+                  setMessage("");
+                }}
+              />
+            )}
+
+            {!signedUp && !resettingWithCode && (
             <form className="auth-v2-form" onSubmit={handleSubmit} noValidate>
               {mode === "complete" && requiresUsername && (
                 <div className="auth-v2-field auth-v2-username-step">
                   <label htmlFor="auth-username">{t("auth.username")}</label>
                   <input
                     id="auth-username"
+                    name="username"
                     type="text"
                     dir="ltr"
                     value={form.username}
@@ -862,20 +1333,17 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
               {mode === "signup" && (
                 <>
-                  {/* Hidden, not unmounted: the values survive the trip to the
-                      second screen and back, and a password manager still finds
-                      the address and new password on the form it submits. */}
                   <div className="auth-v2-step" hidden={signupStep !== 1} data-motion={signupStep === 1 && stepMotion ? stepMotion : undefined}>
                     {nameField}
                     {emailField}
-                    <PasswordField id="auth-password" label={t("auth.password")} value={form.password} onChange={(event) => updateForm("password", event.target.value)} autoComplete="new-password" placeholder={t("auth.passwordPlaceholder")} error={error} show={showPassword} onToggle={() => setShowPassword((current) => !current)} t={t} hint={t("auth.passwordRule")} enterKeyHint="next" />
-                    <PasswordField id="auth-confirm" label={t("auth.confirmPassword")} value={form.confirm} onChange={(event) => updateForm("confirm", event.target.value)} autoComplete="new-password" placeholder={t("auth.confirmPasswordPlaceholder")} error={error} show={showConfirm} onToggle={() => setShowConfirm((current) => !current)} t={t} enterKeyHint="next" />
+                    <PasswordField id="auth-password" name="new-password" label={t("auth.password")} value={form.password} onChange={(event) => updateForm("password", event.target.value)} autoComplete="new-password" placeholder={t("auth.passwordPlaceholder")} error={error} show={showPassword} onToggle={() => setShowPassword((current) => !current)} t={t} hint={t("auth.passwordRule")} enterKeyHint="next" />
+                    <PasswordField id="auth-confirm" name="new-password-confirm" label={t("auth.confirmPassword")} value={form.confirm} onChange={(event) => updateForm("confirm", event.target.value)} autoComplete="new-password" placeholder={t("auth.confirmPasswordPlaceholder")} error={error} show={showConfirm} onToggle={() => setShowConfirm((current) => !current)} t={t} enterKeyHint="next" />
                   </div>
                   <div className="auth-v2-step" hidden={signupStep !== 2} data-motion={signupStep === 2 && stepMotion ? stepMotion : undefined}>
                     {studyPathFields}
                     <div>
                       <label className="auth-v2-check auth-v2-policy">
-                        <input id="auth-policies" type="checkbox" disabled={busy} checked={form.acceptPolicies} onChange={(event) => updateForm("acceptPolicies", event.target.checked)} {...fieldErrorAttributes(error, "accept_policies", "auth-policies-error")} />
+                        <input id="auth-policies" name="accept_policies" type="checkbox" disabled={busy} checked={form.acceptPolicies} onChange={(event) => updateForm("acceptPolicies", event.target.checked)} {...fieldErrorAttributes(error, "accept_policies", "auth-policies-error")} />
                         <span>{t("auth.termsPrefix")} <Link to="/terms" {...POLICY_LINK_PROPS}>{t("auth.terms")}</Link> {t("auth.and")} <Link to="/privacy" {...POLICY_LINK_PROPS}>{t("auth.privacy")}</Link></span>
                       </label>
                       <AccountFieldErrors error={error} field="accept_policies" id="auth-policies-error" />
@@ -886,11 +1354,11 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
               {(mode === "login" || mode === "forgot") && emailField}
 
-              {mode === "login" && <PasswordField id="auth-password" label={t("auth.password")} value={form.password} onChange={(event) => updateForm("password", event.target.value)} autoComplete="current-password" placeholder={t("auth.passwordPlaceholder")} error={error} show={showPassword} onToggle={() => setShowPassword((current) => !current)} t={t} enterKeyHint="go" />}
+              {mode === "login" && <PasswordField id="auth-password" name="password" label={t("auth.password")} value={form.password} onChange={(event) => updateForm("password", event.target.value)} autoComplete="current-password" placeholder={t("auth.passwordPlaceholder")} error={error} show={showPassword} onToggle={() => setShowPassword((current) => !current)} t={t} enterKeyHint="go" />}
 
               {mode === "login" && (
                 <div className="auth-v2-options">
-                  <label className="auth-v2-check"><input type="checkbox" checked={form.remember} onChange={(event) => updateForm("remember", event.target.checked)} /><span>{t("auth.remember")}</span></label>
+                  <label className="auth-v2-check"><input type="checkbox" name="remember_me" checked={form.remember} onChange={(event) => updateForm("remember", event.target.checked)} /><span>{t("auth.remember")}</span></label>
                   <button type="button" onClick={() => changeMode("forgot")}>{t("auth.forgotPassword")}</button>
                 </div>
               )}
@@ -900,10 +1368,6 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                 <p className="form-alert warning auth-v2-delivery-note" role="status">{t("auth.emailDelayed")}</p>
               )}
 
-              {/* A rejected sign-in is most often an account whose email was
-                  never verified -- which the server cannot say out loud without
-                  telling a stranger the address is registered. Offering the
-                  resend here gives the reader the way out either way. */}
               {mode === "login" && error?.code === "invalid_credentials" && (
                 <p className="auth-v2-inline-hint">
                   {t("auth.loginVerifyHint")}{" "}
@@ -931,8 +1395,17 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               {mode === "forgot" && <button type="button" onClick={() => changeMode("login")}><Icon name="chevron-left" size={17} />{t("auth.backToLogin")}</button>}
               {mode === "complete" && onSignOut && <button type="button" onClick={onSignOut}>{t("auth.signOut")}</button>}
             </div>
+
           </div>
         </section>
+        <footer className="auth-v2-footer" aria-label={t("auth.aboutLockin")}>
+          <span className="auth-v2-explore">
+            <a href={locale === "en" ? "/en/home/" : "/home/"}>{t("auth.exploreLockin")}</a>
+          </span>
+          <a href="/terms" {...POLICY_LINK_PROPS}>{t("auth.terms")}</a>
+          <a href="/privacy" {...POLICY_LINK_PROPS}>{t("auth.privacy")}</a>
+          <a href="/support" {...POLICY_LINK_PROPS}>{locale === "ar" ? "الدعم" : "Support"}</a>
+        </footer>
       </div>
     </main>
   );

@@ -47,6 +47,11 @@ class Command(BaseCommand):
             help="Open and authenticate an SMTP connection, then close it. Sends nothing.",
         )
         parser.add_argument(
+            "--check-dns",
+            action="store_true",
+            help="Inspect public DNS TXT/MX records (SPF, DMARC, MX) for the sender domain.",
+        )
+        parser.add_argument(
             "--send-test-to",
             default="",
             help="Send one plain test message to this authorized mailbox.",
@@ -59,6 +64,8 @@ class Command(BaseCommand):
         self._configuration()
         self._scheduler(now)
         self._queue(now, hours)
+        if options["check_dns"]:
+            self._check_dns()
         if options["check_connection"]:
             self._check_connection()
         recipient = str(options["send_test_to"] or "").strip()
@@ -76,12 +83,20 @@ class Command(BaseCommand):
         self._line("port", getattr(settings, "EMAIL_PORT", "-"))
         self._line("tls / ssl", f"{settings.EMAIL_USE_TLS} / {settings.EMAIL_USE_SSL}")
         self._line("timeout seconds", getattr(settings, "EMAIL_TIMEOUT", None))
+        interval = int(getattr(settings, "ACCOUNT_EMAIL_DELIVERY_INTERVAL_SECONDS", 60))
+        self._line("dispatch interval (seconds)", interval)
         self._line("credentials set", bool(getattr(settings, "EMAIL_HOST_PASSWORD", "")))
         sender = str(settings.DEFAULT_FROM_EMAIL)
         self._line("sender domain", _domain(sender.rstrip(">")))
         app_host = urlparse(str(settings.PUBLIC_APP_URL)).hostname or "?"
         self._line("reset links point to", app_host)
         port = int(getattr(settings, "EMAIL_PORT", 0) or 0)
+        if interval > 30:
+            self.stdout.write(
+                self.style.WARNING(
+                    "  ! ACCOUNT_EMAIL_DELIVERY_INTERVAL_SECONDS > 30 delays 10-minute OTP emails."
+                )
+            )
         # Port 465 speaks TLS from the first byte; 587 starts plain and
         # upgrades. Mixing them up does not fail fast -- the client waits for
         # a greeting that never comes and every send ends in a timeout.
@@ -97,6 +112,74 @@ class Command(BaseCommand):
             self.stdout.write(self.style.WARNING("  ! This backend never delivers mail."))
         if app_host in {"localhost", "127.0.0.1"} or app_host.endswith(".trycloudflare.com"):
             self.stdout.write(self.style.WARNING("  ! Reset links point at a non-public host."))
+
+    def _check_dns(self) -> None:
+        import shutil
+        import subprocess
+
+        self.stdout.write("DNS deliverability (SPF / DMARC / MX)")
+        sender_domain = _domain(str(settings.DEFAULT_FROM_EMAIL).rstrip(">"))
+        if sender_domain in {"?", "localhost", "example.com", "example.edu"}:
+            self.stdout.write(
+                self.style.WARNING(f"  ! Sender domain '{sender_domain}' is not a public domain.")
+            )
+            return
+        dig = shutil.which("dig")
+        if not dig:
+            self.stdout.write(
+                self.style.WARNING("  ! `dig` is not installed; verify SPF/DKIM/DMARC externally.")
+            )
+            return
+
+        def query(record_type: str, host: str) -> list[str]:
+            proc = subprocess.run(  # noqa: S603 - fixed binary + validated record type
+                [dig, "+short", "+time=3", "+tries=1", record_type, host],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            return [line.strip().strip('"') for line in proc.stdout.splitlines() if line.strip()]
+
+        txt = query("TXT", sender_domain)
+        spf = [record for record in txt if record.lower().startswith("v=spf1")]
+        send_spf = [
+            record
+            for record in query("TXT", f"send.{sender_domain}")
+            if record.lower().startswith("v=spf1")
+        ]
+        dmarc = [
+            record
+            for record in query("TXT", f"_dmarc.{sender_domain}")
+            if record.lower().startswith("v=dmarc1")
+        ]
+        dkim_found: list[str] = []
+        for selector in ("resend", "default", "google", "s1", "s2"):
+            records = query("TXT", f"{selector}._domainkey.{sender_domain}")
+            if any("p=" in rec for rec in records):
+                dkim_found.append(selector)
+        mx = query("MX", sender_domain)
+        self._line("SPF record", spf[0] if spf else "MISSING")
+        if send_spf:
+            self._line("Return-Path SPF (send.*)", send_spf[0])
+        self._line("DKIM selectors found", ", ".join(dkim_found) if dkim_found else "NONE_DETECTED")
+        self._line("DMARC record", dmarc[0] if dmarc else "MISSING")
+        self._line("MX records", len(mx))
+        if not spf and not send_spf:
+            self.stdout.write(self.style.ERROR("  ! Missing v=spf1 TXT record on sender domain."))
+        if not dkim_found:
+            self.stdout.write(
+                self.style.WARNING(
+                    "  ! No standard DKIM selector detected; verify selector in provider dashboard."
+                )
+            )
+        if not dmarc:
+            self.stdout.write(
+                self.style.ERROR("  ! Missing v=DMARC1 TXT record on _dmarc.<sender-domain>.")
+            )
+        self.stdout.write(
+            "  Note: DNS pass + SMTP acceptance still do not confirm inbox arrival; "
+            "test real mailboxes."
+        )
 
     def _scheduler(self, now: datetime) -> None:
         self.stdout.write("Scheduler")

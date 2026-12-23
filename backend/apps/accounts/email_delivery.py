@@ -2,6 +2,7 @@
 
 import contextlib
 import hashlib
+import json
 import logging
 import re
 import smtplib
@@ -19,7 +20,9 @@ from platform_core.observability import providers
 from .models import AccountEmailDelivery, OneTimeToken, User
 
 MAX_ATTEMPTS = 5
-CLAIM_SECONDS = 300
+# SMTP timeout is 10s; a 90s lease gives 9x headroom while allowing a crashed
+# worker's claim to recover well inside the 10-minute OTP window.
+CLAIM_SECONDS = 90
 
 logger = logging.getLogger("lockin.email")
 
@@ -66,24 +69,41 @@ def failure_code(error: BaseException) -> str:
     return ":".join(parts)[:240]
 
 
+def classify_delivery_failure(error: BaseException) -> str:
+    """Privacy-safe category for SMTP failures to distinguish bounces from provider issues."""
+
+    if isinstance(error, smtplib.SMTPAuthenticationError):
+        return "auth_error"
+    code, enhanced = _smtp_reply(error)
+    if enhanced == "5.4.5":
+        return "quota_exceeded"
+    if enhanced.startswith("5.7."):
+        return "policy_rejected"
+    if code is not None and 500 <= code < 600:
+        return "hard_bounce"
+    return "transient_smtp"
+
+
 def is_permanent_failure(error: BaseException) -> bool:
     """A 5xx answer about *this message* will be the same on every retry.
 
     Retrying a refused recipient or a rejected message only repeats the
-    rejection and counts against the sender's reputation. Authentication and
-    connection problems are about the server, not the message, so they keep the
-    normal back-off: fixing the configuration lets the queue drain by itself.
+    rejection and counts against the sender's reputation. Authentication,
+    daily-quota (5.4.5), and connection problems are about the server/provider,
+    not the recipient, so they keep the normal back-off.
     """
 
     if isinstance(error, smtplib.SMTPAuthenticationError):
         return False
-    code, _ = _smtp_reply(error)
+    code, enhanced = _smtp_reply(error)
+    if enhanced == "5.4.5":
+        return False
     return code is not None and 500 <= code < 600
 
 
-# How long a queued message may wait before the queue counts as behind. The
-# worker runs every minute; three missed runs is no longer "a moment".
-BACKLOG_SECONDS = 180
+# How long a queued message may wait before the queue counts as behind. With a
+# 10-second dispatch interval, 90 seconds means multiple missed runs.
+BACKLOG_SECONDS = 90
 RECENT_FAILURE_WINDOW = timedelta(minutes=15)
 
 
@@ -163,10 +183,28 @@ def _cipher() -> Fernet:
     return Fernet(base64.urlsafe_b64encode(key))
 
 
+def _encode_body(text_body: str, html_body: str = "") -> str:
+    if not html_body:
+        return text_body
+    return json.dumps({"v": 2, "text": text_body, "html": html_body}, ensure_ascii=False)
+
+
+def _decode_body(raw: str) -> tuple[str, str]:
+    if raw.startswith('{"v": 2,') or raw.startswith('{"v":2,'):
+        try:
+            payload = json.loads(raw)
+            if isinstance(payload, dict) and payload.get("v") == 2:
+                return str(payload.get("text", "")), str(payload.get("html", ""))
+        except json.JSONDecodeError:
+            pass
+    return raw, ""
+
+
 def enqueue_account_email(
-    *, user: User, token: OneTimeToken, subject: str, body: str
+    *, user: User, token: OneTimeToken, subject: str, body: str, html_body: str = ""
 ) -> AccountEmailDelivery:
-    encrypted_body = _cipher().encrypt(body.encode("utf-8")).decode("ascii")
+    encoded = _encode_body(body, html_body)
+    encrypted_body = _cipher().encrypt(encoded.encode("utf-8")).decode("ascii")
     return AccountEmailDelivery.objects.get_or_create(
         token=token,
         defaults={"recipient": user.email, "subject": subject, "encrypted_body": encrypted_body},
@@ -226,14 +264,18 @@ def dispatch_due_account_emails(*, limit: int = 50) -> int:
                 delivery.next_attempt_at = claimed_at + timedelta(seconds=CLAIM_SECONDS)
                 delivery.save(update_fields=("status", "attempts", "next_attempt_at", "updated_at"))
             try:
-                body = _cipher().decrypt(delivery.encrypted_body.encode("ascii")).decode("utf-8")
+                decrypted = (
+                    _cipher().decrypt(delivery.encrypted_body.encode("ascii")).decode("utf-8")
+                )
+                text_body, html_body = _decode_body(decrypted)
                 send_mail(
                     delivery.subject,
-                    body,
+                    text_body,
                     settings.DEFAULT_FROM_EMAIL,
                     [delivery.recipient],
                     fail_silently=False,
                     connection=connection,
+                    html_message=html_body or None,
                 )
             except Exception as error:  # SMTP outages must be durable and observable.
                 with contextlib.suppress(Exception):
@@ -273,6 +315,7 @@ def dispatch_due_account_emails(*, limit: int = 50) -> int:
                     "failed" if terminal else "retry_scheduled",
                     delivery,
                     error_code=delivery.last_error,
+                    failure_category=classify_delivery_failure(error),
                 )
                 continue
             with transaction.atomic():

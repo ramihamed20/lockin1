@@ -1,3 +1,4 @@
+import { pdfWorkerCompatibilityPlugin } from "./scripts/pdf-worker-compat.mjs";
 import { brandMotionPlugin } from "./scripts/brand-motion.mjs";
 import { cardReleasePlugin } from "./scripts/card-release.mjs";
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
@@ -207,6 +208,7 @@ export default defineConfig(async ({ mode, command }) => {
     __E2E_CATALOG_MATERIALS__: JSON.stringify(e2eCatalogMaterials)
   },
   plugins: [
+    pdfWorkerCompatibilityPlugin(),
     react(),
     brandMotionPlugin(),
     prunePublicOriginalsPlugin(),
@@ -339,10 +341,13 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/StudyCompanion-*",
           "assets/study-companion-*",
           "assets/Settings-*",
-          // The Store requires an online session for its catalogue and purchases.
-          // Cache it on demand rather than downloading it on every PWA install.
+          // The Store and online authentication flows require a live backend session.
+          // Cache them on demand rather than downloading them on every PWA install.
           "assets/Store-*",
           "assets/storeThemeEngine-*",
+          "assets/AuthPage-*",
+          "assets/passkeys-*",
+          "assets/webauthn-*",
           // Operator-only control surface; the runtime caches code on demand.
           "assets/adminControl-*",
           "assets/PublicSiteEditor-*",

@@ -8,7 +8,7 @@ import { POLICY_CONTACT, POLICY_PDF, POLICY_SECTIONS, POLICY_VERSION } from "../
 import { STAGING_MOTION6 } from "../lib/motionVariant.js";
 
 export function PublicInfoPage({ page }) {
-  const { locale } = useI18n();
+  const { locale, setLocale } = useI18n();
   const [effectiveAt, setEffectiveAt] = useState("");
   useEffect(() => {
     let active = true;
@@ -25,11 +25,20 @@ export function PublicInfoPage({ page }) {
   return (
     <main className="public-info-page" dir={arabic ? "rtl" : "ltr"}>
       <article className="public-info-card" aria-labelledby="public-info-title">
-        <div className="public-info-brand"><Brand /></div>
+        <div className="public-info-topbar">
+          <div className="public-info-brand"><Brand /></div>
+          <label className="public-info-language">
+            <select value={locale} onChange={(event) => setLocale(event.target.value)} aria-label={arabic ? "اللغة" : "Language"}>
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+        </div>
         <header className="public-info-header">
           <h1 id="public-info-title">{title}</h1>
-          <p>{arabic ? "إصدار" : "Version"}: {POLICY_VERSION} · 16 October 2026</p>
+          <p>{arabic ? `الإصدار ${POLICY_VERSION} · 16 أكتوبر 2026` : `Version ${POLICY_VERSION} · 16 October 2026`}</p>
           <a href={POLICY_PDF} download>{arabic ? "تنزيل السياسات كاملة بصيغة PDF" : "Download the complete Arabic policies (PDF)"}</a>
+          {!arabic && <p className="public-info-lang-note">The legally binding policy text is published in Arabic below.</p>}
           {STAGING_MOTION6 && <p><a href={`/policy-review.html?lang=${arabic ? "ar" : "en"}`}>{arabic ? "معاينة مسودة سياسات 2026.12 (غير سارية)" : "Preview the 2026.12 draft policies (not effective)"}</a></p>}
         </header>
         <div lang="ar" dir="rtl">
@@ -49,7 +58,7 @@ export function PublicInfoPage({ page }) {
           {page === "support" && <section className="public-info-section"><h2>حماية حسابك</h2><p>لا ترسل كلمة المرور أو رموز التحقق أو استعادة الحساب إلى الدعم عبر البريد أو Telegram.</p></section>}
         </div>
         <footer className="public-info-footer">
-          <Link to="/">{arabic ? "العودة للموقع" : "Return to sign in"}</Link>
+          <Link to="/">{arabic ? "العودة لتسجيل الدخول" : "Return to sign in"}</Link>
           <Link to="/terms">{arabic ? "الشروط" : "Terms"}</Link>
           <Link to="/privacy">{arabic ? "الخصوصية" : "Privacy"}</Link>
           <Link to="/refunds">{arabic ? "الاسترداد" : "Refunds"}</Link>

@@ -1,0 +1,46 @@
+name: Auth redesign visual preview
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/auth-redesign-preview.yml"
+      - "frontend/scripts/capture-auth-preview.mjs"
+      - "frontend/src/components/auth/**"
+      - "frontend/src/styles/route-auth.css"
+      - "frontend/src/styles/route-welcome.css"
+      - "frontend/src/pages/WelcomeOnboarding.jsx"
+      - "frontend/src/components/PublicInfoPage.jsx"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.16.0"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: Build production frontend
+        working-directory: frontend
+        run: pnpm run build
+      - name: Capture 80 auth & onboarding screenshots and interactive HTML preview
+        working-directory: frontend
+        run: node scripts/capture-auth-preview.mjs output/auth-redesign-preview
+      - name: Upload auth redesign preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: auth-redesign-preview
+          path: frontend/output/auth-redesign-preview/
+          if-no-files-found: error
+          retention-days: 14

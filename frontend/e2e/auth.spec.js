@@ -132,12 +132,43 @@ async function mockAuth(page, { sessionUser = null, profileUser = null, logoutSt
       await route.fulfill({ contentType: "application/json", body: JSON.stringify({ status: "accepted", email_delivery: deliveryState }) });
       return;
     }
+    if (pathname === "/api/v1/auth/password-reset/verify-code" && request.method() === "POST") {
+      const submitted = request.postDataJSON();
+      captured.resetVerifications = [...(captured.resetVerifications || []), submitted];
+      if (submitted.code !== "123456") {
+        await route.fulfill({
+          status: 400,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "verification_code_incorrect", message: "Incorrect verification code." } })
+        });
+        return;
+      }
+      captured.resetGrantActive = { active: true, email: submitted.email || "student@example.test", expires_in: 600 };
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ status: "verified", email: captured.resetGrantActive.email, expires_in: 600 })
+      });
+      return;
+    }
+    if (pathname === "/api/v1/auth/password-reset/grant") {
+      if (request.method() === "DELETE") {
+        captured.resetGrantActive = { active: false };
+        await route.fulfill({ contentType: "application/json", body: JSON.stringify({ status: "cleared" }) });
+        return;
+      }
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(captured.resetGrantActive || { active: false })
+      });
+      return;
+    }
     if (pathname === "/api/v1/auth/password-reset/confirm" && request.method() === "POST") {
       captured.resetConfirms = (captured.resetConfirms || 0) + 1;
       if (resetConfirmError) {
         await route.fulfill({ status: resetConfirmError.status, contentType: "application/json", body: JSON.stringify({ error: { code: resetConfirmError.code, message: "server prose", fields: resetConfirmError.fields || null } }) });
         return;
       }
+      captured.resetGrantActive = { active: false };
       await route.fulfill({ contentType: "application/json", body: JSON.stringify({ status: "password_reset" }) });
       return;
     }
@@ -374,7 +405,7 @@ test("forgot-password flow keeps its generic recovery response", async ({ page }
   await page.getByRole("button", { name: "Forgot password?" }).click();
   await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
   await page.getByLabel("Email").fill("student@example.test");
-  await page.getByRole("button", { name: "Send reset link" }).click();
+  await page.getByRole("button", { name: "Send reset code" }).click();
   // Generic either way -- nothing says whether the address has an account --
   // and it points at the spam folder, where most "missing" mail actually is.
   await expect(page.getByText(/If this email is eligible, you’ll receive a message with the next steps.*check your spam folder too/)).toBeVisible();
@@ -1690,7 +1721,7 @@ test("forgot password survives a dropped connection, keeping the address", async
   await page.goto("/#/");
   await page.getByRole("button", { name: "Forgot password?" }).click();
   await page.getByLabel("Email").fill("student@example.test");
-  const send = page.getByRole("button", { name: "Send reset link" });
+  const send = page.getByRole("button", { name: "Send reset code" });
   await send.click();
   await expect(page.locator(".auth-v2 .form-alert.error")).toHaveText("Unable to connect. Check your internet connection and try again.");
   await expect(page.getByLabel("Email")).toHaveValue("student@example.test");
@@ -1718,7 +1749,7 @@ test("a slow mail queue is mentioned after a reset request, without saying anyth
   await page.goto("/#/");
   await page.getByRole("button", { name: "Forgot password?" }).click();
   await page.getByLabel("Email").fill("anyone@example.test");
-  await page.getByRole("button", { name: "Send reset link" }).click();
+  await page.getByRole("button", { name: "Send reset code" }).click();
   await expect(page.getByText(/If this email is eligible/)).toBeVisible();
   await expect(page.locator(".auth-v2-delivery-note")).toBeVisible();
 });
@@ -1756,4 +1787,43 @@ test("a weak new password on the reset page is explained on that box", async ({ 
   await page.getByLabel("Confirm new password").fill("password123");
   await page.getByRole("button", { name: "Reset password" }).click();
   await expect(page.locator("#reset-password-error")).toHaveText(/too common\. Choose one that is harder to guess/);
+});
+
+test("3-step password recovery verifies OTP on server, survives refresh via grant, and shows password fields only on step 3", async ({ page }) => {
+  const captured = await mockAuth(page);
+  await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
+  await page.goto("/#/forgot-password");
+  await waitForStartupReady(page);
+  await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+
+  // Step 1: request reset code
+  await page.getByLabel("Email").fill("student@example.test");
+  await page.getByRole("button", { name: "Send reset code" }).click();
+
+  // Step 2: standalone verification code screen (no password fields yet)
+  await expect(page.locator("#auth-reset-code")).toBeVisible();
+  await expect(page.locator("#auth-reset-password")).toHaveCount(0);
+
+  // Wrong code stays on Step 2 with inline error
+  await page.locator("#auth-reset-code").fill("000000");
+  await expect(page.locator(".auth-v2 [role='alert']")).toContainText(/Incorrect verification code/i);
+  await expect(page.locator("#auth-reset-password")).toHaveCount(0);
+
+  // Arabic-Indic numerals are normalized and verified on server, then auto-advance to Step 3
+  await page.locator("#auth-reset-code").fill("١٢٣٤٥٦");
+  await expect(page.locator("#auth-reset-password")).toBeVisible({ timeout: 5000 });
+  await expect(page.locator("#auth-reset-code")).toHaveCount(0);
+  expect(captured.resetVerifications.at(-1)).toEqual({ email: "student@example.test", code: "123456" });
+
+  // Page refresh restores Step 3 from the server-side grant without React state or localStorage
+  await page.reload();
+  await waitForStartupReady(page);
+  await expect(page.locator("#auth-reset-password")).toBeVisible({ timeout: 5000 });
+  await expect(page.locator("#auth-reset-confirm")).toBeVisible();
+
+  // Step 3: set new password and confirm
+  await page.locator("#auth-reset-password").fill("Brand-new-pass-2026");
+  await page.locator("#auth-reset-confirm").fill("Brand-new-pass-2026");
+  await page.getByRole("button", { name: "Reset password & sign in" }).click();
+  await expect.poll(() => captured.resetConfirms).toBe(1);
 });

@@ -1,6 +1,7 @@
 import {
   ApiError,
   apiClient,
+  ensureCsrfToken,
   isApiError,
   onUnauthorized,
   request
@@ -20,12 +21,13 @@ function takeEarly(name, load) {
 
 /**
  * A device with no session will show the sign-in screen, which needs the study
- * paths and the sign-in providers. Ask for both alongside the session check
- * (main.jsx) instead of after the screen has mounted.
+ * paths, sign-in providers, and an HttpOnly CSRF bootstrap token in production.
+ * Ask for all three alongside the session check (main.jsx) instead of after mount.
  */
 export function prefetchSignInData() {
   earlySignInData.cohorts = accountsApi.listCohorts();
   earlySignInData.providers = accountsApi.oauthProviders();
+  ensureCsrfToken().catch(() => undefined);
   // The screen reads the outcome; an unread rejection is not an error here.
   Object.values(earlySignInData).forEach((early) => early.catch(() => undefined));
 }
@@ -62,6 +64,7 @@ export const authApi = {
   confirmPasswordReset: (token, password, passwordConfirm) =>
     accountsApi.confirmPasswordReset(token, password, passwordConfirm),
   confirmEmailChange: (token) => accountsApi.confirmEmailChange(token),
+
 
   logout: () => accountsApi.logout(),
   logoutAll: () => accountsApi.logoutAll()

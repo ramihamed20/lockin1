@@ -417,6 +417,14 @@ def verification_code_resend_wait(*, user: User) -> int:
     return max(0, math.ceil(cooldown - elapsed))
 
 
+_ARABIC_DIGIT_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def normalize_otp_digits(value: str) -> str:
+    """Normalize Arabic-Indic and Extended Arabic-Indic digits to ASCII 0-9."""
+    return str(value or "").translate(_ARABIC_DIGIT_MAP).strip()
+
+
 @transaction.atomic
 def request_password_reset(*, email: str) -> tuple[User, IssuedToken] | None:
     # The email predicate and token creation must share the identity lock.
@@ -437,6 +445,241 @@ def request_password_reset(*, email: str) -> tuple[User, IssuedToken] | None:
         lifetime=_token_lifetime("ACCOUNT_PASSWORD_RESET_TTL_SECONDS", 3_600),
     )
     return user, token
+
+
+@transaction.atomic
+def request_password_reset_code(*, email: str) -> tuple[User, IssuedToken, IssuedToken] | None:
+    """Issue a 6-digit in-app reset OTP alongside a fallback single-use reset link."""
+    user = (
+        User.objects.select_for_update()
+        .filter(
+            email=normalize_email(email), status=User.Status.ACTIVE, email_verified_at__isnull=False
+        )
+        .first()
+    )
+    if user is None:
+        return None
+    code_token = issue_token(
+        user=user,
+        kind=OneTimeToken.Kind.PASSWORD_RESET_CODE,
+        lifetime=_token_lifetime("ACCOUNT_PASSWORD_RESET_CODE_TTL_SECONDS", 600),
+        value=_new_verification_code(),
+        scope=str(user.id),
+    )
+    link_token = issue_token(
+        user=user,
+        kind=OneTimeToken.Kind.PASSWORD_RESET,
+        lifetime=_token_lifetime("ACCOUNT_PASSWORD_RESET_TTL_SECONDS", 3_600),
+    )
+    return user, code_token, link_token
+
+
+def password_reset_code_failure_reason(*, user: User, code: str) -> str:
+    normalized = normalize_otp_digits(code)
+    issued = (
+        OneTimeToken.objects.filter(
+            user=user,
+            kind=OneTimeToken.Kind.PASSWORD_RESET_CODE,
+            token_digest=_token_digest(normalized, scope=str(user.id)),
+        )
+        .order_by("-created_at")
+        .first()
+    )
+    if issued is None:
+        return "invalid"
+    if issued.used_at is not None:
+        if int(issued.payload.get("attempts", 0)) >= VERIFICATION_CODE_ATTEMPT_LIMIT:
+            return "attempts_exceeded"
+        return "used"
+    if issued.expires_at <= timezone.now():
+        return "expired"
+    return "invalid"
+
+
+def confirm_password_reset_code(*, email: str, code: str, new_password: str) -> User:
+    """Verify a 6-digit password-reset code (5-attempt burn) and reset the password."""
+    normalized_email = normalize_email(email)
+    normalized_code = normalize_otp_digits(code)
+    user = User.objects.filter(
+        email=normalized_email,
+        status=User.Status.ACTIVE,
+        email_verified_at__isnull=False,
+    ).first()
+    if user is None:
+        raise AccountTokenError("This code is invalid or has expired.", reason="invalid")
+
+    reset_user: User | None = None
+    with transaction.atomic():
+        locked_user = User.objects.select_for_update().get(id=user.id)
+        token = (
+            OneTimeToken.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(
+                user=locked_user,
+                kind=OneTimeToken.Kind.PASSWORD_RESET_CODE,
+                used_at__isnull=True,
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        usable = token is not None and token.is_usable
+        matched = (
+            usable
+            and token is not None
+            and secrets.compare_digest(
+                token.token_digest,
+                _token_digest(normalized_code, scope=str(locked_user.id)),
+            )
+        )
+        if token is not None and usable and not matched:
+            attempts = int(token.payload.get("attempts", 0)) + 1
+            token.payload = {**token.payload, "attempts": attempts}
+            fields = ["payload"]
+            if attempts >= VERIFICATION_CODE_ATTEMPT_LIMIT:
+                token.used_at = timezone.now()
+                fields.append("used_at")
+            token.save(update_fields=fields)
+        elif matched and token is not None:
+            now = timezone.now()
+            locked_user.set_password(new_password)
+            locked_user.save(update_fields=("password", "updated_at"))
+            token.used_at = now
+            token.save(update_fields=("used_at",))
+            OneTimeToken.objects.filter(user=locked_user, used_at__isnull=True).update(used_at=now)
+            invalidate_sessions(user=locked_user)
+            AccountSecurityEvent.objects.create(
+                user=locked_user,
+                actor=locked_user,
+                event_type=AccountSecurityEvent.EventType.PASSWORD_RESET,
+                metadata={"method": "otp_code"},
+            )
+            reset_user = locked_user
+    if reset_user is None:
+        raise AccountTokenError(
+            "This code is invalid or has expired.",
+            reason=password_reset_code_failure_reason(user=user, code=normalized_code),
+        )
+    return reset_user
+
+
+def verify_password_reset_code(*, email: str, code: str) -> tuple[User, IssuedToken]:
+    """Verify a 6-digit reset OTP (5-attempt burn), consume it, and issue a single-use grant."""
+    normalized_email = normalize_email(email)
+    normalized_code = normalize_otp_digits(code)
+    user = User.objects.filter(
+        email=normalized_email,
+        status=User.Status.ACTIVE,
+        email_verified_at__isnull=False,
+    ).first()
+    if user is None:
+        raise AccountTokenError("This code is invalid or has expired.", reason="invalid")
+
+    grant_result: tuple[User, IssuedToken] | None = None
+    with transaction.atomic():
+        locked_user = User.objects.select_for_update().get(id=user.id)
+        token = (
+            OneTimeToken.objects.select_for_update(of=("self",))
+            .select_related("user")
+            .filter(
+                user=locked_user,
+                kind=OneTimeToken.Kind.PASSWORD_RESET_CODE,
+                used_at__isnull=True,
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        usable = token is not None and token.is_usable
+        matched = (
+            usable
+            and token is not None
+            and secrets.compare_digest(
+                token.token_digest,
+                _token_digest(normalized_code, scope=str(locked_user.id)),
+            )
+        )
+        if token is not None and usable and not matched:
+            attempts = int(token.payload.get("attempts", 0)) + 1
+            token.payload = {**token.payload, "attempts": attempts}
+            fields = ["payload"]
+            if attempts >= VERIFICATION_CODE_ATTEMPT_LIMIT:
+                token.used_at = timezone.now()
+                fields.append("used_at")
+            token.save(update_fields=fields)
+        elif matched and token is not None:
+            now = timezone.now()
+            token.used_at = now
+            token.save(update_fields=("used_at",))
+            grant = issue_token(
+                user=locked_user,
+                kind=OneTimeToken.Kind.PASSWORD_RESET,
+                lifetime=_token_lifetime("ACCOUNT_PASSWORD_RESET_GRANT_TTL_SECONDS", 600),
+                payload={"via": "otp_grant"},
+            )
+            grant_result = (locked_user, grant)
+    if grant_result is None:
+        raise AccountTokenError(
+            "This code is invalid or has expired.",
+            reason=password_reset_code_failure_reason(user=user, code=normalized_code),
+        )
+    return grant_result
+
+
+def inspect_password_reset_grant(*, raw_token: str) -> User | None:
+    """Return the active user for a valid unused OTP reset grant cookie, or None."""
+    cleaned = raw_token.strip()
+    if not cleaned:
+        return None
+    token = (
+        OneTimeToken.objects.select_related("user")
+        .filter(
+            kind=OneTimeToken.Kind.PASSWORD_RESET,
+            token_digest=_token_digest(cleaned),
+            used_at__isnull=True,
+            expires_at__gt=timezone.now(),
+        )
+        .first()
+    )
+    if token is None or token.payload.get("via") != "otp_grant":
+        return None
+    if token.user.status != User.Status.ACTIVE:
+        return None
+    return token.user
+
+
+@transaction.atomic
+def revoke_password_reset_grant(*, raw_token: str) -> None:
+    """Consume an unused OTP reset grant when the user cancels or changes email."""
+    cleaned = raw_token.strip()
+    if not cleaned:
+        return
+    OneTimeToken.objects.filter(
+        kind=OneTimeToken.Kind.PASSWORD_RESET,
+        token_digest=_token_digest(cleaned),
+        used_at__isnull=True,
+    ).update(used_at=timezone.now())
+
+
+@transaction.atomic
+def confirm_password_reset_grant(*, raw_token: str, new_password: str) -> User:
+    """Consume a single-use OTP reset grant, set the new password, and revoke sessions."""
+    token = _get_usable_token(raw_token=raw_token, kind=OneTimeToken.Kind.PASSWORD_RESET)
+    if token.payload.get("via") != "otp_grant":
+        raise AccountTokenError("This reset session is invalid or has expired.", reason="invalid")
+    now = timezone.now()
+    user = token.user
+    user.set_password(new_password)
+    user.save(update_fields=("password", "updated_at"))
+    token.used_at = now
+    token.save(update_fields=("used_at",))
+    OneTimeToken.objects.filter(user=user, used_at__isnull=True).update(used_at=now)
+    invalidate_sessions(user=user)
+    AccountSecurityEvent.objects.create(
+        user=user,
+        actor=user,
+        event_type=AccountSecurityEvent.EventType.PASSWORD_RESET,
+        metadata={"method": "otp_grant"},
+    )
+    return user
 
 
 @transaction.atomic

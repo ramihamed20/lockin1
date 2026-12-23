@@ -204,7 +204,7 @@ def test_signing_up_again_tells_the_mailbox_not_the_screen() -> None:
     # The owner hears the truth, with a way back in rather than a code.
     assert subjects["taken@example.com"] == "You already have a Lock-in account"
     assert "/reset-password" in next(m.body for m in mail.outbox if m.to == ["taken@example.com"])
-    assert subjects["fresh@example.com"] == "Your Lock-in verification code"
+    assert subjects["fresh@example.com"].endswith("is your Lock-in verification code")
 
 
 def test_delivery_state_reports_the_queue_not_the_address() -> None:

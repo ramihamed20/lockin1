@@ -7,7 +7,8 @@ import SettingsAction from "../components/settings/SettingsAction.jsx";
 import AccountDataExport from "../components/settings/AccountDataExport.jsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { accountsApi } from "../api/accounts.js";
+import { accountsApi, isTrustedOAuthAuthorizationUrl } from "../api/accounts.js";
+import { ApiError, request } from "../api/client.js";
 import { storeApi } from "../api/store.js";
 import { clearStoreThemeOverrides, writeAccountThemeCache } from "../lib/themes/storeThemeEngine.js";
 import { motivationApi } from "../api/motivation.js";
@@ -22,6 +23,7 @@ import { normalizeAuthError } from "../lib/authValidation.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import PaymentHistory from "../components/settings/PaymentHistory.jsx";
 import { SETTINGS_SECTIONS, resolveSettingsSection, searchSettingsSections } from "../lib/settingsNavigation.js";
+import { PasskeyManager } from "../components/account/PasskeyManager.jsx";
 import { SessionList } from "../components/account/SessionList.jsx";
 import { SubscriptionStatus } from "../components/subscription/SubscriptionStatus.jsx";
 import { UserAvatar } from "../components/shared/UserAvatar.jsx";
@@ -269,6 +271,7 @@ export default function Settings({
           </section>}
 
           {activeSection === "devices" && <section className="settings-v2-section" id="settings-devices" aria-labelledby="settings-devices-heading">
+            <PasskeyManager />
             <SessionList key={user?.id} onCurrentSessionRevoked={onSignedOut} />
           </section>}
 
@@ -534,6 +537,29 @@ function PasswordCard({ id, headingId, initialOpen }) {
   </SettingsAction>;
 }
 
+const accountDeletionApi = {
+  getDeletionStatus: () => request("/account/deletion"),
+  async startGoogleDeletion(action) {
+    if (action !== "request" && action !== "cancel") {
+      throw new ApiError(400, null, "Invalid deletion action.", "invalid_request");
+    }
+    const payload = await request(`/account/deletion/google/${action}`, { method: "POST", body: {} });
+    const authorizationUrl = payload && typeof payload === "object"
+      ? /** @type {{authorization_url?: unknown}} */ (payload).authorization_url
+      : null;
+    if (typeof authorizationUrl !== "string" || !isTrustedOAuthAuthorizationUrl("google", authorizationUrl)) {
+      throw new ApiError(500, payload, "The sign-in redirect was invalid.", "invalid_oauth_redirect");
+    }
+    return authorizationUrl;
+  },
+  requestDeletion: (currentPassword) =>
+    request("/account/deletion", { method: "POST", body: { current_password: currentPassword } }),
+  confirmDeletion: (token) =>
+    request("/account/deletion/confirm", { method: "POST", body: { token } }),
+  cancelDeletion: (currentPassword) =>
+    request("/account/deletion", { method: "DELETE", body: { current_password: currentPassword } })
+};
+
 function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleOutcome }) {
   const { t, locale } = useI18n();
   const [googleAvailable, setGoogleAvailable] = useState(false);
@@ -550,14 +576,14 @@ function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleO
       try {
         let payload;
         if (confirmationToken) {
-          payload = await accountsApi.confirmDeletion(confirmationToken);
+          payload = await accountDeletionApi.confirmDeletion(confirmationToken);
           onConfirmationHandled?.();
         } else {
-          payload = await accountsApi.getDeletionStatus();
+          payload = await accountDeletionApi.getDeletionStatus();
         }
         if (active) {
           setState({ loading: false, ...payload });
-          const status = confirmationToken ? await accountsApi.getDeletionStatus() : payload;
+          const status = confirmationToken ? await accountDeletionApi.getDeletionStatus() : payload;
           if (active) setGoogleAvailable(status.google_reauth_available === true);
         }
       } catch (requestError) {
@@ -580,8 +606,8 @@ function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleO
     setMessage("");
     try {
       const payload = action === "cancel"
-        ? await accountsApi.cancelDeletion(password)
-        : await accountsApi.requestDeletion(password);
+        ? await accountDeletionApi.cancelDeletion(password)
+        : await accountDeletionApi.requestDeletion(password);
       setState({ loading: false, ...payload });
       setPassword("");
       setMessage(action === "cancel"
@@ -600,7 +626,7 @@ function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleO
     setError(null);
     setMessage("");
     try {
-      window.location.assign(await accountsApi.startGoogleDeletion(action));
+      window.location.assign(await accountDeletionApi.startGoogleDeletion(action));
     } catch (requestError) {
       setError(normalizeAuthError(requestError, { t, mode: "deletion" }));
       setBusy(false);
