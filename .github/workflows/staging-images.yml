@@ -58,6 +58,8 @@ jobs:
           push: true
           platforms: linux/amd64
           pull: true
+          # Refresh runtime OS packages even when the base image digest is unchanged.
+          no-cache-filters: runtime
           provenance: mode=min
           sbom: true
           tags: ${{ env.REPOSITORY }}-backend:staging-${{ github.sha }}
@@ -77,6 +79,8 @@ jobs:
           push: true
           platforms: linux/amd64
           pull: true
+          # Refresh runtime OS packages even when the base image digest is unchanged.
+          no-cache-filters: runtime
           provenance: mode=min
           sbom: true
           tags: ${{ env.REPOSITORY }}-edge:staging-${{ github.sha }}

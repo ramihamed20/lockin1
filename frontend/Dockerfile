@@ -72,10 +72,13 @@ RUN --mount=type=bind,target=/lockin-source \
          fi; \
        done' sh {} +
 
-FROM nginx:1.30.9-alpine3.24
+FROM nginx:1.30.9-alpine3.24 AS runtime
 
 # Apply available fixes from the supported Alpine release before dropping privileges.
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache \
+    && apk add --no-cache \
+        'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' \
+        'ssl_client>=1.37.0-r35'
 
 # The edge runs unprivileged, which is a correctness requirement and not only a
 # hardening preference.
