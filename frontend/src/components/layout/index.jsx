@@ -501,7 +501,7 @@ function useLargeTitle(topbarRef, pathname) {
 }
 
 export function Topbar({ user, operationsSession = null, theme, onThemeChange, onLogout, onMenu, menuOpen, menuButtonRef, onDropdownOpenChange: _onDropdownOpenChange, storeCartCount = 0, lockBalance = 0, storeCommerceEnabled = false }) {
-  const { t, locale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const [profileMenuState, setProfileMenuState] = useState("closed");
   const [isPhone, setIsPhone] = useState(() => window.matchMedia(COMPACT_SHELL_QUERY).matches);
   const [profileMenuPosition, setProfileMenuPosition] = useState({ left: 12, top: 12 });
@@ -878,7 +878,30 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
         </div>
       )}
       <GlobalSearch onOpenChange={setGlobalSearchOpen} operationsSession={operationsSession} />
-      <button className="icon-btn" onClick={() => onThemeChange(theme === "night" ? "day" : "night")} aria-label={t("shell.toggleTheme")}>
+      <div className="topbar-theme-dots" role="radiogroup" aria-label={t("common.appearance")}>
+        {themeOptions.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={theme === option.id}
+            className={`topbar-theme-dot${theme === option.id ? " is-active" : ""}`}
+            data-theme-dot={option.id}
+            aria-label={option.label}
+            title={option.label}
+            onClick={() => onThemeChange(option.id)}
+          />
+        ))}
+      </div>
+      <button
+        className="topbar-lang-chip"
+        type="button"
+        onClick={() => setLocale(locale === "ar" ? "en" : "ar")}
+        aria-label={locale === "ar" ? "Switch to English" : "التبديل إلى العربية"}
+      >
+        {locale === "ar" ? "EN" : "عربي"}
+      </button>
+      <button className="icon-btn topbar-theme-toggle" onClick={() => onThemeChange(theme === "night" ? "day" : "night")} aria-label={t("shell.toggleTheme")}>
         <Icon name={theme === "night" ? "sun" : "moon"} />
       </button>
       {isStoreRoute && storeCommerceEnabled && <>

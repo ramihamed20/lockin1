@@ -100,7 +100,7 @@ test("Review surfaces expose latest four, subject sessions, recall, loading, and
     readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/i18n.js", import.meta.url), "utf8")
   ]);
-  assert.match(dashboard, /items\.slice\(0, 4\)/);
+  assert.match(dashboard, /dueCount > 0 \? "\/review\/daily" : "\/review"/);
   assert.match(review, /t\("review\.bank"\)/);
   assert.match(catalogue, /"review\.bank": "Review Bank"/);
   assert.match(review, /t\("review\.weekly"\)/);

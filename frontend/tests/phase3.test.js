@@ -105,7 +105,7 @@ test("phase 3 routes are guarded and question/answer leakage is absent from acti
   assert.match(app, /path="\/review\/bank"/);
   assert.match(app, /path="\/review\/bank\/:subjectKey"/);
   assert.match(app, /path="\/review\/weekly"/);
-  assert.match(dashboard, /reviewApi\.getQueue/);
+  assert.match(dashboard, /reviewApi\.getBank/);
   assert.match(review, /reviewApi\.getBank/);
   assert.match(review, /reviewApi\.answerItem/);
   assert.match(review, /reviewApi\.answerWeeklyRecall/);

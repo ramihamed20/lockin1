@@ -48,6 +48,6 @@ test("student screens and dashboard no longer show fake empty states while loadi
   const dash = await read("../src/pages/Dashboard.jsx");
   assert.match(dash, /recentStudy\.loading && !recentStudy\.data/);
   assert.match(dash, /continue-card--loading/);
-  assert.match(dash, /dashboard-review-loading/);
-  assert.match(dash, /skeleton-dash-stat-number/);
+  assert.match(dash, /todayPlan\.loading && !todayPlan\.data/);
+  assert.match(dash, /bank\.loading && !bank\.data/);
 });

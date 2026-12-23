@@ -1,71 +1,70 @@
-/* Dashboard: Continue first, a quiet summary, then mistakes and recent sheets.
-   Loaded from App.jsx ahead of the lazily loaded page so the first paint is
-   already laid out. */
+/* Lock-in Visual Refresh Dashboard:
+   Calm reading-width Home (max-width 960px): compact Resume Last Sheet,
+   2 small summary link-cards (Study Plan 3.0 & Due Reviews), 3 Recent Subjects,
+   quiet Recent Sheets hairline list, and subtle on-demand Starmo cue.
+   Loaded from App.jsx ahead of the lazily loaded page for instant layout. */
 @layer system {
-/* The column fills the page instead of shrinking to its content, so card
-   widths never depend on how long a student's titles are. */
 .dashboard {
   display: grid;
-  gap: 16px;
+  gap: 22px;
   width: 100%;
   min-width: 0;
-  max-width: 1440px;
+  max-width: 960px;
   margin-inline: auto;
 }
 .dashboard > * { min-width: 0; }
 .dashboard .panel { box-shadow: var(--card-shadow); }
 
-/* Continue */
+/* 1. Resume Last Sheet / Calm New Student Welcome */
 .dashboard .continue-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: start;
-  align-items: start;
-  gap: 12px 16px;
+  align-items: center;
+  gap: 14px 20px;
   min-height: 0;
   height: auto;
-  padding: 20px;
-  border: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
 }
 .dashboard .continue-card > :not(.dashboard-art) { grid-column: 1; }
-.dashboard .continue-card .eyebrow {
-  margin: 0 0 8px;
-  color: var(--accent-text);
-  font-size: var(--text-md);
-}
 .dashboard .continue-card h2 {
-  max-width: 38ch;
+  max-width: 40ch;
   margin: 0;
   font-size: var(--title-large);
   font-weight: var(--weight-semibold);
-  line-height: 1.25;
+  line-height: 1.28;
   letter-spacing: var(--tracking-title);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.dashboard .continue-card > p:not(.eyebrow) {
-  display: block;
-  margin-block: 10px 20px;
-  padding: 0;
-  border: 0;
+.dashboard .continue-card > p:not(.eyebrow),
+.dashboard .continue-sheet-content .progress-meta {
+  margin-block: 4px 12px;
   color: var(--muted);
-  font-size: var(--text-base);
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 .dashboard .continue-card .btn {
   justify-self: start;
-  min-height: 48px;
+  min-height: 44px;
   min-width: 132px;
-  gap: 12px;
+  gap: 10px;
   margin: 0;
+}
+.dashboard .continue-new-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
 }
 .dashboard-art {
   grid-column: 2;
   grid-row: 1 / span 4;
   align-self: center;
-  width: clamp(64px, 8vw, 96px);
+  width: clamp(64px, 8vw, 92px);
 }
 .dashboard-art .scene-card {
   width: 100%;
@@ -78,129 +77,237 @@
 }
 .dashboard-art .scene-theme { width: 100%; height: 100%; object-fit: contain; }
 
-/* Summary: one connected group rather than five separate cards. */
-.dashboard .dash-states-grid {
-  gap: 1px;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--separator);
-}
-.dashboard .dash-state {
-  min-height: 76px;
-  padding: 12px 16px;
-  border: 0;
-  border-radius: 0;
-  background: var(--surface);
-}
-.dashboard .dash-state-value { font-size: 1.375rem; line-height: 1.2; }
-.dashboard .dash-state-label { color: var(--muted); font-size: var(--text-sm); }
-.dashboard .dash-state-value small { font-size: var(--text-sm); }
-.dashboard .dash-state-note { font-size: var(--text-sm); }
-.dashboard .dash-state-meter { height: 4px; }
-/* Level reads as one line (value, label, XP) with the bar beneath it. */
-.dashboard .dash-states-item--wide .dash-state {
+/* 2. Small Summary Pair (Study Plan 3.0 + Due Reviews — no full duplication) */
+.home-summary-pair {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-.dashboard .dash-states-item--wide .dash-state-foot { display: contents; }
-.dashboard .dash-states-item--wide .dash-state-note { grid-column: 3; grid-row: 1; text-align: end; }
-.dashboard .dash-states-item--wide .dash-state-meter { grid-column: 1 / -1; }
-/* Phones: the four counts share one row so the first mistake rises above the
-   bottom navigation. Best-streak detail stays on Progress. */
-@container dash-states (min-width: 320px) and (max-width: 479px) {
-  .dashboard .dash-states-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .dashboard .dash-states-item--wide { grid-column: 1 / -1; }
-  .dashboard .dash-states-item:not(.dash-states-item--wide) .dash-state { min-height: 0; padding: 10px 8px 12px; }
-  .dashboard .dash-states-item:not(.dash-states-item--wide) .dash-state-value { font-size: 1.25rem; }
-  .dashboard .dash-states-item:not(.dash-states-item--wide) .dash-state-note { display: none; }
-  .dashboard .dash-state-label { font-size: var(--text-xs); line-height: 1.3; }
-}
-
-/* Mistakes and recent sheets */
-.dashboard-secondary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-.dashboard-secondary > * { min-width: 0; }
-.dashboard .dashboard-review-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 16px;
-  height: auto;
-  min-height: 0;
-  max-height: none;
-  margin: 0;
-  padding: 20px;
-  border: 0;
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-.dashboard .dashboard-review-list,
-.dashboard .review-queue-list { display: grid; min-width: 0; max-height: none; overflow: visible; gap: 0; }
-.dashboard .review-queue-header { gap: 12px; margin: 0; }
-.dashboard .review-queue-title { gap: 10px; }
-.dashboard .review-queue-title h2,
-.dashboard .panel-title h2 { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
-.dashboard .review-queue-title > span { width: 36px; height: 36px; }
-.dashboard .review-queue-item,
-.dashboard .dashboard-recent-material {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  min-height: 64px;
-  margin: 0;
-  padding: 14px 0;
-  border: 0;
-  border-block-end: 1px solid var(--separator);
-  border-radius: 0;
-  color: var(--text);
-  background: transparent;
-  box-shadow: none;
 }
-.dashboard .review-queue-item:last-child,
-.dashboard .dashboard-recent-material:last-child { border-block-end: 0; }
-.dashboard .review-queue-item-copy { flex: 1; min-width: 0; }
-.dashboard .review-queue-item-copy h3 {
-  display: block;
-  max-height: none;
-  margin: 0;
-  overflow: visible;
-  -webkit-line-clamp: unset;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-overflow: clip;
-  font-size: var(--text-base);
-  font-weight: var(--weight-medium);
-  line-height: 1.55;
-}
-.dashboard .review-queue-item-copy p { margin-block-start: 6px; font-size: var(--text-sm); }
-.dashboard .review-queue-chevron,
-.dashboard .dashboard-recent-material > svg { flex-shrink: 0; }
-.dashboard .dashboard-recent-material > span { display: grid; gap: 4px; min-width: 0; flex: 1; white-space: normal; overflow: visible; text-overflow: clip; }
-.dashboard .dashboard-recent-material strong { min-width: 0; white-space: normal; font-size: var(--text-base); font-weight: var(--weight-medium); overflow-wrap: anywhere; }
-.dashboard .dashboard-recent-material small { min-width: 0; white-space: normal; overflow-wrap: anywhere; color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-regular); }
-.dashboard .dashboard-review-card > .btn { justify-self: start; min-height: 44px; margin: 0; }
-.dashboard .review-queue-empty { min-height: 124px; padding: 16px; }
-.dashboard .dashboard-recent-empty { padding: 24px 0; }
-.dashboard .dashboard-summary-error {
+.home-summary-link {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  color: var(--muted);
+  gap: 12px;
+  min-height: 68px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
-.dashboard .dashboard-summary-error p { margin: 0; font-size: var(--text-md); }
-.dashboard .mg-card { min-height: 92px; height: auto; margin: 0; }
+.home-summary-link:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+.home-summary-link.is-due {
+  border-color: color-mix(in srgb, var(--warning) 30%, var(--border));
+}
+.home-summary-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.home-summary-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.home-summary-icon.is-warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.home-summary-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.home-summary-copy strong {
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  line-height: 1.25;
+}
+.home-summary-copy small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-summary-chevron {
+  flex: 0 0 auto;
+  color: var(--soft);
+}
+
+/* Section Headings */
+.home-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.home-section-head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  letter-spacing: -0.01em;
+}
+.home-section-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+.home-section-link:hover { opacity: 0.85; }
+
+/* 3. Recent Subjects (3 Compact Shortcut Cards) */
+.home-subjects-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.home-subject-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color var(--motion-fast), transform var(--motion-fast);
+  --tone-fg: var(--accent-text);
+  --tone-bg: var(--accent-soft);
+}
+.home-subject-card[data-tone="blue"] { --tone-fg: var(--info); --tone-bg: var(--info-soft); }
+.home-subject-card[data-tone="amber"] { --tone-fg: var(--warning); --tone-bg: var(--warning-soft); }
+.home-subject-card[data-tone="mint"] { --tone-fg: var(--success); --tone-bg: var(--success-soft); }
+.home-subject-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+.home-subject-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.home-subject-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+}
+.home-subject-pct {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.home-subject-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.home-subject-copy strong {
+  font-size: var(--text-md);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-subject-copy small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.home-subject-bar {
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.home-subject-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--tone-fg);
+}
+
+/* 4. Quiet Recent Sheets List (Minimal Borders) */
+.home-activity-list {
+  display: grid;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow: hidden;
+}
+.home-activity-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 12px 16px;
+  color: var(--text);
+  text-decoration: none;
+  transition: background-color var(--motion-fast);
+}
+.home-activity-row + .home-activity-row {
+  border-block-start: 1px solid var(--separator);
+}
+.home-activity-row:hover { background: var(--surface-2); }
+.home-activity-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.home-activity-icon[data-tone="blue"] { background: var(--info-soft); color: var(--info); }
+.home-activity-icon[data-tone="amber"] { background: var(--warning-soft); color: var(--warning); }
+.home-activity-icon[data-tone="mint"] { background: var(--success-soft); color: var(--success); }
+.home-activity-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.home-activity-copy strong {
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-activity-copy small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.home-activity-arrow { flex: 0 0 auto; color: var(--soft); }
+
+/* Timetable & Offline status */
+.dashboard .mg-card { min-height: 88px; height: auto; margin: 0; border: 1px solid var(--border); }
 .dashboard .mg-customize,
 .dashboard .mg-card-main { min-height: 44px; }
-/* Offline status sits in the content flow here instead of floating over it. */
 .dashboard .offline-indicator {
   position: static;
   inset: auto;
@@ -217,34 +324,23 @@
   backdrop-filter: none;
   animation: none;
 }
-[dir="rtl"] .dashboard .review-queue-chevron,
+
 [dir="rtl"] .dashboard .dashboard-forward { transform: scaleX(-1); }
 
-/* Wide: mistakes take the larger, leading column (they hold the longest text
-   and the most urgent action); recent sheets follow beside them. */
-@media (min-width: 900px) {
-  .dashboard-secondary {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    align-items: stretch;
-  }
-  .dashboard-secondary.is-single { grid-template-columns: minmax(0, 1fr); }
-}
+/* Phone (< 640px) */
 @media (max-width: 639px) {
-  .dashboard { gap: 12px; }
-  .dashboard .continue-card { padding: 20px; gap: 0 12px; }
+  .dashboard { gap: 16px; }
+  .dashboard .continue-card { padding: 16px; gap: 10px 12px; }
   .dashboard-art { width: 64px; grid-row: 1 / span 2; align-self: start; }
-  .dashboard .continue-card > p:not(.eyebrow),
-  .dashboard .continue-card > .btn { grid-column: 1 / -1; }
-  .dashboard .dash-state { min-height: 70px; padding: 10px 14px; }
-  .dashboard .dashboard-review-card { padding: 18px; }
-  .dashboard .review-queue-item:nth-child(n+3) { display: none; }
-  .dashboard .review-queue-item:nth-child(2) { border-block-end: 0; }
+  .dashboard .continue-card > .btn { grid-column: 1 / -1; width: 100%; justify-content: center; }
+  .home-summary-pair { grid-template-columns: 1fr; gap: 10px; }
+  .home-subjects-grid { grid-template-columns: 1fr; gap: 10px; }
 }
 @media (max-width: 374px) {
   .dashboard-art { display: none; }
-  .dashboard .continue-card { grid-template-columns: minmax(0, 1fr); padding: 18px; }
+  .dashboard .continue-card { grid-template-columns: minmax(0, 1fr); padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dashboard * { animation: none; scroll-behavior: auto; }
+  .dashboard * { animation: none; scroll-behavior: auto; transition: none; }
 }
 }

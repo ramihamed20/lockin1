@@ -69,13 +69,13 @@ test("a subject override applies alone and choosing the default removes it", () 
   assert.deepEqual(reverted.practicalOverrides, {});
 });
 
-test("the My Group card follows the latest mistakes and recent sheets on the Dashboard", async () => {
+test("the My Group card follows the summary links and recent sheets on the Dashboard", async () => {
   const source = await readFile(new URL("../src/pages/Dashboard.jsx", import.meta.url), "utf8");
-  assert.match(source, /<ReviewQueue[^>]*items=\{review\.data\?\.results \|\| \[\]\} loading=\{review\.loading\}/);
+  assert.match(source, /<HomeSummaryPair[\s\S]*dueCount=\{dueCount\}/);
   // Independent timetable loading must not depend on unrelated summaries.
   assert.match(source, /<div data-p2-stagger><MyGroupCard \/><\/div>/);
   assert.doesNotMatch(source, /!summaryLoading &&[^\n]*MyGroupCard/);
-  assert.ok(source.indexOf("<ReviewQueue") < source.indexOf("<MyGroupCard"));
+  assert.ok(source.indexOf("<HomeSummaryPair") < source.indexOf("<MyGroupCard"));
   assert.ok(source.indexOf("<RecentContent") < source.indexOf("<MyGroupCard"));
 });
 

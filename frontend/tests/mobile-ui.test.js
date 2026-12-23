@@ -207,29 +207,22 @@ test("the production Focus workspace is server-backed and keeps its responsive s
   assert.match(focusStyles, /safe-area-inset-bottom/);
 });
 
-test("dashboard state cards are full-card links to their real destinations", async () => {
-  const [dashboard, styles, translations] = await Promise.all([
+test("dashboard summary links point to Study Plan and Review without duplicating full pages", async () => {
+  const [dashboard, translations] = await Promise.all([
     source("../src/pages/Dashboard.jsx"),
-    source("../src/styles/v2.css"),
     source("../src/lib/i18n.js")
   ]);
 
-  assert.match(dashboard, /<StudyStates learning=\{learning\.data\} bank=\{bank\.data\} xp=\{xp\.data\} streak=\{streak\.data\} loading=\{summaryLoading\} \/>/);
-  for (const destination of ["/progress", "/review", "/materials", "/bookmarks"]) {
-    assert.match(dashboard, new RegExp(String.raw`<Link className=[\s\S]{0,90}?dash-state[\s\S]{0,90}? to="${destination}">`));
-  }
-  // Next action first: Continue, then the summary, then the latest mistakes.
-  assert.ok(dashboard.indexOf("<ContinueCard") < dashboard.indexOf("<StudyStates"), "Continue should precede the summaries");
-  assert.ok(dashboard.indexOf("<StudyStates") < dashboard.indexOf("<ReviewQueue"), "summaries should precede the latest mistakes");
+  assert.match(dashboard, /<HomeSummaryPair[\s\S]*dueCount=\{dueCount\}/);
+  assert.match(dashboard, /to="\/study-plan"/);
+  assert.match(dashboard, /to=\{dueCount > 0 \? "\/review\/daily" : "\/review"\}/);
+  assert.match(dashboard, /to="\/materials"/);
+  // Next action first: Continue, then compact Today summaries, then recent subjects.
+  assert.ok(dashboard.indexOf("<ContinueCard") < dashboard.indexOf("<HomeSummaryPair"), "Continue should precede the summaries");
+  assert.ok(dashboard.indexOf("<HomeSummaryPair") < dashboard.indexOf("<RecentSubjectsSection"), "summaries should precede recent subjects");
   assert.doesNotMatch(dashboard, /dashboard-progress-section|dashboard\.yourProgress|dashboard\.progressOverview|dashboard\.openProgress/);
   assert.doesNotMatch(translations, /"dashboard\.(?:yourProgress|progressOverview|openProgress)"/);
-  // One value, one label, at most one note: no badges, icons or chevrons.
   assert.doesNotMatch(dashboard, /stat-card-badge|stat-card-chevron|stat-icon/);
-  // The grid follows the width the cards get, and never scrolls sideways.
-  assert.match(styles, /container: dash-states \/ inline-size/);
-  assert.match(styles, /@container dash-states \(min-width: 860px\)[\s\S]*repeat\(6, minmax\(0, 1fr\)\)/);
-  // The keyboard focus ring is centralised in styles/interaction.css.
-  assert.doesNotMatch(styles, /\.dash-state:focus-visible/);
 });
 
 test("student Materials and Questions use one stacked library navigation language", async () => {
@@ -259,11 +252,11 @@ test("dashboard continue and recent sheets share actual opened-sheet history", a
   ]);
 
   assert.match(dashboard, /recentStudyEntries\(recentStudy\.data\?\.results, getRecentOpenedCatalogSheets\(user\?\.id\)\)/);
-  assert.match(dashboard, /<ContinueCard sheetEntry=\{recent\[0\] \|\| null\}/);
+  assert.match(dashboard, /<ContinueCard[\s\S]*sheetEntry=\{recent\[0\] \|\| null\}/);
   // The sheet Continue offers is not repeated in the list beneath it.
-  assert.match(dashboard, /const otherRecent = recent\.slice\(1\)/);
+  assert.match(dashboard, /const otherRecent = recent\.slice\(1, 4\)/);
   assert.match(dashboard, /<RecentContent sheetEntries=\{otherRecent\} \/>/);
-  assert.match(dashboard, /const visibleSheets = sheetEntries\.slice\(0, 4\)/);
+  assert.match(dashboard, /const visibleSheets = sheetEntries\.slice\(0, 3\)/);
   assert.match(dashboard, /to=\{sheetEntry\.path\}/);
   assert.match(dashboard, /to=\{path\}/);
   assert.doesNotMatch(dashboard, /next_item|recent_content|recentMaterials/);
@@ -288,22 +281,21 @@ test("sidebar omits Account while profile remains available from account surface
   assert.match(layout, /<Link to="\/profile" role=\{isPhone/);
 });
 
-test("the dashboard fills its column, keeps the cat small, and lifts mistakes on phones", async () => {
+test("the dashboard fills its column, keeps the cat small, and stacks cleanly on phones", async () => {
   const [styles, base] = await Promise.all([source("../src/pages/dashboard.css"), source("../src/styles.css")]);
 
-  // Width never depends on the length of a student's titles.
-  assert.match(styles, /\.dashboard \{[\s\S]*?width: 100%;[\s\S]*?max-width: 1440px;/);
-  // The cat supports Continue: 64-96px beside it, 64px on phones, absent below 375px.
-  assert.match(styles, /\.dashboard-art \{[\s\S]*?width: clamp\(64px, 8vw, 96px\);/);
+  // Calm reading-width column never depends on the length of a student's titles.
+  assert.match(styles, /\.dashboard \{[\s\S]*?width: 100%;[\s\S]*?max-width: 960px;/);
+  // The cat supports Continue: 64-92px beside it, 64px on phones, absent below 375px.
+  assert.match(styles, /\.dashboard-art \{[\s\S]*?width: clamp\(64px, 8vw, 92px\);/);
   assert.match(styles, /@media \(max-width: 639px\)[\s\S]*\.dashboard-art \{ width: 64px;/);
   assert.match(styles, /@media \(max-width: 374px\)[\s\S]*\.dashboard-art \{ display: none; \}/);
   assert.match(styles, /\.dashboard-art \.scene-card \{[\s\S]*?aspect-ratio: 1;/);
   assert.match(base, /\.scene-card > picture\s*\{[\s\S]*inline-size: 100%;[\s\S]*block-size: 100%;/);
-  // Phones put the four counts in one row and show two mistakes.
-  assert.match(styles, /@container dash-states \(min-width: 320px\) and \(max-width: 479px\)[\s\S]*repeat\(4, minmax\(0, 1fr\)\)/);
-  assert.match(styles, /\.dashboard \.review-queue-item:nth-child\(n\+3\) \{ display: none; \}/);
-  // Wide: mistakes take the larger, leading column.
-  assert.match(styles, /@media \(min-width: 900px\)[\s\S]*\.dashboard-secondary \{[\s\S]*?grid-template-columns: minmax\(0, 1\.3fr\) minmax\(0, 1fr\);[\s\S]*?align-items: stretch;/);
+  // Summary pair and recent subjects stack cleanly into a single column on phones.
+  assert.match(styles, /\.home-summary-pair \{[\s\S]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.match(styles, /@media \(max-width: 639px\)[\s\S]*\.home-summary-pair \{ grid-template-columns: 1fr;/);
+  assert.match(styles, /@media \(max-width: 639px\)[\s\S]*\.home-subjects-grid \{ grid-template-columns: 1fr;/);
 });
 
 test("coarse-pointer scrolling avoids live glass sampling and paint-bound pulse effects", async () => {
