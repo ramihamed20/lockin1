@@ -1893,7 +1893,7 @@
     "frontend/src/pages/Review.jsx": "dc49b903104f4c12e3e35fd7b396a0b528fae2342e32bbda48ad06313ab7f0fc",
     "backend/apps/review/services.py": "436915f74ad438ca293634333eff8c2301b867d78fc93218724d3716f7079e5d",
     "backend/apps/review/tests/test_api.py": "78428ec14ab9a777969227054b76e46c6f1ec556319a68c7fa4aa0bcf07df0ea",
-    "frontend/e2e/review-bank.spec.js": "b8e53b3926f49c6b5d3515b22b59be2d2dbe2025477fe00cd140964e626ff771",
+    "frontend/e2e/review-bank.spec.js": "b875609bec0e3616ceab74c67f5e8aaba08fc8361b91b34874a26dc119449b87",
     "backend/apps/review/policy.py": "a1d2bee592f8188c7615da28c382589d5aa5b1a2ada81321cc923d5b92732153",
     "backend/apps/review/views.py": "46ace3acb37a5e9cd6adc38d0f3fcd5da298e11c77b2c21ff38a7b6ef6c87bd3",
     "backend/apps/review/tests/test_review.py": "1c80e2817783ede2a7d3270b120f88e89c97cf8e19a40112e6e27faac0bd95cc",

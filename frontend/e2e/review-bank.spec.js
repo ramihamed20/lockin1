@@ -420,7 +420,7 @@ test("dashboard starts the existing daily review route directly", async ({ page 
   await mockReviewApi(page);
   await page.goto("/#/dashboard");
   await waitForStartupReady(page);
-  const start = page.getByRole("link", { name: "Start today’s review", exact: false });
+  const start = page.getByTestId("dashboard-review-link");
   await expect(start).toHaveAttribute("href", "#/review/daily");
   await start.click();
   await expect(page.getByRole("heading", { name: histologyItem.prompt })).toBeVisible();
