@@ -110,18 +110,18 @@ for (const device of [
       expect(nonePage.locator(".scene-card")).toHaveCount(0)
     ]);
     const width = async (page, selector) => page.locator(selector).evaluate((element) => element.getBoundingClientRect().width);
-    const [blackContinue, whiteContinue, noneContinue, blackQueue, whiteQueue, noneQueue] = await Promise.all([
+    const [blackContinue, whiteContinue, noneContinue, blackSummary, whiteSummary, noneSummary] = await Promise.all([
       width(blackPage, ".continue-card"),
       width(whitePage, ".continue-card"),
       width(nonePage, ".continue-card"),
-      width(blackPage, ".dashboard-review-queue"),
-      width(whitePage, ".dashboard-review-queue"),
-      width(nonePage, ".dashboard-review-queue")
+      width(blackPage, '[data-testid="home-summary-pair"]'),
+      width(whitePage, '[data-testid="home-summary-pair"]'),
+      width(nonePage, '[data-testid="home-summary-pair"]')
     ]);
     expect(Math.abs(noneContinue - blackContinue)).toBeLessThanOrEqual(1);
     expect(Math.abs(noneContinue - whiteContinue)).toBeLessThanOrEqual(1);
-    expect(Math.abs(noneQueue - blackQueue)).toBeLessThanOrEqual(1);
-    expect(Math.abs(noneQueue - whiteQueue)).toBeLessThanOrEqual(1);
+    expect(Math.abs(noneSummary - blackSummary)).toBeLessThanOrEqual(1);
+    expect(Math.abs(noneSummary - whiteSummary)).toBeLessThanOrEqual(1);
     const [blackArt, whiteArt] = await Promise.all([width(blackPage, ".dashboard-art"), width(whitePage, ".dashboard-art")]);
     expect(blackArt).toBeLessThanOrEqual(144);
     expect(Math.abs(blackArt - whiteArt)).toBeLessThanOrEqual(1);
@@ -136,16 +136,16 @@ test("None mascot keeps iPad portrait study cards full-width", async ({ browser 
   await page.goto("/#/");
   await expect(page.locator("html")).toHaveAttribute("data-character", "none");
   await expect(page.locator(".continue-card")).toBeVisible();
-  await expect(page.locator(".dashboard-review-queue")).toBeVisible();
+  await expect(page.getByTestId("home-summary-pair")).toBeVisible();
   await expect(page.locator(".scene-card")).toHaveCount(0);
 
-  const [mainWidth, continueWidth, queueWidth] = await Promise.all([
+  const [mainWidth, continueWidth, summaryWidth] = await Promise.all([
     page.locator(".dashboard").evaluate((element) => element.getBoundingClientRect().width),
     page.locator(".continue-card").evaluate((element) => element.getBoundingClientRect().width),
-    page.locator(".dashboard-review-queue").evaluate((element) => element.getBoundingClientRect().width)
+    page.getByTestId("home-summary-pair").evaluate((element) => element.getBoundingClientRect().width)
   ]);
   expect(Math.abs(mainWidth - continueWidth)).toBeLessThanOrEqual(1);
-  expect(Math.abs(mainWidth - queueWidth)).toBeLessThanOrEqual(1);
+  expect(Math.abs(mainWidth - summaryWidth)).toBeLessThanOrEqual(1);
   await context.close();
 });
 
@@ -294,15 +294,14 @@ test("the rail scrolls to its last entry in portrait, streak reading and all", a
   expect(measured).toEqual({ scrolls: true, scrolled: true, lastEntryInside: true, streakInside: true });
 });
 
-// The state cards take a grid that fills every row (2, 3 or 6 columns,
-// chosen by the width they get), so on no iPad is a card squeezed, left alone
-// on a row, or pushed into a sideways scroll.
+// The Visual Refresh summary cards fill whole rows cleanly on every iPad
+// viewport without squeezing a card or pushing the page into sideways scroll.
 for (const ipad of IPADS) {
-  test(`dashboard state cards fill whole rows without scrolling sideways on ${ipad.name}`, async ({ page }) => {
+  test(`dashboard summary cards fill whole rows without scrolling sideways on ${ipad.name}`, async ({ page }) => {
     await mockDashboard(page);
     await page.setViewportSize({ width: ipad.width, height: ipad.height });
     await page.goto("/#/");
-    const grid = page.locator(".dash-states-grid");
+    const grid = page.getByTestId("home-summary-pair");
     await expect(grid).toBeVisible();
 
     const measured = await grid.evaluate((element) => {
@@ -322,7 +321,7 @@ for (const ipad of IPADS) {
       };
     });
 
-    expect(measured.count).toBe(5);
+    expect(measured.count).toBe(2);
     expect(measured.rowsFilled).toBe(true);
     expect(measured.narrowest).toBeGreaterThanOrEqual(128);
     expect(measured.scrolls).toBe(false);

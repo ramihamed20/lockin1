@@ -171,6 +171,13 @@ DEFINITIONS = {
             default="",
         ),
         ConfigurationDefinition(
+            key="wallet.night_mode",
+            name="Night mode for unverified recharge cards",
+            description="Temporary study access only; automatically expires after 12 hours.",
+            value_type="boolean",
+            default=False,
+        ),
+        ConfigurationDefinition(
             key="wallet.libyana_autopay_enabled",
             name="Libyana Hybrid AutoPay automatic approval",
             description=(

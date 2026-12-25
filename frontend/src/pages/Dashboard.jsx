@@ -71,6 +71,9 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
         planLoading={todayPlan.loading && !todayPlan.data}
         dueCount={dueCount}
         reviewLoading={bank.loading && !bank.data}
+        reviewError={Boolean(bank.error)}
+        reviewRefreshing={bank.loading}
+        onRetryReview={bank.reload}
       />
 
       {materials.length > 0 && (
@@ -87,7 +90,18 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
   </Page>;
 }
 
-function HomeSummaryPair({ locale, hasActivePlans, remainingTasks, totalTasks, planLoading, dueCount, reviewLoading }) {
+function HomeSummaryPair({
+  locale,
+  hasActivePlans,
+  remainingTasks,
+  totalTasks,
+  planLoading,
+  dueCount,
+  reviewLoading,
+  reviewError = false,
+  reviewRefreshing = false,
+  onRetryReview
+}) {
   const { t } = useI18n();
   const isAr = locale === "ar";
 
@@ -109,6 +123,8 @@ function HomeSummaryPair({ locale, hasActivePlans, remainingTasks, totalTasks, p
   let reviewSubtitle;
   if (reviewLoading) {
     reviewSubtitle = t("common.loading");
+  } else if (reviewError) {
+    reviewSubtitle = t("dashboard.reviewUnavailable");
   } else if (dueCount > 0) {
     reviewSubtitle = isAr
       ? `${formatNumber(dueCount)} أسئلة جاهزة للمراجعة`
@@ -118,8 +134,13 @@ function HomeSummaryPair({ locale, hasActivePlans, remainingTasks, totalTasks, p
   }
 
   return (
-    <section className="home-summary-pair" aria-label={isAr ? "ملخص اليوم" : "Today at a glance"}>
-      <Link className="home-summary-link" to="/study-plan">
+    <section
+      className="home-summary-pair"
+      data-testid="home-summary-pair"
+      aria-label={isAr ? "ملخص اليوم" : "Today at a glance"}
+      aria-busy={planLoading || reviewLoading}
+    >
+      <Link className="home-summary-link" data-testid="dashboard-plan-link" to="/study-plan">
         <span className="home-summary-left">
           <span className="home-summary-icon" aria-hidden="true"><Icon name="calendar" size={18} /></span>
           <span className="home-summary-copy">
@@ -130,16 +151,46 @@ function HomeSummaryPair({ locale, hasActivePlans, remainingTasks, totalTasks, p
         <Icon className="home-summary-chevron dashboard-forward" name="chevron-right" size={17} aria-hidden="true" />
       </Link>
 
-      <Link className={`home-summary-link${dueCount > 0 ? " is-due" : ""}`} to={dueCount > 0 ? "/review/daily" : "/review"}>
-        <span className="home-summary-left">
-          <span className={`home-summary-icon${dueCount > 0 ? " is-warn" : ""}`} aria-hidden="true"><Icon name="target" size={18} /></span>
-          <span className="home-summary-copy">
-            <strong>{t("nav.review")}</strong>
-            <small>{reviewSubtitle}</small>
+      {reviewError ? (
+        <div
+          className="home-summary-link"
+          data-testid="dashboard-review-summary"
+          role="status"
+          aria-busy={reviewRefreshing}
+        >
+          <span className="home-summary-left">
+            <span className="home-summary-icon is-warn" aria-hidden="true"><Icon name="target" size={18} /></span>
+            <span className="home-summary-copy">
+              <strong>{t("nav.review")}</strong>
+              <small>{reviewSubtitle}</small>
+            </span>
           </span>
-        </span>
-        <Icon className="home-summary-chevron dashboard-forward" name="chevron-right" size={17} aria-hidden="true" />
-      </Link>
+          <button
+            className="btn btn-soft compact"
+            type="button"
+            onClick={onRetryReview}
+            disabled={reviewRefreshing}
+          >
+            {t(reviewRefreshing ? "common.loading" : "common.tryAgain")}
+          </button>
+        </div>
+      ) : (
+        <Link
+          className={`home-summary-link${dueCount > 0 ? " is-due" : ""}`}
+          data-testid="dashboard-review-link"
+          aria-busy={reviewLoading}
+          to={dueCount > 0 ? "/review/daily" : "/review"}
+        >
+          <span className="home-summary-left">
+            <span className={`home-summary-icon${dueCount > 0 ? " is-warn" : ""}`} aria-hidden="true"><Icon name="target" size={18} /></span>
+            <span className="home-summary-copy">
+              <strong>{t("nav.review")}</strong>
+              <small>{reviewSubtitle}</small>
+            </span>
+          </span>
+          <Icon className="home-summary-chevron dashboard-forward" name="chevron-right" size={17} aria-hidden="true" />
+        </Link>
+      )}
     </section>
   );
 }

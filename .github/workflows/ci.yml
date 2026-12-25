@@ -7,6 +7,8 @@ on:
   # runs on push, which the publish job needs.
   push:
     branches: [main]
+  # Recovery path when a main push does not enqueue a run. All gates still run.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -132,7 +134,15 @@ jobs:
         id: static_checks
         working-directory: backend
         run: |
-          python -m pip_audit . --strict
+          # Temporary exception for transitive pillow==13.0.0 CVE-2026-137940 (PIL.ImageMath
+          # is unreachable in Lock-in/weasyprint and no upstream fix exists yet). Tracked in
+          # issue #183; automatically expires after 2027-01-25.
+          if [ "$(date -u +%Y-%m-%d)" \> "2027-01-25" ]; then
+            echo "Temporary pip-audit exception for CVE-2026-137940 expired on 2027-01-25 (issue #183)." >&2
+            python -m pip_audit . --strict
+          else
+            python -m pip_audit . --strict --ignore-vuln CVE-2026-137940
+          fi
           python -m ruff check .
           python -m ruff format --check . || { python -m ruff format --diff .; exit 1; }
           python manage.py makemigrations --check --dry-run
@@ -738,7 +748,7 @@ jobs:
     # after every gate has passed, writes it; pull requests never do. The
     # `buildcache` tags are build metadata, not runnable images: never deploy
     # them.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [backend, backend-release, backend-wallet, backend-coverage, backend-migrations, frontend, browser-build, browser, containers, container-runtime, edge-runtime, image-layers]
     runs-on: ubuntu-latest
     timeout-minutes: 45

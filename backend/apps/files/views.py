@@ -208,8 +208,17 @@ class ManagedFileDeliveryView(APIView):
         # loop and every later visit is served locally. ``private`` keeps
         # Cloudflare and any other shared cache from storing it.
         cacheable = managed_file.kind == ManagedFile.Kind.WORKSPACE_MEDIA
-        etag = f'"{managed_file.id}"'
-        if cacheable and etag in request.headers.get("If-None-Match", ""):
+        resumable_pdf = managed_file.content_type == "application/pdf"
+        etag: str | None
+        if cacheable:
+            etag = f'"{managed_file.id}"'
+        elif resumable_pdf and managed_file.checksum_sha256:
+            etag = f'"{managed_file.id}:{managed_file.checksum_sha256[:16]}"'
+        elif resumable_pdf:
+            etag = f'"{managed_file.id}"'
+        else:
+            etag = None
+        if cacheable and etag is not None and etag in request.headers.get("If-None-Match", ""):
             not_modified = HttpResponse(status=status.HTTP_304_NOT_MODIFIED)
             not_modified["ETag"] = etag
             not_modified["Cache-Control"] = WORKSPACE_MEDIA_CACHE_CONTROL
@@ -224,8 +233,12 @@ class ManagedFileDeliveryView(APIView):
         # migration or interrupted replacement and must never shape HTTP ranges.
         size = stored_object.size
         range_header = request.headers.get("Range")
+        if_range_header = request.headers.get("If-Range", "").strip()
+        # RFC 9110 §13.1.5: if If-Range is sent and does not match the current
+        # strong entity tag, ignore Range and return the complete updated 200.
+        range_permitted = not if_range_header or (etag is not None and if_range_header == etag)
         response: HttpResponseBase
-        if range_header and not is_download:
+        if range_header and not is_download and range_permitted:
             selected_range = _byte_range(range_header, size)
             if selected_range is None:
                 stored_object.close()
@@ -262,10 +275,11 @@ class ManagedFileDeliveryView(APIView):
             )
             response["Content-Length"] = str(size)
         response["Accept-Ranges"] = "bytes"
+        if etag is not None:
+            response["ETag"] = etag
         response["X-Content-Type-Options"] = "nosniff"
         if cacheable:
             response["Cache-Control"] = WORKSPACE_MEDIA_CACHE_CONTROL
-            response["ETag"] = etag
         else:
             response["Cache-Control"] = "private, no-store"
         content_disposition = content_disposition_header(
