@@ -208,13 +208,17 @@ class ManagedFileDeliveryView(APIView):
         # loop and every later visit is served locally. ``private`` keeps
         # Cloudflare and any other shared cache from storing it.
         cacheable = managed_file.kind == ManagedFile.Kind.WORKSPACE_MEDIA
+        resumable_pdf = managed_file.content_type == "application/pdf"
+        etag: str | None
         if cacheable:
             etag = f'"{managed_file.id}"'
-        elif managed_file.checksum_sha256:
+        elif resumable_pdf and managed_file.checksum_sha256:
             etag = f'"{managed_file.id}:{managed_file.checksum_sha256[:16]}"'
-        else:
+        elif resumable_pdf:
             etag = f'"{managed_file.id}"'
-        if cacheable and etag in request.headers.get("If-None-Match", ""):
+        else:
+            etag = None
+        if cacheable and etag is not None and etag in request.headers.get("If-None-Match", ""):
             not_modified = HttpResponse(status=status.HTTP_304_NOT_MODIFIED)
             not_modified["ETag"] = etag
             not_modified["Cache-Control"] = WORKSPACE_MEDIA_CACHE_CONTROL
@@ -232,7 +236,7 @@ class ManagedFileDeliveryView(APIView):
         if_range_header = request.headers.get("If-Range", "").strip()
         # RFC 9110 §13.1.5: if If-Range is sent and does not match the current
         # strong entity tag, ignore Range and return the complete updated 200.
-        range_permitted = not if_range_header or if_range_header == etag
+        range_permitted = not if_range_header or (etag is not None and if_range_header == etag)
         response: HttpResponseBase
         if range_header and not is_download and range_permitted:
             selected_range = _byte_range(range_header, size)
@@ -271,7 +275,8 @@ class ManagedFileDeliveryView(APIView):
             )
             response["Content-Length"] = str(size)
         response["Accept-Ranges"] = "bytes"
-        response["ETag"] = etag
+        if etag is not None:
+            response["ETag"] = etag
         response["X-Content-Type-Options"] = "nosniff"
         if cacheable:
             response["Cache-Control"] = WORKSPACE_MEDIA_CACHE_CONTROL
