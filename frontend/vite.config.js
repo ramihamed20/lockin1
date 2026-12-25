@@ -329,6 +329,7 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/LofiScenesPanel-*",
           "assets/ActiveStudySettings-*",
           "assets/StudyPlanV3-*",
+          "assets/studyPlanV3-*",
           "assets/StudyPlanEntry-*",
           "assets/LockIn*",
           "assets/lock-in-live-*",
@@ -350,6 +351,8 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/webauthn-*",
           // Operator-only control surface; the runtime caches code on demand.
           "assets/adminControl-*",
+          "assets/summaryPdf-*",
+          "assets/PageCoveragePanel-*",
           "assets/PublicSiteEditor-*",
           "assets/Profile-*",
           "assets/Progress-*",
