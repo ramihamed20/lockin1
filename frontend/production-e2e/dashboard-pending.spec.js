@@ -35,7 +35,7 @@ test("study navigation remains usable while dashboard statistics are pending", a
 });
 
 test("pending statistics become fresh values when the held request resolves", async ({ page }) => {
-  await page.route("**/api/v1/review-bank", (route) => route.fulfill({ json: { due_count: 3, active_count: 3, results: [] } }));
+  await page.route("**/api/v1/review-bank", (route) => route.fulfill({ json: { due_count: 3, active_count: 3, subjects: [] } }));
   const held = await holdDashboardReads(page);
   try {
     await page.goto("/#/dashboard");
@@ -55,7 +55,7 @@ test("a failed review panel never claims an empty queue and can retry", async ({
   let fail = true;
   await page.route("**/api/v1/review-bank", (route) => fail
     ? route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "Synthetic review unavailable" } } })
-    : route.fulfill({ json: { due_count: 2, active_count: 2, results: [] } }));
+    : route.fulfill({ json: { due_count: 2, active_count: 2, subjects: [] } }));
   await page.goto("/#/dashboard");
   const summary = page.getByTestId("dashboard-review-summary");
   await expect(summary.getByRole("button", { name: "Try again" })).toBeVisible();
