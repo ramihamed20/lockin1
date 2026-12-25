@@ -236,10 +236,10 @@ def reserve(
     if (price.plan_version.terms or {}).get("questions_only"):
         rules = rules.filter(entitlement__code="questions.access")
     # Do not offer irreversible file downloads against unverified money.
-    rules = list(rules.exclude(entitlement__code="files.download"))
-    if not rules:
+    selected_rules = list(rules.exclude(entitlement__code="files.download"))
+    if not selected_rules:
         raise WalletUnavailable("No temporary study entitlement for this plan.")
-    for rule in rules:
+    for rule in selected_rules:
         grant_manual_entitlement(
             user=user,
             entitlement_code=rule.entitlement.code,
@@ -273,6 +273,9 @@ def resolve_card(topup: TransferTopup, actor: User | None) -> None:
     purchase = NightPurchase.objects.select_for_update().get(pk=topup.night_purchase_id)
     if purchase.status != "pending":
         return
+    owner_id = topup.account.primary_user_id
+    if owner_id is None:
+        raise WalletUnavailable("Night card account owner unavailable.")
     cards = purchase.cards.all()
     if cards.filter(status="cancelled").exists():
         purchase.status = "rejected"
@@ -284,7 +287,7 @@ def resolve_card(topup: TransferTopup, actor: User | None) -> None:
             with transaction.atomic():
                 trial = q["mode"] in ("trial_conversion", "trial_installments")
                 purchase_subscription(
-                    authenticated_user_id=topup.account.primary_user_id,
+                    authenticated_user_id=owner_id,
                     plan_id=UUID(q["plan_id"]),
                     quoted_price_id=UUID(q["price_id"]),
                     quoted_millimes=int(q["amount_millimes"]),
@@ -308,7 +311,7 @@ def resolve_card(topup: TransferTopup, actor: User | None) -> None:
     for grant in EntitlementGrant.objects.filter(
         source_id=purchase.pk,
         source_type="manual",
-        user_id=topup.account.primary_user_id,
+        user_id=owner_id,
     ):
         revoke_manual_entitlement(
             grant_id=grant.pk, actor=actor, reason_code=f"night_card_{purchase.status}"
@@ -325,4 +328,4 @@ def resolve_card(topup: TransferTopup, actor: User | None) -> None:
         new_state={"status": purchase.status},
     )
     if purchase.status != "paid":
-        notify_wallet(topup.account.primary_user_id, "night_" + purchase.status, purchase.pk)
+        notify_wallet(owner_id, "night_" + purchase.status, purchase.pk)
