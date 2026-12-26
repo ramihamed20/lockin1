@@ -141,9 +141,7 @@ def test_fsrs5_independent_reference_vectors_across_all_four_ratings() -> None:
     assert abs(fsrs5_retrievability(10.0, 10.0) - 0.90) < 1e-6
 
     # Initial stability S0(1..4) == w[0..3] and monotonic difficulty D0(1) > D0(2) > D0(3) > D0(4)
-    init_decs = {
-        r: fsrs.schedule_rating(MemoryCardState(), r, now=now) for r in (1, 2, 3, 4)
-    }
+    init_decs = {r: fsrs.schedule_rating(MemoryCardState(), r, now=now) for r in (1, 2, 3, 4)}
     assert abs(init_decs[1].next_state.stability_days - 0.4026) < 1e-4
     assert abs(init_decs[2].next_state.stability_days - 1.1839) < 1e-4
     assert abs(init_decs[3].next_state.stability_days - 3.1730) < 1e-4
@@ -157,9 +155,7 @@ def test_fsrs5_independent_reference_vectors_across_all_four_ratings() -> None:
     )
 
     # Same-day review (elapsed < 1 day) uses FSRS-5 w17/w18 formula
-    same_day = fsrs.schedule_rating(
-        init_decs[1].next_state, 3, now=now + timedelta(hours=2)
-    )
+    same_day = fsrs.schedule_rating(init_decs[1].next_state, 3, now=now + timedelta(hours=2))
     assert same_day.next_state.stability_days > init_decs[1].next_state.stability_days
 
     # Multi-step recall growth: Good(3) -> +3d Good(3) -> +10d Good(3) strictly grows stability
