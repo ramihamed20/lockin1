@@ -39,6 +39,7 @@ services:
       - ./deploy/staging/real-ip.conf:/etc/nginx/conf.d/00-cloudflare-real-ip.conf:ro
       - ./.runtime/staging/htpasswd:/run/staging/htpasswd:ro
       - ./deploy/staging/badge.css:/usr/share/nginx/html/__staging.css:ro
+      - lockin_media:/app/media:ro
   operations-scheduler:
     profiles: [staging-workers]
     environment: *staging-settings

@@ -76,6 +76,35 @@ def _path(name: str) -> Path:
     return cache_directory() / _key(name)
 
 
+def _record_cache_metric(name: str) -> None:
+    with contextlib.suppress(Exception):
+        from platform_core.observability import providers
+
+        providers.metric_sink.increment(name)
+
+
+def cached_key_if_present(name: str) -> str | None:
+    """Return the verified 64-hex cache filename if present on disk, else None."""
+
+    if not name or not enabled():
+        return None
+    key = _key(name)
+    path = cache_directory() / key
+    try:
+        stat = path.stat()
+    except OSError:
+        _record_cache_metric("object_cache.miss")
+        return None
+    if not os.path.isfile(path):
+        _record_cache_metric("object_cache.miss")
+        return None
+    if time.time() - stat.st_mtime > TOUCH_INTERVAL_SECONDS:
+        with contextlib.suppress(OSError):
+            os.utime(path)
+    _record_cache_metric("object_cache.x_accel")
+    return key
+
+
 def open_cached(name: str) -> tuple[BinaryIO, int] | None:
     """Return an open handle and size for a cached object, or None on a miss."""
 
@@ -85,6 +114,7 @@ def open_cached(name: str) -> tuple[BinaryIO, int] | None:
     try:
         handle = path.open("rb")
     except OSError:
+        _record_cache_metric("object_cache.miss")
         return None
     try:
         stat = os.fstat(handle.fileno())
@@ -94,6 +124,7 @@ def open_cached(name: str) -> tuple[BinaryIO, int] | None:
     except OSError:
         handle.close()
         return None
+    _record_cache_metric("object_cache.hit")
     return handle, stat.st_size
 
 

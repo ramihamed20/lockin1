@@ -501,6 +501,7 @@ services:
       - "443:8443"
     volumes:
       - lockin_static:/srv/lockin/static:ro
+      - lockin_media:/app/media:ro
       # Both must be readable by uid 10001, the unprivileged user the image
       # runs as. A root-owned 0600 key cannot be read and the edge will not
       # start; see docs/DEPLOYMENT.md, "Reverse proxy and HTTPS".

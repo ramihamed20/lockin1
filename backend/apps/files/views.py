@@ -234,6 +234,44 @@ class ManagedFileDeliveryView(APIView):
             not_modified["ETag"] = etag
             not_modified["Cache-Control"] = WORKSPACE_MEDIA_CACHE_CONTROL
             return not_modified
+
+        if_range_header = request.headers.get("If-Range", "").strip()
+        # RFC 9110 §13.1.5: if If-Range is sent and does not match the current
+        # strong entity tag, ignore Range and return the complete updated 200.
+        range_permitted = not if_range_header or (etag is not None and if_range_header == etag)
+
+        if getattr(settings, "FILES_X_ACCEL_REDIRECT_ENABLED", False) and range_permitted:
+            from platform_core import object_cache
+
+            cache_key = object_cache.cached_key_if_present(managed_file.blob.name)
+            if cache_key is not None:
+                prefix = str(
+                    getattr(settings, "FILES_X_ACCEL_INTERNAL_PREFIX", "/_internal/object-cache/")
+                ).rstrip("/")
+                accel_response = HttpResponse(
+                    status=status.HTTP_200_OK,
+                    content_type=managed_file.content_type,
+                )
+                accel_response["X-Accel-Redirect"] = f"{prefix}/{cache_key}"
+                accel_response["Accept-Ranges"] = "bytes"
+                if etag is not None:
+                    accel_response["ETag"] = etag
+                accel_response["X-Content-Type-Options"] = "nosniff"
+                accel_response["Cache-Control"] = (
+                    WORKSPACE_MEDIA_CACHE_CONTROL if cacheable else "private, no-store"
+                )
+                content_disposition = content_disposition_header(
+                    as_attachment=is_download,
+                    filename=managed_file.original_name,
+                )
+                if content_disposition is not None:
+                    accel_response["Content-Disposition"] = content_disposition
+                from django.db import connection
+
+                if not connection.in_atomic_block:
+                    connection.close()
+                return accel_response
+
         try:
             # Every check above has passed, so a shared local copy may answer.
             stored_object = open_managed_object(managed_file.blob, cache=True)
@@ -244,10 +282,6 @@ class ManagedFileDeliveryView(APIView):
         # migration or interrupted replacement and must never shape HTTP ranges.
         size = stored_object.size
         range_header = request.headers.get("Range")
-        if_range_header = request.headers.get("If-Range", "").strip()
-        # RFC 9110 §13.1.5: if If-Range is sent and does not match the current
-        # strong entity tag, ignore Range and return the complete updated 200.
-        range_permitted = not if_range_header or (etag is not None and if_range_header == etag)
         response: HttpResponseBase
         if range_header and not is_download and range_permitted:
             selected_range = _byte_range(range_header, size)
