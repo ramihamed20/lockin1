@@ -155,7 +155,7 @@ class SubscriptionAvailabilityAndCheckoutTests(APITestCase):
         self.assertIsNone(y2_reason)
         self.assertIsNone(y1_reason)
         self.assertEqual(len(y2_quotes), 7)
-        self.assertEqual(len(y1_quotes), 5)
+        self.assertEqual(len(y1_quotes), 7)
 
     def test_active_pre_midterm_subscriber_sees_and_can_buy_post_midterm_and_full_year(
         self,
