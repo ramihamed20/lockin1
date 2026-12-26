@@ -18,9 +18,7 @@ class RequestRejected(APIException):
         super().__init__(detail=detail, code=code)
 
 
-def rule_error_to_api_exception(
-    error: Exception, rejected_cls: type[APIException]
-) -> APIException:
+def rule_error_to_api_exception(error: Exception, rejected_cls: type[APIException]) -> APIException:
     message = str(error)
     lowered = message.lower()
     if lowered.startswith("you cannot") or lowered.startswith("only administrators"):
