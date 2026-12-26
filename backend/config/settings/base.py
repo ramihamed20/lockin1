@@ -403,7 +403,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "platform_core.api.pagination.LockinPagination",
     "PAGE_SIZE": 25,
     "EXCEPTION_HANDLER": "platform_core.api.exceptions.lockin_exception_handler",
-    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_SCHEMA_CLASS": "platform_core.api.openapi.LockinAutoSchema",
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
 
@@ -424,6 +424,12 @@ SPECTACULAR_SETTINGS = {
         "StudyPlanStartModeEnum": "apps.study_plans.v3_models.StudyPlan.Mode",
         "ContentWorkflowStatusEnum": "apps.questions.models.Question.WorkflowStatus",
         "SubscriptionStatusEnum": "apps.subscriptions.models.Subscription.Status",
+        "CommunityContextTypeEnum": "apps.community.models.LearningContextType",
+        "FocusContextTypeEnum": "apps.focus.models.FocusSession.ContextType",
+        "ModerationReportReasonEnum": "apps.moderation.models.Report.Reason",
+        "FeedbackCategoryEnum": "apps.feedback.models.FeedbackSuggestion.Category",
+        "NotificationCategoryEnum": "apps.notifications.models.Notification.Category",
+        "ScheduleGroupEnum": ("A", "B"),
     },
 }
 

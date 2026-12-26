@@ -53,7 +53,7 @@
   },
   "baseline_ratchets": {
     "openapi_unique_warnings_baseline": 0,
-    "openapi_unique_errors_baseline": 318,
+    "openapi_unique_errors_baseline": 0,
     "pip_audit_documented_exceptions": [
       {
         "id": "CVE-2026-137940",

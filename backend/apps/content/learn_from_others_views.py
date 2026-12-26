@@ -5,7 +5,7 @@ from django.db import models
 from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_serializer, extend_schema_view
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
@@ -47,6 +47,7 @@ from .views import (
 )
 
 
+@extend_schema_serializer(component_name="LearnFromOthersPreference")
 class PreferenceSerializer(serializers.Serializer[dict[str, Any]]):
     destination_id = serializers.UUIDField(allow_null=True, required=False)
     destination_ids = serializers.ListField(
@@ -400,7 +401,9 @@ class LearnFromOthersQuestionsView(_LearnFromOthersView):
         )
 
 
-@extend_schema(operation_id="catalog_learn_from_others_sheet_questions_retrieve")
+@extend_schema_view(
+    get=extend_schema(operation_id="catalog_learn_from_others_sheet_questions_retrieve"),
+)
 class LearnFromOthersSheetQuestionsView(LearnFromOthersQuestionsView):
     """Sheet-scoped variant of LearnFromOthersQuestionsView with distinct OpenAPI operationId."""
 

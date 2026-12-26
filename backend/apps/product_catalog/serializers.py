@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from .models import Plan, PlanVersion, Price, Product, fixed_period_end
@@ -37,6 +38,7 @@ class PlanVersionSerializer(serializers.ModelSerializer[PlanVersion]):
         value = version.terms.get("availability", "available")
         return value if value in {"available", "coming_soon"} else "available"
 
+    @extend_schema_field(serializers.DictField())
     def get_scope(self, version: PlanVersion) -> dict[str, object]:
         value = version.terms.get("scope", {})
         return value if isinstance(value, dict) else {}
