@@ -171,7 +171,7 @@ export function publicBrowsing() {
       },
       {
         path: "/api/v1/health/ready",
-        validate: (r) => r.status === 200 && safeJson(r)?.status === "ok",
+        validate: (r) => r.status === 200 && safeJson(r)?.status === "ready",
       },
       {
         path: "/home/",
@@ -183,12 +183,19 @@ export function publicBrowsing() {
       },
       {
         path: "/.well-known/search?q=dentistry",
-        validate: (r) => r.status === 200 && Array.isArray(safeJson(r)?.results),
+        headers: { Accept: "text/markdown" },
+        validate: (r) =>
+          r.status === 200 &&
+          String(r.headers["Content-Type"] || r.headers["content-type"] || "").includes(
+            "text/markdown"
+          ) &&
+          String(r.body || "").includes("#"),
       },
     ];
 
     for (const item of publicChecks) {
       const res = http.get(`${TARGET_ORIGIN}${item.path}`, {
+        headers: item.headers || {},
         tags: { endpoint: item.path.split("?")[0] },
       });
       assertNotRedirectedToProd(res);
@@ -201,12 +208,14 @@ export function publicBrowsing() {
   sleep(1);
 }
 
-// Per-VU session state: k6 maintains an isolated cookie jar per VU, so we log in
-// once per VU rather than hammering /api/v1/auth/login on every iteration.
+// Per-VU session state: k6 resets its default cookie jar between iterations, so
+// we capture the session cookie once per VU and pass it explicitly on subsequent
+// iterations rather than hammering /api/v1/auth/login on every iteration.
 let vuAuthenticated = false;
+let vuSessionCookies = null;
 
 function ensureVuAuthenticated() {
-  if (vuAuthenticated) return true;
+  if (vuAuthenticated && vuSessionCookies) return true;
 
   const csrfRes = http.get(`${TARGET_ORIGIN}/api/v1/auth/csrf`, {
     tags: { endpoint: "/api/v1/auth/csrf" },
@@ -225,12 +234,20 @@ function ensureVuAuthenticated() {
     }
   );
   assertNotRedirectedToProd(loginRes);
+  const cookies = {};
+  for (const [name, list] of Object.entries(loginRes.cookies || {})) {
+    if (Array.isArray(list) && list.length > 0 && list[0].value) {
+      cookies[name] = list[0].value;
+    }
+  }
   const loggedIn = check(loginRes, {
-    "login returns 200 with user payload": (r) => r.status === 200 && Boolean(safeJson(r)?.user),
+    "login returns 200 with user payload": (r) =>
+      r.status === 200 && Boolean(safeJson(r)?.user) && Object.keys(cookies).length > 0,
   });
   errorRate.add(!loggedIn);
   if (loggedIn) {
     vuAuthenticated = true;
+    vuSessionCookies = cookies;
   }
   return loggedIn;
 }
@@ -286,6 +303,7 @@ export function studentSession() {
 
     for (const route of readRoutes) {
       const res = http.get(`${TARGET_ORIGIN}${route.path}`, {
+        cookies: vuSessionCookies,
         tags: { endpoint: route.path.split("?")[0] },
       });
       assertNotRedirectedToProd(res);
