@@ -116,13 +116,35 @@ class ReviewBankView(APIView):
 
 
 class ReviewBankSubjectView(APIView):
+    MAX_PAGE_SIZE = 200
+
     def get(self, request: Request, subject_key: str) -> Response:
-        items = list(active_review_items(user=_user(request), subject_key=subject_key))
+        raw_limit = request.query_params.get("limit")
+        raw_offset = request.query_params.get("offset")
+        try:
+            limit = int(raw_limit) if raw_limit is not None else self.MAX_PAGE_SIZE
+        except ValueError:
+            limit = self.MAX_PAGE_SIZE
+        try:
+            offset = int(raw_offset) if raw_offset is not None else 0
+        except ValueError:
+            offset = 0
+        limit = max(1, min(limit, self.MAX_PAGE_SIZE))
+        offset = max(0, offset)
+
+        queryset = active_review_items(user=_user(request), subject_key=subject_key)
+        page_rows = list(queryset[offset : offset + limit + 1])
+        has_more = len(page_rows) > limit
+        items = page_rows[:limit]
         return Response(
             {
                 "subject_key": subject_key,
                 "subject_label": items[0].subject_label_snapshot if items else None,
                 "count": len(items),
+                "limit": limit,
+                "offset": offset,
+                "has_more": has_more,
+                "next_offset": offset + len(items) if has_more else None,
                 "results": [review_item_payload(item) for item in items],
             }
         )

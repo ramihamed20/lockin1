@@ -188,6 +188,10 @@ class FocusSession(models.Model):
                 condition=Q(status="completed"),
                 name="focus_completed_ended_idx",
             ),
+            models.Index(
+                fields=("team", "status", "-ended_at"),
+                name="focus_team_status_ended_idx",
+            ),
         ]
 
         constraints = [

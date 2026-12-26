@@ -6,7 +6,7 @@ from uuid import UUID
 from django.conf import settings
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Count, QuerySet
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import serializers, status
@@ -252,7 +252,11 @@ class WrittenDirectoryView(APIView):
         full_access = has_question_bank_access(user)
         user_subjects = list(student_subjects(user).select_related("source_node"))
         free_map = resolve_free_sheet_ids_for_subjects(user_subjects)
-        rows = available_questions(user).values("subject_id", "subject__title", "kind")
+        rows = (
+            available_questions(user)
+            .values("subject_id", "subject__title", "kind")
+            .annotate(total=Count("id"))
+        )
         subjects: dict[str, dict[str, Any]] = {}
         for row in rows:
             key = str(row["subject_id"])
@@ -268,17 +272,19 @@ class WrittenDirectoryView(APIView):
                     "is_locked": not full_access and not is_free,
                 },
             )
-            item["count"] += 1
+            row_total = int(row["total"])
+            item["count"] += row_total
             counts = item["counts"]
-            counts[row["kind"]] = counts.get(row["kind"], 0) + 1
+            counts[row["kind"]] = counts.get(row["kind"], 0) + row_total
         return Response({"results": list(subjects.values()), "ai_available": configured()})
 
 
 class WrittenSubjectView(APIView):
     def get(self, request: Request, subject_id: UUID) -> Response:
         from apps.entitlements.free_access_policy import (
-            can_access_written_question,
             has_question_bank_access,
+            is_free_access_v1_enabled,
+            resolve_free_sheet_ids_for_subjects,
         )
 
         user = user_for(request)
@@ -332,11 +338,21 @@ class WrittenSubjectView(APIView):
             rows = list(questions[:WRITTEN_SUBJECT_LIMIT])
         full_access = has_question_bank_access(user)
         if not full_access:
-            accessible_rows = [
-                row
-                for row in rows
-                if can_access_written_question(user=user, written_question=row).allowed
-            ]
+            if is_free_access_v1_enabled():
+                free_sheet_ids = resolve_free_sheet_ids_for_subjects([subject]).get(
+                    subject.id, set()
+                )
+                accessible_rows = [
+                    row
+                    for row in rows
+                    if (
+                        row.source_learning_object_id in free_sheet_ids
+                        if row.source_learning_object_id is not None
+                        else bool(free_sheet_ids)
+                    )
+                ]
+            else:
+                accessible_rows = []
             if rows and not accessible_rows:
                 locked_detail: Any = {
                     "message": "A subscription is required for these written questions.",

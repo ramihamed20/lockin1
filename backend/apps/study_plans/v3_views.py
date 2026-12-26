@@ -112,6 +112,7 @@ class V3PlanCollectionView(StudyPlanV3View):
                 "exclusions__sheet__published_version",
                 "exclusions__sheet__current_version",
             )
+            .order_by("-updated_at")[:50]
         )
         return Response({"results": [_serialize_plan(p) for p in plans]})
 

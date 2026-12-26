@@ -1652,7 +1652,9 @@ class SessionListView(APIView):
 
     def get(self, request: Request) -> Response:
         user = _user(request)
-        sessions = AccountSession.objects.filter(user=user, expires_at__gt=timezone.now())
+        sessions = AccountSession.objects.filter(user=user, expires_at__gt=timezone.now()).order_by(
+            "-last_seen_at", "-created_at"
+        )[:50]
         serializer = AccountSessionSerializer(
             sessions,
             many=True,

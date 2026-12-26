@@ -20,7 +20,7 @@ class MyEntitlementsView(APIView):
         user = request.user
         if not isinstance(user, User):
             raise NotFound()
-        grants = active_grants_for_user(user=user)
+        grants = active_grants_for_user(user=user)[:100]
         return Response({"results": EntitlementGrantSerializer(grants, many=True).data})
 
 

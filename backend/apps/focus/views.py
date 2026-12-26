@@ -645,11 +645,14 @@ def _team_payload(*, user: User, team: FocusTeam) -> dict[str, object]:
                 "progress": progress,
             }
         )
-    week_start = timezone.localdate() - timedelta(days=6)
+    week_start_dt = timezone.make_aware(
+        datetime.combine(timezone.localdate() - timedelta(days=6), datetime.min.time()),
+        timezone.get_current_timezone(),
+    )
     weekly = FocusSession.objects.filter(
         team=team,
         status=FocusSession.Status.COMPLETED,
-        ended_at__date__gte=week_start,
+        ended_at__gte=week_start_dt,
     ).aggregate(
         active_seconds=Coalesce(Sum("active_duration_seconds"), 0),
         completed_sessions=Count("id"),
@@ -682,6 +685,135 @@ def _team_payload(*, user: User, team: FocusTeam) -> dict[str, object]:
         }
     )
     return team_data
+
+
+def _teams_payload(*, user: User, teams: list[FocusTeam]) -> list[dict[str, object]]:
+    """Batch-load team payloads in O(1) queries instead of 4N+1 per team."""
+    if not teams:
+        return []
+    team_ids = [team.id for team in teams]
+    memberships_by_team: dict[UUID, list[FocusTeamMembership]] = {tid: [] for tid in team_ids}
+    for membership in (
+        FocusTeamMembership.objects.filter(team_id__in=team_ids)
+        .select_related("user", "user__profile_image")
+        .order_by("joined_at")
+    ):
+        memberships_by_team[membership.team_id].append(membership)
+
+    active_by_team: dict[UUID, dict[UUID, FocusSession]] = {tid: {} for tid in team_ids}
+    live_by_team: dict[UUID, FocusSession] = {}
+    for session in (
+        FocusSession.objects.filter(
+            team_id__in=team_ids,
+            status__in=(
+                FocusSession.Status.ACTIVE,
+                FocusSession.Status.PAUSED,
+                FocusSession.Status.ON_BREAK,
+            ),
+        )
+        .prefetch_related("timeline")
+        .order_by("-started_at")
+    ):
+        if session.team_id is None:
+            continue
+        active_by_team[session.team_id][session.user_id] = session
+        if session.lock_in_live and session.team_id not in live_by_team:
+            live_by_team[session.team_id] = session
+
+    settled_live: dict[UUID, FocusSession] = {}
+    for tid, live in live_by_team.items():
+        settled = settle_expired_session(live)
+        if settled.status != "completed":
+            settled_live[tid] = settled
+
+    resumable_session_ids: set[UUID] = set()
+    if settled_live:
+        resumable_session_ids = set(
+            FocusSessionParticipant.objects.filter(
+                session_id__in=[s.id for s in settled_live.values()],
+                user=user,
+                left_at__isnull=True,
+            ).values_list("session_id", flat=True)
+        )
+
+    week_start_dt = timezone.make_aware(
+        datetime.combine(timezone.localdate() - timedelta(days=6), datetime.min.time()),
+        timezone.get_current_timezone(),
+    )
+    weekly_by_team = {
+        row["team_id"]: (int(row["active_seconds"]), int(row["completed_sessions"]))
+        for row in FocusSession.objects.filter(
+            team_id__in=team_ids,
+            status=FocusSession.Status.COMPLETED,
+            ended_at__gte=week_start_dt,
+        )
+        .values("team_id")
+        .annotate(
+            active_seconds=Coalesce(Sum("active_duration_seconds"), 0),
+            completed_sessions=Count("id"),
+        )
+    }
+
+    payloads: list[dict[str, object]] = []
+    for team in teams:
+        memberships = memberships_by_team.get(team.id, [])
+        active_sessions = active_by_team.get(team.id, {})
+        members: list[dict[str, object]] = []
+        for membership in memberships:
+            member_session = active_sessions.get(membership.user_id)
+            active_seconds = 0
+            progress = None
+            if member_session is not None:
+                active_seconds, _ = focus_session_durations(session=member_session)
+                if member_session.planned_duration_seconds:
+                    progress = min(
+                        100,
+                        round(active_seconds * 100 / member_session.planned_duration_seconds),
+                    )
+            members.append(
+                {
+                    "member_id": str(membership.id),
+                    "user_id": None if membership.anonymous else str(membership.user_id),
+                    "name": (
+                        membership.anonymous_alias
+                        if membership.anonymous
+                        else membership.user.full_name
+                    ),
+                    "avatar": (
+                        {"source": "default", "default_id": "", "url": None}
+                        if membership.anonymous
+                        else avatar_payload(membership.user)
+                    ),
+                    "anonymous": membership.anonymous,
+                    "role": membership.role,
+                    "status": member_session.status if member_session is not None else "offline",
+                    "active_seconds": active_seconds,
+                    "progress": progress,
+                }
+            )
+        weekly_active, weekly_completed = weekly_by_team.get(team.id, (0, 0))
+        live_session = settled_live.get(team.id)
+        team_data = dict(LockInTeamSerializer(team).data)
+        team_data.update(
+            {
+                "active_session_id": str(live_session.id) if live_session else None,
+                "can_resume_session": bool(
+                    live_session and live_session.id in resumable_session_ids
+                ),
+                "role": next(
+                    (member.role for member in memberships if member.user_id == user.id), "member"
+                ),
+                "member_count": len(members),
+                "self_member_id": next(
+                    (str(member.id) for member in memberships if member.user_id == user.id), None
+                ),
+                "members": members,
+                "weekly_active_seconds": weekly_active,
+                "weekly_completed_sessions": weekly_completed,
+            }
+        )
+        payloads.append(team_data)
+    return payloads
 
 
 def _live_lock_in_payload(*, user: User, session: FocusSession) -> dict[str, object]:
@@ -1107,12 +1239,13 @@ class LockInBootstrapView(APIView):
             active = settle_expired_session(active)
             if active.status == "completed":
                 active = None
-        teams = [
-            _team_payload(user=user, team=membership.team)
+        user_teams = [
+            membership.team
             for membership in FocusTeamMembership.objects.filter(user=user)
             .select_related("team")
-            .order_by("-team__updated_at")
+            .order_by("-team__updated_at")[:50]
         ]
+        teams = _teams_payload(user=user, teams=user_teams)
         return Response(
             {
                 "active_session": _session_payload(user=user, session=active) if active else None,
@@ -1181,12 +1314,13 @@ class LockInTeamsView(APIView):
     @extend_schema(operation_id="lock_in_teams_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         user = _authorize(request)
-        teams = [
-            _team_payload(user=user, team=membership.team)
+        user_teams = [
+            membership.team
             for membership in FocusTeamMembership.objects.filter(user=user)
             .select_related("team")
-            .order_by("-team__updated_at")
+            .order_by("-team__updated_at")[:50]
         ]
+        teams = _teams_payload(user=user, teams=user_teams)
         return Response(
             {"teams": teams, "team_rankings": _team_rankings_payload(cohort_id=user.cohort_id)}
         )

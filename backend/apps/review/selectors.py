@@ -65,7 +65,11 @@ def due_review_count(*, user: User, now: datetime) -> int:
 def latest_mistakes(*, user: User, limit: int = 4) -> QuerySet[MistakeEvent]:
     return (
         MistakeEvent.objects.filter(user=user)
-        .select_related("review_item", "review_item__subject")
+        .select_related(
+            "review_item",
+            "review_item__subject",
+            "review_item__last_question_version",
+        )
         .order_by("-answered_at", "-created_at", "id")[:limit]
     )
 
@@ -175,7 +179,7 @@ def current_weekly_session(
     checked_at = now or timezone.now()
     return (
         WeeklyRecallSession.objects.filter(user=user, week_key=iso_week_key(checked_at))
-        .prefetch_related("questions__review_item")
+        .prefetch_related("questions__review_item__last_question_version")
         .first()
     )
 
