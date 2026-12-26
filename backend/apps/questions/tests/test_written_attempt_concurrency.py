@@ -137,8 +137,11 @@ def test_provider_unavailable_uses_bounded_retries_then_falls_back_to_review() -
 
 def test_suspended_user_transitions_to_review_without_calling_ai_provider() -> None:
     attempt = _make_processing_attempt(email="suspended-written@example.com")
-    attempt.user.is_active = False
-    attempt.user.save(update_fields=["is_active"])
+    attempt.user.status = attempt.user.Status.SUSPENDED
+    attempt.user.save(update_fields=["status", "is_active"])
+    attempt.user.refresh_from_db()
+    assert attempt.user.status == attempt.user.Status.SUSPENDED
+    assert not attempt.user.is_active
 
     with patch("apps.questions.written_attempt_worker.classify") as mock_classify:
         graded = grade_pending_written_attempts(limit=5, min_age_seconds=0)
