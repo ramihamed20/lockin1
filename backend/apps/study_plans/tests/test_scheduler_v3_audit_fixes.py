@@ -12,7 +12,7 @@ from apps.study_plans.scheduler_v3 import (
 
 
 def test_date_override_applies_on_non_study_weekday() -> None:
-    """Explicit date_minutes must override weekday rest days (matching availability.py & frontend)."""
+    """Explicit date_minutes overrides weekday rest days (matching availability.py)."""
     # 2026-12-25 is Friday (weekday=4), excluded from weekdays=[0, 1, 2, 3].
     caps = build_horizon_capacities(
         start=date(2026, 12, 24),
@@ -28,7 +28,7 @@ def test_date_override_applies_on_non_study_weekday() -> None:
 
 
 def test_review_share_does_not_deadlock_below_min_slice_minutes() -> None:
-    """Short study days (e.g. 60m at 20% review_share = 12m < 15m min_slice) must still schedule reviews."""
+    """Short study days (60m at 20% review_share = 12m < 15m) still schedule reviews."""
     caps = build_horizon_capacities(
         start=date(2026, 12, 26),
         end=date(2026, 12, 30),
