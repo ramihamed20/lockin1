@@ -281,6 +281,9 @@ def settle_topup_credit(
     )
     post_event(JournalEntry.Kind.TRANSFER, topup.pk)
     notify_wallet(account.primary_user_id, "topup_credited", topup.pk)
+    from .night_mode import resolve_card
+
+    resolve_card(topup, actor)
     return entry
 
 
@@ -364,13 +367,20 @@ def request_libyana_card(
         return existing
     if live:
         _live_card_available(digest)
-    nonce = secrets.token_bytes(12)
-    ciphertext = base64.urlsafe_b64encode(
-        nonce
-        + AESGCM(_manual_card_key(b"encryption")).encrypt(
-            nonce, code.encode("ascii"), digest.encode("ascii")
-        )
-    ).decode("ascii")
+    from .night_mode import card_expiry
+
+    night_expiry = card_expiry(account=account, amount=amount_millimes)
+    if night_expiry:
+        # Explicit operator opt-in: no encryption/decryption dependency for night cards.
+        ciphertext = "plain:" + code
+    else:
+        nonce = secrets.token_bytes(12)
+        ciphertext = base64.urlsafe_b64encode(
+            nonce
+            + AESGCM(_manual_card_key(b"encryption")).encrypt(
+                nonce, code.encode("ascii"), digest.encode("ascii")
+            )
+        ).decode("ascii")
     topup, created = TransferTopup.objects.get_or_create(
         card_digest=digest,
         defaults={
@@ -379,6 +389,7 @@ def request_libyana_card(
             "channel": TransferTopup.Channel.LIBYANA,
             "amount_millimes": amount_millimes,
             "card_ciphertext": ciphertext,
+            "night_expires_at": night_expiry,
         },
     )
     if not created:
@@ -388,7 +399,7 @@ def request_libyana_card(
     return topup
 
 
-@sensitive_variables("raw")
+@sensitive_variables("raw", "result")
 @transaction.atomic
 def reveal_libyana_card(
     *, actor_id: UUID, topup_id: UUID, source: str = "wallet2.admin_panel"
@@ -409,12 +420,17 @@ def reveal_libyana_card(
     if live_manual_cards_enabled():
         _live_card_available(topup.card_digest)
     try:
-        raw = base64.urlsafe_b64decode(topup.card_ciphertext)
-        result = (
-            AESGCM(_manual_card_key(b"encryption"))
-            .decrypt(raw[:12], raw[12:], topup.card_digest.encode("ascii"))
-            .decode("ascii")
-        )
+        if topup.night_expires_at and topup.card_ciphertext.startswith("plain:"):
+            result = topup.card_ciphertext.removeprefix("plain:")
+            if not re.fullmatch(r"[0-9]{13}", result):
+                raise ValueError("Invalid card")
+        else:
+            raw = base64.urlsafe_b64decode(topup.card_ciphertext)
+            result = (
+                AESGCM(_manual_card_key(b"encryption"))
+                .decrypt(raw[:12], raw[12:], topup.card_digest.encode("ascii"))
+                .decode("ascii")
+            )
     except (InvalidTag, ValueError):
         raise WalletUnavailable("Card unavailable.") from None
     AuditRecord.objects.create(
@@ -805,6 +821,9 @@ def reject_libyana_topup_telegram(
     topup.status = TransferTopup.Status.CANCELLED
     topup.card_ciphertext = ""
     topup.save(update_fields=("status", "card_ciphertext"))
+    from .night_mode import resolve_card
+
+    resolve_card(topup, actor)
     _audit(
         actor,
         topup,
@@ -831,4 +850,7 @@ def cancel_topup(*, account_id: UUID, authenticated_user_id: UUID, topup_id: UUI
     topup.status = TransferTopup.Status.CANCELLED
     topup.card_ciphertext = ""
     topup.save(update_fields=("status", "card_ciphertext"))
+    from .night_mode import resolve_card
+
+    resolve_card(topup, None)
     return topup
