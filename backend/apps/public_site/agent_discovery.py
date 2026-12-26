@@ -470,4 +470,3 @@ def security_txt(request: HttpRequest) -> HttpResponse:
         else "private, no-store"
     )
     return response
-

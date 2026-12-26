@@ -176,7 +176,7 @@ try {
           const { ctx, page } = await makePage({ ...device, locale, theme });
           await page.goto(`${baseUrl}/#/`, { waitUntil: "networkidle" });
           await settle(page, { locale, theme });
-          await page.click(".auth-v2-options button");
+          await page.click(".auth-v2-forgot-link");
           await page.waitForTimeout(200);
           await page.screenshot({ path: path.join(shotsDir, `forgot_${device.key}_${locale}_${theme}.png`), fullPage: true });
           captured.push(`forgot_${device.key}_${locale}_${theme}.png`);

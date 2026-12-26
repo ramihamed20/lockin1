@@ -510,11 +510,13 @@ def test_qr_concurrent_approve_deny_cancel_and_complete_have_no_deadlock() -> No
         lambda: deny_qr_challenge(token=tok_a, user=user)["status"],
         lambda: approve_qr_challenge(token=tok_b, user=user)["status"],
         lambda: cancel_qr_challenge(challenge_id=cid_b, requester_secret=secret_b)["status"],
-        lambda: complete_qr_challenge(
-            request=_make_session_request(),
-            challenge_id=cid_c,
-            requester_secret=secret_c,
-        ).id,
+        lambda: (
+            complete_qr_challenge(
+                request=_make_session_request(),
+                challenge_id=cid_c,
+                requester_secret=secret_c,
+            ).id
+        ),
     ]
     with ThreadPoolExecutor(max_workers=len(ops)) as pool:
         results = list(pool.map(_run_op, ops))
@@ -558,4 +560,3 @@ def test_qr_csrf_enforced_and_cache_cookie_isolation() -> None:
     for path in ("/api/v1/auth/qr/inspect", "/api/v1/auth/qr/approve", "/api/v1/auth/qr/deny"):
         resp = csrf_phone.post(path, {"token": token}, format="json")
         assert resp.status_code == 403, f"Expected CSRF 403 on {path}, got {resp.status_code}"
-

@@ -558,4 +558,3 @@ def test_security_txt_rfc9116_endpoint(settings):
     assert "Expires:" in text
     assert "Canonical: https://lockin.ly/.well-known/security.txt" in text
     assert "public, max-age=3600" in resp["Cache-Control"]
-

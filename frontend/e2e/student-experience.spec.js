@@ -201,6 +201,6 @@ test("the first bell opening uses the prefetched feed, even when the summary fai
 test("first visit reaches sign-in without dismissing an installation screen", async ({ page, context }) => {
   await server(context, { signedIn: false });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Log in", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await expect(page.locator(".pwa-launch-screen")).toHaveCount(0);
 });
