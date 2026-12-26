@@ -237,9 +237,9 @@ class Fsrs5Engine:
         return fsrs5_retrievability(elapsed, state.stability_days)
 
     def _next_interval(self, stability_days: float) -> float:
-        factor = (self.desired_retention ** (1.0 / FSRS5_DECAY) - 1.0) / FSRS5_FACTOR
+        factor = (math.pow(self.desired_retention, 1.0 / FSRS5_DECAY) - 1.0) / FSRS5_FACTOR
         raw = stability_days * factor
-        return max(1.0, min(self.max_interval_days, round(raw, 2)))
+        return float(max(1.0, min(self.max_interval_days, round(raw, 2))))
 
     def _init_difficulty(self, rating: int) -> float:
         d0 = self.w[4] - math.exp(self.w[5] * (rating - 1)) + 1.0
