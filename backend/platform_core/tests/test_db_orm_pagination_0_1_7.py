@@ -255,4 +255,3 @@ def test_0_1_7_composite_indexes_exist_in_postgres() -> None:
         )
         found = {row[0] for row in cursor.fetchall()}
     assert found == expected
-
