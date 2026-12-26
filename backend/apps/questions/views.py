@@ -13,6 +13,7 @@ from apps.accounts.models import User
 from apps.content.models import LearningObject
 from apps.education.models import EducationNode
 from apps.education.permissions import IsCreatorOrAdministrator
+from platform_core.api.exceptions import rule_error_to_api_exception
 
 from .models import Question
 from .selectors import manageable_questions
@@ -55,11 +56,7 @@ def _user(request: Request) -> User:
 
 
 def _rule_error(error: QuestionRuleError) -> APIException:
-    message = str(error)
-    lowered = message.lower()
-    if lowered.startswith("you cannot") or lowered.startswith("only administrators"):
-        return PermissionDenied(message)
-    return QuestionRejected(message)
+    return rule_error_to_api_exception(error, QuestionRejected)
 
 
 def _write_input(data: dict[str, Any]) -> QuestionInput:

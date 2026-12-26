@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import importlib
 from datetime import timedelta
-from typing import Any
 from uuid import UUID
 
 from drf_spectacular.types import OpenApiTypes
@@ -21,6 +20,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from platform_core.api.parsers import (
+    parse_int_param as _parse_int_param,
+)
+from platform_core.api.parsers import (
+    parse_uuid_param as _parse_uuid_param,
+)
 
 from .serializers import StudyPlanRangeSerializer
 from .services import plan_today, profile_for
@@ -177,26 +182,6 @@ class V3CalendarView(StudyPlanV3View):
             start = plan_today(profile_for(user))
             end = start + timedelta(days=13)
         return Response(v3_calendar_payload(user, start, end))
-
-
-def _parse_uuid_param(raw: Any, field: str) -> UUID | None:
-    if raw is None or raw == "":
-        return None
-    try:
-        return UUID(str(raw))
-    except (TypeError, ValueError, AttributeError) as exc:
-        raise ValidationError({field: f"Invalid UUID for {field}."}) from exc
-
-
-def _parse_int_param(raw: Any, field: str, *, default: int) -> int:
-    if raw is None or raw == "":
-        return default
-    if isinstance(raw, bool):
-        raise ValidationError({field: f"Invalid integer for {field}."})
-    try:
-        return int(raw)
-    except (TypeError, ValueError) as exc:
-        raise ValidationError({field: f"Invalid integer for {field}."}) from exc
 
 
 class V3PoolView(StudyPlanV3View):

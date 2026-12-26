@@ -32,6 +32,7 @@ from apps.questions.answering import (
 )
 from apps.questions.models import Question, QuestionAnswer, QuestionVersion
 from apps.xp.models import XpBalance
+from platform_core.api.exceptions import rule_error_to_api_exception
 
 from .active_study_readiness import effective_settings, readiness_payload
 from .added_subjects import (
@@ -125,11 +126,7 @@ def _user(request: Request) -> User:
 
 
 def _rule_error(error: ContentRuleError) -> APIException:
-    message = str(error)
-    lowered = message.lower()
-    if lowered.startswith("you cannot") or lowered.startswith("only administrators"):
-        return PermissionDenied(message)
-    return ContentRejected(message)
+    return rule_error_to_api_exception(error, ContentRejected)
 
 
 def _catalog_document(
