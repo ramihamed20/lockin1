@@ -1,3 +1,4 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from platform_core.api.serializers import StrictSerializer
@@ -28,6 +29,7 @@ class PaymentSerializer(serializers.ModelSerializer[Payment]):
             "manual_submission",
         )
 
+    @extend_schema_field({"type": "object", "nullable": True})
     def get_manual_submission(self, payment: Payment) -> dict[str, object] | None:
         try:
             submission = payment.manual_submission

@@ -395,7 +395,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "platform_core.api.pagination.LockinPagination",
     "PAGE_SIZE": 25,
     "EXCEPTION_HANDLER": "platform_core.api.exceptions.lockin_exception_handler",
-    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_SCHEMA_CLASS": "platform_core.api.schema.LockinAutoSchema",
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
 
@@ -404,6 +404,18 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Versioned API for the Lock-in university learning platform.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "QuestionDifficultyEnum": ("easy", "medium", "hard"),
+        "CosmeticKindEnum": "apps.cosmetics.models.CosmeticProduct.Kind",
+        "CatalogProductStatusEnum": "apps.cosmetics.models.CosmeticProduct.Status",
+        "ExamKindEnum": "apps.study_plans.exam_models.ExamPeriod.Kind",
+        "ExamScheduleStatusEnum": "apps.study_plans.exam_models.ExamPeriod.Status",
+        "RefundReasonKindEnum": "apps.refunds.models.RefundClaim.Kind",
+        "LocaleLanguageEnum": ("ar", "en"),
+        "AssessmentModeEnum": "apps.assessments.models.QuizVersion.Mode",
+        "StudyPlanStartModeEnum": "apps.study_plans.v3_models.StudyPlan.Mode",
+        "ContentWorkflowStatusEnum": "apps.questions.models.Question.WorkflowStatus",
+    },
 }
 
 LOGGING = {
