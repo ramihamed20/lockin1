@@ -205,6 +205,13 @@ def validate_ai(
 def classify(snapshot: dict[str, Any], answer: str, verdicts: list[str]) -> list[str]:
     if not configured() or "uncertain" not in verdicts:
         return verdicts
+    from .written_exam_grading import UNSAFE_TO_FORWARD
+
+    responses = snapshot.get("responses", [answer])
+    if UNSAFE_TO_FORWARD.search(answer) or any(
+        UNSAFE_TO_FORWARD.search(str(item)) for item in responses
+    ):
+        return verdicts
     prompt = {
         "question": snapshot["prompt"],
         "answer": answer,

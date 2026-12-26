@@ -214,7 +214,10 @@ def build_schedule_v3(
         effective_cap.append(cap)
         free = max(0, cap - fixed_by_day[idx])
         free_cap.append(free)
-        review_cap_limit.append(max(0, round(free * max(5, min(50, daily_review_share_pct)) / 100)))
+        raw_review_cap = max(0, round(free * max(5, min(50, daily_review_share_pct)) / 100))
+        if free > 0 and raw_review_cap < min_slice_minutes:
+            raw_review_cap = min(free, min_slice_minutes)
+        review_cap_limit.append(raw_review_cap)
         exam_blocked_subjects.append(blocked)
 
     # Prefix sums for O(log D) suffix/window capacity lookup.

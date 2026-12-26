@@ -277,10 +277,12 @@ STORAGES = storages_setting(
 # turns it on.
 MANAGED_OBJECT_CACHE_DIR = env("MANAGED_OBJECT_CACHE_DIR", str(MEDIA_ROOT / "object-cache"))
 MANAGED_OBJECT_CACHE_MAX_BYTES = env_int("MANAGED_OBJECT_CACHE_MAX_BYTES", 0)
+# Feature-flagged Nginx X-Accel-Redirect offload for verified local object_cache
+# hits. Disabled by default so Django StreamingHttpResponse remains the fallback.
+FILES_X_ACCEL_REDIRECT_ENABLED = env_bool("FILES_X_ACCEL_REDIRECT_ENABLED", False)
+FILES_X_ACCEL_INTERNAL_PREFIX = env("FILES_X_ACCEL_INTERNAL_PREFIX", "/_internal/object-cache/")
 # Offload single-question written AI grading from HTTP workers to operations-scheduler.
-WRITTEN_PRACTICE_ASYNC_GRADING_ENABLED = env_bool(
-    "WRITTEN_PRACTICE_ASYNC_GRADING_ENABLED", False
-)
+WRITTEN_PRACTICE_ASYNC_GRADING_ENABLED = env_bool("WRITTEN_PRACTICE_ASYNC_GRADING_ENABLED", False)
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CONTENT_MAX_PDF_BYTES = env_int("CONTENT_MAX_PDF_BYTES", 50 * 1024 * 1024)

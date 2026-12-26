@@ -2469,6 +2469,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // A revision probe is cheap enough to run while the reader is open. Full
   // state is downloaded only after either durable revision changes.
   useEffect(() => {
+    if (!paneActive) return undefined;
     let disposed = false;
     let running = false;
     const refreshServerState = async () => {
@@ -2521,7 +2522,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       window.removeEventListener("focus", refreshServerState);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [onDocumentChanged, pageCount, scheduleServerSync, updateAnnotations]);
+  }, [onDocumentChanged, pageCount, paneActive, scheduleServerSync, updateAnnotations]);
 
   useEffect(() => {
     const stage = stageRef.current;

@@ -383,6 +383,10 @@ class WrittenAttempt(models.Model):
     score_tenths = models.PositiveSmallIntegerField(default=0)
     status = models.CharField(max_length=24, default="review")
     ai_reserved = models.BooleanField(default=False)
+    claim_token = models.UUIDField(null=True, blank=True)
+    claim_expires_at = models.DateTimeField(null=True, blank=True)
+    retry_count = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -405,6 +409,10 @@ class WrittenAttempt(models.Model):
         indexes = [
             models.Index(fields=("user", "-created_at"), name="written_attempt_user_time_idx"),
             models.Index(fields=("user", "status"), name="written_attempt_user_stat_idx"),
+            models.Index(
+                fields=("status", "claim_expires_at", "next_attempt_at"),
+                name="written_attempt_claim_idx",
+            ),
         ]
 
     def __str__(self) -> str:

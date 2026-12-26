@@ -92,7 +92,7 @@ def _free_practice_set_ids(subjects: list[CatalogSubject]) -> set[UUID]:
     first_by_subject: dict[UUID, UUID] = {}
     for row in (
         PracticeSet.objects.filter(subject_id__in=enabled_subject_ids, is_published=True)
-        .order_by("position", "title", "id")
+        .order_by("created_at", "title", "id")
         .values_list("subject_id", "id")
     ):
         first_by_subject.setdefault(row[0], row[1])
