@@ -214,7 +214,10 @@ def build_schedule_v3(
         effective_cap.append(cap)
         free = max(0, cap - fixed_by_day[idx])
         free_cap.append(free)
-        review_cap_limit.append(max(0, round(free * max(5, min(50, daily_review_share_pct)) / 100)))
+        raw_review_cap = max(0, round(free * max(5, min(50, daily_review_share_pct)) / 100))
+        if free > 0 and raw_review_cap < min_slice_minutes:
+            raw_review_cap = min(free, min_slice_minutes)
+        review_cap_limit.append(raw_review_cap)
         exam_blocked_subjects.append(blocked)
 
     # Prefix sums for O(log D) suffix/window capacity lookup.
@@ -549,10 +552,10 @@ def build_horizon_capacities(
     for offset in range(total_days):
         day = start + timedelta(days=offset)
         iso = day.isoformat()
-        if day.weekday() not in wd:
-            mins = 0
-        elif iso in dm:
+        if iso in dm:
             mins = int(dm[iso])
+        elif day.weekday() not in wd:
+            mins = 0
         elif str(day.weekday()) in wm:
             mins = int(wm[str(day.weekday())])
         else:
