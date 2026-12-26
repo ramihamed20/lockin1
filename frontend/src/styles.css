@@ -269,9 +269,6 @@ a {
 .bottom-nav,
 .mobile-drawer,
 .panel,
-.auth-card,
-.auth-panel,
-.auth-art,
 .material-card,
 .question-card,
 .settings-panel,
@@ -282,30 +279,17 @@ a {
 .stat-card,
 .sheet-card,
 .study-mode-card,
-.difficulty-card,
 .sheet-page,
-.quiz-panel,
 .quiz-result,
-.advanced-status,
-.advanced-actions,
 .theme-section,
 .theme-card,
-.auto-theme-card,
 .profile-menu,
 .search-box,
 .streak-card,
 .daily-goal-card,
-.dashboard-review-card,
-.weekly-challenge-card,
-.focus-timer-card,
-.onboarding-summary-card,
 .study-buddy-card,
-.achievement-card,
 .progress-hero,
 .progress-summary-panel,
-.heatmap-panel,
-.difficulty-panel,
-.chart-panel,
 .loading-panel,
 .error-panel,
 .empty-state,
@@ -314,7 +298,6 @@ a {
 .plan-row,
 .list-row,
 .settings-row,
-.quiz-question,
 .mistake-row,
 .drawer-theme-selector,
 .drawer-theme-options button,
@@ -336,10 +319,7 @@ textarea {
 .progress-line span,
 .stat-icon,
 .theme-card i,
-.auto-toggle,
-.auto-toggle span,
-.heat-cell,
-.difficulty-bar span {
+.heat-cell {
   transition:
     background-color var(--motion-theme),
     color var(--motion-theme),
@@ -352,8 +332,7 @@ img {
   max-width: 100%;
 }
 
-.screen-state,
-.auth-page {
+.screen-state {
   min-height: var(--app-viewport-height);
   display: grid;
   place-items: center;
@@ -440,14 +419,9 @@ img {
 :root[data-theme="dawn"] .stat-card,
 :root[data-theme="dawn"] .sheet-card,
 :root[data-theme="dawn"] .study-mode-card,
-:root[data-theme="dawn"] .difficulty-card,
 :root[data-theme="dawn"] .sheet-page,
-:root[data-theme="dawn"] .quiz-panel,
 :root[data-theme="dawn"] .quiz-result,
-:root[data-theme="dawn"] .advanced-status,
-:root[data-theme="dawn"] .advanced-actions,
-:root[data-theme="dawn"] .theme-section,
-:root[data-theme="dawn"] .auto-theme-card {
+:root[data-theme="dawn"] .theme-section {
   border: 1px solid var(--border);
   background:
     linear-gradient(145deg, color-mix(in srgb, var(--surface-elevated) 78%, transparent), color-mix(in srgb, var(--surface) 58%, transparent)),
@@ -467,30 +441,15 @@ img {
 :root[data-theme="sunset"] .stat-card,
 :root[data-theme="sunset"] .sheet-card,
 :root[data-theme="sunset"] .study-mode-card,
-:root[data-theme="sunset"] .difficulty-card,
 :root[data-theme="sunset"] .sheet-page,
-:root[data-theme="sunset"] .quiz-panel,
 :root[data-theme="sunset"] .quiz-result,
-:root[data-theme="sunset"] .advanced-status,
-:root[data-theme="sunset"] .advanced-actions,
-:root[data-theme="sunset"] .theme-section,
-:root[data-theme="sunset"] .auto-theme-card {
+:root[data-theme="sunset"] .theme-section {
   border: 1px solid var(--border);
   border-radius: 24px;
   background:
     linear-gradient(145deg, color-mix(in srgb, var(--surface-elevated) 94%, transparent), color-mix(in srgb, var(--surface) 74%, transparent)),
     var(--surface);
   box-shadow: 0 20px 52px var(--shadow-color), var(--inner-border);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.08);
-}
-
-:root[data-theme="sunset"] .auto-theme-card {
-  border: 0;
-  border-radius: 24px;
-  background:
-    linear-gradient(145deg, color-mix(in srgb, var(--surface-elevated) 98%, transparent), color-mix(in srgb, var(--surface) 78%, transparent)),
-    var(--surface);
-  box-shadow: 0 20px 52px var(--shadow-color);
   backdrop-filter: blur(var(--glass-blur)) saturate(1.08);
 }
 
@@ -651,9 +610,7 @@ h3 {
 :root[data-theme="dawn"] .btn-primary,
 :root[data-theme="dawn"] .tabs-row a.active,
 :root[data-theme="dawn"] .choices button.selected,
-:root[data-theme="dawn"] .difficulty-card span,
-:root[data-theme="dawn"] .theme-card i,
-:root[data-theme="dawn"] .auto-toggle.on {
+:root[data-theme="dawn"] .theme-card i {
   color: var(--button-text);
   background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 54%, var(--accent-active) 100%);
   box-shadow:
@@ -670,9 +627,7 @@ h3 {
 :root[data-theme="sunset"] .btn-primary,
 :root[data-theme="sunset"] .tabs-row a.active,
 :root[data-theme="sunset"] .choices button.selected,
-:root[data-theme="sunset"] .difficulty-card span,
-:root[data-theme="sunset"] .theme-card i,
-:root[data-theme="sunset"] .auto-toggle.on {
+:root[data-theme="sunset"] .theme-card i {
   color: var(--button-text);
   background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 52%, var(--accent-active) 100%);
   box-shadow:
@@ -1355,7 +1310,7 @@ h3 {
   .admin-content-header nav { justify-content: start; }
   .admin-content-toolbar { align-items: stretch; flex-direction: column; }
   .admin-content-toolbar .btn, .admin-content-search { width: 100%; }
-  .admin-sheet-actions, .admin-preview-question > div { padding-inline-start: 0; }
+  .admin-preview-question > div { padding-inline-start: 0; }
   .admin-question-meta { padding-inline-start: 46px; }
 }
 
@@ -1409,7 +1364,7 @@ h3 {
 .skeleton-card-grid--row { grid-template-columns: 1fr; }
 .skeleton-card--row { min-height: 92px; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
 
-.skeleton-profile-hero, .skeleton-two-column { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: var(--space-5); }
+.skeleton-two-column { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: var(--space-5); }
 .skeleton-continue-card { min-height: 250px; }
 .skeleton-list-card { min-height: 286px; }
 .skeleton-list-row { display: flex; min-width: 0; align-items: center; gap: var(--space-3); padding-block: 6px; }
@@ -1439,13 +1394,13 @@ h3 {
 
 @media (max-width: 1023px) {
   .skeleton-card-grid--stat { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .skeleton-profile-hero, .skeleton-two-column { grid-template-columns: minmax(0, 1fr) minmax(260px, .8fr); }
+  .skeleton-two-column { grid-template-columns: minmax(0, 1fr) minmax(260px, .8fr); }
   .skeleton-document-sheet { min-height: 920px; }
 }
 
 @media (max-width: 680px) {
   .skeleton-page { gap: var(--space-4); }
-  .skeleton-card-grid, .skeleton-card-grid--stat, .skeleton-profile-hero, .skeleton-two-column { grid-template-columns: 1fr; gap: var(--space-3); }
+  .skeleton-card-grid, .skeleton-card-grid--stat, .skeleton-two-column { grid-template-columns: 1fr; gap: var(--space-3); }
   .skeleton-card { min-height: 156px; padding: var(--space-4); }
   .skeleton-card--stat { min-height: 124px; }
   .skeleton-page-heading { gap: 8px; }
@@ -1700,13 +1655,6 @@ h3 {
 
 }
 
-.dashboard-review-card.urgent {
-  background:
-    radial-gradient(circle at 90% 12%, color-mix(in srgb, var(--color-danger) 16%, transparent), transparent 34%),
-    linear-gradient(135deg, color-mix(in srgb, var(--color-danger) 8%, transparent), color-mix(in srgb, var(--color-primary) 8%, transparent)),
-    var(--surface);
-}
-
 .reminder-toast {
   position: fixed;
   top: 18px;
@@ -1757,7 +1705,6 @@ h3 {
   font-size: var(--text-sm);
 }
 
-.focus-duration-options,
 .focus-timer-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1797,7 +1744,6 @@ h3 {
 :root[data-theme="dawn"] .plan-row,
 :root[data-theme="dawn"] .list-row,
 :root[data-theme="dawn"] .settings-row,
-:root[data-theme="dawn"] .quiz-question,
 :root[data-theme="dawn"] .mistake-row {
   background: var(--interactive-hover);
 }
@@ -1807,7 +1753,6 @@ h3 {
 :root[data-theme="sunset"] .plan-row,
 :root[data-theme="sunset"] .list-row,
 :root[data-theme="sunset"] .settings-row,
-:root[data-theme="sunset"] .quiz-question,
 :root[data-theme="sunset"] .mistake-row {
   background: var(--interactive-hover);
 }
@@ -1938,9 +1883,7 @@ h3 {
 }
 
 .material-grid,
-.question-grid,
-.analytics-grid,
-.profile-grid {
+.analytics-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
@@ -2390,14 +2333,6 @@ h3 {
 
 /* Recharge entry, shared by the guided checkout payment stage. */
 
-.public-info-list {
-  display: grid;
-  gap: var(--space-2);
-  margin: var(--space-2) 0 0;
-  padding-inline-start: var(--space-5);
-  line-height: 1.7;
-}
-
 .expired-access {
   min-height: min(72vh, 720px);
   display: grid;
@@ -2727,8 +2662,7 @@ h3 {
 }
 
 .community-top,
-.community-grid,
-.leaderboard-grid {
+.community-grid {
   display: grid;
   gap: 16px;
 }
@@ -2743,9 +2677,7 @@ h3 {
   align-items: start;
 }
 
-.community-composer h2,
-.achievement-hero h2,
-.ranked-hero h2 {
+.community-composer h2 {
   margin-bottom: 10px;
   font-size: clamp(1.65rem, 3vw, 2.65rem);
   line-height: 1.02;
@@ -2754,8 +2686,6 @@ h3 {
 .composer-form,
 .announcement-list,
 .community-post-list,
-.rank-list,
-.achievement-grid,
 .community-rail {
   display: grid;
   gap: 12px;
@@ -2793,7 +2723,6 @@ h3 {
   color: var(--muted);
 }
 
-.buddy-meta span,
 .study-buddy-card small {
   min-height: 30px;
   display: inline-flex;
@@ -2838,10 +2767,7 @@ h3 {
 }
 
 .announcement-item,
-.community-post,
-.rank-row,
-.mini-feature,
-.achievement-card {
+.community-post {
   border: 1px solid var(--border);
   border-radius: 18px;
   background: color-mix(in srgb, var(--surface-2) 65%, transparent);
@@ -2876,21 +2802,13 @@ h3 {
 }
 
 .announcement-item h3,
-.community-post h3,
-.mini-feature h2,
-.achievement-card h2 {
+.community-post h3 {
   margin-bottom: 4px;
   font-size: 1rem;
 }
 
 .announcement-item p,
-.community-post p,
-.mini-feature p,
-.achievement-card p,
-.rank-row small,
-.rank-user-card p,
-.ranked-hero p,
-.achievement-hero p {
+.community-post p {
   margin-bottom: 0;
   color: var(--muted);
 }
@@ -2960,34 +2878,14 @@ h3 {
   margin-top: 12px;
 }
 
-:root[data-theme="dawn"] .achievement-card.unlocked {
-  border-color: var(--accent-border);
-  box-shadow: 0 8px 24px -4px color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
 :root[data-theme="dawn"] .achievement-card.unlocked:hover:where(html.ix-hover *) {
   border-color: var(--accent);
   box-shadow: 0 20px 42px -6px color-mix(in srgb, var(--accent) 26%, transparent);
 }
 
-:root[data-theme="dawn"] .achievement-card.unlocked .stat-icon {
-  color: var(--accent-text);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--color-info) 18%, transparent));
-}
-
-:root[data-theme="sunset"] .achievement-card.unlocked {
-  border-color: var(--accent-border);
-  box-shadow: 0 8px 24px -4px color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
 :root[data-theme="sunset"] .achievement-card.unlocked:hover:where(html.ix-hover *) {
   border-color: var(--accent);
   box-shadow: 0 20px 42px -6px color-mix(in srgb, var(--accent) 26%, transparent);
-}
-
-:root[data-theme="sunset"] .achievement-card.unlocked .stat-icon {
-  color: var(--accent-text);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--highlight) 18%, transparent));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3089,15 +2987,10 @@ h3 {
     padding: 0 14px 14px;
   }
 
-  .dashboard-main,
-  .question-grid,
   .analytics-grid,
-  .profile-grid,
   .community-top,
   .community-grid,
-  .leaderboard-grid,
   .study-mode-grid,
-  .advanced-status,
   .sheet-reader {
     grid-template-columns: 1fr;
   }
@@ -3106,7 +2999,6 @@ h3 {
     min-height: 410px;
   }
 
-  .advanced-actions,
   .result-hero {
     align-items: stretch;
     flex-direction: column;
@@ -3135,10 +3027,7 @@ h3 {
 
   .session-actions .btn,
   .session-top .btn,
-  .question-context .btn,
-  .mode-card,
-  .dashboard-review-card .btn,
-  .weekly-challenge-card .btn {
+  .mode-card {
     width: 100%;
   }
 
@@ -3161,13 +3050,10 @@ h3 {
 
   .material-grid,
   .sheet-grid,
-  .difficulty-grid,
   .sheet-reader.compact,
   .theme-grid,
   .theme-schedule,
-  .ranked-summary-grid,
-  .review-summary-grid,
-  .achievement-grid {
+  .review-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -3197,14 +3083,11 @@ h3 {
 
   .material-grid,
   .sheet-grid,
-  .difficulty-grid,
   .sheet-reader.compact,
   .character-grid,
   .theme-grid,
   .theme-schedule,
-  .ranked-summary-grid,
-  .review-summary-grid,
-  .achievement-grid {
+  .review-summary-grid {
     grid-template-columns: 1fr;
   }
 
@@ -3212,7 +3095,6 @@ h3 {
     grid-template-columns: 1fr;
   }
 
-  .auth-title,
   .section-heading h2 {
     font-size: 1.65rem;
   }
@@ -3236,9 +3118,7 @@ body {
 }
 
 body::before,
-body::after,
-.auth-bg-orbs,
-.auth-particles {
+body::after {
   display: none;
 }
 
@@ -3247,7 +3127,6 @@ h2,
 h3,
 .page-title h1,
 .section-heading h2,
-.auth-brand-name,
 .brand strong {
   letter-spacing: 0;
 }
@@ -3316,8 +3195,7 @@ h3,
 }
 
 .icon-btn,
-.avatar-btn,
-.auth-input-toggle {
+.avatar-btn {
   border-radius: var(--radius-lg);
   touch-action: manipulation;
 }
@@ -3356,27 +3234,15 @@ h3,
 .stat-card,
 .sheet-card,
 .study-mode-card,
-.difficulty-card,
 .sheet-page,
-.quiz-panel,
 .quiz-result,
-.advanced-status,
-.advanced-actions,
 .theme-section,
 .theme-card,
-.auto-theme-card,
 .profile-menu,
 .progress-hero,
-.achievement-card,
-.mini-feature,
-.unlock-toast,
 .level-up-toast,
 .reminder-toast,
 .daily-goal-card,
-.dashboard-review-card,
-.weekly-challenge-card,
-.focus-timer-card,
-.onboarding-summary-card,
 .study-buddy-card {
   border-radius: var(--radius-xl);
   border-color: var(--border);
@@ -3406,16 +3272,10 @@ h3,
 }
 
 .btn,
-.auth-submit-btn,
-.auth-demo-btn,
 .text-link,
-.auth-forgot-link,
-.auth-switch-link,
 .drawer-theme-options button,
-.auto-toggle,
 .progress-tabs button,
-.choices button,
-.filter-group a {
+.choices button {
   min-height: 44px;
   border-radius: var(--radius-lg);
   letter-spacing: 0;
@@ -3423,7 +3283,6 @@ h3,
 }
 
 .btn-primary,
-.auth-submit-btn,
 :root[data-theme="dawn"] .btn-primary,
 :root[data-theme="sunset"] .btn-primary {
   color: var(--button-text);
@@ -3439,15 +3298,13 @@ h3,
 
 .btn-soft,
 .btn-ghost,
-.btn-outline,
-.auth-demo-btn {
+.btn-outline {
   border: 1px solid var(--border);
   background: color-mix(in srgb, var(--surface-2) 76%, transparent);
 }
 
 .field input,
 .plan-form input,
-.auth-input-wrap,
 select,
 textarea {
   min-height: 48px;
@@ -3458,7 +3315,6 @@ textarea {
 
 .field input:focus,
 .plan-form input:focus,
-.auth-input-wrap:focus-within,
 select:focus,
 textarea:focus {
   border-color: color-mix(in srgb, var(--color-primary) 58%, transparent);
@@ -3481,10 +3337,7 @@ textarea:focus {
 .plan-row,
 .list-row,
 .settings-row,
-.rank-row,
-.dashboard-review-item,
-.mistake-row,
-.quiz-question {
+.mistake-row {
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--surface-2) 72%, transparent);
 }
@@ -3497,7 +3350,6 @@ textarea:focus {
 .progress-line span,
 .streak-card i,
 .xp-chip,
-.auto-toggle.on,
 .choices button.selected .choice-prefix {
   background: linear-gradient(90deg, var(--color-primary), var(--color-accent));
 }
@@ -3642,14 +3494,11 @@ textarea:focus {
 
   .material-grid,
   .sheet-grid,
-  .difficulty-grid,
   .sheet-reader.compact,
   .character-grid,
   .theme-grid,
   .theme-schedule,
-  .ranked-summary-grid,
-  .review-summary-grid,
-  .achievement-grid {
+  .review-summary-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -4069,8 +3918,7 @@ body,
 
 /* Toast improved entry */
 .reminder-toast,
-.level-up-toast,
-.unlock-toast {
+.level-up-toast {
   animation: toast-rise 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
@@ -4081,14 +3929,10 @@ body,
    This extends the same pattern to every other card grid and list in the app so entrance
    motion feels consistent site-wide, and closes a few hover/focus gaps. */
 
-.achievement-grid .achievement-card,
 .sheet-grid .sheet-card,
-.difficulty-grid .difficulty-card,
 .character-grid .character-card,
 .theme-grid .theme-card,
 .community-grid>*,
-.leaderboard-grid .leaderboard-card,
-.ranked-summary-grid>*,
 .analytics-grid>*,
 .progress-insight-grid>*,
 .progress-materials .material-card,
@@ -4098,14 +3942,10 @@ body,
 
 /* Generic nth-child stagger ramp, reused across every grid above (max 8 visible steps,
    items beyond that simply share the last delay â€” still avoids a "dead" late entrance). */
-.achievement-grid> :nth-child(1),
 .sheet-grid> :nth-child(1),
-.difficulty-grid> :nth-child(1),
 .character-grid> :nth-child(1),
 .theme-grid> :nth-child(1),
 .community-grid> :nth-child(1),
-.leaderboard-grid> :nth-child(1),
-.ranked-summary-grid> :nth-child(1),
 .analytics-grid> :nth-child(1),
 .progress-insight-grid> :nth-child(1),
 .progress-materials> :nth-child(1),
@@ -4113,14 +3953,10 @@ body,
   animation-delay: 40ms;
 }
 
-.achievement-grid> :nth-child(2),
 .sheet-grid> :nth-child(2),
-.difficulty-grid> :nth-child(2),
 .character-grid> :nth-child(2),
 .theme-grid> :nth-child(2),
 .community-grid> :nth-child(2),
-.leaderboard-grid> :nth-child(2),
-.ranked-summary-grid> :nth-child(2),
 .analytics-grid> :nth-child(2),
 .progress-insight-grid> :nth-child(2),
 .progress-materials> :nth-child(2),
@@ -4128,14 +3964,10 @@ body,
   animation-delay: 90ms;
 }
 
-.achievement-grid> :nth-child(3),
 .sheet-grid> :nth-child(3),
-.difficulty-grid> :nth-child(3),
 .character-grid> :nth-child(3),
 .theme-grid> :nth-child(3),
 .community-grid> :nth-child(3),
-.leaderboard-grid> :nth-child(3),
-.ranked-summary-grid> :nth-child(3),
 .analytics-grid> :nth-child(3),
 .progress-insight-grid> :nth-child(3),
 .progress-materials> :nth-child(3),
@@ -4143,21 +3975,16 @@ body,
   animation-delay: 140ms;
 }
 
-.achievement-grid> :nth-child(4),
 .sheet-grid> :nth-child(4),
-.difficulty-grid> :nth-child(4),
 .character-grid> :nth-child(4),
 .theme-grid> :nth-child(4),
 .community-grid> :nth-child(4),
-.leaderboard-grid> :nth-child(4),
 .analytics-grid> :nth-child(4),
 .progress-materials> :nth-child(4) {
   animation-delay: 190ms;
 }
 
-.achievement-grid> :nth-child(5),
 .sheet-grid> :nth-child(5),
-.difficulty-grid> :nth-child(5),
 .theme-grid> :nth-child(5),
 .progress-materials> :nth-child(5) {
   animation-delay: 240ms;
@@ -4261,22 +4088,17 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
 
-  .achievement-grid .achievement-card,
   .sheet-grid .sheet-card,
-  .difficulty-grid .difficulty-card,
   .character-grid .character-card,
   .theme-grid .theme-card,
   .community-grid>*,
-  .leaderboard-grid .leaderboard-card,
-  .ranked-summary-grid>*,
   .analytics-grid>*,
   .progress-insight-grid>*,
   .progress-materials .material-card,
   .study-mode-grid .study-mode-card,
   .list-panel .list-row,
   .mistake-review .mistake-row,
-  .community-post-list .community-post,
-  .rank-list .rank-row {
+  .community-post-list .community-post {
     animation: none;
     opacity: 1;
     transform: none;
@@ -4355,16 +4177,6 @@ body,
    defined above untouched. Below 768px (phones), the toolbar becomes a
    floating bottom sheet instead of a left-edge drawer. */
 @media (max-width: 768px) {
-
-  .pdf-workspace-actions .btn {
-    padding-left: var(--space-3);
-    padding-right: var(--space-3);
-    font-size: var(--text-xs);
-  }
-
-  .pdf-study-sidebar.open {
-    transform: translateY(0);
-  }
 
   /* The handle becomes a drag tab centered above the sheet, matching the
      same "attached to the edge, peeks out when collapsed" trick used on
@@ -4478,7 +4290,6 @@ html {
 
 @media (max-width: 900px) {
   .btn.compact,
-  .operations-tabs a,
   .tabs-row a {
     min-height: 44px;
   }
@@ -4535,36 +4346,6 @@ html {
 
 @media (max-width: 768px) {
 
-  .pdf-workspace-header > .icon-btn {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .pdf-workspace-actions > .btn-primary {
-    order: initial;
-    grid-column: 1 / -1;
-    grid-row: 1;
-    width: 100%;
-  }
-
-  .pdf-workspace-session-controls .pill {
-    display: none;
-  }
-
-  .pdf-workspace-actions .btn,
-  .pdf-workspace-session-controls .btn {
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    padding-right: var(--space-2);
-    padding-left: var(--space-2);
-    white-space: normal;
-  }
-
-  .pdf-workspace-utility-controls .icon-btn {
-    min-width: 44px;
-  }
-
   .sidebar-toggle-tab:hover:where(html.ix-hover *) {
     top: 8px;
     right: 12px;
@@ -4594,9 +4375,7 @@ html {
   border-radius: 9px;
 }
 
-.profile-customization-card,
-.profile-companion-card,
-.profile-rank-card {
+.profile-companion-card {
   min-height: 258px;
   display: grid;
   align-content: start;
@@ -4607,24 +4386,13 @@ html {
 @media (max-width: 620px) {
 
   .profile-academy-id,
-  .profile-overview-card,
-  .profile-activity-card,
-  .profile-customization-card,
-  .profile-companion-card,
-  .profile-rank-card,
-  .profile-consistency-card,
-  .profile-lock-card,
-  .account-management-card,
-  .account-management-grid .account-security-panel {
+  .profile-companion-card {
     padding: var(--space-4);
   }
 }
 
 /* Notification inbox: category-aware hierarchy using the existing Lock In surfaces. */
 
-.notifications-inbox-header,
-.notifications-inbox-title,
-.notifications-inbox-actions,
 .notification-filter-actions,
 .notification-feed-meta,
 .notification-item-heading {
@@ -4632,7 +4400,6 @@ html {
   align-items: center;
 }
 
-.notifications-inbox-icon,
 .notification-category-icon,
 .notification-item-icon {
   display: grid;
@@ -4766,35 +4533,6 @@ html {
 /* Progress workspace */
 
 /* Focus workspace composition overrides follow every legacy Focus layer. */
-.pdf-workspace-overlay > .save-hint {
-  z-index: 8;
-  min-height: 28px;
-  margin: 0;
-  padding: 5px 12px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  color: var(--muted);
-  background: var(--surface-2);
-  font-size: 0.75rem;
-  line-height: 1.4;
-}
-
-@media (max-width: 768px) {
-
-  .pdf-workspace-actions > .btn-primary {
-    grid-column: 3;
-    grid-row: 1;
-    width: auto;
-    min-width: 64px;
-    min-height: 44px;
-    padding-inline: 14px;
-  }
-
-  .pdf-workspace-overlay.is-focus-mode .pdf-workspace-actions > .btn-primary {
-    display: inline-flex;
-  }
-}
 
 /* Final loading-system cascade: legacy loading styles above must not alter the page compositions. */
 .loading-panel { min-height: 0; display: block; padding: 0; color: inherit; background: transparent; animation: none; }
@@ -4857,7 +4595,6 @@ html {
 .weekly-recall-entry,
 .review-section-heading,
 .review-subject-row,
-.recent-mistake-topline,
 .review-bank-overview,
 .review-session-header,
 .review-session-controls {
@@ -5077,8 +4814,6 @@ html {
 }
 
 .catalog-tile__icon,
-.catalog-sheet-icon,
-.catalog-sheet-entry-icon,
 .streak-freeze-icon {
   display: grid;
   flex: 0 0 auto;
@@ -5211,7 +4946,6 @@ html {
   .catalog-tile,
   .catalog-tile__end,
   .catalog-sheet-card,
-  .catalog-sheet-end,
   .review-queue-chevron { transition: none; }
 }
 
@@ -5245,7 +4979,6 @@ html {
 
 @media (max-width: 480px) {
   .catalog-sheet-card { grid-template-columns: auto minmax(0, 1fr); }
-  .catalog-sheet-card .catalog-sheet-end { display: none; }
 }
 
 .skeleton-material-grid {
@@ -5494,9 +5227,6 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .offline-indicator { animation: none; }
 }
-.offline-options { display: flex; flex-wrap: wrap; gap: 10px 18px; border: 0; padding: 12px 0; }
-.offline-options legend { font-weight: 600; }
-.offline-options label { display: inline-flex; align-items: center; gap: 6px; }
 .offline-sheet-action { display: grid; justify-items: start; gap: 4px; padding-inline: 2px; }
 .offline-sheet-action small { color: var(--danger, #a43f3f); font-size: var(--text-xs); }
 

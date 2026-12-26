@@ -1,4 +1,5 @@
 /* global __E2E_CATALOG_MATERIALS__ */
+import "../styles/store-themes.css";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { storeApi } from "../api/store.js";

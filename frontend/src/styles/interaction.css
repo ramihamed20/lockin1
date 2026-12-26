@@ -439,12 +439,6 @@
 
   /* --- Toggle switches ------------------------------------------------ */
 
-  .auto-toggle[aria-pressed="true"],
-  .auto-toggle.on {
-    background: var(--color-primary);
-    color: var(--button-text);
-  }
-
   .auto-toggle:not(.on):not([aria-pressed="true"]) {
     box-shadow: none;
   }

@@ -18,7 +18,6 @@ import "./styles/motion-system.css";
 import "./styles/motion-expressive.css";
 // Shared loading system is intentionally last within the system cascade layer.
 import "./styles/apple-skeleton.css";
-import "./styles/store-themes.css";
 
 import React, { Suspense } from "react";
 import { createRoot } from "react-dom/client";
@@ -47,8 +46,11 @@ const PwaUpdatePrompt = React.lazy(() =>
 if (STAGING_MOTION6 || EXPRESSIVE_MOTION) document.documentElement.dataset.lockinMotionVersion = EXPRESSIVE_MOTION ? "6.0" : "5.2";
 const cachedStoreTheme = readBootCachedTheme();
 const storeThemeReady = cachedStoreTheme
-  ? import("./lib/themes/storeThemeRuntime.js")
-      .then(({ applyStoreThemeToDocument }) => applyStoreThemeToDocument(cachedStoreTheme))
+  ? Promise.all([
+      import("./lib/themes/storeThemeRuntime.js"),
+      import("./styles/store-themes.css")
+    ])
+      .then(([{ applyStoreThemeToDocument }]) => applyStoreThemeToDocument(cachedStoreTheme))
       .catch(() => undefined)
   : Promise.resolve();
 const handoffStartup = prepareMotionLaunch();
