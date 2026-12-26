@@ -168,6 +168,8 @@ export default defineConfig(async ({ mode, command }) => {
   // pages in E2E-only builds so they exercise the production React bundle.
   // These pages are never emitted by an ordinary production build.
   build: {
+    target: ["es2020", "safari15"],
+    cssTarget: ["safari15"],
     sourcemap: false,
     rollupOptions: {
       ...(process.env.LOCKIN_E2E_CATALOG === "1" || /^staging-[0-9a-f]{40}$/i.test(appVersion) ? {

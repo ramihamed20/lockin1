@@ -553,6 +553,9 @@ def test_expired_and_questions_only_entitlements():
     entitled = _student(email="written-questions-only@example.com")
     _paid_subscription(entitled, "tripoli_y2_questions_year")
     assert client_for(entitled).get(BASE).status_code == 200
+    entitled_y1 = _student(email="written-questions-only-y1@example.com", cohort_code="year-1")
+    _paid_subscription(entitled_y1, "tripoli_y1_questions_year")
+    assert client_for(entitled_y1).get(BASE).status_code == 200
     expired = _student(email="written-expired@example.com")
     _expired_subscription(expired)
     assert client_for(expired).get(BASE).status_code == 403

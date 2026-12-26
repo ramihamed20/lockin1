@@ -347,3 +347,82 @@ def test_telegram_labels_upgrade_as_upgrade_not_renewal(
         assert message.amount == "15 LYD"
         assert datetime.fromisoformat(message.current_expiry) == PRE_END
         assert not result.submission.is_early_renewal
+
+
+YEAR1_CASES = [
+    (
+        "tripoli_y1_questions_pre",
+        "dentistry_pre_midterm",
+        "dentistry_pre_midterm_questions_upgrade_15_lyd",
+        15_000,
+        30_000,
+        PRE_END,
+        PRE_DATE,
+    ),
+    (
+        "tripoli_y1_questions_post",
+        "dentistry_post_midterm",
+        "dentistry_post_midterm_questions_upgrade_15_lyd",
+        35_000,
+        50_000,
+        YEAR_END,
+        POST_DATE,
+    ),
+    (
+        "tripoli_y1_questions_year",
+        "dentistry_full_year",
+        "dentistry_full_year_questions_upgrade_30_lyd",
+        50_000,
+        80_000,
+        YEAR_END,
+        PRE_DATE,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "source_code,target_code,upgrade_code,paid,full,end,moment",
+    YEAR1_CASES,
+)
+def test_year1_upgrade_charges_only_difference_and_preserves_expiry(
+    source_code, target_code, upgrade_code, paid, full, end, moment
+):
+    with patch("django.utils.timezone.now", return_value=moment):
+        user = create_user(
+            email=f"y1-upgrade-{source_code}@example.com",
+            username=f"y1_up_{source_code[-4:]}",
+        )
+        user.cohort = StudentCohort.objects.get(program__code="dentistry-tripoli", code="year-1")
+        user.save(update_fields=["cohort", "updated_at"])
+        create_trial_for_user(user=user, source_reference="y1-upgrade-test")
+
+        _pay_questions(user, source_code, f"y1-{source_code}")
+        sub = Subscription.objects.get(account__primary_user=user)
+        assert sub.current_period_ends_at == end
+        assert entitlement_decision(user=user, entitlement_code="questions.access").allowed
+        assert not entitlement_decision(user=user, entitlement_code="content.premium").allowed
+
+        offered = _catalog_price(user, target_code)
+        assert offered["code"] == upgrade_code
+        assert offered["amount_minor"] == full - paid
+
+        price = Price.objects.get(code=upgrade_code)
+        result = submit_manual_recharge(
+            user=user,
+            price=price,
+            recharge_codes=["9876543210123"],
+            idempotency_key=f"y1-upgrade-submit-{source_code}",
+        )
+        admin = create_admin(email=f"y1-admin-{source_code}@example.com")
+        review_manual_recharge(
+            payment_id=result.payment.id,
+            actor=admin,
+            decision="approve",
+            reason="Verified Year 1 upgrade",
+            idempotency_key=f"y1-upgrade-approve-{source_code}",
+        )
+        sub.refresh_from_db()
+        assert sub.plan_version.plan.code == target_code
+        assert sub.current_period_ends_at == end
+        assert entitlement_decision(user=user, entitlement_code="content.premium").allowed
+        assert entitlement_decision(user=user, entitlement_code="focus.workspace").allowed
