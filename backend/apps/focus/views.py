@@ -1311,18 +1311,31 @@ class LockInBootstrapView(APIView):
 
 
 class LockInTeamsView(APIView):
+    DEFAULT_PAGE_SIZE = 50
+    MAX_PAGE_SIZE = 100
+
     @extend_schema(operation_id="lock_in_teams_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
+        from platform_core.api.pagination import paginate_queryset, parse_limit_offset
+
         user = _authorize(request)
-        user_teams = [
-            membership.team
-            for membership in FocusTeamMembership.objects.filter(user=user)
+        limit, offset = parse_limit_offset(
+            request, default_limit=self.DEFAULT_PAGE_SIZE, max_limit=self.MAX_PAGE_SIZE
+        )
+        memberships_qs = (
+            FocusTeamMembership.objects.filter(user=user)
             .select_related("team")
-            .order_by("-team__updated_at")[:50]
-        ]
+            .order_by("-team__updated_at", "-id")
+        )
+        memberships, page_meta = paginate_queryset(memberships_qs, limit=limit, offset=offset)
+        user_teams = [membership.team for membership in memberships]
         teams = _teams_payload(user=user, teams=user_teams)
         return Response(
-            {"teams": teams, "team_rankings": _team_rankings_payload(cohort_id=user.cohort_id)}
+            {
+                "teams": teams,
+                "team_rankings": _team_rankings_payload(cohort_id=user.cohort_id),
+                **page_meta,
+            }
         )
 
     @extend_schema(

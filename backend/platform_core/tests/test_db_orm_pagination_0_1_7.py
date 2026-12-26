@@ -155,8 +155,9 @@ def test_review_bank_subject_pagination_has_no_gaps_or_duplicates() -> None:
 
 
 @pytest.mark.django_db
-def test_session_list_is_bounded_and_ordered() -> None:
+def test_session_list_is_bounded_and_paginated_without_gaps_or_leakage() -> None:
     user = create_user(with_trial=True)
+    other_user = create_user(email="other-student@example.com", with_trial=True)
     future = timezone.now() + timedelta(days=7)
     AccountSession.objects.bulk_create(
         [
@@ -167,13 +168,73 @@ def test_session_list_is_bounded_and_ordered() -> None:
             )
             for _ in range(55)
         ]
+        + [
+            AccountSession(
+                user=other_user,
+                session_key=f"other-{uuid.uuid4().hex}",
+                expires_at=future,
+            )
+            for _ in range(3)
+        ]
     )
 
     client = APIClient()
     client.force_authenticate(user)
-    resp = client.get("/api/v1/account/sessions")
+    first = client.get("/api/v1/account/sessions")
+    assert first.status_code == 200
+    first_data = first.json()
+    assert len(first_data["sessions"]) == 50
+    assert first_data["has_more"] is True
+    assert first_data["next_offset"] == 50
+
+    second = client.get(f"/api/v1/account/sessions?limit=50&offset={first_data['next_offset']}")
+    assert second.status_code == 200
+    second_data = second.json()
+    assert len(second_data["sessions"]) == 5
+    assert second_data["has_more"] is False
+    assert second_data["next_offset"] is None
+
+    all_ids = [s["id"] for s in first_data["sessions"]] + [s["id"] for s in second_data["sessions"]]
+    assert len(all_ids) == 55
+    assert len(set(all_ids)) == 55
+
+
+@pytest.mark.django_db
+def test_lock_in_teams_pagination_has_no_gaps_or_duplicates() -> None:
+    user = create_user(with_trial=True)
+    for i in range(5):
+        team = FocusTeam.objects.create(name=f"Paged Team {i}", owner=user)
+        FocusTeamMembership.objects.create(
+            team=team, user=user, role=FocusTeamMembership.Role.OWNER
+        )
+
+    client = APIClient()
+    client.force_authenticate(user)
+    collected: list[str] = []
+    offset: int | None = 0
+    while offset is not None:
+        resp = client.get(f"/api/v1/focus/lock-in/teams?limit=2&offset={offset}")
+        assert resp.status_code == 200
+        data = resp.json()
+        collected.extend(team["id"] for team in data["teams"])
+        offset = data["next_offset"] if data["has_more"] else None
+
+    assert len(collected) == 5
+    assert len(set(collected)) == 5
+
+
+@pytest.mark.django_db
+def test_my_entitlements_supports_limit_offset_pagination() -> None:
+    user = create_user(with_trial=True)
+    client = APIClient()
+    client.force_authenticate(user)
+    resp = client.get("/api/v1/entitlements/me?limit=1&offset=0")
     assert resp.status_code == 200
-    assert len(resp.json()["sessions"]) == 50
+    data = resp.json()
+    assert "results" in data
+    assert data["limit"] == 1
+    assert data["offset"] == 0
+    assert isinstance(data["has_more"], bool)
 
 
 @pytest.mark.django_db
@@ -194,3 +255,4 @@ def test_0_1_7_composite_indexes_exist_in_postgres() -> None:
         )
         found = {row[0] for row in cursor.fetchall()}
     assert found == expected
+

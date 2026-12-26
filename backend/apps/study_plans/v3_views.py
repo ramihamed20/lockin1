@@ -100,10 +100,18 @@ class V3AvailabilityView(StudyPlanV3View):
 
 
 class V3PlanCollectionView(StudyPlanV3View):
+    DEFAULT_PAGE_SIZE = 50
+    MAX_PAGE_SIZE = 100
+
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
+        from platform_core.api.pagination import paginate_queryset, parse_limit_offset
+
         user = _user(request)
-        plans = (
+        limit, offset = parse_limit_offset(
+            request, default_limit=self.DEFAULT_PAGE_SIZE, max_limit=self.MAX_PAGE_SIZE
+        )
+        qs = (
             StudyPlan.objects.filter(user=user)
             .exclude(status=StudyPlan.Status.ARCHIVED)
             .prefetch_related(
@@ -112,9 +120,10 @@ class V3PlanCollectionView(StudyPlanV3View):
                 "exclusions__sheet__published_version",
                 "exclusions__sheet__current_version",
             )
-            .order_by("-updated_at")[:50]
+            .order_by("-updated_at", "-id")
         )
-        return Response({"results": [_serialize_plan(p) for p in plans]})
+        plans, page_meta = paginate_queryset(qs, limit=limit, offset=offset)
+        return Response({"results": [_serialize_plan(p) for p in plans], **page_meta})
 
     @extend_schema(request=V3StudyPlanCreateSerializer, responses={201: OpenApiTypes.OBJECT})
     def post(self, request: Request) -> Response:

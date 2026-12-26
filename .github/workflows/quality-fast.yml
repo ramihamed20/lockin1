@@ -48,6 +48,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Run Quality Gate unit tests
         run: python3 -m unittest quality/scripts/test_quality_gate.py
+      - name: Validate k6 staging load suite syntax and safety rails
+        run: node --test bench/k6/test-staging-load.mjs
       - name: Run Fast Unified Quality Gate
         run: python3 quality/scripts/run_quality_gate.py --mode fast --skip-pytest --expected-sha "${{ github.sha }}"
       - name: Publish Step Summary

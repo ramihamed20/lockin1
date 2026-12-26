@@ -1649,18 +1649,26 @@ class AccountDeletionConfirmView(APIView):
 
 class SessionListView(APIView):
     permission_classes = [IsAuthenticated]
+    DEFAULT_PAGE_SIZE = 50
+    MAX_PAGE_SIZE = 100
 
     def get(self, request: Request) -> Response:
+        from platform_core.api.pagination import paginate_queryset, parse_limit_offset
+
         user = _user(request)
-        sessions = AccountSession.objects.filter(user=user, expires_at__gt=timezone.now()).order_by(
-            "-last_seen_at", "-created_at"
-        )[:50]
+        limit, offset = parse_limit_offset(
+            request, default_limit=self.DEFAULT_PAGE_SIZE, max_limit=self.MAX_PAGE_SIZE
+        )
+        qs = AccountSession.objects.filter(user=user, expires_at__gt=timezone.now()).order_by(
+            "-last_seen_at", "-created_at", "-id"
+        )
+        sessions, page_meta = paginate_queryset(qs, limit=limit, offset=offset)
         serializer = AccountSessionSerializer(
             sessions,
             many=True,
             context={"current_session_key": request.session.session_key},
         )
-        return Response({"sessions": serializer.data})
+        return Response({"sessions": serializer.data, **page_meta})
 
 
 class SessionDetailView(APIView):

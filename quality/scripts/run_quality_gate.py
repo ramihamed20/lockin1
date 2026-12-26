@@ -61,15 +61,36 @@ def _run(
         return 1, str(exc), dt_ms
 
 
-def _check_bundle_budget(policy: dict[str, Any], *, mode: str = "release") -> dict[str, Any]:
+import re
+
+SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def verify_sha(actual_sha: str, expected_sha: str, *, mode: str) -> tuple[bool, str]:
+    expected = expected_sha.strip()
+    if not expected:
+        if mode == "release":
+            return False, "Missing mandatory --expected-sha in release mode"
+        return True, f"optional in fast mode (actual={actual_sha})"
+    if not SHA40_RE.match(expected):
+        return False, f"Invalid 40-char hex expected SHA: {expected!r}"
+    if actual_sha != expected:
+        return False, f"SHA mismatch: actual={actual_sha}, expected={expected}"
+    return True, f"actual={actual_sha} matches expected={expected}"
+
+
+def _check_bundle_budget(
+    policy: dict[str, Any], *, mode: str = "release", dist_dir: Path | None = None
+) -> dict[str, Any]:
     t0 = time.perf_counter()
-    dist = ROOT / "frontend" / "dist"
-    if not dist.exists():
+    dist = dist_dir if dist_dir is not None else (ROOT / "frontend" / "dist")
+    if not dist.exists() or not (dist / "index.html").exists():
         status = "deferred" if mode == "fast" else "fail"
         return {
             "id": "perf-bundle-budget",
             "category": "performance",
-            "name": "Frontend JS/CSS gzip bundle budget",
+            "check_type": "runtime",
+            "name": "Frontend entry JS/CSS, total gzip & Workbox precache budgets",
             "status": status,
             "deferred_to": "production-quality-gate / frontend" if status == "deferred" else None,
             "severity": "P1",
@@ -77,21 +98,114 @@ def _check_bundle_budget(policy: dict[str, Any], *, mode: str = "release") -> di
             "evidence": "frontend/dist not present; build frontend artifacts before evaluating bundle budgets",
             "duration_ms": (time.perf_counter() - t0) * 1000.0,
         }
+
+    assets_dir = dist / "assets"
+    index_html = (dist / "index.html").read_text(encoding="utf-8")
+    entry_names = sorted(
+        set(re.findall(r"""(?:src|href)=["']/?assets/([^"']+\.(?:m?js|css))["']""", index_html))
+    )
+    entry_js_raw = 0
+    entry_js_gz = 0
+    entry_css_raw = 0
+    entry_css_gz = 0
+    for name in entry_names:
+        fpath = assets_dir / name
+        if not fpath.exists():
+            continue
+        raw = fpath.read_bytes()
+        gz = len(gzip.compress(raw, compresslevel=6))
+        if name.endswith(".css"):
+            entry_css_raw += len(raw)
+            entry_css_gz += gz
+        else:
+            entry_js_raw += len(raw)
+            entry_js_gz += gz
+
     js_files = list(dist.rglob("*.js")) + list(dist.rglob("*.mjs"))
     css_files = list(dist.rglob("*.css"))
     js_gz = sum(len(gzip.compress(f.read_bytes(), compresslevel=6)) for f in js_files)
     css_gz = sum(len(gzip.compress(f.read_bytes(), compresslevel=6)) for f in css_files)
+
+    precache_bytes = 0
+    sw_path = dist / "service-worker.js"
+    if sw_path.exists():
+        sw_text = sw_path.read_text(encoding="utf-8")
+        m = re.search(r'\[\{"revision":[\s\S]*?\}\]', sw_text)
+        if m:
+            for item in json.loads(m.group(0)):
+                rel = item if isinstance(item, str) else item.get("url")
+                if rel and (dist / rel).exists():
+                    precache_bytes += (dist / rel).stat().st_size
+
     warn_t = policy["warning_thresholds"]
-    js_ok = js_gz <= int(warn_t["frontend_js_gzip_budget_bytes"])
-    css_ok = css_gz <= int(warn_t["frontend_css_gzip_budget_bytes"])
+    reg_b = policy.get("regression_budgets") or {}
+    violations: list[str] = []
+    if entry_js_raw > float(reg_b.get("entry_js_raw_max_kib", 320.0)) * 1024:
+        violations.append(f"entry_js_raw={entry_js_raw/1024:.1f}KiB>{reg_b['entry_js_raw_max_kib']}KiB")
+    if entry_js_gz > float(reg_b.get("entry_js_gzip_max_kib", 115.0)) * 1024:
+        violations.append(f"entry_js_gz={entry_js_gz/1024:.1f}KiB>{reg_b['entry_js_gzip_max_kib']}KiB")
+    if entry_css_raw > float(reg_b.get("entry_css_raw_max_kib", 220.0)) * 1024:
+        violations.append(f"entry_css_raw={entry_css_raw/1024:.1f}KiB>{reg_b['entry_css_raw_max_kib']}KiB")
+    if entry_css_gz > float(reg_b.get("entry_css_gzip_max_kib", 42.0)) * 1024:
+        violations.append(f"entry_css_gz={entry_css_gz/1024:.1f}KiB>{reg_b['entry_css_gzip_max_kib']}KiB")
+    if precache_bytes > float(reg_b.get("workbox_precache_max_mib", 1.65)) * 1024 * 1024:
+        violations.append(
+            f"precache={precache_bytes/1024/1024:.2f}MiB>{reg_b['workbox_precache_max_mib']}MiB"
+        )
+    if js_gz > int(warn_t["frontend_js_gzip_budget_bytes"]):
+        violations.append(f"total_js_gz={js_gz}B>{warn_t['frontend_js_gzip_budget_bytes']}B")
+    if css_gz > int(warn_t["frontend_css_gzip_budget_bytes"]):
+        violations.append(f"total_css_gz={css_gz}B>{warn_t['frontend_css_gzip_budget_bytes']}B")
+
+    summary_ev = (
+        f"entry_js={entry_js_raw/1024:.1f}KiB ({entry_js_gz/1024:.1f}KiB gz), "
+        f"entry_css={entry_css_raw/1024:.1f}KiB ({entry_css_gz/1024:.1f}KiB gz), "
+        f"precache={precache_bytes/1024/1024:.2f}MiB, total_js_gz={js_gz:,}B, total_css_gz={css_gz:,}B"
+    )
+    if violations:
+        summary_ev = f"BUDGET EXCEEDED: {', '.join(violations)} | {summary_ev}"
     return {
         "id": "perf-bundle-budget",
         "category": "performance",
-        "name": "Frontend JS/CSS gzip bundle budget",
-        "status": "pass" if (js_ok and css_ok) else "warn",
+        "check_type": "runtime",
+        "name": "Frontend entry JS/CSS, total gzip & Workbox precache budgets",
+        "status": "fail" if violations else "pass",
         "severity": "P1",
         "blocking": True,
-        "evidence": f"JS gzip={js_gz:,} B (budget {warn_t['frontend_js_gzip_budget_bytes']:,} B), CSS gzip={css_gz:,} B (budget {warn_t['frontend_css_gzip_budget_bytes']:,} B)",
+        "evidence": summary_ev,
+        "duration_ms": (time.perf_counter() - t0) * 1000.0,
+    }
+
+
+def _check_avatar_media_budget(
+    policy: dict[str, Any], *, avatars_dir: Path | None = None
+) -> dict[str, Any]:
+    t0 = time.perf_counter()
+    target_dir = avatars_dir if avatars_dir is not None else (ROOT / "frontend" / "public" / "avatars")
+    max_kib = float((policy.get("regression_budgets") or {}).get("avatar_webp_max_kib", 15.0))
+    files = sorted(target_dir.glob("cat-*.webp")) if target_dir.exists() else []
+    oversized = [
+        f"{p.name}={p.stat().st_size/1024:.1f}KiB"
+        for p in files
+        if p.stat().st_size > max_kib * 1024
+    ]
+    return {
+        "id": "perf-avatar-media-budget",
+        "category": "performance",
+        "check_type": "static",
+        "name": f"Avatar WebP size regression budget (<= {max_kib:.1f} KiB)",
+        "status": "fail" if (oversized or not files) else "pass",
+        "severity": "P2",
+        "blocking": True,
+        "evidence": (
+            f"Oversized avatars: {', '.join(oversized)}"
+            if oversized
+            else (
+                f"Verified {len(files)} avatar WebP assets all <= {max_kib:.1f} KiB"
+                if files
+                else f"No avatar WebP assets found in {target_dir}"
+            )
+        ),
         "duration_ms": (time.perf_counter() - t0) * 1000.0,
     }
 
@@ -105,6 +219,7 @@ def _check_pwa_manifest(*, mode: str = "release") -> dict[str, Any]:
         return {
             "id": "pwa-manifest-sw",
             "category": "pwa",
+            "check_type": "runtime",
             "name": "PWA Web App Manifest & Service Worker build check",
             "status": status,
             "deferred_to": "production-quality-gate / frontend" if status == "deferred" else None,
@@ -120,6 +235,7 @@ def _check_pwa_manifest(*, mode: str = "release") -> dict[str, Any]:
     return {
         "id": "pwa-manifest-sw",
         "category": "pwa",
+        "check_type": "runtime",
         "name": "PWA Web App Manifest & Service Worker build check",
         "status": "pass" if ok else "fail",
         "severity": "P1",
@@ -140,6 +256,7 @@ def _check_seo_and_ai_static() -> list[dict[str, Any]]:
         {
             "id": "seo-public-files",
             "category": "seo",
+            "check_type": "static",
             "name": "Public SEO & discovery files present (robots.txt, sitemap.xml, llms.txt)",
             "status": "pass" if seo_ok else "fail",
             "severity": "P2",
@@ -160,6 +277,7 @@ def _check_seo_and_ai_static() -> list[dict[str, Any]]:
         {
             "id": "ai-agent-readiness-artifacts",
             "category": "ai_agent_readiness",
+            "check_type": "static",
             "name": "Canonical AI Agent Readiness stack (Discovery, Search, Skills, MCP, WebMCP)",
             "status": "pass" if ai_ok else "fail",
             "severity": "P2",
@@ -227,13 +345,14 @@ def compute_scores(
             "unsupported": unsupported,
         }
 
+    # Include ALL configured category weights in the denominator so incomplete
+    # coverage (missing/deferred/unavailable categories) can never produce 100/100.
     weighted_num = 0.0
-    weighted_den = 0.0
+    weighted_den = sum(float(w) for w in weights.values())
     for cat, w in weights.items():
         s = categories[cat]["score"]
         if isinstance(s, (int, float)):
             weighted_num += s * float(w)
-            weighted_den += float(w)
     overall = round(weighted_num / weighted_den, 1) if weighted_den > 0 else 0.0
 
     total_checks = len(checks)
@@ -276,6 +395,8 @@ def compute_scores(
         "execution_coverage": overall_coverage,
         "total_checks": total_checks,
         "evaluated_checks": total_evaluated,
+        "runtime_checks": sum(1 for c in checks if c.get("check_type", "runtime") == "runtime"),
+        "static_checks": sum(1 for c in checks if c.get("check_type") == "static"),
         "deferred_checks": sum(1 for c in checks if c["status"] == "deferred"),
         "skipped_checks": sum(1 for c in checks if c["status"] == "skip"),
         "unavailable_checks": sum(1 for c in checks if c["status"] == "unavailable"),
@@ -315,16 +436,17 @@ def write_markdown_report(report: dict[str, Any], path: Path) -> None:
             "",
             "## Detailed Checks",
             "",
-            "| ID | Category | Check | Status | Severity | Blocking | Evidence |",
-            "|---|---|---|---|---|---|---|",
+            "| ID | Category | Type | Check | Status | Severity | Blocking | Evidence |",
+            "|---|---|---|---|---|---|---|---|",
         ]
     )
     for c in report["checks"]:
         ev = str(c.get("evidence", "")).replace("|", "\\|").replace("\n", " ")[:180]
         if c.get("deferred_to"):
             ev = f"[Deferred to {c['deferred_to']}] {ev}"[:180]
+        ctype = str(c.get("check_type", "runtime")).upper()
         lines.append(
-            f"| `{c['id']}` | {c['category']} | {c['name']} | {c['status'].upper()} | "
+            f"| `{c['id']}` | {c['category']} | {ctype} | {c['name']} | {c['status'].upper()} | "
             f"{c['severity']} | {'Yes' if c['blocking'] else 'No'} | {ev} |"
         )
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -335,6 +457,7 @@ def main() -> int:
     parser.add_argument("--python", default=os.environ.get("LOCKIN_PYTHON", sys.executable))
     parser.add_argument("--mode", choices=("fast", "release"), default="release")
     parser.add_argument("--expected-sha", default=os.environ.get("LOCKIN_EXPECTED_SHA", ""))
+    parser.add_argument("--image-digest", default=os.environ.get("LOCKIN_IMAGE_DIGEST", ""))
     parser.add_argument("--skip-pytest", action="store_true")
     parser.add_argument("--skip-frontend", action="store_true")
     args = parser.parse_args()
@@ -343,19 +466,20 @@ def main() -> int:
     policy = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
     actual_sha = _git_sha()
     expected_sha = args.expected_sha.strip()
-    sha_verified = (not expected_sha) or (actual_sha == expected_sha)
+    sha_verified, sha_evidence = verify_sha(actual_sha, expected_sha, mode=args.mode)
     checks: list[dict[str, Any]] = []
 
-    if expected_sha:
+    if expected_sha or args.mode == "release":
         checks.append(
             {
                 "id": "rel-commit-sha-match",
                 "category": "security",
+                "check_type": "runtime",
                 "name": "Evidence commit SHA matches target release commit",
                 "status": "pass" if sha_verified else "fail",
                 "severity": "P0",
                 "blocking": True,
-                "evidence": f"actual={actual_sha}, expected={expected_sha}",
+                "evidence": sha_evidence,
                 "duration_ms": 0.0,
             }
         )
@@ -372,6 +496,7 @@ def main() -> int:
             {
                 "id": cid,
                 "category": "security",
+                "check_type": "runtime",
                 "name": name,
                 "status": "pass" if rc == 0 else "fail",
                 "severity": "P0" if script == "test_delivery.py" else "P1",
@@ -387,6 +512,7 @@ def main() -> int:
         {
             "id": "be-ruff-lint",
             "category": "testing_and_api",
+            "check_type": "runtime",
             "name": "Backend Ruff lint (including flake8-bandit S rules)",
             "status": "pass" if rc == 0 else "fail",
             "severity": "P2",
@@ -405,6 +531,7 @@ def main() -> int:
         {
             "id": "be-django-check",
             "category": "testing_and_api",
+            "check_type": "runtime",
             "name": "Django system check",
             "status": "pass" if rc == 0 else "fail",
             "severity": "P1",
@@ -423,6 +550,7 @@ def main() -> int:
         {
             "id": "api-openapi-ratchet",
             "category": "testing_and_api",
+            "check_type": "runtime",
             "name": "OpenAPI schema regression ratchet (drf-spectacular)",
             "status": "pass" if rc == 0 else "fail",
             "severity": "P1",
@@ -461,6 +589,7 @@ def main() -> int:
             {
                 "id": "sec-ai-pytest-regression",
                 "category": "security",
+                "check_type": "runtime",
                 "name": "Backend security boundaries, public_site & AI Agent Readiness pytest",
                 "status": "pass" if rc == 0 else "fail",
                 "severity": "P0",
@@ -474,6 +603,7 @@ def main() -> int:
             {
                 "id": "sec-ai-pytest-regression",
                 "category": "security",
+                "check_type": "runtime",
                 "name": "Backend security boundaries, public_site & AI Agent Readiness pytest",
                 "status": "deferred" if args.mode == "fast" else "skip",
                 "deferred_to": "production-quality-gate / backend" if args.mode == "fast" else None,
@@ -491,6 +621,7 @@ def main() -> int:
             {
                 "id": "fe-eslint-a11y",
                 "category": "accessibility",
+                "check_type": "runtime",
                 "name": "Frontend ESLint + jsx-a11y (zero warnings)",
                 "status": "pass" if rc == 0 else "fail",
                 "severity": "P2",
@@ -505,6 +636,7 @@ def main() -> int:
             {
                 "id": "fe-typecheck",
                 "category": "testing_and_api",
+                "check_type": "runtime",
                 "name": "Frontend TypeScript checks",
                 "status": "pass" if rc == 0 else "fail",
                 "severity": "P1",
@@ -519,6 +651,7 @@ def main() -> int:
             {
                 "id": "sec-pnpm-audit",
                 "category": "security",
+                "check_type": "runtime",
                 "name": "Frontend dependency audit (high/critical)",
                 "status": "pass" if rc == 0 else "fail",
                 "severity": "P0",
@@ -537,6 +670,7 @@ def main() -> int:
                 {
                     "id": cid,
                     "category": cat,
+                    "check_type": "runtime",
                     "name": name,
                     "status": "deferred" if args.mode == "fast" else "skip",
                     "deferred_to": "production-quality-gate / frontend" if args.mode == "fast" else None,
@@ -547,8 +681,9 @@ def main() -> int:
                 }
             )
 
-    # 6. Performance bundle budget, PWA manifest, SEO & AI static checks
+    # 6. Performance bundle & avatar media budgets, PWA manifest, SEO & AI static checks
     checks.append(_check_bundle_budget(policy, mode=args.mode))
+    checks.append(_check_avatar_media_budget(policy))
     checks.append(_check_pwa_manifest(mode=args.mode))
     checks.extend(_check_seo_and_ai_static())
 
@@ -556,10 +691,11 @@ def main() -> int:
         checks, policy, mode=args.mode, sha_verified=sha_verified
     )
     report = {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "release": policy["release"],
         "git_sha": actual_sha,
+        "image_digest": args.image_digest.strip() or None,
         "overall_score": overall,
         "gate_status": gate_status,
         "summary": summary,
