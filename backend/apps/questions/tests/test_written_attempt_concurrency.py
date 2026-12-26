@@ -55,6 +55,7 @@ def _make_processing_attempt(*, email: str = "written-conc@example.com") -> Writ
         reference_answer="Radius.",
         rubric=rubric,
         is_published=True,
+        created_by=admin,
     )
     user = create_user(email=email, with_trial=True)
     return WrittenAttempt.objects.create(
