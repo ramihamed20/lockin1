@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.accounts.roles import is_subscription_exempt
@@ -153,12 +154,14 @@ class SubscriptionSerializer(serializers.ModelSerializer[Subscription]):
             "transitions",
         )
 
+    @extend_schema_field(serializers.DictField(allow_null=True))
     def get_installment_plan(self, subscription: Subscription) -> dict[str, object] | None:
         # Imported here: payments reads subscription models.
         from apps.payments.installments import installment_payload
 
         return installment_payload(subscription)
 
+    @extend_schema_field(serializers.DictField(allow_null=True))
     def get_manual_payment_review(self, subscription: Subscription) -> dict[str, object] | None:
         return _manual_payment_review(subscription)
 

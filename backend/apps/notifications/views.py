@@ -2,7 +2,8 @@ from typing import cast
 from uuid import UUID
 
 from django.http import Http404
-from rest_framework import status
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.generics import ListAPIView
 from rest_framework.request import Request
@@ -35,6 +36,24 @@ class NotificationTargetGone(APIException):
     default_code = "notification_target_unavailable"
 
 
+class NotificationSummaryResponseSerializer(serializers.Serializer[dict[str, object]]):
+    unread_count = serializers.IntegerField()
+    has_unread = serializers.BooleanField()
+
+
+class NotificationReadAllResponseSerializer(serializers.Serializer[dict[str, object]]):
+    updated = serializers.IntegerField()
+
+
+class NotificationOpenResponseSerializer(serializers.Serializer[dict[str, object]]):
+    route = serializers.CharField()
+
+
+class PlatformNoticeSkippedResponseSerializer(serializers.Serializer[dict[str, object]]):
+    created = serializers.BooleanField()
+    detail = serializers.CharField()
+
+
 class NotificationListView(ListAPIView[Notification]):
     serializer_class = NotificationSerializer
     pagination_class = NotificationCursorPagination
@@ -47,11 +66,20 @@ class NotificationListView(ListAPIView[Notification]):
 
 
 class NotificationSummaryView(APIView):
+    @extend_schema(
+        operation_id="notifications_summary_retrieve",
+        responses={200: NotificationSummaryResponseSerializer},
+    )
     def get(self, request: Request) -> Response:
         return Response(notification_summary(user=_user(request)))
 
 
 class NotificationReadView(APIView):
+    @extend_schema(
+        operation_id="notifications_mark_read",
+        request=None,
+        responses={200: NotificationSerializer},
+    )
     def post(self, request: Request, notification_id: UUID) -> Response:
         user = _user(request)
         try:
@@ -62,11 +90,21 @@ class NotificationReadView(APIView):
 
 
 class NotificationReadAllView(APIView):
+    @extend_schema(
+        operation_id="notifications_mark_all_read",
+        request=None,
+        responses={200: NotificationReadAllResponseSerializer},
+    )
     def post(self, request: Request) -> Response:
         return Response({"updated": mark_all_read(user=_user(request))})
 
 
 class NotificationOpenView(APIView):
+    @extend_schema(
+        operation_id="notifications_open_target",
+        request=None,
+        responses={200: NotificationOpenResponseSerializer},
+    )
     def post(self, request: Request, notification_id: UUID) -> Response:
         user = _user(request)
         try:
@@ -83,9 +121,18 @@ class NotificationOpenView(APIView):
 class NotificationPreferenceView(APIView):
     """Authenticated readers manage only their own delivery preferences."""
 
+    @extend_schema(
+        operation_id="notifications_preferences_list",
+        responses={200: PreferenceSerializer(many=True)},
+    )
     def get(self, request: Request) -> Response:
         return Response(preferences_for_user(user=_user(request)))
 
+    @extend_schema(
+        operation_id="notifications_preferences_update",
+        request=PreferenceSerializer(many=True),
+        responses={200: PreferenceSerializer(many=True)},
+    )
     def put(self, request: Request) -> Response:
         user = _user(request)
         serializer = PreferenceSerializer(data=request.data, many=True)
@@ -98,6 +145,14 @@ class NotificationPreferenceView(APIView):
 
 
 class PlatformNoticeView(APIView):
+    @extend_schema(
+        operation_id="notifications_platform_notice_create",
+        request=PlatformNoticeSerializer,
+        responses={
+            201: NotificationSerializer,
+            202: PlatformNoticeSkippedResponseSerializer,
+        },
+    )
     def post(self, request: Request) -> Response:
         user = _user(request)
         if not user_has_role(user, Role.ADMINISTRATOR):
