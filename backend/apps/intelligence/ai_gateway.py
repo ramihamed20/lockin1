@@ -734,9 +734,7 @@ def invoke_ai(
         _normalize_decision_questions(decision_questions) if operation == "decisions" else None
     )
     cache_scope = (
-        ""
-        if (shared_cache and privacy_class == PRIVACY_PUBLIC_CURRICULUM)
-        else (user_id or "")
+        "" if shared_cache and privacy_class == PRIVACY_PUBLIC_CURRICULUM else (user_id or "")
     )
     cache_payload = (
         f"{cache_scope}\n{operation}\n{json.dumps(json_schema, sort_keys=True)}\n"
