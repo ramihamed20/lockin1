@@ -153,6 +153,51 @@ def _workspace_media_signature_matches(content_type: str, head: bytes) -> bool:
     return _image_signature_matches(content_type, head)
 
 
+MAX_UPLOAD_IMAGE_DIMENSION = 8192
+MAX_UPLOAD_IMAGE_PIXELS = 25_000_000
+
+
+def _validate_image_dimensions(upload: UploadedFile) -> None:
+    """Validate image header dimensions without decoding pixels to block decompression bombs."""
+    import struct
+
+    from PIL import Image, UnidentifiedImageError
+
+    pos = upload.tell() if hasattr(upload, "tell") else 0
+    width: int | None = None
+    height: int | None = None
+    try:
+        upload.seek(0)
+        head = upload.read(24)
+        upload.seek(0)
+        try:
+            with Image.open(upload) as img:
+                width, height = img.size
+        except Image.DecompressionBombError as exc:
+            raise FileValidationError(
+                "Image dimensions exceed the maximum allowed resolution."
+            ) from exc
+        except (UnidentifiedImageError, OSError, ValueError):
+            # Fall back to raw PNG IHDR header inspection when minimal stubs or
+            # partial headers are supplied.
+            if len(head) >= 24 and head.startswith(b"\x89PNG\r\n\x1a\n") and head[12:16] == b"IHDR":
+                width, height = struct.unpack(">II", head[16:24])
+    finally:
+        upload.seek(pos)
+    if (
+        width is not None
+        and height is not None
+        and (
+            width > MAX_UPLOAD_IMAGE_DIMENSION
+            or height > MAX_UPLOAD_IMAGE_DIMENSION
+            or (width * height) > MAX_UPLOAD_IMAGE_PIXELS
+        )
+    ):
+        raise FileValidationError(
+            f"Image dimensions ({width}x{height}) exceed the maximum allowed resolution."
+        )
+
+
 def _checksum(upload: UploadedFile) -> str:
     digest = hashlib.sha256()
     upload.seek(0)
@@ -211,6 +256,7 @@ def validate_upload(*, upload: UploadedFile, kind: str) -> ValidatedUpload:
             supplied_type, head
         ):
             raise FileValidationError("Choose a valid JPEG, PNG, or WebP image.")
+        _validate_image_dimensions(upload)
         canonical_type = supplied_type
     elif kind == ManagedFile.Kind.PRACTICE_IMAGE:
         max_bytes = int(settings.PRACTICE_IMAGE_MAX_BYTES)
@@ -218,6 +264,7 @@ def validate_upload(*, upload: UploadedFile, kind: str) -> ValidatedUpload:
             supplied_type, head
         ):
             raise FileValidationError("Choose a valid JPEG, PNG, or WebP image.")
+        _validate_image_dimensions(upload)
         canonical_type = supplied_type
     elif kind == ManagedFile.Kind.WORKSPACE_MEDIA:
         max_bytes = int(settings.PAPER_WORKSPACE_MEDIA_MAX_BYTES)
@@ -234,6 +281,8 @@ def validate_upload(*, upload: UploadedFile, kind: str) -> ValidatedUpload:
             )
         if supplied_type in WORKSPACE_VIDEO_TYPES:
             duration_ms = _workspace_video_duration(upload, supplied_type)
+        elif supplied_type in WORKSPACE_IMAGE_TYPES:
+            _validate_image_dimensions(upload)
     else:
         raise FileValidationError("This file type is not supported.")
     if upload.size > max_bytes:
