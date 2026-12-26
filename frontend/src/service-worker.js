@@ -245,19 +245,23 @@ workerScope.addEventListener("fetch", (event) => {
 const legacyPrivateCacheName = ["api", "cache"].join("-");
 workerScope.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
-    await caches.delete(legacyPrivateCacheName);
-    const cacheNames = await caches.keys();
-    const cardCacheNames = cacheNames.filter((name) => name.startsWith(cardCachePrefix));
-    // CacheStorage preserves creation order. Keep the active and previous Card
-    // snapshot. A failed or waiting installation cannot evict either one.
-    const currentCard = cardCacheNames.indexOf(cardCachePrefix + cardToken);
-    await Promise.all(cardCacheNames.slice(0, Math.max(0, currentCard - 1))
-      .map((name) => caches.delete(name)));
-    await Promise.all(cacheNames.map((cacheName) => {
-      if (cacheName.startsWith(runtimeCachePrefix) && cacheName !== optionalAssetCache) return caches.delete(cacheName);
-      if (cacheName.startsWith(codeAssetCachePrefix) && cacheName !== codeAssetCache) return caches.delete(cacheName);
-      return Promise.resolve(false);
-    }));
+    try {
+      await caches.delete(legacyPrivateCacheName);
+      const cacheNames = await caches.keys();
+      const cardCacheNames = cacheNames.filter((name) => name.startsWith(cardCachePrefix));
+      // CacheStorage preserves creation order. Keep the active and previous Card
+      // snapshot. A failed or waiting installation cannot evict either one.
+      const currentCard = cardCacheNames.indexOf(cardCachePrefix + cardToken);
+      await Promise.all(cardCacheNames.slice(0, Math.max(0, currentCard - 1))
+        .map((name) => caches.delete(name)));
+      await Promise.all(cacheNames.map((cacheName) => {
+        if (cacheName.startsWith(runtimeCachePrefix) && cacheName !== optionalAssetCache) return caches.delete(cacheName);
+        if (cacheName.startsWith(codeAssetCachePrefix) && cacheName !== codeAssetCache) return caches.delete(cacheName);
+        return Promise.resolve(false);
+      }));
+    } catch {
+      // Never block worker activation if CacheStorage throws under Safari quota/private mode.
+    }
   })());
 });
 

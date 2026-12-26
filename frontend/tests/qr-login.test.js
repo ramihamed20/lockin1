@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendRoot = path.resolve(__dirname, "..");
 
 test("extractQrTokenFromInput parses fragment URLs, query URLs, and raw tokens while rejecting unsafe URLs", () => {
-  const token = "aB3dE5fG7hI9jK1lM3nO5pQ7rS9tU1vW";
+  const token = "test_qr_url_parser_fixture_01";
   assert.equal(extractQrTokenFromInput(`https://lockin.ly/qr-login#t=${token}`), token);
   assert.equal(extractQrTokenFromInput(`https://lockin.ly/qr-login?t=${token}`), token);
   assert.equal(extractQrTokenFromInput(`/qr-login#t=${token}`), token);

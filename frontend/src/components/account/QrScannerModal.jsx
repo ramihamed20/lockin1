@@ -152,28 +152,59 @@ export default function QrScannerModal({ open, onClose, onApproved }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose, open, stopCamera]);
 
+  async function loadImageSourceForCanvas(file) {
+    if (typeof window.createImageBitmap === "function") {
+      try {
+        const bitmap = await window.createImageBitmap(file);
+        return { source: bitmap, width: bitmap.width, height: bitmap.height, cleanup: () => bitmap.close?.() };
+      } catch {
+        // Fall through to HTMLImageElement for older Safari / HEIC blobs.
+      }
+    }
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new window.Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Image decode failed"));
+        el.src = objectUrl;
+      });
+      return {
+        source: img,
+        width: img.naturalWidth || img.width,
+        height: img.naturalHeight || img.height,
+        cleanup: () => URL.revokeObjectURL(objectUrl)
+      };
+    } catch (error) {
+      URL.revokeObjectURL(objectUrl);
+      throw error;
+    }
+  }
+
   async function handlePhotoUpload(event) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
     setScanError("");
+    let loaded = null;
     try {
-      const bitmap = await window.createImageBitmap(file);
+      loaded = await loadImageSourceForCanvas(file);
       const canvas = document.createElement("canvas");
       const maxDim = 1024;
-      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const scale = Math.min(1, maxDim / Math.max(loaded.width || 1, loaded.height || 1));
+      canvas.width = Math.max(1, Math.round(loaded.width * scale));
+      canvas.height = Math.max(1, Math.round(loaded.height * scale));
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
       if (!ctx) throw new Error("Canvas unavailable");
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      bitmap.close?.();
+      ctx.drawImage(loaded.source, 0, 0, canvas.width, canvas.height);
       const decoded = await decodeImageDataWithFallback(canvas, ctx);
       if (!decoded || !handleDecodedValue(decoded)) {
         setScanError(t("auth.qr.invalidScan"));
       }
     } catch {
       setScanError(t("auth.qr.invalidScan"));
+    } finally {
+      loaded?.cleanup?.();
     }
   }
 

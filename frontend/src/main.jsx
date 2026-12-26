@@ -17,6 +17,10 @@ import "./styles/interaction.css";
 import "./styles/motion-system.css";
 // Shared loading system is intentionally last within the system cascade layer.
 import "./styles/apple-skeleton.css";
+import "./styles/legacy-apple-compat.css";
+
+import { installLegacyAppleCompat } from "./lib/legacyAppleCompat.js";
+installLegacyAppleCompat();
 
 import React, { Suspense } from "react";
 import { createRoot } from "react-dom/client";

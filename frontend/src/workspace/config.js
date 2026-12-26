@@ -32,6 +32,8 @@ export const WORKSPACE_RENDER = Object.freeze({
   maximumCatalogCanvasPixels: 5_000_000,
   maximumPhoneCanvasPixels: 2_000_000,
   maximumTabletCanvasPixels: 3_000_000,
+  maximumLegacyApplePhoneCanvasPixels: 1_500_000,
+  maximumLegacyAppleTabletCanvasPixels: 2_200_000,
   maximumCatalogCanvasEdge: 3200,
   maximumStudyCanvasPixels: 10_000_000,
   maximumInkCanvasPixels: 8_000_000,
@@ -39,6 +41,9 @@ export const WORKSPACE_RENDER = Object.freeze({
   // so it can afford a full screen of pixels where page bitmaps cannot.
   maximumPhoneDetailCanvasPixels: 4_000_000,
   maximumTabletDetailCanvasPixels: 6_000_000,
+  maximumLegacyApplePhoneDetailCanvasPixels: 2_400_000,
+  maximumLegacyAppleTabletDetailCanvasPixels: 3_400_000,
   maximumDetailCanvasPixels: 9_000_000,
-  maximumDetailCanvasEdge: 4096
+  maximumDetailCanvasEdge: 4096,
+  legacyAppleOverscanPages: 1
 });
