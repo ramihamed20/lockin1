@@ -56,7 +56,7 @@ test("every requested Catalog branch is configured and founders can browse all o
 
 test("the Catalog is the only exposed materials management route", async () => {
   const [app, apiUrls, educationAdmin] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../../backend/platform_core/api/urls.py", import.meta.url), "utf8"),
     readFile(new URL("../../backend/apps/education/admin.py", import.meta.url), "utf8")
   ]);
@@ -92,7 +92,7 @@ test("Active Study stays closed until a sheet has questions, and Quizzes is not 
 
 test("Catalog sheet prioritizes Focus Workspace and keeps only the page count", async () => {
   const [app, materials, catalogue] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/pages/Materials.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/i18n.js", import.meta.url), "utf8")
   ]);
@@ -119,7 +119,7 @@ test("Catalog sheet prioritizes Focus Workspace and keeps only the page count", 
 
 test("Catalog sheet exposes a Normal Mode summary, opened in the study reader", async () => {
   const materials = await readFile(new URL("../src/pages/Materials.jsx", import.meta.url), "utf8");
-  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = await Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n"));
   const workspace = await readWorkspaceSource();
   const messages = await readFile(new URL("../src/lib/i18n.js", import.meta.url), "utf8");
   assert.match(materials, /edition\.summaryPdf\?\.viewUrl/);
@@ -189,7 +189,7 @@ test("opened-sheet history ignores sheets that were not published by the Catalog
 
 test("Catalog Focus Workspace uses a compact contextual toolbar and persistent catalog bookmarks", async () => {
   const [app, layout, workspace, styles, continuousPdf, eraserSession] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/components/layout/index.jsx", import.meta.url), "utf8"),
     readWorkspaceSource(),
     readFile(new URL("../src/pages/catalog-focus-workspace.css", import.meta.url), "utf8"),
@@ -410,7 +410,7 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
 });
 
 test("a student can open every catalog sheet view, including the Sheet Summary", async () => {
-  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = await Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n"));
   // The summary page is a real route, so the guard must admit it; it used to
   // fall through and show students "Access unavailable".
   assert.match(app, /path="\/materials\/catalog\/:materialSlug\/sheets\/:sheetSlug\/summary"/);
@@ -427,7 +427,7 @@ test("a student can open every catalog sheet view, including the Sheet Summary",
 
 test("a sheet opens either edition directly and keeps resources below", async () => {
   const [app, materials, catalogue] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/pages/Materials.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/i18n.js", import.meta.url), "utf8")
   ]);

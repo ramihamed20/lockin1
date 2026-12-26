@@ -67,8 +67,8 @@ test("a select inside a framed control does not draw a second frame", async () =
 });
 
 test("route code and data share the route-shaped loading frame", async () => {
-  const [app, ui] = await Promise.all([source("../src/App.jsx"), source("../src/components/ui/index.jsx")]);
-  assert.match(app, /<RouteLoadingBoundary>\s*<Routes>/);
+  const [app, authApp, ui] = await Promise.all([source("../src/App.jsx"), source("../src/AuthenticatedApp.jsx"), source("../src/components/ui/index.jsx")]);
+  assert.match(app + "\n" + authApp, /<RouteLoadingBoundary>\s*<Routes>/);
   assert.match(ui, /<Suspense fallback=\{<RouteLoadingPage \/>\}>\{children\}<\/Suspense>/);
   assert.match(ui, /<RouteLoadingStart\.Provider value=\{startedAt\.at\}>/);
   assert.match(ui, /ROUTE_SKELETON_DELAY - \(performance\.now\(\) - startedAt\)/);

@@ -132,7 +132,7 @@ test("Phase 6 screens remove generic fake community data and keep reporting non-
     readFile(new URL("../src/pages/Discussion.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/CommunitySpace.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/CommunityReport.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/lib/i18n.js", import.meta.url), "utf8")
   ]);
   assert.match(community, /communityApi\.listDiscussions/);

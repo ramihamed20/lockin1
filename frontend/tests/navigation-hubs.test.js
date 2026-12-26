@@ -41,7 +41,7 @@ test("hub tabs appear only on their own section paths", () => {
 });
 
 test("every hub section is a real route with a label in both languages", async () => {
-  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = await Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n"));
   for (const section of navHubs.flatMap((hub) => hub.sections)) {
     assert.match(app, new RegExp(`<Route path="${section.path}" `), section.path);
     for (const locale of ["en", "ar"]) assert.notEqual(translate(locale, section.labelKey), section.labelKey, `${locale} ${section.labelKey}`);

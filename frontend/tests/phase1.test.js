@@ -81,7 +81,7 @@ test("anonymous Django session 403 clears only the local UI marker", async () =>
 
 test("account token routes and direct privileged-route guards are attached to the live app", async () => {
   const [app, tokenAction] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/components/auth/TokenActionPage.jsx", import.meta.url), "utf8")
   ]);
   // Verification is a code entered in the app, so /verify-email is gone; the

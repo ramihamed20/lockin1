@@ -18,7 +18,7 @@ import {
 
 const [workspace, app, keepAliveHost, authz] = await Promise.all([
   readWorkspaceSource(),
-  readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+  Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
   readFile(new URL("../src/workspace/catalog/WorkspaceKeepAlive.jsx", import.meta.url), "utf8"),
   readFile(new URL("../src/lib/authz.js", import.meta.url), "utf8")
 ]);

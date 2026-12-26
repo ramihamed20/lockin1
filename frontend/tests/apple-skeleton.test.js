@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 
 test("native-style skeletons are loaded globally, after legacy styles", async () => {
-  const main = await read("../src/main.jsx");
+  const main = await Promise.all([read("../src/main.jsx"), read("../src/AuthenticatedApp.jsx")]).then((parts) => parts.join("\n"));
   const legacy = main.indexOf('import "./styles/v2.css";');
   const native = main.indexOf('import "./styles/apple-skeleton.css";');
   assert.ok(legacy >= 0 && native > legacy, "shared skeleton styling loads after the old views");

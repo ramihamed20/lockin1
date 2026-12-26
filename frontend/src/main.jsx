@@ -6,17 +6,12 @@ import "./responsive.css";
 import "./launch-readiness.css";
 import "./styles/tokens.css";
 import "./styles/system.css";
-import "./styles/polish.css";
-import "./styles/refine.css";
-import "./styles/v2.css";
 import "./styles/motion.css";
 // Declared last: the interaction layer owns hover, press, focus and selection
 // for the whole application, and layers — not import order — decide the winner
 // even though route stylesheets load lazily.
 import "./styles/interaction.css";
 import "./styles/motion-system.css";
-// Shared loading system is intentionally last within the system cascade layer.
-import "./styles/apple-skeleton.css";
 import "./styles/legacy-apple-compat.css";
 
 import { installLegacyAppleCompat } from "./lib/legacyAppleCompat.js";

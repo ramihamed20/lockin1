@@ -88,7 +88,7 @@ test("student discovery, bookmark, and revision-safe progress requests match Dja
 
 test("phase 2 routes use direct server file links and remove fabricated dashboard actions", async () => {
   const [app, dashboard, study, topbar, worker, authz] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/pages/Dashboard.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/LearningObjectStudy.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/layout/index.jsx", import.meta.url), "utf8"),

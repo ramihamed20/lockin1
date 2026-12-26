@@ -86,7 +86,7 @@ test("phase 3 routes are guarded and question/answer leakage is absent from acti
   assert.equal(canAccessRoute(student, "/questions/results/result"), true);
   assert.equal(canAccessRoute(student, "/questions/attempts/attempt/extra"), false);
   const [app, dashboard, questions, attempt, result, review, worker] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/pages/Dashboard.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/Questions.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/Attempt.jsx", import.meta.url), "utf8"),
