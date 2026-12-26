@@ -423,6 +423,7 @@ SPECTACULAR_SETTINGS = {
         "AssessmentModeEnum": "apps.assessments.models.QuizVersion.Mode",
         "StudyPlanStartModeEnum": "apps.study_plans.v3_models.StudyPlan.Mode",
         "ContentWorkflowStatusEnum": "apps.questions.models.Question.WorkflowStatus",
+        "SubscriptionStatusEnum": "apps.subscriptions.models.Subscription.Status",
     },
 }
 

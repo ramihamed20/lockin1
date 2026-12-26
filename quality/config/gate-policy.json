@@ -37,9 +37,23 @@
     "frontend_css_gzip_budget_bytes": 320000,
     "api_p95_local_ms_target": 250
   },
+  "regression_budgets": {
+    "entry_js_raw_max_kib": 320.0,
+    "entry_js_gzip_max_kib": 115.0,
+    "entry_css_raw_max_kib": 220.0,
+    "entry_css_gzip_max_kib": 42.0,
+    "workbox_precache_max_mib": 1.65,
+    "db_queries_max_search": 8,
+    "db_queries_max_notifications": 8,
+    "db_queries_max_lock_in_teams": 16,
+    "db_queries_max_written_subject": 18,
+    "api_p50_ms_max": 350,
+    "api_p95_ms_max": 1500,
+    "avatar_webp_max_kib": 15.0
+  },
   "baseline_ratchets": {
     "openapi_unique_warnings_baseline": 0,
-    "openapi_unique_errors_baseline": 332,
+    "openapi_unique_errors_baseline": 318,
     "pip_audit_documented_exceptions": [
       {
         "id": "CVE-2026-137940",

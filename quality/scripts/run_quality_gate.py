@@ -27,7 +27,7 @@ REPORTS_DIR = ROOT / "quality" / "reports"
 def _git_sha() -> str:
     try:
         return subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
         ).strip()
     except Exception:
         return "unknown"
@@ -61,18 +61,20 @@ def _run(
         return 1, str(exc), dt_ms
 
 
-def _check_bundle_budget(policy: dict[str, Any]) -> dict[str, Any]:
+def _check_bundle_budget(policy: dict[str, Any], *, mode: str = "release") -> dict[str, Any]:
     t0 = time.perf_counter()
     dist = ROOT / "frontend" / "dist"
     if not dist.exists():
+        status = "deferred" if mode == "fast" else "fail"
         return {
             "id": "perf-bundle-budget",
             "category": "performance",
             "name": "Frontend JS/CSS gzip bundle budget",
-            "status": "skip",
-            "severity": "P2",
-            "blocking": False,
-            "evidence": "frontend/dist not present; run `pnpm build` first",
+            "status": status,
+            "deferred_to": "production-quality-gate / frontend" if status == "deferred" else None,
+            "severity": "P1",
+            "blocking": True,
+            "evidence": "frontend/dist not present; build frontend artifacts before evaluating bundle budgets",
             "duration_ms": (time.perf_counter() - t0) * 1000.0,
         }
     js_files = list(dist.rglob("*.js")) + list(dist.rglob("*.mjs"))
@@ -87,25 +89,27 @@ def _check_bundle_budget(policy: dict[str, Any]) -> dict[str, Any]:
         "category": "performance",
         "name": "Frontend JS/CSS gzip bundle budget",
         "status": "pass" if (js_ok and css_ok) else "warn",
-        "severity": "P2",
-        "blocking": False,
+        "severity": "P1",
+        "blocking": True,
         "evidence": f"JS gzip={js_gz:,} B (budget {warn_t['frontend_js_gzip_budget_bytes']:,} B), CSS gzip={css_gz:,} B (budget {warn_t['frontend_css_gzip_budget_bytes']:,} B)",
         "duration_ms": (time.perf_counter() - t0) * 1000.0,
     }
 
 
-def _check_pwa_manifest() -> dict[str, Any]:
+def _check_pwa_manifest(*, mode: str = "release") -> dict[str, Any]:
     t0 = time.perf_counter()
     manifest = ROOT / "frontend" / "dist" / "manifest.webmanifest"
     sw = ROOT / "frontend" / "dist" / "service-worker.js"
     if not manifest.exists():
+        status = "deferred" if mode == "fast" else "fail"
         return {
             "id": "pwa-manifest-sw",
             "category": "pwa",
             "name": "PWA Web App Manifest & Service Worker build check",
-            "status": "skip",
-            "severity": "P2",
-            "blocking": False,
+            "status": status,
+            "deferred_to": "production-quality-gate / frontend" if status == "deferred" else None,
+            "severity": "P1",
+            "blocking": True,
             "evidence": "frontend/dist/manifest.webmanifest not built yet",
             "duration_ms": (time.perf_counter() - t0) * 1000.0,
         }
@@ -117,9 +121,9 @@ def _check_pwa_manifest() -> dict[str, Any]:
         "id": "pwa-manifest-sw",
         "category": "pwa",
         "name": "PWA Web App Manifest & Service Worker build check",
-        "status": "pass" if ok else "warn",
-        "severity": "P2",
-        "blocking": False,
+        "status": "pass" if ok else "fail",
+        "severity": "P1",
+        "blocking": True,
         "evidence": f"name={data.get('name')!r}, display={data.get('display')!r}, icons={len(icons)}, maskable={has_maskable}, sw_exists={sw.exists()}",
         "duration_ms": (time.perf_counter() - t0) * 1000.0,
     }
@@ -173,7 +177,13 @@ def _check_seo_and_ai_static() -> list[dict[str, Any]]:
     return checks
 
 
-def compute_scores(checks: list[dict[str, Any]], policy: dict[str, Any]) -> tuple[dict[str, Any], float, str]:
+def compute_scores(
+    checks: list[dict[str, Any]],
+    policy: dict[str, Any],
+    *,
+    mode: str = "release",
+    sha_verified: bool = True,
+) -> tuple[dict[str, Any], float, str, dict[str, Any]]:
     weights = policy["methodology"]["weights"]
     categories: dict[str, Any] = {}
     for cat in weights:
@@ -182,29 +192,38 @@ def compute_scores(checks: list[dict[str, Any]], policy: dict[str, Any]) -> tupl
         failed = sum(1 for c in cat_checks if c["status"] == "fail")
         warned = sum(1 for c in cat_checks if c["status"] == "warn")
         skipped = sum(1 for c in cat_checks if c["status"] == "skip")
+        deferred = sum(1 for c in cat_checks if c["status"] == "deferred")
+        unavailable = sum(1 for c in cat_checks if c["status"] == "unavailable")
         unsupported = sum(1 for c in cat_checks if c["status"] == "unsupported")
         evaluated = passed + failed + warned
-        applicable = evaluated + skipped
+        total_cat = len(cat_checks)
+        applicable = evaluated + skipped + deferred + unavailable
+        pass_rate = round(((passed + 0.5 * warned) / evaluated) * 100.0, 1) if evaluated else None
+        coverage = round((evaluated / total_cat) * 100.0, 1) if total_cat else 0.0
         if evaluated == 0:
             score = None
-            status = "unavailable"
+            status = "deferred" if deferred > 0 else "unavailable"
         else:
-            # Account for skipped checks in the denominator so skipping checks
-            # cannot inflate a category score to 100.0 or produce a false pass.
+            # Penalize unexecuted checks in the denominator so skipping/deferring
+            # cannot inflate a category score to 100.0.
             score = round(((passed + 0.5 * warned) / applicable) * 100.0, 1)
             if failed > 0:
                 status = "fail"
-            elif warned > 0 or skipped > 0:
+            elif warned > 0 or skipped > 0 or deferred > 0 or unavailable > 0:
                 status = "warn"
             else:
                 status = "pass"
         categories[cat] = {
             "score": score,
+            "pass_rate": pass_rate,
+            "execution_coverage": coverage,
             "status": status,
             "passed": passed,
             "failed": failed,
             "warned": warned,
             "skipped": skipped,
+            "deferred": deferred,
+            "unavailable": unavailable,
             "unsupported": unsupported,
         }
 
@@ -217,38 +236,79 @@ def compute_scores(checks: list[dict[str, Any]], policy: dict[str, Any]) -> tupl
             weighted_den += float(w)
     overall = round(weighted_num / weighted_den, 1) if weighted_den > 0 else 0.0
 
+    total_checks = len(checks)
+    total_evaluated = sum(1 for c in checks if c["status"] in ("pass", "warn", "fail"))
+    total_passed = sum(1 for c in checks if c["status"] == "pass")
+    total_warned = sum(1 for c in checks if c["status"] == "warn")
+    overall_pass_rate = (
+        round(((total_passed + 0.5 * total_warned) / total_evaluated) * 100.0, 1)
+        if total_evaluated
+        else 0.0
+    )
+    overall_coverage = round((total_evaluated / total_checks) * 100.0, 1) if total_checks else 0.0
+
     blocking_failed = any(c["blocking"] and c["status"] == "fail" for c in checks)
-    blocking_skipped = any(c["blocking"] and c["status"] == "skip" for c in checks)
-    any_warn = any(c["status"] in ("warn", "fail", "skip") for c in checks)
-    if blocking_failed:
+    blocking_unexecuted = any(
+        c["blocking"] and c["status"] in ("skip", "deferred", "unavailable", "unsupported")
+        for c in checks
+    )
+    any_non_pass = any(c["status"] != "pass" for c in checks)
+
+    if blocking_failed or not sha_verified:
         gate_status = "fail"
-    elif blocking_skipped or any_warn:
+        readiness = "blocked"
+    elif mode == "release" and blocking_unexecuted:
+        # Release gate MUST fail if any mandatory check was skipped, deferred, or unavailable.
+        gate_status = "fail"
+        readiness = "incomplete_release_evidence"
+    elif blocking_unexecuted or any_non_pass:
         gate_status = "warn"
+        readiness = "fast_ci_partial" if mode == "fast" else "warn"
     else:
         gate_status = "pass"
-    return categories, overall, gate_status
+        readiness = "release_ready" if mode == "release" else "fast_ci_verified"
+
+    summary = {
+        "mode": mode,
+        "readiness": readiness,
+        "sha_verified": sha_verified,
+        "pass_rate": overall_pass_rate,
+        "execution_coverage": overall_coverage,
+        "total_checks": total_checks,
+        "evaluated_checks": total_evaluated,
+        "deferred_checks": sum(1 for c in checks if c["status"] == "deferred"),
+        "skipped_checks": sum(1 for c in checks if c["status"] == "skip"),
+        "unavailable_checks": sum(1 for c in checks if c["status"] == "unavailable"),
+        "unsupported_checks": sum(1 for c in checks if c["status"] == "unsupported"),
+    }
+    return categories, overall, gate_status, summary
 
 
 def write_markdown_report(report: dict[str, Any], path: Path) -> None:
+    summary = report.get("summary") or {}
     lines = [
         f"# Lock-in Unified Quality Gate Report — {report['release']}",
         "",
         f"- **Generated:** `{report['generated_at']}`",
-        f"- **Git SHA:** `{report['git_sha']}`",
-        f"- **Overall Score:** **{report['overall_score']}/100**",
+        f"- **Git SHA:** `{report['git_sha']}` (SHA Verified: `{summary.get('sha_verified', True)}`)",
+        f"- **Mode / Readiness:** `{summary.get('mode', 'release')}` / **{summary.get('readiness', report['gate_status']).upper()}**",
+        f"- **Overall Score:** **{report['overall_score']}/100** | **Pass Rate (Evaluated):** `{summary.get('pass_rate', 0.0)}%` | **Execution Coverage:** `{summary.get('execution_coverage', 0.0)}%`",
         f"- **Gate Status:** **{report['gate_status'].upper()}**",
         f"- **Duration:** `{report['duration_seconds']:.1f}s`",
         "",
         "## Category Scores",
         "",
-        "| Category | Score | Status | Passed | Failed | Warned | Skipped/Unsupported |",
-        "|---|---:|---|---:|---:|---:|---:|",
+        "| Category | Score | Pass Rate | Coverage | Status | Passed | Failed | Warned | Deferred/Skipped/Unavail |",
+        "|---|---:|---:|---:|---|---:|---:|---:|---:|",
     ]
     for cat, st in report["categories"].items():
         score = f"{st['score']:.1f}" if isinstance(st["score"], (int, float)) else "N/A"
+        pr = f"{st['pass_rate']:.1f}%" if isinstance(st.get("pass_rate"), (int, float)) else "N/A"
+        cov = f"{st.get('execution_coverage', 0.0):.1f}%"
+        unexec = st.get("deferred", 0) + st.get("skipped", 0) + st.get("unavailable", 0) + st.get("unsupported", 0)
         lines.append(
-            f"| {cat.replace('_', ' ').title()} | {score} | {st['status'].upper()} | "
-            f"{st['passed']} | {st['failed']} | {st['warned']} | {st['skipped'] + st['unsupported']} |"
+            f"| {cat.replace('_', ' ').title()} | {score} | {pr} | {cov} | {st['status'].upper()} | "
+            f"{st['passed']} | {st['failed']} | {st['warned']} | {unexec} |"
         )
     lines.extend(
         [
@@ -261,6 +321,8 @@ def write_markdown_report(report: dict[str, Any], path: Path) -> None:
     )
     for c in report["checks"]:
         ev = str(c.get("evidence", "")).replace("|", "\\|").replace("\n", " ")[:180]
+        if c.get("deferred_to"):
+            ev = f"[Deferred to {c['deferred_to']}] {ev}"[:180]
         lines.append(
             f"| `{c['id']}` | {c['category']} | {c['name']} | {c['status'].upper()} | "
             f"{c['severity']} | {'Yes' if c['blocking'] else 'No'} | {ev} |"
@@ -271,13 +333,32 @@ def write_markdown_report(report: dict[str, Any], path: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run Lock-in Quality Gate")
     parser.add_argument("--python", default=os.environ.get("LOCKIN_PYTHON", sys.executable))
+    parser.add_argument("--mode", choices=("fast", "release"), default="release")
+    parser.add_argument("--expected-sha", default=os.environ.get("LOCKIN_EXPECTED_SHA", ""))
     parser.add_argument("--skip-pytest", action="store_true")
     parser.add_argument("--skip-frontend", action="store_true")
     args = parser.parse_args()
 
     t_start = time.perf_counter()
     policy = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
+    actual_sha = _git_sha()
+    expected_sha = args.expected_sha.strip()
+    sha_verified = (not expected_sha) or (actual_sha == expected_sha)
     checks: list[dict[str, Any]] = []
+
+    if expected_sha:
+        checks.append(
+            {
+                "id": "rel-commit-sha-match",
+                "category": "security",
+                "name": "Evidence commit SHA matches target release commit",
+                "status": "pass" if sha_verified else "fail",
+                "severity": "P0",
+                "blocking": True,
+                "evidence": f"actual={actual_sha}, expected={expected_sha}",
+                "duration_ms": 0.0,
+            }
+        )
 
     # 1. Workflow supply-chain & security admission tests
     for script, cid, name in [
@@ -394,10 +475,11 @@ def main() -> int:
                 "id": "sec-ai-pytest-regression",
                 "category": "security",
                 "name": "Backend security boundaries, public_site & AI Agent Readiness pytest",
-                "status": "skip",
+                "status": "deferred" if args.mode == "fast" else "skip",
+                "deferred_to": "production-quality-gate / backend" if args.mode == "fast" else None,
                 "severity": "P0",
                 "blocking": True,
-                "evidence": "Skipped via --skip-pytest",
+                "evidence": "Deferred to PostgreSQL backend CI job" if args.mode == "fast" else "Skipped via --skip-pytest",
                 "duration_ms": 0.0,
             }
         )
@@ -456,27 +538,31 @@ def main() -> int:
                     "id": cid,
                     "category": cat,
                     "name": name,
-                    "status": "skip",
+                    "status": "deferred" if args.mode == "fast" else "skip",
+                    "deferred_to": "production-quality-gate / frontend" if args.mode == "fast" else None,
                     "severity": sev,
                     "blocking": True,
-                    "evidence": "Skipped via --skip-frontend",
+                    "evidence": "Deferred to frontend CI job" if args.mode == "fast" else "Skipped via --skip-frontend",
                     "duration_ms": 0.0,
                 }
             )
 
     # 6. Performance bundle budget, PWA manifest, SEO & AI static checks
-    checks.append(_check_bundle_budget(policy))
-    checks.append(_check_pwa_manifest())
+    checks.append(_check_bundle_budget(policy, mode=args.mode))
+    checks.append(_check_pwa_manifest(mode=args.mode))
     checks.extend(_check_seo_and_ai_static())
 
-    categories, overall, gate_status = compute_scores(checks, policy)
+    categories, overall, gate_status, summary = compute_scores(
+        checks, policy, mode=args.mode, sha_verified=sha_verified
+    )
     report = {
-        "schema_version": "1.0.0",
+        "schema_version": "1.1.0",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "release": policy["release"],
-        "git_sha": _git_sha(),
+        "git_sha": actual_sha,
         "overall_score": overall,
         "gate_status": gate_status,
+        "summary": summary,
         "duration_seconds": round(time.perf_counter() - t_start, 2),
         "categories": categories,
         "checks": checks,
@@ -491,7 +577,11 @@ def main() -> int:
     write_markdown_report(report, md_path)
     _run([sys.executable, str(ROOT / "quality" / "scripts" / "generate_dashboard.py"), str(json_path), str(html_path)])
 
-    print(f"Quality Gate: {gate_status.upper()} | Overall Score: {overall}/100 | Report: {md_path}")
+    print(
+        f"Quality Gate ({args.mode}): {gate_status.upper()} | Readiness: {summary['readiness']} | "
+        f"Score: {overall}/100 | Pass Rate: {summary['pass_rate']}% | Coverage: {summary['execution_coverage']}% | "
+        f"Report: {md_path}"
+    )
     return 1 if gate_status == "fail" else 0
 
 
