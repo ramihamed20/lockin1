@@ -23,8 +23,22 @@
  * the "needs a second tap to clear" reports.
  */
 
-import { createSpringChannel } from "./motionSpring.js";
-import { expressiveClock } from "./expressiveMotion.js";
+/** @type {{ createSpringChannel: typeof import("./motionSpring.js").createSpringChannel, expressiveClock: typeof import("./expressiveMotion.js").expressiveClock } | null} */
+let springRuntime = null;
+/** @type {Promise<void> | null} */
+let springRuntimePromise = null;
+
+function ensureSpringRuntime() {
+  if (springRuntime || springRuntimePromise) return;
+  springRuntimePromise = Promise.all([
+    import("./motionSpring.js"),
+    import("./expressiveMotion.js")
+  ])
+    .then(([{ createSpringChannel }, { expressiveClock }]) => {
+      springRuntime = { createSpringChannel, expressiveClock };
+    })
+    .catch(() => {});
+}
 
 /** Elements that can own a press state. Keep in sync with interaction.css. */
 export const INTERACTIVE_SELECTOR = [
@@ -79,6 +93,11 @@ function finishSoftPress(element, state) {
 
 function startSoftPress(element) {
   if (!(element instanceof HTMLElement) || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.hidden) return;
+  if (!springRuntime) {
+    ensureSpringRuntime();
+    return;
+  }
+  const { createSpringChannel, expressiveClock } = springRuntime;
   let state = softPresses.get(element);
   if (!state) {
     // Keep positioning/rotation separate from the tactile scale channel.
@@ -220,6 +239,7 @@ export function installInteractionRuntime() {
   if (installed) return () => undefined;
   installed = true;
   setInputKind(prefersHoverVisuals() ? "mouse" : "touch");
+  ensureSpringRuntime();
 
   const passive = { passive: true };
   const capture = { capture: true, passive: true };

@@ -8,7 +8,7 @@
 export const COMPACT_SHELL_QUERY = "(max-width: 639px), (max-height: 559px)";
 
 export const assets = {
-  login: "/assets/login-scene-new.jpg",
+  login: "/assets/login-scene-new.webp",
   mascot: "/assets/mascot-study-320.webp"
 };
 

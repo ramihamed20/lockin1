@@ -1018,3 +1018,25 @@ html.ix-hover .paper-option:hover:not(:disabled) { border: 0; background: var(--
 
 
 }
+
+@layer system {
+/* --- Paper Workspace ------------------------------------------------------- */
+
+/* Setup is a short settings sheet: a label above each choice, the choice in
+   one plain group, and Start as the capsule. The session keeps its layout;
+   its boxes lose the heavy borders and the gold glow, its facts read as one
+   segmented row, and its labels are sentence case. */
+
+/* The list's rows touch (their hairline separates them); the picked subject is
+   one row whose icon needs the same 14px from its label as a sheet row's. */
+
+/* The clock is a number: it takes the width it needs, so it can never slide
+   under the ring beside it in either direction. */
+
+/* The page range is set LTR so "6 – 12" keeps its order; it still lines up
+   with its label on the reading side. */
+
+/* The Paper checkpoint answers in the same rows as every other question:
+   filled, unframed, a round letter, colour only for the state. */
+
+}
