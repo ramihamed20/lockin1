@@ -76,14 +76,12 @@ def test_search_query_cost_does_not_grow_with_result_count() -> None:
 
 @pytest.mark.django_db
 def test_notifications_list_query_cost_is_constant() -> None:
-    from django.urls import reverse
-
     from apps.notifications.models import Notification
 
     user = create_user(with_trial=True)
     client = APIClient()
     client.force_authenticate(user)
-    url = reverse("notifications:list")
+    url = "/api/v1/notifications"
 
     def seed(start: int, stop: int) -> None:
         Notification.objects.bulk_create(
@@ -118,13 +116,22 @@ def test_notifications_list_query_cost_is_constant() -> None:
 def test_practice_slide_reorder_query_cost_is_constant() -> None:
     from apps.content.models import CatalogSubject, PracticeSet, PracticeSlide
     from apps.content.practice_sets import reorder_slides
+    from apps.education.models import AcademicProgram, StudentCohort
     from apps.files.models import ManagedFile
 
     admin = create_user(is_staff=True)
+    suffix = uuid.uuid4().hex[:8]
+    program = AcademicProgram.objects.create(
+        code=f"wave2-prog-{suffix}", name_en="Wave 2 Program", name_ar="برنامج"
+    )
+    cohort = StudentCohort.objects.create(
+        program=program, code=f"wave2-coh-{suffix}", name_en="Year 2", name_ar="السنة الثانية"
+    )
     subject = CatalogSubject.objects.create(
-        slug=f"wave2-subj-{uuid.uuid4().hex[:8]}",
-        name="Wave 2 Perf Subject",
-        name_ar="مادة الأداء",
+        cohort=cohort,
+        slug=f"wave2-subj-{suffix}",
+        material_slug=f"wave2-mat-{suffix}",
+        title="Wave 2 Perf Subject",
     )
     pset = PracticeSet.objects.create(
         subject=subject,
@@ -141,17 +148,16 @@ def test_practice_slide_reorder_query_cost_is_constant() -> None:
                 original_name=f"slide-{idx}.png",
                 content_type="image/png",
                 size_bytes=16,
-                sha256=f"{idx:064x}",
-                storage_key=f"wave2/slide-{uuid.uuid4().hex}.png",
-                status=ManagedFile.Status.READY,
+                checksum_sha256=f"{idx:064x}",
+                validation_status="ready",
+                scan_status="not_configured",
             )
             created.append(
                 PracticeSlide.objects.create(
                     practice_set=pset,
                     managed_file=mf,
                     position=idx + 1,
-                    question_label=f"Q{idx + 1}",
-                    accepted_answers=["answer"],
+                    answer="answer",
                 )
             )
         return created
