@@ -1933,7 +1933,7 @@
     "frontend/tests/student-experience.test.js": "855db32918bed8da3c3f0ca1f47cc8b33b19f9f8a1ab589c200cca2bebab93ad",
     "backend/apps/streaks/selectors.py": "1194b7d690062edd0eca236ed37ce542909714b87a535fa1dfffa3eb8c391b85",
     "frontend/src/lib/progressCalendar.js": "8a4a6b33c10fd910cdb28a767c1fbc1fdb0348b247332e67d8099d89b11536df",
-    "backend/apps/review/selectors.py": "d5ec0779f9da04506a148a9ae647fb67ad57cc6ac0532b3be0f2b5b9f8466542",
+    "backend/apps/review/selectors.py": "8afc034c1bf0d73a969017cd79eeec1aba53650ef37b38742ff5e2a23713b3a7",
     "frontend/src/api/review.js": "3412b9520e9a4aaaa507782e20b0211f6da2e95fac9ffadd0c8ec3ba15eff210",
     "frontend/src/offline/review.js": "f1d6b0d217b8ec7c3a71a6ec8c762225a6aa47624a7a3ed89a591f7bf5931146",
     "frontend/src/review/session.js": "489beac94753b3a57608d2e34ae26b6ed53fa2e732ff96619f67724abc3ad971",
