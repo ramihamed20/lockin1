@@ -55,6 +55,13 @@ server {
         proxy_send_timeout 300s;
     }
 
+    location ^~ /_internal/object-cache/ {
+        internal;
+        alias /app/media/object-cache/;
+        sendfile on;
+        tcp_nopush on;
+    }
+
     # Cap unauthenticated webhook payloads at the ingress layer (application
     # limit is 64 KiB) so oversized bodies never occupy Gunicorn workers.
     location /api/v1/billing/webhooks/ {
