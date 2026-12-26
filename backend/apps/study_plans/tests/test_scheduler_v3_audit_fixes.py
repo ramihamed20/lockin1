@@ -11,19 +11,19 @@ from apps.study_plans.scheduler_v3 import (
 )
 
 
-def test_date_override_applies_on_non_study_weekday() -> None:
-    """Explicit date_minutes overrides weekday rest days (matching availability.py)."""
-    # 2026-12-25 is Friday (weekday=4), excluded from weekdays=[0, 1, 2, 3].
+def test_weekday_rest_mask_precedence_and_active_day_override() -> None:
+    """Weekday rest mask stays authoritative; active study days honor date_minutes."""
+    # 2026-12-24 is Thu (3, active), 2026-12-25 is Fri (4, excluded).
     caps = build_horizon_capacities(
         start=date(2026, 12, 24),
         end=date(2026, 12, 26),
         weekdays=[0, 1, 2, 3],
         daily_minutes=90,
-        date_minutes={"2026-12-25": 120},
+        date_minutes={"2026-12-24": 150, "2026-12-25": 120},
     )
     by_day = {c.day.isoformat(): c.minutes for c in caps}
-    assert by_day["2026-12-24"] == 90
-    assert by_day["2026-12-25"] == 120
+    assert by_day["2026-12-24"] == 150
+    assert by_day["2026-12-25"] == 0
     assert by_day["2026-12-26"] == 0
 
 

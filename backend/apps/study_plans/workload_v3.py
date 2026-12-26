@@ -277,10 +277,10 @@ def _count_study_days(
     for offset in range(total_days):
         day = start + timedelta(days=offset)
         iso = day.isoformat()
-        if iso in date_minutes:
-            cap = int(date_minutes[iso])
-        elif day.weekday() not in weekdays:
+        if day.weekday() not in weekdays:
             cap = 0
+        elif iso in date_minutes:
+            cap = int(date_minutes[iso])
         elif str(day.weekday()) in weekly_minutes:
             cap = int(weekly_minutes[str(day.weekday())])
         else:

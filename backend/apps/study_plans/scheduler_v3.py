@@ -552,10 +552,10 @@ def build_horizon_capacities(
     for offset in range(total_days):
         day = start + timedelta(days=offset)
         iso = day.isoformat()
-        if iso in dm:
-            mins = int(dm[iso])
-        elif day.weekday() not in wd:
+        if day.weekday() not in wd:
             mins = 0
+        elif iso in dm:
+            mins = int(dm[iso])
         elif str(day.weekday()) in wm:
             mins = int(wm[str(day.weekday())])
         else:
