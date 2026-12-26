@@ -359,7 +359,8 @@ def run_ai_analysis_tick(*, batch_size: int = 15, max_seconds: float = 20.0) -> 
         status__in=(StudyPlan.Status.ACTIVE, StudyPlan.Status.RESCUE_ACTIVE),
     )
     due_profiles = list(
-        StudentLearningProfile.objects.filter(Exists(active_plans))
+        StudentLearningProfile.objects.select_related("user")
+        .filter(Exists(active_plans))
         .filter(Q(next_ai_analysis_at__lte=now) | Q(next_ai_analysis_at__isnull=True))
         .order_by(Coalesce("next_ai_analysis_at", "updated_at"), "user_id")[:batch_size]
     )
@@ -368,7 +369,7 @@ def run_ai_analysis_tick(*, batch_size: int = 15, max_seconds: float = 20.0) -> 
         if time.monotonic() - started >= max_seconds:
             break
         try:
-            user = User.objects.get(pk=prof.user_id)
+            user = prof.user
             if (
                 not is_v3_enabled_for_user(user)[0]
                 or not entitlement_decision(user=user, entitlement_code="content.premium").allowed

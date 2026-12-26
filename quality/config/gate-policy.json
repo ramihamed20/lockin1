@@ -1,0 +1,52 @@
+{
+  "version": "1.0.0",
+  "release": "0.1.7",
+  "methodology": {
+    "description": "Weighted category scoring across verified automated checks. Unavailable external checks are excluded from denominator and flagged explicitly rather than treated as passing.",
+    "weights": {
+      "security": 0.25,
+      "testing_and_api": 0.20,
+      "performance": 0.15,
+      "accessibility": 0.10,
+      "pwa": 0.10,
+      "seo": 0.10,
+      "ai_agent_readiness": 0.10
+    }
+  },
+  "blocking_gates": {
+    "build_must_pass": true,
+    "lint_must_pass": true,
+    "typecheck_must_pass": true,
+    "unit_tests_must_pass": true,
+    "security_boundaries_must_pass": true,
+    "workflow_supply_chain_must_pass": true,
+    "secret_scan_must_pass": true,
+    "high_or_critical_vulns_max": 0,
+    "openapi_new_warnings_max": 0,
+    "openapi_new_errors_max": 0
+  },
+  "warning_thresholds": {
+    "lighthouse_performance_target": 90,
+    "lighthouse_accessibility_target": 95,
+    "lighthouse_seo_target": 95,
+    "lighthouse_best_practices_target": 95,
+    "lcp_ms_target": 2500,
+    "inp_ms_target": 200,
+    "cls_target": 0.1,
+    "frontend_js_gzip_budget_bytes": 1900000,
+    "frontend_css_gzip_budget_bytes": 320000,
+    "api_p95_local_ms_target": 250
+  },
+  "baseline_ratchets": {
+    "openapi_unique_warnings_baseline": 0,
+    "openapi_unique_errors_baseline": 332,
+    "pip_audit_documented_exceptions": [
+      {
+        "id": "CVE-2026-137940",
+        "package": "pillow==13.0.0",
+        "expires": "2027-01-25",
+        "reason": "PIL.ImageMath unreachable in Lock-in/weasyprint; tracked in issue #183"
+      }
+    ]
+  }
+}

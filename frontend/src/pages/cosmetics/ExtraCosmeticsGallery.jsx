@@ -7,8 +7,8 @@ import { EXTRA_KINDS, EXTRA_PRESETS, initialExtraSelection, resolveExtra } from 
 import "./extra-cosmetics.css";
 
 const stills = {
-  boy: new URL("../../assets/study-companion/boy.png", import.meta.url).href,
-  girl: new URL("../../assets/study-companion/girl.png", import.meta.url).href
+  boy: new URL("../../assets/study-companion/boy.webp", import.meta.url).href,
+  girl: new URL("../../assets/study-companion/girl.webp", import.meta.url).href
 };
 const labels = {
   avatar: ["Avatars", "الصور الشخصية"], companion: ["Companions", "الشخصيات"],

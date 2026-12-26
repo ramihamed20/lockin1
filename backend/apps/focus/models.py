@@ -839,6 +839,11 @@ class FocusTeamInvitation(models.Model):
                 condition=~models.Q(sender=models.F("recipient")), name="focus_team_invite_not_self"
             ),
         ]
+        indexes = [
+            models.Index(
+                fields=("recipient", "status", "expires_at"), name="focus_invite_recip_stat_idx"
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.team_id}:{self.recipient_id}:{self.status}"

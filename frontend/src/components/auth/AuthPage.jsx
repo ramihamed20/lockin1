@@ -1,5 +1,5 @@
 import "../../styles/route-auth.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
 import { authApi } from "../../lib/api.js";
@@ -11,6 +11,8 @@ import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../a
 import { fieldsForSignupStep, firstInvalidField, focusAuthField, MIN_PASSWORD_LENGTH, normalizeAuthError, signupStepForField, validateAuthForm } from "../../lib/authValidation.js";
 import { authModeFromPath, getPasskeyCredential, isConditionalMediationAvailable, isPasskeySupported, normalizeOtpDigits, rememberPostAuthRoute, passkeysApi } from "../../lib/webauthn.js";
 import "./auth.css";
+
+const QrLoginModal = lazy(() => import("./QrLoginModal.jsx"));
 
 const SIGNUP_STEP_COUNT = 2;
 // The study-path screen is its own history entry, so the browser's Back (and
@@ -53,7 +55,7 @@ const FORM_FIELD_ERRORS = Object.freeze({
 
 function GoogleIcon() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19">
       <path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.4-.18-2.07H12v3.92h5.38a4.6 4.6 0 0 1-2 3.02v2.54h3.24c1.9-1.75 2.98-4.33 2.98-7.41Z" />
       <path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.62-2.36l-3.24-2.54c-.9.6-2.05.96-3.38.96-2.6 0-4.81-1.76-5.6-4.12H3.05v2.62A10 10 0 0 0 12 22Z" />
       <path fill="#FBBC05" d="M6.4 13.94A6 6 0 0 1 6.08 12c0-.67.12-1.33.32-1.94V7.44H3.05A10 10 0 0 0 2 12c0 1.64.39 3.2 1.05 4.56l3.35-2.62Z" />
@@ -64,7 +66,7 @@ function GoogleIcon() {
 
 function PasskeyIcon() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="8.5" cy="11.5" r="4" />
       <path d="M12.5 11.5h9" />
       <path d="M18.5 11.5v3" />
@@ -73,14 +75,35 @@ function PasskeyIcon() {
   );
 }
 
-function PasswordField({ id, name = undefined, label, value, onChange, autoComplete, placeholder, error, show, onToggle, t, hint = "", enterKeyHint = undefined, errorField = undefined }) {
+function QrCodeIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="3" width="7" height="7" rx="1.2" />
+      <rect x="14" y="3" width="7" height="7" rx="1.2" />
+      <rect x="3" y="14" width="7" height="7" rx="1.2" />
+      <path d="M14 14h3v3h-3z" />
+      <path d="M20 14v3" />
+      <path d="M14 20h3" />
+      <path d="M20 20h1" />
+    </svg>
+  );
+}
+
+function PasswordField({ id, name = undefined, label, labelAction = null, value, onChange, autoComplete, placeholder, error, show, onToggle, t, hint = "", enterKeyHint = undefined, errorField = undefined }) {
   const field = errorField || (id === "auth-confirm" ? "password_confirm" : "password");
   const errorId = `${id}-error`;
   const hintId = hint ? `${id}-hint` : "";
   const inputName = name || (id === "auth-confirm" ? "password_confirm" : "password");
   return (
     <div className="auth-v2-field">
-      <label htmlFor={id}>{label}</label>
+      {labelAction ? (
+        <div className="auth-v2-label-row">
+          <label htmlFor={id}>{label}</label>
+          {labelAction}
+        </div>
+      ) : (
+        <label htmlFor={id}>{label}</label>
+      )}
       <div className="auth-v2-input-shell auth-v2-password-shell">
         <input id={id} name={inputName} type={show ? "text" : "password"} value={value} onChange={onChange} autoComplete={autoComplete} autoCapitalize="none" autoCorrect="off" spellCheck="false" enterKeyHint={enterKeyHint} placeholder={placeholder} {...fieldErrorAttributes(error, field, errorId, hintId)} />
         <button className="auth-v2-password-toggle" type="button" onClick={onToggle} aria-label={show ? t("auth.hidePassword") : t("auth.showPassword")} aria-pressed={show}>
@@ -579,8 +602,10 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     setStepMotion(signupStep > shownStep ? "forward" : "back");
   }
 
+  const [qrOpen, setQrOpen] = useState(false);
+
   const heading = useMemo(() => ({
-    login: [t("auth.welcomeTitle"), t("auth.welcomeSubtitle")],
+    login: [t("auth.signInTitle"), t("auth.signInSubtitle")],
     // The code screen follows the second step but is about the account.
     signup: signupStep === 1 || verificationPending
       ? [t("auth.createTitle"), t("auth.createSubtitle")]
@@ -1072,8 +1097,10 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const busy = loading || Boolean(socialLoading) || passkeyLoading;
   const signedUp = verificationPending && (mode === "signup" || mode === "login");
   const resettingWithCode = mode === "forgot" && resetStage !== "email";
-  const socialVisible = (mode === "login" || (mode === "signup" && signupStep === 1)) && !signedUp;
-  const googleUnavailable = providers.google === false;
+  const showGoogle = providers.google !== false;
+  const showAltMethods = !signedUp && !resettingWithCode && (
+    mode === "login" || (mode === "signup" && signupStep === 1 && showGoogle)
+  );
   const signupForm = mode === "signup" && !signedUp;
   const studyPathVisible = mode === "complete" && !requiresUsername && requiresCohort;
 
@@ -1102,7 +1129,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
         autoCorrect="off"
         spellCheck="false"
         enterKeyHint={mode === "forgot" ? "send" : "next"}
-        placeholder={t("auth.emailPlaceholder")}
+        placeholder={t("auth.emailPlaceholderLockin")}
         {...fieldErrorAttributes(error, "email", "auth-email-error")}
       />
       <AccountFieldErrors error={error} field="email" id="auth-email-error" />
@@ -1146,7 +1173,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     ? (mode === "signup" && signupStep === 2 ? t("auth.creatingAccount") : t("auth.working"))
     : mode === "signup"
       ? (signupStep === 1 ? t("auth.continue") : t("auth.create"))
-      : mode === "forgot" ? t("auth.sendReset") : mode === "complete" ? t("auth.continue") : t("auth.login");
+      : mode === "forgot" ? t("auth.sendReset") : mode === "complete" ? t("auth.continue") : t("auth.signInButton");
   const submitButton = (
     <button className="auth-v2-primary" type="submit" disabled={busy} aria-busy={loading || undefined}>
       {loading && <span className="auth-v2-spinner auth-v2-spinner-light" aria-hidden="true" />}<span>{submitLabel}</span>
@@ -1157,7 +1184,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     <main className="auth-v2" dir={direction}>
       <header className="auth-v2-topbar">
         <a className="auth-v2-brand" href={locale === "en" ? "/en/home/" : "/home/"} aria-label={t("auth.aboutLockin")} {...POLICY_LINK_PROPS}>
-          <img src={assetPath("/icons/lockin-logo.svg")} alt="" width="38" height="38" />
+          <img src={assetPath("/icons/lockin-logo.svg")} alt="" width="28" height="28" />
           <div><strong>Lock-in</strong><span>{t("auth.platform")}</span></div>
         </a>
         <label className="auth-v2-language">
@@ -1197,28 +1224,6 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
             {notice && (
               <p className="form-alert error auth-v2-session-notice" role="status" dir="auto">{notice}</p>
-            )}
-
-            {socialVisible && (
-              <div className="auth-v2-social" aria-label={t("auth.or")}>
-                <button type="button" className="auth-v2-social-button" onClick={() => beginSocial("google")} disabled={busy || providers.google !== true} aria-describedby={googleUnavailable ? "auth-social-unavailable" : "auth-social-consent"}>
-                  {socialLoading === "google" ? <span className="auth-v2-spinner" /> : <GoogleIcon />}<span>{t("auth.continueGoogle")}</span>
-                </button>
-                {mode === "login" && passkeyAvailable && (
-                  <button type="button" className="auth-v2-social-button auth-v2-passkey-button" onClick={() => void beginPasskeyLogin()} disabled={busy}>
-                    {passkeyLoading ? <span className="auth-v2-spinner" /> : <PasskeyIcon />}
-                    <span>{passkeyLoading ? t("auth.passkeyWorking") : t("auth.continuePasskey")}</span>
-                  </button>
-                )}
-                {googleUnavailable ? (
-                  <p className="auth-v2-social-consent auth-v2-social-unavailable" id="auth-social-unavailable">{t("auth.googleUnavailable")}</p>
-                ) : (
-                  <p className="auth-v2-social-consent" id="auth-social-consent">
-                    {t("auth.socialConsentPrefix")} <Link to="/terms" {...POLICY_LINK_PROPS}>{t("auth.terms")}</Link> {t("auth.and")} <Link to="/privacy" {...POLICY_LINK_PROPS}>{t("auth.privacy")}</Link>{t("auth.socialConsentSuffix")}
-                  </p>
-                )}
-                <div className="auth-v2-divider"><span>{t("auth.or")}</span></div>
-              </div>
             )}
 
             {signedUp && (
@@ -1354,12 +1359,43 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
               {(mode === "login" || mode === "forgot") && emailField}
 
-              {mode === "login" && <PasswordField id="auth-password" name="password" label={t("auth.password")} value={form.password} onChange={(event) => updateForm("password", event.target.value)} autoComplete="current-password" placeholder={t("auth.passwordPlaceholder")} error={error} show={showPassword} onToggle={() => setShowPassword((current) => !current)} t={t} enterKeyHint="go" />}
+              {mode === "login" && (
+                <PasswordField
+                  id="auth-password"
+                  name="password"
+                  label={t("auth.password")}
+                  labelAction={
+                    <button
+                      type="button"
+                      className="auth-v2-forgot-link"
+                      onClick={() => changeMode("forgot")}
+                    >
+                      {t("auth.forgotPassword")}
+                    </button>
+                  }
+                  value={form.password}
+                  onChange={(event) => updateForm("password", event.target.value)}
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  error={error}
+                  show={showPassword}
+                  onToggle={() => setShowPassword((current) => !current)}
+                  t={t}
+                  enterKeyHint="go"
+                />
+              )}
 
               {mode === "login" && (
-                <div className="auth-v2-options">
-                  <label className="auth-v2-check"><input type="checkbox" name="remember_me" checked={form.remember} onChange={(event) => updateForm("remember", event.target.checked)} /><span>{t("auth.remember")}</span></label>
-                  <button type="button" onClick={() => changeMode("forgot")}>{t("auth.forgotPassword")}</button>
+                <div className="auth-v2-remember-row">
+                  <label className="auth-v2-check">
+                    <input
+                      type="checkbox"
+                      name="remember_me"
+                      checked={form.remember}
+                      onChange={(event) => updateForm("remember", event.target.checked)}
+                    />
+                    <span>{t("auth.remember")}</span>
+                  </label>
                 </div>
               )}
 
@@ -1389,24 +1425,102 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
             </form>
             )}
 
-            <div className="auth-v2-switch">
-              {mode === "login" && <p>{t("auth.noAccount")} <button type="button" onClick={() => changeMode("signup")}>{t("auth.create")}</button></p>}
-              {mode === "signup" && (signupStep === 1 || signedUp) && <p>{t("auth.hasAccount")} <button type="button" onClick={() => changeMode("login")}>{t("auth.login")}</button></p>}
-              {mode === "forgot" && <button type="button" onClick={() => changeMode("login")}><Icon name="chevron-left" size={17} />{t("auth.backToLogin")}</button>}
-              {mode === "complete" && onSignOut && <button type="button" onClick={onSignOut}>{t("auth.signOut")}</button>}
-            </div>
+            {showAltMethods && (
+              <>
+                <div className="auth-v2-divider"><span>{t("auth.or")}</span></div>
+                <div className="auth-v2-alt-methods" aria-label={t("auth.or")}>
+                  {showGoogle && (
+                    <button
+                      type="button"
+                      className="auth-v2-social-button"
+                      onClick={() => beginSocial("google")}
+                      disabled={busy || providers.google !== true}
+                      aria-describedby="auth-social-consent"
+                    >
+                      {socialLoading === "google" ? <span className="auth-v2-spinner" /> : <GoogleIcon />}
+                      <span>{t("auth.continueGoogle")}</span>
+                    </button>
+                  )}
+                  {mode === "login" && (
+                    <div className="auth-v2-alt-row">
+                      {passkeyAvailable && (
+                        <button
+                          type="button"
+                          className="auth-v2-social-button auth-v2-passkey-button"
+                          onClick={() => void beginPasskeyLogin()}
+                          disabled={busy}
+                        >
+                          {passkeyLoading ? <span className="auth-v2-spinner" /> : <PasskeyIcon />}
+                          <span>{passkeyLoading ? t("auth.passkeyWorking") : t("auth.passkeyShort")}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="auth-v2-social-button auth-v2-qr-button"
+                        onClick={() => setQrOpen(true)}
+                        disabled={busy}
+                      >
+                        <QrCodeIcon />
+                        <span>{t("auth.qrCodeShort")}</span>
+                      </button>
+                    </div>
+                  )}
+                  {showGoogle && (
+                    <p className="auth-v2-social-consent" id="auth-social-consent">
+                      {t("auth.socialConsentPrefix")} <Link to="/terms" {...POLICY_LINK_PROPS}>{t("auth.terms")}</Link> {t("auth.and")} <Link to="/privacy" {...POLICY_LINK_PROPS}>{t("auth.privacy")}</Link>{t("auth.socialConsentSuffix")}
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
 
+            <div className="auth-v2-switch">
+              {mode === "login" && (
+                <p>
+                  {t("auth.dontHaveAccount")}{" "}
+                  <button type="button" onClick={() => changeMode("signup")}>{t("auth.signUpShort")}</button>
+                </p>
+              )}
+              {mode === "signup" && (signupStep === 1 || signedUp) && (
+                <p>
+                  {t("auth.hasAccount")}{" "}
+                  <button type="button" onClick={() => changeMode("login")}>{t("auth.signInButton")}</button>
+                </p>
+              )}
+              {mode === "forgot" && (
+                <button type="button" onClick={() => changeMode("login")}>
+                  <Icon name="chevron-left" size={17} />{t("auth.backToLogin")}
+                </button>
+              )}
+              {mode === "complete" && onSignOut && (
+                <button type="button" onClick={onSignOut}>{t("auth.signOut")}</button>
+              )}
+            </div>
           </div>
         </section>
+
         <footer className="auth-v2-footer" aria-label={t("auth.aboutLockin")}>
-          <span className="auth-v2-explore">
-            <a href={locale === "en" ? "/en/home/" : "/home/"}>{t("auth.exploreLockin")}</a>
-          </span>
-          <a href="/terms" {...POLICY_LINK_PROPS}>{t("auth.terms")}</a>
-          <a href="/privacy" {...POLICY_LINK_PROPS}>{t("auth.privacy")}</a>
-          <a href="/support" {...POLICY_LINK_PROPS}>{locale === "ar" ? "الدعم" : "Support"}</a>
+          <a href={locale === "en" ? "/en/home/" : "/home/"}>{t("auth.exploreLockin")}</a>
+          <span className="auth-v2-footer-sep" aria-hidden="true">·</span>
+          <a href="/support" {...POLICY_LINK_PROPS}>{t("auth.support")}</a>
+          <span className="auth-v2-footer-sep" aria-hidden="true">·</span>
+          <a href="/terms" {...POLICY_LINK_PROPS}>{t("auth.legal")}</a>
         </footer>
       </div>
+
+      {qrOpen && (
+        <Suspense fallback={null}>
+          <QrLoginModal
+            open={qrOpen}
+            remember={form.remember}
+            onClose={() => setQrOpen(false)}
+            onAuthed={(user, options) => {
+              setQrOpen(false);
+              onAuthed(user, options);
+            }}
+          />
+        </Suspense>
+      )}
     </main>
   );
 }

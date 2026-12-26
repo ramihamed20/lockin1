@@ -252,6 +252,9 @@ class AccountSecurityEvent(models.Model):
         PASSKEY_REGISTERED = "passkey_registered", "Passkey registered"
         PASSKEY_REMOVED = "passkey_removed", "Passkey removed"
         PASSKEY_LOGIN_SUCCEEDED = "passkey_login_succeeded", "Passkey login succeeded"
+        QR_LOGIN_APPROVED = "qr_login_approved", "QR login approved"
+        QR_LOGIN_DENIED = "qr_login_denied", "QR login denied"
+        QR_LOGIN_SUCCEEDED = "qr_login_succeeded", "QR login succeeded"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="security_events")
@@ -418,6 +421,10 @@ class Friendship(models.Model):
                 name="accounts_friend_requester_in_pair",
             ),
         ]
+        indexes = [
+            models.Index(fields=("first", "status"), name="accounts_friend_first_stat_idx"),
+            models.Index(fields=("second", "status"), name="accounts_friend_sec_stat_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.first_id}:{self.second_id}:{self.status}"
@@ -515,3 +522,50 @@ class WebAuthnChallenge(models.Model):
     @property
     def is_usable(self) -> bool:
         return self.used_at is None and self.expires_at > timezone.now()
+
+
+class QrLoginChallenge(models.Model):
+    """Single-use, time-bounded cross-device QR login challenge."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        SCANNED = "scanned", "Scanned"
+        APPROVED = "approved", "Approved"
+        DENIED = "denied", "Denied"
+        EXPIRED = "expired", "Expired"
+        CONSUMED = "consumed", "Consumed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    requester_secret_hash = models.CharField(max_length=64, editable=False)
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    approved_user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="approved_qr_challenges",
+    )
+    remember_me = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+    scanned_at = models.DateTimeField(null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    requester_metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=("status", "expires_at"), name="accounts_qr_status_exp_idx"),
+            models.Index(fields=("approved_user", "created_at"), name="accounts_qr_user_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"QR login challenge {self.id} ({self.status})"

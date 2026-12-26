@@ -457,3 +457,216 @@
 .questions-category-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 @media (max-width:639px) { .questions-category-grid { grid-template-columns: 1fr; }
 }
+
+/* Extracted from styles.css (Wave 2 route-level CSS split) */
+@layer app {
+/* Questions workflow: direct quiz launch and released-result review. */
+
+/* One sheet's questions, one at a time: progress, the card, then navigation.
+   Every colour comes from the theme tokens, so each Lock-in theme restyles it. */
+.question-player {
+  width: min(100%, 760px);
+  margin-inline: auto;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.question-progress {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.question-progress-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.question-progress-meta strong {
+  color: var(--text);
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.question-progress-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-text-primary) 10%, transparent);
+}
+
+.question-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transform-origin: left center;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[dir="rtl"] .question-progress-track span {
+  transform-origin: right center;
+}
+
+.question-player-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: clamp(18px, 4vw, 28px);
+}
+
+.question-player-card h2 {
+  margin: 0;
+  font-size: clamp(1.05rem, 2.4vw, 1.3rem);
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+.question-player-card .choices {
+  margin-top: 0;
+}
+
+.question-player-card .choices button {
+  min-height: 56px;
+  padding-block: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.question-player-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.question-player-actions .btn {
+  min-height: 48px;
+}
+
+.question-player-summary {
+  justify-items: center;
+  text-align: center;
+  padding: clamp(24px, 5vw, 40px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+
+.question-player-summary h2,
+.question-player-summary p {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .question-player-actions .btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .question-progress-track span,
+  .question-xp-chip {
+    transition: none;
+    animation: none;
+  }
+}
+
+.attempt-workspace {
+  width: min(100%, 960px);
+  gap: var(--space-4);
+  margin-inline: auto;
+  padding: clamp(var(--space-4), 2.8vw, var(--space-5));
+}
+
+.attempt-workspace .question-card .card-head {
+  gap: var(--space-3);
+}
+
+.attempt-workspace .question-card h2 {
+  font-size: clamp(1.2rem, 2vw, 1.55rem);
+  line-height: 1.3;
+}
+
+.attempt-workspace .choices {
+  gap: var(--space-2);
+}
+
+.attempt-workspace .choices button {
+  min-height: 46px;
+  padding: var(--space-3);
+}
+
+.attempt-workspace .session-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.attempt-workspace .session-metrics span {
+  min-height: 50px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+}
+
+.result-question--correct .pill {
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 12%, var(--surface-3));
+}
+
+.result-question--incorrect .pill {
+  color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 12%, var(--surface-3));
+}
+
+.result-question--unanswered .pill {
+  color: var(--muted);
+}
+
+.result-explanation {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--border));
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--surface-2));
+}
+
+.result-explanation p {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.55;
+}
+
+@media (max-width: 720px) {
+
+  .attempt-workspace {
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  .attempt-workspace .session-top {
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+
+  .attempt-workspace .session-top .btn {
+    flex: 0 0 auto;
+    min-height: 42px;
+    padding-inline: var(--space-3);
+  }
+
+  .attempt-workspace .session-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .attempt-workspace .question-card .card-head > .stat-icon {
+    display: none;
+  }
+
+}
+
+}

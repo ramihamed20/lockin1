@@ -79,6 +79,7 @@ NON_PERSONAL_USER_MODEL_CLASSIFICATIONS: dict[str, str] = {
     "accounts.AccountSecurityEvent": "retained_security_audit",
     "accounts.AccountSession": "erased_on_begin_deletion",
     "accounts.OneTimeToken": "scrubbed_on_erasure",
+    "accounts.QrLoginChallenge": "erased_explicitly",
     "accounts.SocialIdentity": "erased_explicitly",
     "accounts.UserPasskey": "erased_explicitly",
     "accounts.WebAuthnChallenge": "erased_explicitly",

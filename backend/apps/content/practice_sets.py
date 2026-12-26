@@ -498,10 +498,14 @@ def ordered_slides(practice_set: PracticeSet) -> list[PracticeSlide]:
 
 
 def _renumber(practice_set: PracticeSet) -> None:
-    slides = practice_set.slides.order_by("position", "created_at", "id")
+    slides = list(practice_set.slides.order_by("position", "created_at", "id"))
+    changed: list[PracticeSlide] = []
     for index, slide in enumerate(slides, start=1):
         if slide.position != index:
-            PracticeSlide.objects.filter(id=slide.id).update(position=index)
+            slide.position = index
+            changed.append(slide)
+    if changed:
+        PracticeSlide.objects.bulk_update(changed, ["position"])
 
 
 def _unpublish_if_incomplete(practice_set: PracticeSet) -> None:
@@ -703,8 +707,14 @@ def reorder_slides(*, practice_set: PracticeSet, ordered_ids: Iterable[UUID]) ->
     current = set(practice_set.slides.values_list("id", flat=True))
     if len(wanted) != len(set(wanted)) or set(wanted) != current:
         raise PracticeError("The order must list every slide of the set exactly once.")
-    for index, slide_id in enumerate(wanted, start=1):
-        PracticeSlide.objects.filter(id=slide_id).update(position=index)
+    if wanted:
+        PracticeSlide.objects.bulk_update(
+            [
+                PracticeSlide(id=slide_id, position=index)
+                for index, slide_id in enumerate(wanted, start=1)
+            ],
+            ["position"],
+        )
 
 
 @transaction.atomic
@@ -741,8 +751,14 @@ def move_slide(*, practice_set: PracticeSet, slide: PracticeSlide, position: int
         raise PracticeError(f"Choose a position from 1 to {len(ids)}.")
     ids.remove(slide.id)
     ids.insert(position - 1, slide.id)
-    for index, slide_id in enumerate(ids, start=1):
-        PracticeSlide.objects.filter(id=slide_id).update(position=index)
+    if ids:
+        PracticeSlide.objects.bulk_update(
+            [
+                PracticeSlide(id=slide_id, position=index)
+                for index, slide_id in enumerate(ids, start=1)
+            ],
+            ["position"],
+        )
 
 
 def replace_slide_image(

@@ -1146,3 +1146,84 @@
   }
 }
 }
+
+/* Extracted from styles.css (Wave 2 route-level CSS split) */
+@layer app {
+/* Plan & access */
+
+/* Shared theme thumbnails remain available in Settings. The first-run flow
+   no longer renders character artwork, but the established preference editor
+   still needs a truthful colour-only fallback when mascot visibility is off. */
+.theme-preview-empty {
+  display: block;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 24%, var(--surface-2)), var(--surface-1));
+}
+
+.theme-preview-empty--dawn { background: linear-gradient(135deg, #f8c982, #d98790); }
+.theme-preview-empty--day { background: linear-gradient(135deg, #9fd8ed, #b6e4c4); }
+.theme-preview-empty--sunset { background: linear-gradient(135deg, #e88872, #765ca4); }
+.theme-preview-empty--night { background: linear-gradient(135deg, #293754, #735d99); }
+
+/* The live answer to "what happened to my card". Tone carries the outcome;
+   the heading and body carry it again in words, because colour alone is not
+   an answer. */
+
+/* The action keeps its own width; squeezed by a long message it broke
+   "Renew subscription" onto two lines. */
+
+/* Recharge entry, shared by the guided checkout payment stage. */
+
+.expired-access {
+  min-height: min(72vh, 720px);
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+}
+
+.subscription-facts > div,
+.moderation-metadata > div,
+.subscription-confirm,
+.subscription-offer {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-3) 70%, transparent);
+}
+
+/* Premium purchase flow --------------------------------------------------- */
+
+/* The heading keeps enough room to stay on one line; when the access summary
+   would squeeze it (iPad portrait), the summary drops onto its own row instead
+   of the title breaking into a two-line block beside it. */
+
+/* Wide enough for a plan name beside its state pill, and allowed to drop onto
+   its own header row rather than be compressed into one. */
+
+/* `anywhere` also shrinks this cell's min-content width to a single character,
+   so "Free Trial" was broken one letter per line on an iPad. `break-word`
+   keeps the longest word as the floor and still prevents overflow. */
+
+/* Clears the sticky top bar when a checkout step scrolls into view. */
+
+/* Guided checkout: choose a plan, see its price and details, then pay. */
+
+.subscription-how ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  color: var(--muted);
+}
+
+/* iPad portrait and landscape: two plan columns keep every price visible
+   without the cards stretching into wide, hard-to-scan rows. */
+
+@media (max-width: 639px) {
+
+  .welcome-preference-row,
+  .subscription-secondary-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+}

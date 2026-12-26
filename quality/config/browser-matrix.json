@@ -1,0 +1,80 @@
+{
+  "version": "1.0.0",
+  "release": "0.1.7",
+  "engines": ["chromium", "firefox", "webkit"],
+  "profiles": [
+    {
+      "id": "desktop-ltr-light",
+      "engine": "chromium",
+      "viewport": { "width": 1440, "height": 900 },
+      "dir": "ltr",
+      "locale": "en-US",
+      "colorScheme": "light",
+      "hasTouch": false
+    },
+    {
+      "id": "desktop-rtl-dark",
+      "engine": "firefox",
+      "viewport": { "width": 1440, "height": 900 },
+      "dir": "rtl",
+      "locale": "ar-LY",
+      "colorScheme": "dark",
+      "hasTouch": false
+    },
+    {
+      "id": "iphone-portrait-rtl",
+      "engine": "webkit",
+      "viewport": { "width": 390, "height": 844 },
+      "dir": "rtl",
+      "locale": "ar-LY",
+      "colorScheme": "light",
+      "hasTouch": true,
+      "isMobile": true
+    },
+    {
+      "id": "ipad-portrait-rtl",
+      "engine": "webkit",
+      "viewport": { "width": 820, "height": 1180 },
+      "dir": "rtl",
+      "locale": "ar-LY",
+      "colorScheme": "light",
+      "hasTouch": true,
+      "isMobile": true
+    },
+    {
+      "id": "ipad-landscape-ltr",
+      "engine": "webkit",
+      "viewport": { "width": 1180, "height": 820 },
+      "dir": "ltr",
+      "locale": "en-US",
+      "colorScheme": "dark",
+      "hasTouch": true,
+      "isMobile": true
+    },
+    {
+      "id": "android-mobile-slow-3g",
+      "engine": "chromium",
+      "viewport": { "width": 360, "height": 800 },
+      "dir": "rtl",
+      "locale": "ar-LY",
+      "colorScheme": "light",
+      "hasTouch": true,
+      "isMobile": true,
+      "network": "slow-3g"
+    },
+    {
+      "id": "pwa-standalone-offline",
+      "engine": "chromium",
+      "viewport": { "width": 390, "height": 844 },
+      "dir": "rtl",
+      "locale": "ar-LY",
+      "displayMode": "standalone",
+      "offline": true
+    }
+  ],
+  "physical_device_verification_required": [
+    "Physical iPad running iPadOS 15.x Safari (PDF.js worker, canvas memory limits, Apple Pencil/touch pinch-zoom, standalone PWA safe-area)",
+    "Physical iPhone running iOS 16+/17+/18+ Safari (PWA Add to Home Screen, Web Push after install, keyboard viewport resize)",
+    "Mid-range Android Chrome device (PWA install prompt, offline lease playback, low-RAM PDF scrolling)"
+  ]
+}

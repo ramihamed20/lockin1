@@ -1,9 +1,15 @@
 name: Lock-in isolated security checks
 on:
+  pull_request:
+    branches: ['main', '0.1.7']
   push:
-    branches: ['0.1.6']
+    branches: ['main', '0.1.7']
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: lockin-security-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   boundaries:
     runs-on: ubuntu-latest

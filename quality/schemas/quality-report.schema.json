@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lock-in Unified Quality Report",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "release",
+    "git_sha",
+    "overall_score",
+    "gate_status",
+    "categories",
+    "checks"
+  ],
+  "properties": {
+    "schema_version": { "type": "string" },
+    "generated_at": { "type": "string" },
+    "release": { "type": "string" },
+    "git_sha": { "type": "string" },
+    "overall_score": { "type": "number", "minimum": 0, "maximum": 100 },
+    "gate_status": { "type": "string", "enum": ["pass", "warn", "fail"] },
+    "duration_seconds": { "type": "number" },
+    "categories": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["score", "status", "passed", "failed", "warned", "skipped", "unsupported"],
+        "properties": {
+          "score": { "type": ["number", "null"] },
+          "status": { "type": "string", "enum": ["pass", "warn", "fail", "unavailable"] },
+          "passed": { "type": "integer" },
+          "failed": { "type": "integer" },
+          "warned": { "type": "integer" },
+          "skipped": { "type": "integer" },
+          "unsupported": { "type": "integer" }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "category", "name", "status", "severity", "blocking"],
+        "properties": {
+          "id": { "type": "string" },
+          "category": { "type": "string" },
+          "name": { "type": "string" },
+          "status": { "type": "string", "enum": ["pass", "fail", "warn", "skip", "unsupported"] },
+          "severity": { "type": "string", "enum": ["P0", "P1", "P2", "P3", "P4", "info"] },
+          "blocking": { "type": "boolean" },
+          "evidence": { "type": "string" },
+          "duration_ms": { "type": "number" },
+          "affected": { "type": "array", "items": { "type": "string" } },
+          "recommendation": { "type": "string" }
+        }
+      }
+    }
+  }
+}

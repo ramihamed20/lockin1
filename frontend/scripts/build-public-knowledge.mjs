@@ -84,7 +84,14 @@ function renderPage(page, lang) {
   const breadcrumb = page.crumbs?.length ? '<nav class="breadcrumbs" aria-label="' + esc(ui.breadcrumbsLabel) + '">' + crumbs.map((item) => link(item.path, item.name)).join('<span aria-hidden="true"> / </span>') + "</nav>" : "";
   const hreflang = alternates.map(([code, href]) => '<link rel="alternate" hreflang="' + code + '" href="' + href + '" />\n').join("") + '<link rel="alternate" hreflang="x-default" href="' + alternates[0][1] + '" />\n';
   const ogAlternate = LOCALES.filter((code) => code !== lang).map((code) => '<meta property="og:locale:alternate" content="' + UI[code].ogLocale + '" />\n').join("");
-  return '<!doctype html>\n<html lang="' + lang + '" dir="' + ui.dir + '">\n<head>\n<meta charset="UTF-8" />\n<meta name="viewport" content="width=device-width, initial-scale=1" />\n<meta name="theme-color" content="' + themeColor + '" />\n<title>' + esc(page.title) + '</title>\n<meta name="description" content="' + esc(page.description) + '" />\n<meta name="robots" content="index, follow, max-image-preview:large" />\n<link rel="canonical" href="' + url + '" />\n' + hreflang + '<meta property="og:locale" content="' + ui.ogLocale + '" />\n' + ogAlternate + '<meta property="og:site_name" content="Lock-in" />\n<meta property="og:type" content="website" />\n<meta property="og:url" content="' + url + '" />\n<meta property="og:title" content="' + esc(page.title) + '" />\n<meta property="og:description" content="' + esc(page.description) + '" />\n<meta property="og:image" content="' + origin + '/icons/lockin-light-512-v3.png" />\n<meta property="og:image:width" content="512" />\n<meta property="og:image:height" content="512" />\n<meta property="og:image:alt" content="' + esc(ui.logoAlt) + '" />\n<meta name="twitter:card" content="summary" />\n<meta name="twitter:title" content="' + esc(page.title) + '" />\n<meta name="twitter:description" content="' + esc(page.description) + '" />\n<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="48x48 96x96 192x192">\n<link rel="stylesheet" href="/public-search-tokens.css" />\n<link rel="stylesheet" href="/public-search.css" />\n<script type="application/ld+json">' + ld + '</script>\n</head>\n<body itemscope itemtype="https://schema.org/WebPage"><a class="skip-link" href="#content">' + esc(ui.skip) + '</a><header class="site-header"><a class="brand" href="' + localize("/home/", lang) + '" lang="en" dir="ltr">Lock-in</a>' + nav(page, lang) + '</header><main id="content">' + breadcrumb + '<header class="intro' + (page.guide ? " intro-guide" : "") + '"><p class="eyebrow">' + esc(page.eyebrow) + '</p><h1 itemprop="name">' + esc(page.heading) + '</h1>' + page.lead.map((text) => '<p class="lead">' + esc(text) + "</p>").join("") + (page.english ? '<p class="brand-line" lang="en" dir="ltr">' + esc(page.english) + "</p>" : "") + (page.guide ? "" : '<a class="primary-link" href="/index.html#/">' + esc(ui.start) + ' <span aria-hidden="true">' + ui.arrow + "</span></a>") + '</header>' + page.body + '</main>' + footer(lang) + "</body>\n</html>\n";
+  const agentDiscoveryHead =
+    '<link rel="api-catalog" href="' + origin + '/.well-known/api-catalog" />\n' +
+    '<link rel="ai-catalog" href="' + origin + '/.well-known/ai-catalog.json" />\n' +
+    '<meta name="agent:instructions" content="Use the Lock-in Search for Agents endpoint to query public documentation, academic programs, subjects, sheet titles, pricing, and help guides instead of crawling every page." />\n' +
+    '<meta name="agent:endpoint" content="' + origin + '/.well-known/search?q={query}" />\n' +
+    '<meta name="agent:method" content="GET, QUERY" />\n' +
+    '<meta name="agent:documentation" content="' + origin + '/llms.txt" />\n';
+  return '<!doctype html>\n<html lang="' + lang + '" dir="' + ui.dir + '">\n<head>\n<meta charset="UTF-8" />\n<meta name="viewport" content="width=device-width, initial-scale=1" />\n<meta name="theme-color" content="' + themeColor + '" />\n<title>' + esc(page.title) + '</title>\n<meta name="description" content="' + esc(page.description) + '" />\n<meta name="robots" content="index, follow, max-image-preview:large" />\n<link rel="canonical" href="' + url + '" />\n' + agentDiscoveryHead + hreflang + '<meta property="og:locale" content="' + ui.ogLocale + '" />\n' + ogAlternate + '<meta property="og:site_name" content="Lock-in" />\n<meta property="og:type" content="website" />\n<meta property="og:url" content="' + url + '" />\n<meta property="og:title" content="' + esc(page.title) + '" />\n<meta property="og:description" content="' + esc(page.description) + '" />\n<meta property="og:image" content="' + origin + '/icons/lockin-light-512-v3.png" />\n<meta property="og:image:width" content="512" />\n<meta property="og:image:height" content="512" />\n<meta property="og:image:alt" content="' + esc(ui.logoAlt) + '" />\n<meta name="twitter:card" content="summary" />\n<meta name="twitter:title" content="' + esc(page.title) + '" />\n<meta name="twitter:description" content="' + esc(page.description) + '" />\n<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="48x48 96x96 192x192">\n<link rel="stylesheet" href="/public-search-tokens.css" />\n<link rel="stylesheet" href="/public-search.css" />\n<script type="application/ld+json">' + ld + '</script>\n</head>\n<body itemscope itemtype="https://schema.org/WebPage"><a class="skip-link" href="#content">' + esc(ui.skip) + '</a><header class="site-header"><a class="brand" href="' + localize("/home/", lang) + '" lang="en" dir="ltr">Lock-in</a>' + nav(page, lang) + '</header><main id="content">' + breadcrumb + '<header class="intro' + (page.guide ? " intro-guide" : "") + '"><p class="eyebrow">' + esc(page.eyebrow) + '</p><h1 itemprop="name">' + esc(page.heading) + '</h1>' + page.lead.map((text) => '<p class="lead">' + esc(text) + "</p>").join("") + (page.english ? '<p class="brand-line" lang="en" dir="ltr">' + esc(page.english) + "</p>" : "") + (page.guide ? "" : '<a class="primary-link" href="/index.html#/">' + esc(ui.start) + ' <span aria-hidden="true">' + ui.arrow + "</span></a>") + '</header>' + page.body + '</main>' + footer(lang) + "</body>\n</html>\n";
 }
 // Arabic page copy. The English edition lives in public-knowledge.en.json under the same keys.
 const arabicPages = {
@@ -175,7 +182,19 @@ export function buildPublicFiles() {
         .filter((item) => item.public_indexable)
         .flatMap((item) => [item.public_route_ar, item.public_route_en])
     : [];
-  const rules = paths.map((path) => "Allow: " + path + "$").join("\n") + "\nAllow: /public-search.css$\nAllow: /public-search-tokens.css$\nAllow: /icons/\nAllow: /favicon.ico$\nAllow: /index.html$\nAllow: /sitemap.xml$\nAllow: /llms.txt$\nAllow: /llms-full.txt$\n";
+  const wellKnownDiscoveryRules = [
+    "Allow: /.well-known/api-catalog$",
+    "Allow: /.well-known/ai-catalog.json$",
+    "Allow: /.well-known/ard.json$",
+    "Allow: /.well-known/agent-skills/index.json$",
+    "Allow: /.well-known/agent-skills/",
+    "Allow: /.well-known/mcp/server-card.json$",
+    "Allow: /.well-known/mcp.json$",
+    "Allow: /.well-known/search",
+    "Allow: /auth.md$",
+    "Allow: /api/v1/public/openapi.json$",
+  ].join("\n") + "\n";
+  const rules = paths.map((path) => "Allow: " + path + "$").join("\n") + "\nAllow: /public-search.css$\nAllow: /public-search-tokens.css$\nAllow: /icons/\nAllow: /favicon.ico$\nAllow: /index.html$\nAllow: /sitemap.xml$\nAllow: /llms.txt$\nAllow: /llms-full.txt$\n" + wellKnownDiscoveryRules;
   const siteRules = [
     "/", "/en/", "/card/", "/home/", "/features/", "/pricing/", "/how-it-works/", "/dentistry/",
     "/medicine/", "/universities/", "/study-tools/", "/faq/", "/updates/", "/about/", "/founder/", "/contact/"
@@ -190,8 +209,8 @@ export function buildPublicFiles() {
     .map((route) => "Allow: " + route + "$")
     .join("\n")
     + "\nAllow: /card/\nAllow: /public-site/\n";
-  const trainingRules = trainingBots.map((bot) => "User-agent: " + bot + "\nDisallow: /\n").join("\n");
-  files.set("robots.txt", agents.map((agent) => "User-agent: " + agent + "\nDisallow: /\n" + rules + publicSiteRules).join("\n") + "\n" + trainingRules + "\nSitemap: " + origin + "/sitemap.xml\n");
+  const trainingRules = trainingBots.map((bot) => "User-agent: " + bot + "\nContent-Signal: search=no, ai-input=no, ai-train=no\nDisallow: /\n").join("\n");
+  files.set("robots.txt", agents.map((agent) => "User-agent: " + agent + "\nContent-Signal: search=yes, ai-input=yes, ai-train=no\nDisallow: /\n" + rules + publicSiteRules).join("\n") + "\n" + trainingRules + "\nSitemap: " + origin + "/sitemap.xml\n");
   const coreLinks = [
     ["Lock-in (AR)", origin + "/home/"],
     ["Lock-in (EN)", origin + "/en/home/"],

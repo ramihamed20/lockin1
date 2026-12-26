@@ -599,7 +599,7 @@ test("critical update files are revalidated while hashed assets stay immutable",
     assert.match(nginx, /location = \/service-worker\.js \{\s*expires epoch;/);
     assert.match(nginx, /location = \/manifest\.webmanifest \{[^}]*expires -1;/);
     assert.match(nginx, /location = \/index\.html \{[^}]*try_files \$uri =404;\s*expires -1;/);
-    assert.match(nginx, /location = \/ \{[^}]*try_files \/index\.html =404;\s*expires -1;/);
+    assert.match(nginx, /location = \/ \{(?:[^{}]|\{[^}]*\})*try_files \/index\.html =404;\s*expires -1;/);
     assert.match(nginx, /location \/ \{\s*try_files \$uri \$uri\/ @public_not_found;/);
     assert.match(nginx, /location \/assets\/ \{[^}]*expires max;/);
   }
