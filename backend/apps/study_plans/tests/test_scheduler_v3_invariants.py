@@ -14,7 +14,7 @@ from apps.study_plans.scheduler_v3 import (
 
 def test_scheduler_v3_invariants_across_50_randomized_scenarios() -> None:
     """Verify minute conservation, rest-day safety, deadlines, and capacity bounds."""
-    rng = random.Random(20261226)
+    rng = random.Random(20261226)  # noqa: S311 - deterministic test-only RNG
     base_day = date(2026, 12, 26)
 
     for trial in range(50):

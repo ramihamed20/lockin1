@@ -315,7 +315,7 @@ export async function mergeOfflineAnswers(userId, bundle) {
   const localAnswers = await offlineDatabase.getMany(userId, keys);
   const results = bundle.results.map((question, index) => ({
     ...question,
-    answer: localAnswers[index] || question.answer
+    answer: localAnswers[index] ?? question.answer
   }));
   return { ...bundle, results };
 }
