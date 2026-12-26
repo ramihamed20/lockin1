@@ -239,6 +239,7 @@ export function installInteractionRuntime() {
   if (installed) return () => undefined;
   installed = true;
   setInputKind(prefersHoverVisuals() ? "mouse" : "touch");
+  ensureSpringRuntime();
 
   const passive = { passive: true };
   const capture = { capture: true, passive: true };
