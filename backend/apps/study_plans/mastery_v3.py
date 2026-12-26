@@ -166,13 +166,15 @@ def compute_readiness_score(
     """Weighted 0-100 readiness score separating coverage, mastery, active study, and reviews."""
     if mastery_score is None and verified_coverage_pct <= 0:
         return None
-    eff_mastery = mastery_score if mastery_score is not None else 50.0
-    score = (
-        0.35 * max(0.0, min(100.0, verified_coverage_pct))
-        + 0.40 * max(0.0, min(100.0, eff_mastery))
-        + 0.15 * max(0.0, min(100.0, active_study_pass_rate_pct))
-        + 0.10 * max(0.0, min(100.0, review_health_pct))
-    )
+    cov = max(0.0, min(100.0, verified_coverage_pct))
+    active = max(0.0, min(100.0, active_study_pass_rate_pct))
+    review = max(0.0, min(100.0, review_health_pct))
+    if mastery_score is None:
+        # Without question/assessment evidence, readiness reflects only observed
+        # reading/active-study/review progress and never fabricates a 50% mastery bonus.
+        score = 0.35 * cov + 0.15 * active + 0.10 * review
+        return round(max(0.0, min(60.0, score)), 1)
+    score = 0.35 * cov + 0.40 * max(0.0, min(100.0, mastery_score)) + 0.15 * active + 0.10 * review
     return round(max(0.0, min(100.0, score)), 1)
 
 

@@ -281,6 +281,9 @@ MANAGED_OBJECT_CACHE_MAX_BYTES = env_int("MANAGED_OBJECT_CACHE_MAX_BYTES", 0)
 # hits. Disabled by default so Django StreamingHttpResponse remains the fallback.
 FILES_X_ACCEL_REDIRECT_ENABLED = env_bool("FILES_X_ACCEL_REDIRECT_ENABLED", False)
 FILES_X_ACCEL_INTERNAL_PREFIX = env("FILES_X_ACCEL_INTERNAL_PREFIX", "/_internal/object-cache/")
+# Spaced-repetition evolution feature flags (shadow/opt-in until owner activation).
+REVIEW_RESURFACE_DUE_HIDDEN_ENABLED = env_bool("REVIEW_RESURFACE_DUE_HIDDEN_ENABLED", False)
+REVIEW_SCHEDULER_VERSION = env("REVIEW_SCHEDULER_VERSION", "legacy_v1")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CONTENT_MAX_PDF_BYTES = env_int("CONTENT_MAX_PDF_BYTES", 50 * 1024 * 1024)

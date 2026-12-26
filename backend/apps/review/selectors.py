@@ -52,10 +52,22 @@ def planning_review_summary(
     )
 
 
+def _due_review_states() -> tuple[str, ...]:
+    from django.conf import settings
+
+    if getattr(settings, "REVIEW_RESURFACE_DUE_HIDDEN_ENABLED", False):
+        return (ReviewItem.State.ACTIVE, ReviewItem.State.HIDDEN)
+    return (ReviewItem.State.ACTIVE,)
+
+
 def due_review_count(*, user: User, now: datetime) -> int:
-    """Count usable, active personal mistakes without exposing question content."""
+    """Count usable, due personal review items without exposing question content."""
     return (
-        ReviewItem.objects.filter(user=user, state=ReviewItem.State.ACTIVE, next_review_at__lte=now)
+        ReviewItem.objects.filter(
+            user=user,
+            state__in=_due_review_states(),
+            next_review_at__lte=now,
+        )
         .exclude(options_snapshot=[])
         .exclude(correct_option_ids_snapshot=[])
         .count()
@@ -110,7 +122,11 @@ def with_answer_confidence(items: QuerySet[ReviewItem], *, user: User) -> QueryS
 def daily_review_items(*, user: User, now: datetime) -> QuerySet[ReviewItem]:
     """A bounded daily read uses the existing schedule and answer service."""
     items = (
-        ReviewItem.objects.filter(user=user, state=ReviewItem.State.ACTIVE, next_review_at__lte=now)
+        ReviewItem.objects.filter(
+            user=user,
+            state__in=_due_review_states(),
+            next_review_at__lte=now,
+        )
         .exclude(options_snapshot=[])
         .exclude(correct_option_ids_snapshot=[])
         .select_related("last_question_version")
