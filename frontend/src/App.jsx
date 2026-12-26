@@ -413,6 +413,22 @@ function App() {
     // at the sign-in screen; an anonymous first load is answered with 403 by
     // design and must stay silent. authenticatedRef is what separates the two.
     if (authenticatedRef.current) setSessionNotice(t("auth.sessionExpired"));
+    const revokedAccountId = pushAccount.current || null;
+    if (revokedAccountId) {
+      void import("./offline/profile.js")
+        .then(({ forgetOfflineUser }) => forgetOfflineUser(revokedAccountId))
+        .catch(() => undefined);
+    } else if (authenticatedRef.current) {
+      void import("./offline/sessionScope.js")
+        .then(({ currentOfflineUserId }) => {
+          const fallbackId = currentOfflineUserId();
+          if (fallbackId) {
+            return import("./offline/profile.js").then(({ forgetOfflineUser }) => forgetOfflineUser(fallbackId));
+          }
+          return undefined;
+        })
+        .catch(() => undefined);
+    }
     clearAuthenticatedUi();
     bootRetryAttemptsRef.current = 0;
     setBootError(null);
