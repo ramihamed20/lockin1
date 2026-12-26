@@ -381,6 +381,16 @@ def render_page(
             "telegram": TELEGRAM,
             "support_email": settings.PUBLIC_SITE_SUPPORT_EMAIL,
         }
+    if found and not preview:
+        from .agent_readiness import (
+            build_link_header,
+            render_page_as_markdown,
+            wants_markdown,
+        )
+
+        if wants_markdown(request):
+            return render_page_as_markdown(request, key, language, editions)
+
     response = render(request, "public_site/page.html", context, status=200 if found else 404)
     response.headers["X-Robots-Tag"] = INDEX if indexable else NOINDEX
     response.headers["Cache-Control"] = (
@@ -389,6 +399,13 @@ def render_page(
         else "public, max-age=0, must-revalidate"
     )
     response.headers["Content-Language"] = language
+    if found and not preview:
+        response.headers["Vary"] = "Accept"
+        md_url = context["markdown_url"]
+        response.headers["Link"] = build_link_header(
+            canonical_path=page_path(key, language),
+            markdown_path=md_url if isinstance(md_url, str) and md_url else None,
+        )
     return response
 
 

@@ -3,6 +3,17 @@ from django.urls import path, re_path
 from django.urls.resolvers import URLPattern
 from django.views.decorators.http import require_safe
 
+from .agent_readiness import (
+    agent_skill_doc,
+    agent_skills_index,
+    ai_catalog,
+    api_catalog,
+    auth_md,
+    mcp_endpoint,
+    mcp_server_card,
+    public_search,
+    security_txt,
+)
 from .knowledge_exports import feature_markdown, learning_markdown, llms_full, llms_index
 from .views import PUBLIC_ROUTES, canonical_redirect, public_page, sitemap, tool_page, tool_redirect
 
@@ -26,6 +37,20 @@ urlpatterns: list[URLPattern] = [
     path("sitemap.xml", sitemap),
     path("llms-full.txt", llms_full),
     path("llms.txt", llms_index),
+    path(".well-known/security.txt", security_txt, name="security-txt"),
+    path(".well-known/api-catalog", api_catalog, name="api-catalog"),
+    path(".well-known/agent-skills/index.json", agent_skills_index, name="agent-skills-index"),
+    path(
+        ".well-known/agent-skills/lockin-public-knowledge/SKILL.md",
+        agent_skill_doc,
+        name="agent-skill-doc",
+    ),
+    path(".well-known/mcp/server-card.json", mcp_server_card, name="mcp-server-card"),
+    path(".well-known/ai-catalog.json", ai_catalog, name="ai-catalog"),
+    path(".well-known/auth.md", auth_md, name="well-known-auth-md"),
+    path("auth.md", auth_md, name="auth-md"),
+    path("mcp", mcp_endpoint, name="mcp-endpoint"),
+    path("api/v1/public/search", public_search, name="public-search"),
 ]
 
 keys = "|".join(
