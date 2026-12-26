@@ -277,6 +277,10 @@ STORAGES = storages_setting(
 # turns it on.
 MANAGED_OBJECT_CACHE_DIR = env("MANAGED_OBJECT_CACHE_DIR", str(MEDIA_ROOT / "object-cache"))
 MANAGED_OBJECT_CACHE_MAX_BYTES = env_int("MANAGED_OBJECT_CACHE_MAX_BYTES", 0)
+# Feature-flagged Nginx X-Accel-Redirect offload for verified local object_cache
+# hits. Disabled by default so Django StreamingHttpResponse remains the fallback.
+FILES_X_ACCEL_REDIRECT_ENABLED = env_bool("FILES_X_ACCEL_REDIRECT_ENABLED", False)
+FILES_X_ACCEL_INTERNAL_PREFIX = env("FILES_X_ACCEL_INTERNAL_PREFIX", "/_internal/object-cache/")
 # Spaced-repetition evolution feature flags (shadow/opt-in until owner activation).
 REVIEW_RESURFACE_DUE_HIDDEN_ENABLED = env_bool("REVIEW_RESURFACE_DUE_HIDDEN_ENABLED", False)
 REVIEW_SCHEDULER_VERSION = env("REVIEW_SCHEDULER_VERSION", "legacy_v1")

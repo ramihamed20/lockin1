@@ -104,6 +104,7 @@ JOBS = (
         "LOCKIN_EXPIRY_INTERVAL_SECONDS",
         60,
         _no_options,
+        lease_seconds=180,
     ),
     JobSpec(
         "biweekly_reports",
@@ -111,6 +112,7 @@ JOBS = (
         "BIWEEKLY_REPORT_INTERVAL_SECONDS",
         3600,
         _no_options,
+        lease_seconds=900,
     ),
     JobSpec(
         "notification_campaigns",
@@ -118,6 +120,7 @@ JOBS = (
         "NOTIFICATION_SCHEDULER_INTERVAL_SECONDS",
         60,
         _no_options,
+        lease_seconds=600,
     ),
     JobSpec(
         "study_reminders",
@@ -125,14 +128,23 @@ JOBS = (
         "STUDY_REMINDER_INTERVAL_SECONDS",
         60,
         _no_options,
+        lease_seconds=300,
     ),
-    JobSpec("web_push_delivery", "dispatch_web_push", "WEB_PUSH_INTERVAL_SECONDS", 60, _no_options),
+    JobSpec(
+        "web_push_delivery",
+        "dispatch_web_push",
+        "WEB_PUSH_INTERVAL_SECONDS",
+        60,
+        _no_options,
+        lease_seconds=300,
+    ),
     JobSpec(
         "subscription_lifecycle",
         "process_subscription_lifecycle",
         "SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS",
         900,
         _no_options,
+        lease_seconds=600,
     ),
     JobSpec(
         "operational_cleanup",
@@ -140,6 +152,7 @@ JOBS = (
         "OPERATIONAL_CLEANUP_INTERVAL_SECONDS",
         3600,
         _no_options,
+        lease_seconds=900,
     ),
     JobSpec(
         "commerce_reconciliation",
@@ -147,6 +160,7 @@ JOBS = (
         "COMMERCE_RECONCILIATION_INTERVAL_SECONDS",
         21600,
         _no_options,
+        lease_seconds=900,
     ),
     JobSpec(
         "analytics_projection",
@@ -154,6 +168,7 @@ JOBS = (
         "ANALYTICS_REBUILD_INTERVAL_SECONDS",
         86400,
         _yesterday_options,
+        lease_seconds=1200,
     ),
     JobSpec(
         "motivation_projection",
@@ -161,6 +176,7 @@ JOBS = (
         "MOTIVATION_REBUILD_INTERVAL_SECONDS",
         86400,
         _motivation_window_options,
+        lease_seconds=1200,
     ),
     JobSpec(
         "study_plan_replan_tick",
@@ -236,6 +252,8 @@ class Command(BaseCommand):
             if not run_once:
                 close_old_connections()
             for job in JOBS:
+                if stopped.is_set():
+                    break
                 if only_codes and job.code not in only_codes:
                     continue
                 if job.code == "written_exams" and not settings.WRITTEN_EXAMS_ENABLED:

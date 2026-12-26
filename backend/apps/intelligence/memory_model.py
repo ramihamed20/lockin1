@@ -242,9 +242,7 @@ def compute_concept_state(
 
     stability_proxy = max(1.0, float(review_interval_days))
     retrievability = round(fsrs5_retrievability(days_since_last, stability_proxy), 4)
-    effective_retention = (
-        round(composite * retrievability, 4) if composite is not None else None
-    )
+    effective_retention = round(composite * retrievability, 4) if composite is not None else None
 
     return ComputedConceptState(
         scores=scores,
