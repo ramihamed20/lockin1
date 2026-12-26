@@ -5,11 +5,12 @@ from __future__ import annotations
 from contextlib import suppress
 from datetime import timedelta
 
-from apps.motivation_integrations.events import WrittenAttemptGraded
 from django.db import transaction
 from django.utils import timezone
-from platform_core.events.dispatcher import publish_after_commit
 
+from platform_core.events import publish_after_commit
+
+from .events import WrittenAttemptGraded
 from .models import WrittenAttempt
 from .written_grading import ProviderUnavailable, classify, score
 
