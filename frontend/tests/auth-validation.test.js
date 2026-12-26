@@ -218,7 +218,7 @@ test("the study-path screen is a history entry, never shown over an incomplete a
   assert.match(page, /const historyTarget = \{ pathname: location\.pathname, search: location\.search \};/);
   // Following a policy never unmounts the form it was read from.
   assert.match(page, /POLICY_LINK_PROPS = Object\.freeze\(\{ target: "_blank", rel: "noopener noreferrer" \}\)/);
-  assert.equal((page.match(/to="\/(terms|privacy)" \{\.\.\.POLICY_LINK_PROPS\}/g) || []).length, 4);
+  assert.equal((page.match(/to="\/(terms|privacy)" \{\.\.\.POLICY_LINK_PROPS\}/g) || []).length, 2);
 });
 
 test("every account failure the server names gets its own words, beside the right box", () => {

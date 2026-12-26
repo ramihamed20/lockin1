@@ -23,6 +23,7 @@ import { normalizeAuthError } from "../lib/authValidation.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import PaymentHistory from "../components/settings/PaymentHistory.jsx";
 import { SETTINGS_SECTIONS, resolveSettingsSection, searchSettingsSections } from "../lib/settingsNavigation.js";
+import { LinkDeviceCard } from "../components/account/LinkDeviceCard.jsx";
 import { PasskeyManager } from "../components/account/PasskeyManager.jsx";
 import { SessionList } from "../components/account/SessionList.jsx";
 import { SubscriptionStatus } from "../components/subscription/SubscriptionStatus.jsx";
@@ -71,6 +72,7 @@ export default function Settings({
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
+  const [sessionsRefreshKey, setSessionsRefreshKey] = useState(0);
   const { status: updateStatus } = usePwaUpdates();
   const searchParameters = new URLSearchParams(location.search);
   const requestedSection = searchParameters.get("section") || "";
@@ -271,8 +273,9 @@ export default function Settings({
           </section>}
 
           {activeSection === "devices" && <section className="settings-v2-section" id="settings-devices" aria-labelledby="settings-devices-heading">
+            <LinkDeviceCard onDeviceLinked={() => setSessionsRefreshKey((k) => k + 1)} />
             <PasskeyManager />
-            <SessionList key={user?.id} onCurrentSessionRevoked={onSignedOut} />
+            <SessionList key={user?.id} refreshKey={sessionsRefreshKey} onCurrentSessionRevoked={onSignedOut} />
           </section>}
 
           {activeSection === "billing" && <section className="settings-v2-section" id="settings-billing" aria-labelledby="settings-billing-heading">

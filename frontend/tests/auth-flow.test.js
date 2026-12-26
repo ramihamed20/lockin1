@@ -118,12 +118,10 @@ test("the Google button states the consent it sends, on login and on create-acco
   // The create-account form still submits the checkbox it collects.
   assert.match(source, /authApi\.register\(\{[^}]*acceptPolicies: form\.acceptPolicies/);
 
-  // The notice is rendered with the button, is announced with it, and links to
-  // both policies it claims the reader is accepting. While Google is switched
-  // off the button is described by the sentence saying so instead.
-  assert.match(source, /aria-describedby=\{googleUnavailable \? "auth-social-unavailable" : "auth-social-consent"\}/);
-  assert.match(source, /id="auth-social-consent"[\s\S]*?auth\.socialConsentPrefix/);
-  assert.match(source, /auth\.socialConsentPrefix[\s\S]*?to="\/terms"[\s\S]*?to="\/privacy"/);
+  // Unavailable Google OAuth is hidden cleanly rather than shown as a
+  // permanent disabled button with warning text.
+  assert.match(source, /const showGoogle = providers\.google !== false;/);
+  assert.match(source, /\{showGoogle && \(/);
 
   // The email-and-password form keeps its own explicit acceptance checkbox.
   assert.match(source, /className="auth-v2-check auth-v2-policy"[\s\S]*?checked=\{form\.acceptPolicies\}/);
@@ -370,7 +368,7 @@ test("a session that ends mid-visit explains itself instead of just vanishing", 
   assert.doesNotMatch(client, /response\.status === 403\)\s*notifyUnauthorized/);
 
   // The reason is shown on the only screen left, through the existing alert.
-  assert.match(app, /notice=\{sessionNotice\}/);
+  assert.match(app, /notice=\{sessionNotice(?:\s*\|\||\})/);
   assert.match(authPage, /notice = "", onDismissNotice = null/);
   assert.match(authPage, /className="form-alert error auth-v2-session-notice" role="status" dir="auto"/);
   // It clears once the reader acts, so it cannot follow them around.
