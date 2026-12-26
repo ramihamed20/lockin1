@@ -1,0 +1,136 @@
+{
+  "captured_at": "2026-12-26T01:53:00Z",
+  "release": "0.1.7",
+  "git_commit": "6d96310",
+  "repository": {
+    "working_tree_size_mb": 89,
+    "git_pack_size_mib": 50.75,
+    "backend_apps_count": 44,
+    "workflows_count": 18
+  },
+  "dependencies": {
+    "backend_direct_runtime": 16,
+    "backend_direct_dev": 9,
+    "frontend_direct_runtime": 10,
+    "frontend_direct_dev": 16,
+    "frontend_audit_total_prod": 37
+  },
+  "frontend_bundle": {
+    "total_dist_bytes": 13846462,
+    "js_file_count": 241,
+    "js_raw_bytes": 5760069,
+    "js_gzip_bytes": 1788527,
+    "css_file_count": 61,
+    "css_raw_bytes": 1502354,
+    "css_gzip_bytes": 289625,
+    "largest_js_asset": { "file": "assets/pdf.worker.min-DxxsGxwF.mjs", "bytes": 1317824 },
+    "largest_css_asset": { "file": "assets/index-5LfqywRt.css", "bytes": 264303 }
+  },
+  "tests_baseline": {
+    "frontend_unit_passed": 1110,
+    "frontend_unit_failed": 0,
+    "frontend_unit_duration_ms": 14168,
+    "backend_pytest_collected_core": 2086,
+    "backend_public_site_passed": 20,
+    "backend_public_site_failed": 0,
+    "security_admission_passed": 7,
+    "security_local_gate_passed": 4,
+    "security_delivery_passed": 2,
+    "security_delivery_failed": 1,
+    "security_delivery_failure_reason": "27 unpinned GitHub Actions references, 9 missing persist-credentials: false, 1 top-level contents: write"
+  },
+  "static_analysis_baseline": {
+    "backend_ruff": "pass",
+    "backend_mypy_strict": "pass (825 files)",
+    "frontend_eslint_zero_warnings": "pass",
+    "frontend_tsc": "pass",
+    "pip_audit": "pass (with documented temporary exception CVE-2026-137940 pillow==13.0.0 expiring 2027-01-25)",
+    "pnpm_audit_high": "pass (0 high/critical vulnerabilities)"
+  },
+  "openapi_schema_baseline": {
+    "unique_warnings": 34,
+    "total_warnings": 34,
+    "unique_errors": 332,
+    "total_errors": 1515
+  },
+  "api_latency_and_queries_local_pg18": [
+    { "route": "/home/", "status": 200, "ms": 1102.65, "queries": 3, "note": "cold first request" },
+    { "route": "/en/home/", "status": 200, "ms": 6.54, "queries": 2 },
+    { "route": "/pricing/", "status": 200, "ms": 35.15, "queries": 6 },
+    { "route": "/universities/", "status": 200, "ms": 12.97, "queries": 3 },
+    { "route": "/llms.txt", "status": 200, "ms": 39.34, "queries": 2 },
+    { "route": "/llms-full.txt", "status": 200, "ms": 38.29, "queries": 2 },
+    { "route": "/api/v1/health/live", "status": 200, "ms": 0.88, "queries": 0 },
+    { "route": "/api/v1/health/ready", "status": 200, "ms": 1.76, "queries": 1 },
+    { "route": "/api/v1/auth/session", "status": 403, "ms": 3.77, "queries": 0 }
+  ],
+  "external_audits_baseline": {
+    "mdn_http_observatory": {
+      "status": "measured",
+      "grade": "A+",
+      "score": 140,
+      "tests_passed": 12,
+      "tests_failed": 0,
+      "scanned_at": "2026-12-26T01:55:31Z"
+    },
+    "hsts_preload": {
+      "status": "measured",
+      "preload_status": "unknown",
+      "header": "max-age=31536000"
+    },
+    "dns_and_tls": {
+      "status": "measured",
+      "ipv4": ["172.67.196.122", "104.21.36.157"],
+      "ipv6": ["2606:4700:3030::6815:249d", "2606:4700:3031::ac43:c47a"],
+      "tls_version": "TLSv1.3",
+      "cipher": "TLS_AES_256_GCM_SHA384",
+      "cert_issuer": "Google Trust Services WE1",
+      "cert_expires": "2027-01-28T16:29:16Z",
+      "spf": "present (v=spf1 include:_spf.mx.cloudflare.net ~all)",
+      "dmarc": "missing",
+      "caa": "missing",
+      "dnssec_ds": "missing",
+      "mta_sts": "missing",
+      "tls_rpt": "missing",
+      "dns_aid": "missing",
+      "security_txt": "404"
+    },
+    "isitagentready": {
+      "status": "measured",
+      "level": 2,
+      "level_name": "Bot-Aware",
+      "passed": ["robotsTxt", "sitemap", "robotsTxtAiRules", "contentSignals"],
+      "failed": [
+        "linkHeaders",
+        "dnsAid",
+        "markdownNegotiation",
+        "searchForAgents",
+        "apiCatalog",
+        "oauthDiscovery",
+        "oauthProtectedResource",
+        "authMd",
+        "mcpServerCard",
+        "a2aAgentCard",
+        "agentSkills",
+        "webMcp",
+        "ard",
+        "personalAgentProtocol"
+      ]
+    },
+    "pagespeed_insights": {
+      "status": "unavailable",
+      "reason": "HTTP 429 unauthenticated shared quota exceeded; requires PAGESPEED_API_KEY in CI"
+    },
+    "w3c_html_validator": {
+      "status": "unavailable",
+      "reason": "validator.w3.org returned upstream maintenance status (2026-12-22 incident)"
+    }
+  },
+  "ci_execution_baseline": {
+    "main_ci_workflow": ".github/workflows/ci.yml",
+    "recent_passing_run_duration_seconds": 622,
+    "recent_passing_run_id": 51855573738,
+    "secret_scan_duration_seconds": 37,
+    "public_search_diagnostic_duration_seconds": 29
+  }
+}

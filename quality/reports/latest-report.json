@@ -1,0 +1,216 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-26T02:08:42.036832+00:00",
+  "release": "0.1.7",
+  "git_sha": "6d96310",
+  "overall_score": 100.0,
+  "gate_status": "pass",
+  "duration_seconds": 98.26,
+  "categories": {
+    "security": {
+      "score": 100.0,
+      "status": "pass",
+      "passed": 5,
+      "failed": 0,
+      "warned": 0,
+      "skipped": 0,
+      "unsupported": 0
+    },
+    "testing_and_api": {
+      "score": 100.0,
+      "status": "pass",
+      "passed": 4,
+      "failed": 0,
+      "warned": 0,
+      "skipped": 0,
+      "unsupported": 0
+    },
+    "performance": {
+      "score": 100.0,
+      "status": "pass",
+      "passed": 1,
+      "failed": 0,
+      "warned": 0,
+      "skipped": 0,
+      "unsupported": 0
+    },
+    "accessibility": {
+      "score": 100.0,
+      "status": "pass",
+      "passed": 1,
+      "failed": 0,
+      "warned": 0,
+      "skipped": 0,
+      "unsupported": 0
+    },
+    "pwa": {
+      "score": 100.0,
+      "status": "pass",
+      "passed": 1,
+      "failed": 0,
+      "warned": 0,
+      "skipped": 0,
+      "unsupported": 0
+    },
+    "seo": {
+      "score": 100.0,
+      "status": "pass",
+      "passed": 1,
+      "failed": 0,
+      "warned": 0,
+      "skipped": 0,
+      "unsupported": 0
+    },
+    "ai_agent_readiness": {
+      "score": 100.0,
+      "status": "pass",
+      "passed": 1,
+      "failed": 0,
+      "warned": 0,
+      "skipped": 0,
+      "unsupported": 0
+    }
+  },
+  "checks": [
+    {
+      "id": "sec-workflow-supply-chain",
+      "category": "security",
+      "name": "GitHub Actions SHA pinning & least-privilege permissions",
+      "status": "pass",
+      "severity": "P0",
+      "blocking": true,
+      "evidence": "OK",
+      "duration_ms": 530.6293720000212
+    },
+    {
+      "id": "sec-admission-policy",
+      "category": "security",
+      "name": "Private security admission policy",
+      "status": "pass",
+      "severity": "P1",
+      "blocking": true,
+      "evidence": "OK",
+      "duration_ms": 148.76177199994345
+    },
+    {
+      "id": "sec-local-gate",
+      "category": "security",
+      "name": "Security local gate checks",
+      "status": "pass",
+      "severity": "P1",
+      "blocking": true,
+      "evidence": "OK",
+      "duration_ms": 217.3744550000265
+    },
+    {
+      "id": "be-ruff-lint",
+      "category": "testing_and_api",
+      "name": "Backend Ruff lint (including flake8-bandit S rules)",
+      "status": "pass",
+      "severity": "P2",
+      "blocking": true,
+      "evidence": "All checks passed!",
+      "duration_ms": 83.86736700003894
+    },
+    {
+      "id": "be-django-check",
+      "category": "testing_and_api",
+      "name": "Django system check",
+      "status": "pass",
+      "severity": "P1",
+      "blocking": true,
+      "evidence": "System check identified no issues (0 silenced).",
+      "duration_ms": 2962.052063000101
+    },
+    {
+      "id": "api-openapi-ratchet",
+      "category": "testing_and_api",
+      "name": "OpenAPI schema regression ratchet (drf-spectacular)",
+      "status": "pass",
+      "severity": "P1",
+      "blocking": true,
+      "evidence": "{   \"returncode\": 0,   \"unique_warnings\": 34,   \"unique_errors\": 332,   \"baseline_max_warnings\": 34,   \"baseline_max_errors\": 332,   \"passed\": true }",
+      "duration_ms": 9830.9296489997
+    },
+    {
+      "id": "sec-ai-pytest-regression",
+      "category": "security",
+      "name": "Backend security boundaries, public_site & AI Agent Readiness pytest",
+      "status": "pass",
+      "severity": "P0",
+      "blocking": true,
+      "evidence": "36 passed in 8.25s",
+      "duration_ms": 11275.864058000025
+    },
+    {
+      "id": "fe-eslint-a11y",
+      "category": "accessibility",
+      "name": "Frontend ESLint + jsx-a11y (zero warnings)",
+      "status": "pass",
+      "severity": "P2",
+      "blocking": true,
+      "evidence": "0 errors, 0 warnings",
+      "duration_ms": 23710.366314999646
+    },
+    {
+      "id": "fe-typecheck",
+      "category": "testing_and_api",
+      "name": "Frontend TypeScript checks",
+      "status": "pass",
+      "severity": "P1",
+      "blocking": true,
+      "evidence": "tsc passed",
+      "duration_ms": 47600.7103830002
+    },
+    {
+      "id": "sec-pnpm-audit",
+      "category": "security",
+      "name": "Frontend dependency audit (high/critical)",
+      "status": "pass",
+      "severity": "P0",
+      "blocking": true,
+      "evidence": "Dependency audit passed at --audit-level=high.",
+      "duration_ms": 1575.8553299997402
+    },
+    {
+      "id": "perf-bundle-budget",
+      "category": "performance",
+      "name": "Frontend JS/CSS gzip bundle budget",
+      "status": "pass",
+      "severity": "P2",
+      "blocking": false,
+      "evidence": "JS gzip=1,788,527 B (budget 1,900,000 B), CSS gzip=289,625 B (budget 320,000 B)",
+      "duration_ms": 320.3268620000017
+    },
+    {
+      "id": "pwa-manifest-sw",
+      "category": "pwa",
+      "name": "PWA Web App Manifest & Service Worker build check",
+      "status": "pass",
+      "severity": "P2",
+      "blocking": false,
+      "evidence": "name='Lock-in Study Workspace', display='standalone', icons=3, maskable=True, sw_exists=True",
+      "duration_ms": 0.3274569999121013
+    },
+    {
+      "id": "seo-public-files",
+      "category": "seo",
+      "name": "Public SEO & discovery files present (robots.txt, sitemap.xml, llms.txt)",
+      "status": "pass",
+      "severity": "P2",
+      "blocking": true,
+      "evidence": "robots.txt=True, sitemap.xml=True, llms.txt=True",
+      "duration_ms": 0.09648000013839919
+    },
+    {
+      "id": "ai-agent-readiness-artifacts",
+      "category": "ai_agent_readiness",
+      "name": "AI Agent Readiness endpoints & CSP-safe WebMCP present",
+      "status": "pass",
+      "severity": "P2",
+      "blocking": true,
+      "evidence": "agent_readiness.py=True, webmcp.js=True",
+      "duration_ms": 0.07333500025197282
+    }
+  ]
+}

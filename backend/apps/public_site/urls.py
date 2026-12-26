@@ -3,7 +3,7 @@ from django.urls import path, re_path
 from django.urls.resolvers import URLPattern
 from django.views.decorators.http import require_safe
 
-from .agent_discovery import ai_catalog, api_catalog, auth_md
+from .agent_discovery import ai_catalog, api_catalog, auth_md, security_txt
 from .agent_headers import apply_discovery_link_headers, ensure_vary_accept, wants_markdown
 from .agent_search import agent_search
 from .agent_skills import agent_skill_document, agent_skills_index
@@ -45,6 +45,7 @@ urlpatterns: list[URLPattern] = [
     path("llms.txt", llms_index),
     path("auth.md", auth_md, name="agent-auth-md"),
     path("mcp", mcp_endpoint, name="mcp-endpoint"),
+    path(".well-known/security.txt", security_txt, name="well-known-security-txt"),
     path(".well-known/api-catalog", api_catalog, name="well-known-api-catalog"),
     path(".well-known/ai-catalog.json", ai_catalog, name="well-known-ai-catalog"),
     path(".well-known/ard.json", ai_catalog, name="well-known-ard"),

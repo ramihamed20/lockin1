@@ -10,9 +10,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 from django.urls import path
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_safe
 from drf_spectacular.generators import SchemaGenerator
 
 from apps.accounts.policy_views import PolicyMetadataView
@@ -446,3 +447,26 @@ def auth_md(request: HttpRequest) -> HttpResponse:
     apply_public_discovery_cors(response)
     apply_discovery_link_headers(response)
     return response
+
+
+@require_safe
+def security_txt(request: HttpRequest) -> HttpResponse:
+    """Serve RFC 9116 security disclosure file."""
+    support_email = getattr(settings, "PUBLIC_SITE_SUPPORT_EMAIL", "") or "support@lockin.ly"
+    lines = [
+        f"Contact: mailto:{support_email}",
+        f"Contact: {ORIGIN}/contact/",
+        "Expires: 2027-12-31T23:59:59.000Z",
+        "Preferred-Languages: ar, en",
+        f"Canonical: {ORIGIN}/.well-known/security.txt",
+        f"Policy: {ORIGIN}/help/account-security/",
+    ]
+    response = HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")
+    response.headers["X-Robots-Tag"] = "noindex, follow" if is_indexable_host(request) else NOINDEX
+    response.headers["Cache-Control"] = (
+        "public, max-age=3600, must-revalidate"
+        if is_indexable_host(request)
+        else "private, no-store"
+    )
+    return response
+
