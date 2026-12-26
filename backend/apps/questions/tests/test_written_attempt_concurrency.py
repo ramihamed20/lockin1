@@ -150,9 +150,7 @@ def test_suspended_user_transitions_to_review_without_calling_ai_provider() -> N
 
 def test_grade_pending_handles_provider_unavailable_without_crashing() -> None:
     attempt = _make_processing_attempt(email="provider-down@example.com")
-    with patch(
-        "apps.questions.written_attempt_worker.classify", side_effect=ProviderUnavailable()
-    ):
+    with patch("apps.questions.written_attempt_worker.classify", side_effect=ProviderUnavailable()):
         graded = grade_pending_written_attempts(limit=5, min_age_seconds=0)
         assert graded == 0
 
