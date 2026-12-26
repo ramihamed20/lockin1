@@ -311,9 +311,11 @@ export async function answerQuestionOffline(userId, sheetId, source, questionId,
 }
 
 export async function mergeOfflineAnswers(userId, bundle) {
-  const results = await Promise.all(bundle.results.map(async (question) => {
-    const local = await offlineDatabase.get(userId, `answer:${question.id}`);
-    return { ...question, answer: local || question.answer };
+  const keys = bundle.results.map((question) => `answer:${question.id}`);
+  const localAnswers = await offlineDatabase.getMany(userId, keys);
+  const results = bundle.results.map((question, index) => ({
+    ...question,
+    answer: localAnswers[index] ?? question.answer
   }));
   return { ...bundle, results };
 }
