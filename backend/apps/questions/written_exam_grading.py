@@ -66,7 +66,7 @@ def local_grade(question: dict[str, Any], responses: list[str]) -> dict[str, Any
                             for phrase in rubric[index]["phrases"]
                         ),
                         key=lambda match: match[0],
-                        default=(0, 0),
+                        default=(0, []),
                     )
                     if quality:
                         choices.append((quality, index, fixes))
