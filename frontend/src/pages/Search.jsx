@@ -31,11 +31,23 @@ export default function Search() {
   }, [query]);
 
   const normalizedDraft = draft.trim();
+  const [debouncedDraft, setDebouncedDraft] = useState(normalizedDraft);
+
+  useEffect(() => {
+    if (!normalizedDraft) {
+      setDebouncedDraft("");
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setDebouncedDraft(normalizedDraft), 250);
+    return () => window.clearTimeout(timer);
+  }, [normalizedDraft]);
+
   const results = useAsyncData(
-    () => normalizedDraft
-      ? discoveryApi.search({ query: normalizedDraft, limit: 24 })
+    (signal) => debouncedDraft
+      ? discoveryApi.search({ query: debouncedDraft, limit: 24, signal })
       : Promise.resolve({ count: 0, next: null, previous: null, results: [] }),
-    [normalizedDraft]
+    [debouncedDraft],
+    { keepPreviousData: true }
   );
 
   function submitSearch(event) {
