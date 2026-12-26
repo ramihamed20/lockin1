@@ -49,7 +49,7 @@ jobs:
       - name: Run Quality Gate unit tests
         run: python3 -m unittest quality/scripts/test_quality_gate.py
       - name: Run Fast Unified Quality Gate
-        run: python3 quality/scripts/run_quality_gate.py --mode fast --skip-pytest --expected-sha "${{ github.event.pull_request.head.sha || github.sha }}"
+        run: python3 quality/scripts/run_quality_gate.py --mode fast --skip-pytest --expected-sha "${{ github.sha }}"
       - name: Publish Step Summary
         if: always()
         run: |
