@@ -297,22 +297,59 @@ class WalletOperationView(WalletPrivateView):
 
 
 class WalletPilotView(WalletPrivateView):
+    DEFAULT_PAGE_SIZE = 50
+    MAX_PAGE_SIZE = 100
+
     def get(self, request: Request) -> Response:
+        from platform_core.api.pagination import paginate_queryset, parse_limit_offset
+
         user = _user(request)
         account = _account(user)
+        entries_limit, entries_offset = parse_limit_offset(
+            request,
+            default_limit=self.DEFAULT_PAGE_SIZE,
+            max_limit=self.MAX_PAGE_SIZE,
+            limit_param="entries_limit" if "entries_limit" in request.query_params else "limit",
+            offset_param="entries_offset" if "entries_offset" in request.query_params else "offset",
+        )
+        topups_limit, topups_offset = parse_limit_offset(
+            request,
+            default_limit=self.DEFAULT_PAGE_SIZE,
+            max_limit=self.MAX_PAGE_SIZE,
+            limit_param="topups_limit" if "topups_limit" in request.query_params else "limit",
+            offset_param="topups_offset" if "topups_offset" in request.query_params else "offset",
+        )
         # Read top-up state before balance so a committed credit can never be
         # returned alongside a wallet balance read before that credit posted.
-        topups = (
-            list(TransferTopup.objects.filter(account=account).order_by("-created_at", "-id")[:50])
-            if account
-            else []
-        )
+        if account:
+            topups, topups_pagination = paginate_queryset(
+                TransferTopup.objects.filter(account=account).order_by("-created_at", "-id"),
+                limit=topups_limit,
+                offset=topups_offset,
+            )
+        else:
+            topups = []
+            topups_pagination = {
+                "limit": topups_limit,
+                "offset": topups_offset,
+                "has_more": False,
+                "next_offset": None,
+            }
         wallet = Wallet.objects.filter(account=account).first() if account else None
-        entries = (
-            WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id")[:50]
-            if wallet
-            else []
-        )
+        if wallet:
+            entries, entries_pagination = paginate_queryset(
+                WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id"),
+                limit=entries_limit,
+                offset=entries_offset,
+            )
+        else:
+            entries = []
+            entries_pagination = {
+                "limit": entries_limit,
+                "offset": entries_offset,
+                "has_more": False,
+                "next_offset": None,
+            }
         bank_enabled = bank_statements_enabled()
         demo_cards = getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False) is True
         has_inactive_account = (
@@ -447,6 +484,7 @@ class WalletPilotView(WalletPrivateView):
                     }
                     for e in entries
                 ],
+                "entries_pagination": entries_pagination,
                 "topups": [
                     {
                         "id": str(t.pk),
@@ -464,6 +502,7 @@ class WalletPilotView(WalletPrivateView):
                     }
                     for t in topups
                 ],
+                "topups_pagination": topups_pagination,
             }
         )
 

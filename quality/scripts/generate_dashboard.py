@@ -23,6 +23,7 @@ def _badge(status: str) -> str:
         "pass": ("#065f46", "#d1fae5"),
         "warn": ("#92400e", "#fef3c7"),
         "fail": ("#991b1b", "#fee2e2"),
+        "deferred": ("#1e40af", "#dbeafe"),
         "skip": ("#374151", "#f3f4f6"),
         "unsupported": ("#4b5563", "#e5e7eb"),
         "unavailable": ("#4b5563", "#e5e7eb"),
@@ -36,11 +37,18 @@ def _badge(status: str) -> str:
 
 
 def render_dashboard(report: dict[str, Any], baseline: dict[str, Any] | None) -> str:
+    summary = report.get("summary") or {}
     cards_html = []
     for cat, stats in report.get("categories", {}).items():
         score = stats.get("score")
         score_txt = f"{score:.0f}/100" if isinstance(score, (int, float)) else "N/A"
         label = cat.replace("_", " ").title()
+        unexec = (
+            stats.get("deferred", 0)
+            + stats.get("skipped", 0)
+            + stats.get("unavailable", 0)
+            + stats.get("unsupported", 0)
+        )
         cards_html.append(
             f"""
             <div class="card">
@@ -51,7 +59,8 @@ def render_dashboard(report: dict[str, Any], baseline: dict[str, Any] | None) ->
               <div class="card-score">{score_txt}</div>
               <div class="card-meta">
                 Pass: {stats.get("passed", 0)} &middot; Fail: {stats.get("failed", 0)} &middot;
-                Warn: {stats.get("warned", 0)} &middot; Skip/Unavail: {stats.get("skipped", 0) + stats.get("unsupported", 0)}
+                Warn: {stats.get("warned", 0)} &middot; Deferred/Skip/Unavail: {unexec} &middot;
+                Cov: {stats.get("execution_coverage", 0.0):.0f}%
               </div>
             </div>
             """
@@ -60,14 +69,19 @@ def render_dashboard(report: dict[str, Any], baseline: dict[str, Any] | None) ->
     rows_html = []
     for chk in report.get("checks", []):
         blocking = "Blocking" if chk.get("blocking") else "Advisory"
+        ctype = str(chk.get("check_type", "runtime")).upper()
         dur = f"{chk.get('duration_ms', 0):.0f} ms"
+        ev_text = str(chk.get("evidence", ""))
+        if chk.get("deferred_to"):
+            ev_text = f"[Deferred to {chk['deferred_to']}] {ev_text}"
         rows_html.append(
             f"""
             <tr>
               <td><code>{html.escape(str(chk.get("id", "")))}</code></td>
               <td>{html.escape(str(chk.get("category", "")).replace("_", " ").title())}</td>
+              <td><code>{html.escape(ctype)}</code></td>
               <td><strong>{html.escape(str(chk.get("name", "")))}</strong><br>
-                  <span class="muted">{html.escape(str(chk.get("evidence", "")))}</span></td>
+                  <span class="muted">{html.escape(ev_text)}</span></td>
               <td>{_badge(str(chk.get("status", "skip")))}</td>
               <td>{html.escape(str(chk.get("severity", "info")))}</td>
               <td>{blocking}</td>
@@ -136,8 +150,10 @@ def render_dashboard(report: dict[str, Any], baseline: dict[str, Any] | None) ->
         <h1>Lock-in Quality Gate Dashboard</h1>
         <div class="muted">
           Private internal report &middot; Release <code>{html.escape(str(report.get("release", "")))}</code> &middot;
-          Commit <code>{html.escape(str(report.get("git_sha", "")))}</code> &middot;
-          Generated {html.escape(str(report.get("generated_at", "")))} &middot;
+          Commit <code>{html.escape(str(report.get("git_sha", "")))}</code> (SHA Verified: <code>{summary.get("sha_verified", True)}</code>) &middot;
+          Mode <code>{html.escape(str(summary.get("mode", "release")))}</code> &middot;
+          Readiness <code>{html.escape(str(summary.get("readiness", report.get("gate_status", ""))))}</code> &middot;
+          Coverage <code>{summary.get("execution_coverage", 0.0):.1f}%</code> &middot;
           Duration {report.get("duration_seconds", 0):.1f}s
         </div>
       </div>
@@ -160,7 +176,7 @@ def render_dashboard(report: dict[str, Any], baseline: dict[str, Any] | None) ->
       <h2>Check Results &amp; Evidence ({len(report.get("checks", []))} checks)</h2>
       <table>
         <thead>
-          <tr><th>ID</th><th>Category</th><th>Check &amp; Evidence</th><th>Status</th><th>Severity</th><th>Enforcement</th><th>Duration</th></tr>
+          <tr><th>ID</th><th>Category</th><th>Type</th><th>Check &amp; Evidence</th><th>Status</th><th>Severity</th><th>Enforcement</th><th>Duration</th></tr>
         </thead>
         <tbody>
           {"".join(rows_html)}

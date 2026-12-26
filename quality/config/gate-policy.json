@@ -51,6 +51,20 @@
     "api_p95_ms_max": 1500,
     "avatar_webp_max_kib": 15.0
   },
+  "budget_mappings": {
+    "entry_js_raw_max_kib": "run_quality_gate.py:_check_bundle_budget + frontend/scripts/check-bundle.mjs",
+    "entry_js_gzip_max_kib": "run_quality_gate.py:_check_bundle_budget + frontend/scripts/check-bundle.mjs",
+    "entry_css_raw_max_kib": "run_quality_gate.py:_check_bundle_budget + frontend/scripts/check-bundle.mjs",
+    "entry_css_gzip_max_kib": "run_quality_gate.py:_check_bundle_budget + frontend/scripts/check-bundle.mjs",
+    "workbox_precache_max_mib": "run_quality_gate.py:_check_bundle_budget + frontend/scripts/check-bundle.mjs",
+    "avatar_webp_max_kib": "run_quality_gate.py:_check_avatar_media_budget + frontend/tests/pdf-media-cache-0-1-7.test.js",
+    "db_queries_max_search": "backend/platform_core/tests/test_db_orm_pagination_0_1_7.py",
+    "db_queries_max_notifications": "backend/platform_core/tests/test_db_orm_pagination_0_1_7.py",
+    "db_queries_max_lock_in_teams": "backend/platform_core/tests/test_db_orm_pagination_0_1_7.py",
+    "db_queries_max_written_subject": "backend/platform_core/tests/test_db_orm_pagination_0_1_7.py",
+    "api_p50_ms_max": "bench/k6/staging-load.js:http_req_duration p(50)",
+    "api_p95_ms_max": "bench/k6/staging-load.js:http_req_duration p(95)"
+  },
   "baseline_ratchets": {
     "openapi_unique_warnings_baseline": 0,
     "openapi_unique_errors_baseline": 318,
