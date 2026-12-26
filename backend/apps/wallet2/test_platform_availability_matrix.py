@@ -222,6 +222,8 @@ class PlatformWideSubscriptionAvailabilityMatrixTests(APITestCase):
                 "dentistry_pre_midterm",
                 "dentistry_post_midterm",
                 "dentistry_full_year",
+                "tripoli_y1_questions_pre",
+                "tripoli_y1_questions_year",
             },
             ("dentistry-tripoli", "year-2"): {
                 "dentistry_pre_midterm",
@@ -262,7 +264,12 @@ class PlatformWideSubscriptionAvailabilityMatrixTests(APITestCase):
             },
         }
         expected_mar_2027: dict[tuple[str | None, str | None], set[str]] = {
-            ("dentistry-tripoli", "year-1"): {"dentistry_post_midterm", "dentistry_full_year"},
+            ("dentistry-tripoli", "year-1"): {
+                "dentistry_post_midterm",
+                "dentistry_full_year",
+                "tripoli_y1_questions_post",
+                "tripoli_y1_questions_year",
+            },
             ("dentistry-tripoli", "year-2"): {
                 "dentistry_post_midterm",
                 "dentistry_full_year",
@@ -745,6 +752,52 @@ class PlatformWideSubscriptionAvailabilityMatrixTests(APITestCase):
                 {
                     "dentistry_post_midterm": ("renewal", 20_000),
                     "dentistry_full_year": ("renewal", 20_000),
+                    "tripoli_y1_questions_year": ("renewal", 50_000),
+                },
+                None,
+            ),
+            (
+                "tripoli_y1_questions_pre_paid_upgrade_and_subsequent",
+                "dentistry-tripoli",
+                "year-1",
+                "tripoli_y1_questions_pre",
+                "tripoli_y1_questions_pre_15_lyd",
+                PRE_MIDTERM_ENDS_AT,
+                DEC_2026,
+                {
+                    "dentistry_pre_midterm": ("upgrade", 15_000),
+                    "dentistry_post_midterm": ("renewal", 50_000),
+                    "dentistry_full_year": ("renewal", 80_000),
+                    "tripoli_y1_questions_year": ("renewal", 50_000),
+                },
+                None,
+            ),
+            (
+                "tripoli_y1_questions_post_to_full_upgrade_in_mar_2027",
+                "dentistry-tripoli",
+                "year-1",
+                "tripoli_y1_questions_post",
+                "tripoli_y1_questions_post_35_lyd",
+                POST_MIDTERM_ENDS_AT,
+                MAR_2027,
+                {
+                    "dentistry_post_midterm": ("upgrade", 15_000),
+                    "dentistry_full_year": ("renewal", 80_000),
+                },
+                None,
+            ),
+            (
+                "tripoli_y1_questions_year_to_full_year_upgrade",
+                "dentistry-tripoli",
+                "year-1",
+                "tripoli_y1_questions_year",
+                "tripoli_y1_questions_year_50_lyd",
+                POST_MIDTERM_ENDS_AT,
+                DEC_2026,
+                {
+                    "dentistry_pre_midterm": ("renewal", 30_000),
+                    "dentistry_post_midterm": ("renewal", 50_000),
+                    "dentistry_full_year": ("upgrade", 30_000),
                 },
                 None,
             ),

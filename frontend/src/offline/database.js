@@ -3,12 +3,16 @@ const PREFIX = "lock-in-offline-v1-";
 const STORE = "records";
 
 function open(userId) {
-  if (!userId || typeof indexedDB === "undefined") return Promise.reject(new Error("Offline storage is unavailable."));
+  if (!userId || typeof globalThis.indexedDB === "undefined") return Promise.reject(new Error("Offline storage is unavailable."));
   return new Promise((resolve, reject) => {
-    const request = globalThis.indexedDB.open(`${PREFIX}${userId}`, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => resolve(request.result);
+    try {
+      const request = globalThis.indexedDB.open(`${PREFIX}${userId}`, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    } catch (error) {
+      reject(error);
+    }
   });
 }
 

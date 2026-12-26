@@ -1,21 +1,38 @@
 import { WORKSPACE_RENDER } from "../config.js";
 import { boundedOutputScale } from "../document/coordinateTransforms.js";
+import { isConstrainedAppleDevice } from "../../lib/legacyAppleCompat.js";
 
 /** Keeps full-page PDF back buffers within mobile and tablet memory limits. */
-export function catalogCanvasPixelBudget(viewportWidth, coarsePointer = false) {
+export function catalogCanvasPixelBudget(viewportWidth, coarsePointer = false, constrainedApple = isConstrainedAppleDevice()) {
   const width = Math.max(0, Number(viewportWidth) || 0);
   if (!coarsePointer) return WORKSPACE_RENDER.maximumCatalogCanvasPixels;
-  if (width <= 600) return WORKSPACE_RENDER.maximumPhoneCanvasPixels;
-  if (width <= 1_200) return WORKSPACE_RENDER.maximumTabletCanvasPixels;
+  if (width <= 600) {
+    return constrainedApple
+      ? WORKSPACE_RENDER.maximumLegacyApplePhoneCanvasPixels
+      : WORKSPACE_RENDER.maximumPhoneCanvasPixels;
+  }
+  if (width <= 1_200) {
+    return constrainedApple
+      ? WORKSPACE_RENDER.maximumLegacyAppleTabletCanvasPixels
+      : WORKSPACE_RENDER.maximumTabletCanvasPixels;
+  }
   return WORKSPACE_RENDER.maximumCatalogCanvasPixels;
 }
 
 /** Bounds the on-screen detail canvas; see pdfDetailArea.js. */
-export function catalogDetailCanvasPixelBudget(viewportWidth, coarsePointer = false) {
+export function catalogDetailCanvasPixelBudget(viewportWidth, coarsePointer = false, constrainedApple = isConstrainedAppleDevice()) {
   const width = Math.max(0, Number(viewportWidth) || 0);
   if (!coarsePointer) return WORKSPACE_RENDER.maximumDetailCanvasPixels;
-  if (width <= 600) return WORKSPACE_RENDER.maximumPhoneDetailCanvasPixels;
-  if (width <= 1_200) return WORKSPACE_RENDER.maximumTabletDetailCanvasPixels;
+  if (width <= 600) {
+    return constrainedApple
+      ? WORKSPACE_RENDER.maximumLegacyApplePhoneDetailCanvasPixels
+      : WORKSPACE_RENDER.maximumPhoneDetailCanvasPixels;
+  }
+  if (width <= 1_200) {
+    return constrainedApple
+      ? WORKSPACE_RENDER.maximumLegacyAppleTabletDetailCanvasPixels
+      : WORKSPACE_RENDER.maximumTabletDetailCanvasPixels;
+  }
   return WORKSPACE_RENDER.maximumDetailCanvasPixels;
 }
 
@@ -75,8 +92,9 @@ export function catalogPageBitmapScale(width, height, zoom, dpr, maximumPixels) 
 }
 
 
-/** Keep the single-reader buffer, but reduce speculative work in split view. */
-export function catalogRenderOverscan(zoom, visiblePanes = 1) {
+/** Keep the single-reader buffer, but reduce speculative work in split view or on legacy Apple RAM budgets. */
+export function catalogRenderOverscan(zoom, visiblePanes = 1, constrainedApple = isConstrainedAppleDevice()) {
+  if (constrainedApple) return WORKSPACE_RENDER.legacyAppleOverscanPages;
   const normal = zoom > 1 ? 2 : WORKSPACE_RENDER.catalogOverscanPages;
   if (visiblePanes <= 1) return normal;
   return visiblePanes >= 3 ? 1 : Math.min(2, normal);
