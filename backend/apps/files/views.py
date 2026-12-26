@@ -150,19 +150,30 @@ class ManagedFileDeliveryView(APIView):
                 from apps.content.models import LearningObjectAsset, PracticeSlide
                 from apps.entitlements.free_access_policy import (
                     can_access_sheet,
+                    has_question_bank_access,
                     is_free_access_v1_enabled,
-                    resolve_free_sheet_ids_for_subjects,
                 )
 
                 allowed_free = False
-                if is_free_access_v1_enabled():
+                if (
+                    managed_file.kind == ManagedFile.Kind.PRACTICE_IMAGE
+                    and has_question_bank_access(user)
+                ):
+                    allowed_free = True
+                elif is_free_access_v1_enabled():
                     if managed_file.kind == ManagedFile.Kind.PRACTICE_IMAGE:
-                        slides = PracticeSlide.objects.select_related(
-                            "practice_set__subject__source_node"
-                        ).filter(managed_file=managed_file, practice_set__is_published=True)
+                        from apps.content.practice_views import _free_practice_set_ids
+
+                        slides = list(
+                            PracticeSlide.objects.select_related(
+                                "practice_set__subject__source_node"
+                            ).filter(managed_file=managed_file, practice_set__is_published=True)
+                        )
                         subjects = [s.practice_set.subject for s in slides]
-                        free_map = resolve_free_sheet_ids_for_subjects(subjects)
-                        allowed_free = any(bool(free_map.get(s.id)) for s in subjects)
+                        free_set_ids = _free_practice_set_ids(subjects)
+                        allowed_free = any(
+                            slide.practice_set_id in free_set_ids for slide in slides
+                        )
                     else:
                         assets = LearningObjectAsset.objects.select_related(
                             "version__learning_object__published_version__academic_node"

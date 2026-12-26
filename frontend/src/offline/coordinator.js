@@ -1,6 +1,6 @@
 import { request } from "../api/client.js";
 import { offlineDatabase } from "./database.js";
-import { downloadOfflineItem, fetchOfflineManifest, hasActiveReaderLoads, isOfflineItemStored, isOfflineItemRemoved, mayAutoDownload } from "./downloads.js";
+import { clearOfflineDownloads, downloadOfflineItem, fetchOfflineManifest, hasActiveReaderLoads, isOfflineItemStored, isOfflineItemRemoved, mayAutoDownload } from "./downloads.js";
 import { saveVerifiedLease, offlineAccessStatus } from "./lease.js";
 import { isReaderGestureActive } from "./preparedReader.js";
 import { flushPendingOperations, pendingOfflineOperations } from "./queue.js";
@@ -395,6 +395,10 @@ export async function synchronizeOffline(userId, onState = () => {}, { force = t
     await reconcileAfterFlush(userId, flushed.acknowledged, assertCurrent);
     assertCurrent();
     if (leaseError) {
+      if (leaseError?.status === 403) {
+        await offlineDatabase.deleteScoped(userId, "lease", assertCurrent).catch(() => undefined);
+        await clearOfflineDownloads(userId, { logout: true }).catch(() => undefined);
+      }
       // Access may have ended after work was recorded. The previous signed
       // lease still proves that work for the sync grace window. A successful
       // upload must be shown as such even though no new content can be issued.
