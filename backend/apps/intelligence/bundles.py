@@ -28,7 +28,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Avg, Count, F
+from django.db.models import Avg, Count, F, Q
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -513,11 +513,26 @@ def assemble_personal_bundle(
                     }
                 )
 
-        # 4) Existing student spaced `ReviewItem`s (preserving existing review system!).
-        due_reviews = list(
-            ReviewItem.objects.filter(user=locked_user, state=ReviewItem.State.ACTIVE).order_by(
-                "next_review_at"
-            )[:2]
+        # 4) Existing student spaced `ReviewItem`s scoped to this concept's anchored
+        # questions (or domain when unanchored), never pulling unrelated subjects.
+        anchored_question_ids = list(qv_to_question_id.values())
+        review_filter = Q()
+        if qv_ids:
+            review_filter |= Q(last_question_version_id__in=qv_ids)
+        if anchored_question_ids:
+            review_filter |= Q(question_id__in=anchored_question_ids)
+        if not review_filter and concept.domain:
+            review_filter = Q(subject_key__iexact=concept.domain)
+        due_reviews = (
+            list(
+                ReviewItem.objects.filter(
+                    review_filter,
+                    user=locked_user,
+                    state=ReviewItem.State.ACTIVE,
+                ).order_by("next_review_at")[:2]
+            )
+            if review_filter
+            else []
         )
         for rev in due_reviews:
             items_spec.append(
