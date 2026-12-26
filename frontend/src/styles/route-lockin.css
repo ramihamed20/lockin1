@@ -18,3 +18,24 @@
   .lock-in-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lock-in-exit-actions { display: grid; grid-template-columns: 1fr; }
   .lock-in-exit-actions .btn { width: 100%; } } }
+
+/* Extracted from styles.css (Wave 2 route-level CSS split) */
+@layer app {
+/* Dedicated, immersive Lock In route. These rules only compose the existing
+   typography, panels, controls, colours, and spacing tokens. */
+.lock-in-screen {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: var(--app-viewport-height);
+  overflow-x: clip;
+  padding: max(var(--space-5), env(safe-area-inset-top, 0px)) max(var(--space-5), env(safe-area-inset-right, 0px)) max(var(--space-5), env(safe-area-inset-bottom, 0px)) max(var(--space-5), env(safe-area-inset-left, 0px));
+  background: radial-gradient(circle at 18% 0%, var(--ambient-1), transparent 36%), var(--bg);
+  color: var(--text);
+}
+
+@media (max-width: 820px) {
+  .lock-in-screen { padding: max(var(--space-4), env(safe-area-inset-top, 0px)) max(var(--space-4), env(safe-area-inset-right, 0px)) max(calc(var(--space-5) + env(safe-area-inset-bottom, 0px)), env(safe-area-inset-bottom, 0px)) max(var(--space-4), env(safe-area-inset-left, 0px)); }
+}
+
+
+}

@@ -930,3 +930,91 @@ html.ix-hover .paper-option:hover:not(:disabled) { border: 0; background: var(--
   color: var(--accent-text, var(--primary));
   background: color-mix(in srgb, var(--primary) 12%, var(--surface));
 }
+
+/* Extracted from styles.css (Wave 2 route-level CSS split) */
+@layer app {
+/* ===== PDF STUDY WORKSPACE OVERLAY ===== */
+
+/* These structural wrappers are transparent to the original desktop flex layout.
+   The phone breakpoint below turns them into deliberate grid rows. */
+
+/* Page index indicator on the left side of pages */
+
+/* ===== PDF STUDY SIDEBAR TOOLBAR ===== */
+
+/* Snapping / Docking configurations */
+
+/* Collapsed Circular Bubble State */
+
+.sidebar-collapsed-trigger:hover:where(html.ix-hover *) {
+  background: var(--bg-hover);
+}
+
+/* Drag grip handle style */
+
+.sidebar-drag-handle:hover:where(html.ix-hover *) {
+  opacity: 1;
+}
+
+/* Collapse trigger button (Chevron) */
+
+.sidebar-collapse-trigger:hover:where(html.ix-hover *) {
+  background: var(--bg-hover);
+  color: var(--color-text-primary);
+}
+
+/* Toggle tab (for Mobile Slide Up sheet toggle) */
+
+.sidebar-toggle-tab:hover:where(html.ix-hover *) {
+  color: var(--color-text-primary);
+  background: var(--bg-hover);
+  width: 48px;
+  right: -48px;
+}
+
+/* ===== STYLUS / PALM-REJECTION STATUS BADGE ===== */
+
+@keyframes slide-in-shelf {
+  0% {
+    width: 0;
+    opacity: 0;
+    margin-left: 0;
+    padding-left: 0;
+    border-left-color: transparent;
+  }
+
+  100% {
+    width: 56px;
+    opacity: 1;
+    margin-left: 12px;
+    padding-left: 12px;
+  }
+}
+
+/* The button itself is the full hit target; this inner span is the
+   small visible dot, so the touch target grows without the palette looking
+   oversized. */
+
+/* ===== PDF WORKSPACE RESPONSIVENESS ===== */
+/* iPad (portrait, 768px+) and desktop keep the collapsible left sidebar
+   defined above untouched. Below 768px (phones), the toolbar becomes a
+   floating bottom sheet instead of a left-edge drawer. */
+@media (max-width: 768px) {
+
+  /* The handle becomes a drag tab centered above the sheet, matching the
+     same "attached to the edge, peeks out when collapsed" trick used on
+     desktop - just rotated onto the vertical axis. */
+
+  .sidebar-toggle-tab:hover:where(html.ix-hover *) {
+    width: 68px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+
+  /* Tools row scrolls horizontally so all four tools stay reachable
+     one-handed without eating the sheet's vertical space. */
+}
+
+
+}

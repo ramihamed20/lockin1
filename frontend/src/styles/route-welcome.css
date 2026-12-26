@@ -552,3 +552,20 @@
   }
 }
 }
+
+/* Extracted from styles.css (Wave 2 route-level CSS split) */
+@layer app {
+/* ===== ONBOARDING WELCOME SCREEN STYLING ===== */
+
+/* ===== SPLASH SCREEN ANIMATION STYLING ===== */
+.screen-state {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  background: #070b16;
+}
+
+
+}

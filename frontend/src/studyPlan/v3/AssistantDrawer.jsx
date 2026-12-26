@@ -11,7 +11,7 @@ import "../../workspace/assistance/study-companion.css";
 import { StarmoIntelligencePanel } from "../../workspace/assistance/StarmoIntelligencePanel.jsx";
 import { sp3Text } from "./studyPlanV3Copy.js";
 
-const starmoAvatar = new URL("../../assets/study-companion/boy.png", import.meta.url).href;
+const starmoAvatar = new URL("../../assets/study-companion/boy.webp", import.meta.url).href;
 
 /**
  * Lazy-loaded Study Plan 3.0 Assistant Drawer.

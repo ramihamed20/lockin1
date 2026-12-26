@@ -15,7 +15,6 @@ import "./styles/motion.css";
 // even though route stylesheets load lazily.
 import "./styles/interaction.css";
 import "./styles/motion-system.css";
-import "./styles/motion-expressive.css";
 // Shared loading system is intentionally last within the system cascade layer.
 import "./styles/apple-skeleton.css";
 
@@ -44,6 +43,7 @@ const PwaUpdatePrompt = React.lazy(() =>
 );
 
 if (STAGING_MOTION6 || EXPRESSIVE_MOTION) document.documentElement.dataset.lockinMotionVersion = EXPRESSIVE_MOTION ? "6.0" : "5.2";
+if (EXPRESSIVE_MOTION) void import("./styles/motion-expressive.css").catch(() => undefined);
 const cachedStoreTheme = readBootCachedTheme();
 const storeThemeReady = cachedStoreTheme
   ? Promise.all([

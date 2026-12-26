@@ -519,3 +519,228 @@
 .review-v2 .biweekly-history { padding-inline: 6px; }
 @media (max-width:600px) { .review-v2 .review-daily-entry { padding: 18px; } .review-v2 .review-daily-entry .review-bank-entry-actions { flex-basis:auto; }
 }
+
+/* Extracted from styles.css (Wave 2 route-level CSS split) */
+@layer app {
+/* Personalized Review Bank */
+
+.review-bank-entry-copy,
+.review-bank-entry-copy > div,
+.review-bank-entry-actions,
+.weekly-recall-entry > div,
+.weekly-recall-entry > div > div,
+.review-section-heading > div,
+.review-subject-row > span:first-child,
+.review-question-source,
+.review-session-complete,
+.weekly-recall-start {
+  display: grid;
+}
+  .review-bank-entry h2,
+  .review-bank-entry p,
+  .weekly-recall-entry h2,
+  .weekly-recall-entry p,
+  .review-section-heading h2,
+  .review-section-heading p,
+  .review-subject-row strong,
+  .review-subject-row small,
+  .recent-mistake h3,
+  .recent-mistake p,
+  .review-bank-overview h2,
+  .review-bank-overview p,
+  .review-session-header p,
+  .review-session-question h2,
+  .review-answer-outcome p,
+  .review-session-controls p,
+  .review-session-complete h2,
+  .review-session-complete p,
+  .weekly-recall-start h2,
+  .weekly-recall-start p {
+  margin: 0;
+}
+
+.review-bank-entry p,
+.weekly-recall-entry p,
+.review-section-heading p,
+.review-bank-overview p,
+.review-session-complete p,
+.weekly-recall-start p {
+  max-width: 68ch;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.weekly-recall-entry,
+.review-section-heading,
+.review-subject-row,
+.review-bank-overview,
+.review-session-header,
+.review-session-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.weekly-recall-entry h2,
+.review-section-heading h2,
+.review-bank-overview h2,
+.review-session-complete h2,
+.weekly-recall-start h2 {
+  color: var(--text);
+  font-size: var(--text-xl);
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.review-center-section {
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+
+.review-section-heading {
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.review-section-heading > div {
+  gap: 3px;
+}
+
+.review-section-heading > a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--gold);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.review-section-heading > span,
+.review-subject-count {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.review-subject-list,
+.review-bank-subjects,
+.recent-mistake-list {
+  display: grid;
+}
+
+.review-subject-row {
+  min-height: 68px;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-block-end: 1px solid var(--border);
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--motion-fast), background var(--motion-fast);
+}
+
+.review-subject-row:first-child {
+  border-block-start: 1px solid var(--border);
+}
+
+.review-subject-row:hover:where(html.ix-hover *) {
+  color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 4%, transparent);
+}
+
+.review-subject-row > span:first-child {
+  min-width: 0;
+  gap: 4px;
+}
+
+.review-subject-row strong {
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.review-subject-row small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.review-session-header,
+.review-session-controls {
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+}
+
+.review-session-header p,
+.review-session-controls p {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-session-progress {
+  height: 5px;
+  overflow: hidden;
+  margin-top: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--surface-3);
+}
+
+.review-session-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+  transition: width var(--motion-base);
+}
+
+.review-session-question {
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+}
+
+.review-session-question > h2 {
+  max-width: 70ch;
+  color: var(--text);
+  font-size: var(--text-xl);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.review-session-controls {
+  justify-content: flex-end;
+}
+
+.review-session-controls .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.review-session-complete,
+.weekly-recall-start {
+  max-width: 680px;
+  justify-items: center;
+  gap: var(--space-4);
+  margin: var(--space-6) auto;
+  padding: var(--space-8) var(--space-5);
+  text-align: center;
+}
+
+.review-session-complete > span,
+.weekly-recall-start > span {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--color-success);
+  background: color-mix(in srgb, var(--color-success) 13%, var(--surface-2));
+}
+
+
+}
