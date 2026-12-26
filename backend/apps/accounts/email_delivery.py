@@ -212,7 +212,11 @@ def enqueue_account_email(
 
 
 def _delay(attempt: int) -> timedelta:
-    return timedelta(seconds=min(3600, 30 * (2 ** max(0, attempt - 1))))
+    import secrets
+
+    base = min(3600, 30 * (2 ** max(0, attempt - 1)))
+    jitter = secrets.SystemRandom().uniform(0.8, 1.2)
+    return timedelta(seconds=max(15, round(base * jitter)))
 
 
 def dispatch_due_account_emails(*, limit: int = 50) -> int:
