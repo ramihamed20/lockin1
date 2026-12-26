@@ -435,3 +435,15 @@ class RoleUpdateSerializer(StrictSerializer):
         if len(value) != len(set(value)):
             raise serializers.ValidationError("Roles cannot be duplicated.")
         return {Role(role) for role in value}
+
+
+class QrLoginStartSerializer(StrictSerializer):
+    remember_me = serializers.BooleanField(required=False, default=True)
+
+
+class QrLoginChallengeIdSerializer(StrictSerializer):
+    challenge_id = serializers.UUIDField()
+
+
+class QrLoginTokenSerializer(StrictSerializer):
+    token = serializers.CharField(min_length=16, max_length=256, trim_whitespace=True)

@@ -2,6 +2,15 @@ from django.urls import path
 
 from .friend_views import FriendRequestView, FriendResponseView, FriendSearchView, FriendsView
 from .policy_views import PersonalDataExportView, PolicyAcceptanceView, PolicyMetadataView
+from .qr_views import (
+    QrLoginApproveView,
+    QrLoginCancelView,
+    QrLoginCompleteView,
+    QrLoginDenyView,
+    QrLoginInspectView,
+    QrLoginStartView,
+    QrLoginStatusView,
+)
 from .views import (
     AccountDeletionConfirmView,
     AccountDeletionGoogleStartView,
@@ -69,6 +78,13 @@ urlpatterns = [
     path(
         "auth/passkeys/login/verify", PasskeyLoginVerifyView.as_view(), name="passkey-login-verify"
     ),
+    path("auth/qr/start", QrLoginStartView.as_view(), name="qr-login-start"),
+    path("auth/qr/status", QrLoginStatusView.as_view(), name="qr-login-status"),
+    path("auth/qr/inspect", QrLoginInspectView.as_view(), name="qr-login-inspect"),
+    path("auth/qr/approve", QrLoginApproveView.as_view(), name="qr-login-approve"),
+    path("auth/qr/deny", QrLoginDenyView.as_view(), name="qr-login-deny"),
+    path("auth/qr/complete", QrLoginCompleteView.as_view(), name="qr-login-complete"),
+    path("auth/qr/cancel", QrLoginCancelView.as_view(), name="qr-login-cancel"),
     path("auth/verify-email", VerifyEmailView.as_view(), name="verify-email"),
     path("auth/resend-verification", ResendVerificationView.as_view(), name="resend-verification"),
     path("auth/password-reset", PasswordResetRequestView.as_view(), name="password-reset"),
