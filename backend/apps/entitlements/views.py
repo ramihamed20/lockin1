@@ -1,3 +1,5 @@
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
@@ -13,6 +15,7 @@ from .services import entitlement_decision, grant_manual_entitlement
 
 
 class MyEntitlementsView(APIView):
+    @extend_schema(operation_id="entitlements_me_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         user = request.user
         if not isinstance(user, User):
@@ -22,6 +25,7 @@ class MyEntitlementsView(APIView):
 
 
 class MyEntitlementDecisionView(APIView):
+    @extend_schema(operation_id="entitlements_me_retrieve", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request, entitlement_code: str) -> Response:
         user = request.user
         if not isinstance(user, User):

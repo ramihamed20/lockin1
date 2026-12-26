@@ -2,6 +2,8 @@ from typing import NoReturn
 from uuid import UUID
 
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 from rest_framework.request import Request
@@ -78,6 +80,7 @@ def _raise_service(error: Exception) -> NoReturn:
 
 
 class DiscussionListView(APIView):
+    @extend_schema(operation_id="community_discussions_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         raw_context_type = request.query_params.get("context_type")
         raw_context_id = request.query_params.get("context_id")
@@ -252,6 +255,7 @@ class CommentDetailView(APIView):
 
 
 class SpaceListView(APIView):
+    @extend_schema(operation_id="community_spaces_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         paginator = SpaceCursorPagination()
         page = paginator.paginate_queryset(visible_spaces(user=_user(request)), request, view=self)

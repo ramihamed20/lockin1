@@ -35,6 +35,12 @@ from apps.study_plans.intelligence_adapter import (
 )
 from apps.study_plans.v3_models import PlanPatchProposal
 from apps.system_configuration.models import ConfigurationEntry
+from platform_core.api.parsers import (
+    parse_int_param as _parse_int_field,
+)
+from platform_core.api.parsers import (
+    parse_uuid_param as _parse_uuid_field,
+)
 
 from .backfill import ALL_BACKFILL_SOURCES, run_historical_backfill
 from .bundles import (
@@ -249,26 +255,6 @@ class StudentRecommendationsView(APIView):
         )
 
 
-def _parse_int_field(raw: Any, field: str, *, default: int | None = None) -> int | None:
-    if raw is None or raw == "":
-        return default
-    if isinstance(raw, bool):
-        raise ValidationError({field: f"Invalid integer for {field}."})
-    try:
-        return int(raw)
-    except (TypeError, ValueError) as exc:
-        raise ValidationError({field: f"Invalid integer for {field}."}) from exc
-
-
-def _parse_uuid_field(raw: Any, field: str) -> UUID | None:
-    if raw is None or raw == "":
-        return None
-    try:
-        return UUID(str(raw))
-    except (TypeError, ValueError, AttributeError) as exc:
-        raise ValidationError({field: f"Invalid UUID for {field}."}) from exc
-
-
 def _plan_patch_mutations_enabled() -> bool:
     from django.conf import settings
 
@@ -347,7 +333,7 @@ class StudentAdaptiveStrategyResetView(APIView):
 class StudentPersonalBundleListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @extend_schema(operation_id="intelligence_personal_bundles_list", responses=OpenApiTypes.OBJECT)
     def get(self, request: Request) -> Response:
         """List student's PersonalBundles (always accessible post-expiry for metadata/progress)."""
         user = _user(request)

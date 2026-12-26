@@ -8,6 +8,8 @@ from django.db import transaction
 from django.db.models import Q, QuerySet, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.request import Request
@@ -144,6 +146,9 @@ class AdminPurchaseListView(APIView):
     permission_classes = [HasOperationalCapability]
     required_capability = Capability.PAYMENTS_VIEW
 
+    @extend_schema(
+        operation_id="operations_admin_purchases_list", responses={200: OpenApiTypes.OBJECT}
+    )
     def get(self, request: Request) -> Response:
         status_filter = request.query_params.get("status", "")[:24]
         if status_filter and status_filter not in {
@@ -329,6 +334,9 @@ class AdminSubscriptionListView(APIView):
     permission_classes = [HasOperationalCapability]
     required_capability = Capability.SUBSCRIPTIONS_VIEW
 
+    @extend_schema(
+        operation_id="operations_admin_subscriptions_list", responses={200: OpenApiTypes.OBJECT}
+    )
     def get(self, request: Request) -> Response:
         status_filter = request.query_params.get("status", "")[:16]
         missing_only = request.query_params.get("without_subscription") == "true"
@@ -1019,6 +1027,9 @@ class AdminLockinCodeListView(APIView):
     permission_classes = [HasOperationalCapability]
     required_capability = Capability.SUBSCRIPTIONS_VIEW
 
+    @extend_schema(
+        operation_id="operations_admin_lockin_codes_list", responses={200: OpenApiTypes.OBJECT}
+    )
     def get(self, request: Request) -> Response:
         queryset = LockinCode.objects.select_related("plan__current_version", "created_by")
         query = request.query_params.get("q", "").strip()

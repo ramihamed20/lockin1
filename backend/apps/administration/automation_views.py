@@ -3,6 +3,8 @@ from uuid import UUID
 
 from django.db.models import Count, QuerySet
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
@@ -115,6 +117,9 @@ class AutomationView(APIView):
 
 
 class AutomationJobListView(AutomationView):
+    @extend_schema(
+        operation_id="operations_admin_automation_jobs_list", responses={200: OpenApiTypes.OBJECT}
+    )
     def get(self, request: Request) -> Response:
         jobs = self.visible_jobs(request)
         filters = JobFilters(
@@ -233,6 +238,9 @@ class AutomationJobDetailView(AutomationView):
         job = get_object_or_404(self.visible_jobs(request), id=job_id)
         return Response(job_data(job, detail=True))
 
+    @extend_schema(
+        operation_id="operations_admin_automation_jobs_action", responses={200: OpenApiTypes.OBJECT}
+    )
     def post(self, request: Request, job_id: UUID) -> Response:
         job = get_object_or_404(self.visible_jobs(request), id=job_id)
         actor = cast(User, request.user)

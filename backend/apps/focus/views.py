@@ -335,7 +335,6 @@ class _ManagedStudyView(APIView):
 
 class ManagedActiveStudyAvailabilityView(_ManagedStudyView):
     @extend_schema(
-        operation_id="managed_active_study_availability",
         responses={200: OpenApiTypes.OBJECT},
     )
     def get(self, request: Request, sheet_id: UUID) -> Response:
@@ -355,7 +354,6 @@ class ManagedActiveStudyAvailabilityView(_ManagedStudyView):
 
 class ManagedActiveStudyStartView(_ManagedStudyView):
     @extend_schema(
-        operation_id="managed_active_study_start",
         request=ManagedActiveStudyStartSerializer,
     )
     def post(self, request: Request) -> Response:

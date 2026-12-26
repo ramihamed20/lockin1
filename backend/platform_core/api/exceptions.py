@@ -2,7 +2,7 @@ from typing import Any
 
 from django.core.exceptions import RequestDataTooBig
 from rest_framework import status
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
@@ -16,6 +16,14 @@ class RequestRejected(APIException):
 
     def __init__(self, detail: str, *, code: str = "request_rejected") -> None:
         super().__init__(detail=detail, code=code)
+
+
+def rule_error_to_api_exception(error: Exception, rejected_cls: type[APIException]) -> APIException:
+    message = str(error)
+    lowered = message.lower()
+    if lowered.startswith("you cannot") or lowered.startswith("only administrators"):
+        return PermissionDenied(message)
+    return rejected_cls(message)
 
 
 def lockin_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:

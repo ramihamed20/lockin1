@@ -5,6 +5,7 @@ from django.db import models
 from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
@@ -397,6 +398,11 @@ class LearnFromOthersQuestionsView(_LearnFromOthersView):
                 ],
             }
         )
+
+
+@extend_schema(operation_id="catalog_learn_from_others_sheet_questions_retrieve")
+class LearnFromOthersSheetQuestionsView(LearnFromOthersQuestionsView):
+    """Sheet-scoped variant of LearnFromOthersQuestionsView with distinct OpenAPI operationId."""
 
 
 class LearnFromOthersQuestionAnswerView(LearnFromOthersQuestionsView):

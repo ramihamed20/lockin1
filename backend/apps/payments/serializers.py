@@ -1,39 +1,9 @@
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from platform_core.api.serializers import StrictSerializer
 
 from .models import LockinCodeRedemption, ManualRechargeSubmission, Payment
-
-
-class PaymentSerializer(serializers.ModelSerializer[Payment]):
-    manual_submission = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Payment
-        fields = (
-            "id",
-            "subscription_id",
-            "amount_minor",
-            "currency",
-            "currency_exponent",
-            "refunded_amount_minor",
-            "method",
-            "status",
-            "price_snapshot",
-            "failure_code",
-            "initiated_at",
-            "succeeded_at",
-            "failed_at",
-            "created_at",
-            "manual_submission",
-        )
-
-    def get_manual_submission(self, payment: Payment) -> dict[str, object] | None:
-        try:
-            submission = payment.manual_submission
-        except ManualRechargeSubmission.DoesNotExist:
-            return None
-        return ManualRechargeSubmissionSerializer(submission).data
 
 
 class ManualRechargeSubmissionSerializer(serializers.ModelSerializer[ManualRechargeSubmission]):
@@ -59,6 +29,38 @@ class ManualRechargeSubmissionSerializer(serializers.ModelSerializer[ManualRecha
         if not codes:
             return [f"•••• {submission.recharge_code_last4}"]
         return [f"•••• {code.last4}" for code in codes]
+
+
+class PaymentSerializer(serializers.ModelSerializer[Payment]):
+    manual_submission = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Payment
+        fields = (
+            "id",
+            "subscription_id",
+            "amount_minor",
+            "currency",
+            "currency_exponent",
+            "refunded_amount_minor",
+            "method",
+            "status",
+            "price_snapshot",
+            "failure_code",
+            "initiated_at",
+            "succeeded_at",
+            "failed_at",
+            "created_at",
+            "manual_submission",
+        )
+
+    @extend_schema_field(ManualRechargeSubmissionSerializer(allow_null=True))
+    def get_manual_submission(self, payment: Payment) -> dict[str, object] | None:
+        try:
+            submission = payment.manual_submission
+        except ManualRechargeSubmission.DoesNotExist:
+            return None
+        return ManualRechargeSubmissionSerializer(submission).data
 
 
 def _recharge_codes_field() -> serializers.ListField:

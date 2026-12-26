@@ -146,10 +146,36 @@ workerScope.addEventListener("fetch", (event) => {
       return;
     }
     // Both locales stay on the active worker's complete Card release until
-    // the next worker activates. Uncontrolled visitors use the network.
-    if (cardPrecache && cardPages.has(url.pathname.slice(1))) {
-      event.respondWith(cardPrecache.matchPrecache(url.pathname)
-        .catch(() => undefined).then((cached) => cached || fetch(request)));
+    // the next worker activates. When public card assets are excluded from
+    // the student precache, cache visited QR pages on demand (network-first
+    // with offline fallback) so subsequent offline launches remain complete.
+    if (cardPages.has(url.pathname.slice(1))) {
+      if (cardPrecache) {
+        event.respondWith(cardPrecache.matchPrecache(url.pathname)
+          .catch(() => undefined).then((cached) => cached || fetch(request)));
+      } else {
+        const cardPageCacheName = `${cardCachePrefix}pages`;
+        const pageUrl = new URL(url.pathname, url.origin).href;
+        event.respondWith((async () => {
+          try {
+            const response = await fetch(request);
+            const cacheControl = response.headers.get("Cache-Control") || "";
+            const isPublicCardHtml = response.status === 200
+              && response.type === "basic"
+              && !response.redirected
+              && !/(?:^|,)\s*(?:private|no-store)(?=\s*(?:[,=]|$))/i.test(cacheControl);
+            if (isPublicCardHtml && (await response.clone().text()).includes('name="lock-in-card-release"')) {
+              const cache = await caches.open(cardPageCacheName);
+              await cache.put(pageUrl, response.clone()).catch(() => {});
+            }
+            return response;
+          } catch {
+            const cache = await caches.open(cardPageCacheName).catch(() => null);
+            const cached = cache ? await cache.match(pageUrl) : undefined;
+            return cached || Response.error();
+          }
+        })());
+      }
     }
     return;
   }
@@ -163,9 +189,23 @@ workerScope.addEventListener("fetch", (event) => {
   if (/%(?:25|2e|2f|5c)/i.test(path)) return;
   const release = cardReleasePath.exec(path);
   if (release) {
-    // A tab that has not reloaded can still request its previous release.
-    event.respondWith(caches.match(request, { cacheName: cardCachePrefix + release[1] })
-      .catch(() => undefined).then((cached) => cached || fetch(request)));
+    // Serve immutable card release assets cache-first and populate the release
+    // cache on first visit so QR visitors retain full offline presentation.
+    const releaseCacheName = cardCachePrefix + release[1];
+    event.respondWith((async () => {
+      try {
+        const cache = await caches.open(releaseCacheName);
+        const cached = await cache.match(request);
+        if (cached && allowsRuntimeResponse(cached)) return cached;
+        const response = await fetch(request);
+        if (response.status === 200 && allowsRuntimeResponse(response)) {
+          await cache.put(request, response.clone()).catch(() => {});
+        }
+        return response;
+      } catch {
+        return await fetch(request).catch(() => Response.error());
+      }
+    })());
     return;
   }
   if (!publicStyles.has(path) && !(publicAssetDirectory.test(path) && optionalAssetExtensions.test(path))) return;
