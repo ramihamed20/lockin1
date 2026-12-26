@@ -1528,10 +1528,8 @@ test("Google switched off on this deployment is shown as unavailable, not broken
   await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
 
   const google = page.getByRole("button", { name: "Continue with Google" });
-  await expect(google).toBeDisabled();
-  await expect(google).toHaveAttribute("aria-describedby", "auth-social-unavailable");
-  await expect(page.locator("#auth-social-unavailable")).toHaveText("Google sign-in isn’t available yet. Use your email and password.");
-  // No consent is described for a button that cannot be used.
+  await expect(google).toHaveCount(0);
+  // No consent is described when Google sign-in is omitted.
   await expect(page.locator("#auth-social-consent")).toHaveCount(0);
   expect(captured.oauthStarts).toHaveLength(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);

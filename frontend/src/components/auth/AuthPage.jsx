@@ -1435,6 +1435,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                       className="auth-v2-social-button"
                       onClick={() => beginSocial("google")}
                       disabled={busy || providers.google !== true}
+                      aria-describedby="auth-social-consent"
                     >
                       {socialLoading === "google" ? <span className="auth-v2-spinner" /> : <GoogleIcon />}
                       <span>{t("auth.continueGoogle")}</span>
@@ -1463,6 +1464,11 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                         <span>{t("auth.qrCodeShort")}</span>
                       </button>
                     </div>
+                  )}
+                  {showGoogle && (
+                    <p className="auth-v2-social-consent" id="auth-social-consent">
+                      {t("auth.socialConsentPrefix")} <Link to="/terms" {...POLICY_LINK_PROPS}>{t("auth.terms")}</Link> {t("auth.and")} <Link to="/privacy" {...POLICY_LINK_PROPS}>{t("auth.privacy")}</Link>{t("auth.socialConsentSuffix")}
+                    </p>
                   )}
                 </div>
               </>

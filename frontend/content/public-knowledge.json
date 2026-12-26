@@ -1902,7 +1902,7 @@
     "frontend/src/pages/Biweekly.jsx": "bab422f33080c9386f667aaf2961614f043b86b4a104163a721c825b9e34a820",
     "backend/apps/biweekly/services.py": "406b87bc93e2c508c3eb3f31570d9583772ebf86a056962bcea182f5163a2fb1",
     "backend/apps/biweekly/tests/test_biweekly.py": "7c72e6de21d58ff812244a013cceebd4b595bab0d71ca579f9e921225d48cabf",
-    "frontend/src/components/auth/AuthPage.jsx": "9cd07f82d8fa5fd31f0ff534a26354ad6d82c243438977ecd329f93d59edd2d7",
+    "frontend/src/components/auth/AuthPage.jsx": "917ccfe72ebab81bb529167dc058976f0fac8a9c14890624184541f3bf1c6c6f",
     "frontend/src/pages/Settings.jsx": "432f532d5c43f64635db9e505d5defc3cb0cbddb891e1226cf6e1be641b2036f",
     "frontend/src/api/accounts.js": "6bc609fdb6efd4f9aec982d7fd082bd3b16d3c0688f061134355aa01e58d78db",
     "backend/apps/accounts/tests/test_api.py": "d7e0571992881856b9dabe3728987070a693300de62b6ffe3b0ed77db96f3363",
