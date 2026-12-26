@@ -477,6 +477,10 @@ class TransferTopup(models.Model):
                 fields=("channel", "status", "sender_digest", "amount_millimes"),
                 name="wallet3_topup_automatch_idx",
             ),
+            models.Index(
+                fields=("account", "-created_at"),
+                name="wallet2_topup_account_hist_idx",
+            ),
         ]
 
     def __str__(self) -> str:

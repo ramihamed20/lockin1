@@ -1,0 +1,3 @@
+apps
+config
+platform_core
