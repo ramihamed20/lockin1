@@ -127,9 +127,7 @@ def complete_claimed_written_attempt(
             from apps.intelligence.events import emit_learning_event
 
             emit_learning_event(**build_written_attempt_event_kwargs(locked))
-            publish_after_commit(
-                WrittenAttemptGraded(user_id=locked.user_id, attempt_id=locked.pk)
-            )
+            publish_after_commit(WrittenAttemptGraded(user_id=locked.user_id, attempt_id=locked.pk))
         return True
 
 

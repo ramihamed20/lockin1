@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 from django.utils import timezone
 
+from apps.academics.models import AcademicProgram, StudentCohort
 from apps.accounts.tests.helpers import create_user
 from apps.content.models import CatalogSubject
 from apps.education.tests.helpers import create_admin, published_path
@@ -27,9 +28,24 @@ pytestmark = pytest.mark.django_db
 def _make_processing_attempt(*, email: str = "written-conc@example.com") -> WrittenAttempt:
     admin = create_admin()
     _, subject_node, _ = published_path(admin=admin)
+    program, _ = AcademicProgram.objects.get_or_create(
+        code="written-conc-program",
+        defaults={"name_en": "Dentistry", "name_ar": "طب الأسنان"},
+    )
+    cohort, _ = StudentCohort.objects.get_or_create(
+        program=program,
+        code="written-conc-year",
+        defaults={"name_en": "Year 2", "name_ar": "السنة الثانية"},
+    )
     subject, _ = CatalogSubject.objects.get_or_create(
         material_slug=f"mat-{subject_node.id}",
-        defaults={"title": "Anatomy", "source_node": subject_node, "is_active": True},
+        defaults={
+            "title": "Anatomy",
+            "slug": f"anatomy-{subject_node.id}",
+            "source_node": subject_node,
+            "cohort": cohort,
+            "is_active": True,
+        },
     )
     rubric = [{"concept": "Radius", "weight": 100, "phrases": ["radius"]}]
     question = WrittenQuestion.objects.create(
