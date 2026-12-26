@@ -107,9 +107,7 @@ def fsrs5_retrievability(elapsed_days: float, stability_days: float) -> float:
     return float((1.0 + FSRS5_FACTOR * (t / stability_days)) ** FSRS5_DECAY)
 
 
-def _clamp_exam_horizon(
-    interval_days: float, *, now: datetime, exam_date: date | None
-) -> float:
+def _clamp_exam_horizon(interval_days: float, *, now: datetime, exam_date: date | None) -> float:
     if exam_date is None:
         return interval_days
     days_until = (exam_date - now.date()).days
@@ -223,16 +221,28 @@ class Fsrs5Engine:
             d_next = self._init_difficulty(rating)
             r = 1.0
         else:
+            elapsed_days = (
+                max(0.0, (now - state.last_reviewed_at).total_seconds() / 86400.0)
+                if state.last_reviewed_at is not None
+                else 0.0
+            )
             r = self.retrievability(state, now=now)
             d_next = self._next_difficulty(state.difficulty, rating)
-            if rating == 1:
+            if elapsed_days < 1.0:
+                # Official FSRS-5 same-day stability update using w17 and w18.
                 s_next = max(
                     0.1,
+                    state.stability_days * math.exp(self.w[17] * (rating - 3 + self.w[18])),
+                )
+            elif rating == 1:
+                s_fail = (
                     self.w[11]
                     * (d_next ** (-self.w[12]))
                     * (((state.stability_days + 1.0) ** self.w[13]) - 1.0)
-                    * math.exp(self.w[14] * (1.0 - r)),
+                    * math.exp(self.w[14] * (1.0 - r))
                 )
+                # A lapse must never increase stability above pre-lapse stability.
+                s_next = max(0.1, min(s_fail, state.stability_days))
             else:
                 hard_penalty = self.w[15] if rating == 2 else 1.0
                 easy_bonus = self.w[16] if rating == 4 else 1.0

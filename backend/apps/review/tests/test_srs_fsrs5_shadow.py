@@ -121,3 +121,44 @@ def test_versioned_scheduler_registry_and_unsure_confidence_differentiation() ->
         now=now,
     )
     assert unsure_dec.interval_days < confident_dec.interval_days
+
+
+def test_fsrs5_reference_test_vectors_and_invariants() -> None:
+    """Verify exact published FSRS-5 mathematical identities and edge cases."""
+    now = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+    fsrs = Fsrs5Engine(desired_retention=0.90)
+
+    # 1. Exact FSRS-5 forgetting curve identity: R(S, S) == 0.90
+    assert abs(fsrs5_retrievability(10.0, 10.0) - 0.90) < 1e-6
+
+    # 2. Initial rating=1 (Again) yields D0(1) == w[4] == 7.1949, S0(1) == w[0] == 0.40255
+    again = fsrs.schedule(
+        MemoryCardState(),
+        ReviewOutcome(was_correct=False, confidence="unsure", active_seconds=20),
+        now=now,
+    )
+    assert abs(again.next_state.difficulty - 7.1949) < 1e-4
+    assert abs(again.next_state.stability_days - 0.4026) < 1e-4
+
+    # 3. Same-day review (elapsed < 1 day) uses FSRS-5 w17/w18 formula
+    same_day = fsrs.schedule(
+        again.next_state,
+        ReviewOutcome(was_correct=True, confidence="confident", active_seconds=12),
+        now=now + timedelta(hours=2),
+    )
+    assert same_day.next_state.stability_days > again.next_state.stability_days
+
+    # 4. Lapse after long inactivity must never increase stability above pre-lapse S
+    lapsed = fsrs.schedule(
+        MemoryCardState(
+            mastery_level=1,
+            stability_days=0.45,
+            difficulty=5.0,
+            reps=2,
+            last_reviewed_at=now,
+        ),
+        ReviewOutcome(was_correct=False, confidence="unsure", active_seconds=20),
+        now=now + timedelta(days=30),
+    )
+    assert lapsed.next_state.stability_days <= 0.45
+
