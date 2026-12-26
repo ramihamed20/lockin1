@@ -32,6 +32,23 @@
    its character without four separate visual systems.
    ========================================================================== */
 
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/6010e7fd0dce5d52.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/04c730b4292731cc.woff2") format("woff2");
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 @layer tokens {
   :root {
     color-scheme: dark;
@@ -109,7 +126,7 @@
     --space-10: 40px;
 
     /* Type */
-    --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Noto Sans", "Noto Sans Arabic", "Helvetica Neue", Arial, sans-serif;
+    --font-body: "LockinArabic", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Noto Sans", "Noto Sans Arabic", "Helvetica Neue", Arial, sans-serif;
     --font-heading: var(--font-body);
     --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
     --text-xs: 0.75rem;

@@ -428,6 +428,13 @@
 }
 .topbar-lang-chip:hover { color: var(--text); border-color: var(--border-strong); }
 
+/* Hide duplicate mobile drawer trigger on tablet/desktop viewports where the rail is visible. */
+@media (min-width: 640px) and (min-height: 560px) {
+  .app-shell--rail .topbar .mobile-menu {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-shell--rail .sidebar * { animation: none; scroll-behavior: auto; }
   .hub-tab, .topbar-theme-dot { transition: none; }
