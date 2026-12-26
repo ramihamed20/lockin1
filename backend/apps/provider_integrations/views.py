@@ -27,8 +27,14 @@ class ProviderWebhookView(APIView):
                     )
             except ValueError:
                 return Response({"detail": "Invalid webhook."}, status=status.HTTP_400_BAD_REQUEST)
+        raw_body = request.body
+        if len(raw_body) > settings.PAYMENT_WEBHOOK_MAX_BYTES:
+            return Response(
+                {"detail": "Invalid webhook."},
+                status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            )
         try:
-            result = ingest_webhook(raw_body=request.body, headers=request.headers)
+            result = ingest_webhook(raw_body=raw_body, headers=request.headers)
         except ProviderVerificationError:
             return Response({"detail": "Invalid webhook."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
