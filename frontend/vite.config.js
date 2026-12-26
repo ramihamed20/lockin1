@@ -1,3 +1,4 @@
+import { pdfWorkerCompatibilityPlugin } from "./scripts/pdf-worker-compat.mjs";
 import { brandMotionPlugin } from "./scripts/brand-motion.mjs";
 import { cardReleasePlugin } from "./scripts/card-release.mjs";
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
@@ -209,6 +210,7 @@ export default defineConfig(async ({ mode, command }) => {
     __E2E_CATALOG_MATERIALS__: JSON.stringify(e2eCatalogMaterials)
   },
   plugins: [
+    pdfWorkerCompatibilityPlugin(),
     react(),
     brandMotionPlugin(),
     prunePublicOriginalsPlugin(),

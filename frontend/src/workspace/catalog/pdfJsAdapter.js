@@ -1,4 +1,5 @@
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
+import { installPdfPromiseCompatibility } from "./pdfCompatibility.js";
 
 // Keep the legacy runtime and worker from the same maintained package. Load
 // the parser separately so the reader UI and PDF engine have independent
@@ -7,6 +8,8 @@ let libraryPromise;
 let sharedWorker = null;
 
 export function loadPdfLibrary() {
+  // Install before the lazy import executes in the window realm.
+  installPdfPromiseCompatibility();
   libraryPromise ??= import("pdfjs-dist/legacy/build/pdf.mjs")
     .then((pdfjsLib) => {
       pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
