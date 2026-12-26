@@ -2,6 +2,8 @@ from typing import NoReturn
 from uuid import UUID
 
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied
 from rest_framework.request import Request
@@ -72,6 +74,7 @@ def _serializer_for(*, user: User) -> type[ReportSerializer] | type[ModeratorRep
 
 
 class ReportListView(APIView):
+    @extend_schema(operation_id="moderation_reports_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         queryset = reports_for_user(user=_user(request))
         report_status = request.query_params.get("status")

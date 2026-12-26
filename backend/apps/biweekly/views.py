@@ -6,6 +6,8 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from django.db import transaction
 from django.http import FileResponse
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -56,6 +58,7 @@ def _payload(report: BiweeklySnapshot) -> dict[str, Any]:
 
 
 class BiweeklyHistoryView(APIView):
+    @extend_schema(operation_id="biweekly_history_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request, report_type: str) -> Response:
         if report_type not in BiweeklySnapshot.Type.values:
             raise NotFound()
@@ -74,6 +77,7 @@ class BiweeklyHistoryView(APIView):
 
 
 class BiweeklyReportView(APIView):
+    @extend_schema(operation_id="biweekly_retrieve", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request, report_type: str, snapshot_id: UUID) -> Response:
         report = _report(_user(request), report_type, snapshot_id)
         return Response({**_payload(report), "data": report.data})

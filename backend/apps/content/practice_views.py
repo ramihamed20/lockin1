@@ -4,6 +4,8 @@ from typing import Any
 from uuid import UUID
 
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -118,6 +120,7 @@ def _require_practice_access(user: User, practice_set: PracticeSet) -> None:
 class PracticeDirectoryView(APIView):
     """Subjects of the student's cohort that have a published set, with those sets."""
 
+    @extend_schema(operation_id="catalog_practice_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         from apps.entitlements.free_access_policy import has_question_bank_access
 

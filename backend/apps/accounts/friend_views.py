@@ -92,6 +92,11 @@ class FriendRequestView(APIView):
 class FriendResponseView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        operation_id="account_friends_requests_respond",
+        request=None,
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def post(self, request: Request, request_id: UUID, action: str) -> Response:
         if action not in {"accept", "decline", "cancel", "remove"}:
             raise PermissionDenied()

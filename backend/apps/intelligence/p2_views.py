@@ -333,7 +333,7 @@ class StudentAdaptiveStrategyResetView(APIView):
 class StudentPersonalBundleListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @extend_schema(operation_id="intelligence_personal_bundles_list", responses=OpenApiTypes.OBJECT)
     def get(self, request: Request) -> Response:
         """List student's PersonalBundles (always accessible post-expiry for metadata/progress)."""
         user = _user(request)

@@ -119,7 +119,10 @@ def _subject_payload(period: ExamPeriod, subject: CatalogSubject) -> dict[str, A
 
 
 class AdminExamPeriodsView(AdminStudyPlanBaseView):
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        operation_id="operations_admin_study_plan_exam_periods_list",
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def get(self, request: Request) -> Response:
         institutions = EducationNode.objects.filter(
             kind=EducationNode.Kind.INSTITUTION, is_discoverable=True

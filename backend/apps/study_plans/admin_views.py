@@ -275,7 +275,10 @@ class AdminStudyPlanConfigsView(AdminStudyPlanBaseView):
 class AdminStudyPlanConfigActionView(AdminStudyPlanBaseView):
     """Publish or Rollback a PlannerConfigVersion with immutable audit trail."""
 
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        operation_id="operations_admin_study_plan_configs_action",
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def post(self, request: Request, config_id: UUID, action_name: str) -> Response:
         actor = _user(request)
         _require_cap(actor, Capability.STUDY_PLAN_MANAGE)
