@@ -470,6 +470,21 @@ test("public Card editions stay out of student PWA precache while remaining acce
     await expect(second.locator("#reader")).toHaveAttribute("data-current", "");
     await assertAssets(second, current);
 
+    // Subsequent offline launches of visited QR presentation pages must stay complete.
+    await context.setOffline(true);
+    await openCard(first, "/home/");
+    expect(await tokenOn(first)).toBe(current);
+    await expect(first.locator(".feature-details")).toHaveCount(9);
+    await first.locator("#pomodoro summary").click();
+    await expect(first.locator("#pomodoro details")).toHaveAttribute("open", "");
+    await assertAssets(first, current);
+
+    await openCard(second, "/en/home/#reader");
+    expect(await tokenOn(second)).toBe(current);
+    await expect(second.locator("#reader")).toHaveAttribute("data-current", "");
+    await assertAssets(second, current);
+    await context.setOffline(false);
+
     expect(await readOfflineData(app)).toEqual({
       cache: "downloaded pdf", record: "annotation", marker: "kept"
     });
