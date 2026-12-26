@@ -516,7 +516,7 @@ class WrittenAnswerView(APIView):
                     dedupe_key=f"written:{user.id}:{question.id}:{timezone.now().strftime('%Y%m%d')}",
                     metadata={"kind": question.kind},
                 )
-        if use_ai:
+        if use_ai and not getattr(settings, "WRITTEN_PRACTICE_ASYNC_GRADING_ENABLED", False):
             with suppress(ProviderUnavailable):
                 verdicts = classify(snapshot, attempt.answer, verdicts)
             with transaction.atomic():
