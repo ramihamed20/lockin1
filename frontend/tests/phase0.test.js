@@ -268,7 +268,7 @@ test("uses the documented P25 helper and safe idempotency UUID generation", () =
 test("PWA configuration has no API runtime caching and the application wires its route guard", async () => {
   const config = await readFile(new URL("../vite.config.js", import.meta.url), "utf8");
   const serviceWorker = await readFile(new URL("../src/service-worker.js", import.meta.url), "utf8");
-  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = await Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n"));
 
   assert.equal(config.includes("runtimeCaching"), false);
   assert.equal(config.includes("api-cache"), false);

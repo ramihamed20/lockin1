@@ -49,7 +49,7 @@ test("the seen version is remembered per account", () => {
 });
 
 test("the panel is mounted in the app and reachable from Settings", async () => {
-  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = await Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n"));
   const settings = await readFile(new URL("../src/pwa/AppUpdateSettings.jsx", import.meta.url), "utf8");
   assert.match(app, /<WhatsNew user=\{user\} suppressed=\{inFocusWorkspace\}/);
   assert.match(settings, /OPEN_WHATS_NEW_EVENT/);

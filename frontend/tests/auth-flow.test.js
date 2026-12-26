@@ -87,7 +87,7 @@ test("the token page returns to its own route when it strips the token", () => {
 });
 
 test("every token route the app mounts is reachable by the type it passes", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
   const tokenPage = readFileSync(new URL("../src/components/auth/TokenActionPage.jsx", import.meta.url), "utf8");
 
   const routes = app.match(/\["\/confirm-email", "\/reset-password"\]/);
@@ -210,7 +210,7 @@ test("the OAuth outcome catalogue carries a message for every backend error code
 // Signing out ends work in progress, so it asks first. The dialog is the shared
 // ConfirmDialog, not a second dialog system and not window.confirm.
 test("logging out is confirmed through the shared dialog before the API is called", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
 
   assert.match(app, /(?:import \{ ConfirmDialog \} from|const ConfirmDialog = lazyWithRecovery\(\(\) => import\()\s*"\.\/components\/shared\/ConfirmDialog\.jsx"/);
   assert.doesNotMatch(app, /window\.confirm|globalThis\.confirm/);
@@ -235,7 +235,7 @@ test("logging out is confirmed through the shared dialog before the API is calle
   assert.match(cancelLogout, /setLogoutConfirmOpen\(false\)/);
 
   // The dialog is rendered on all three surfaces that can start a sign-out.
-  assert.equal((app.match(/\{logoutConfirmDialog\}/g) || []).length, 3);
+  assert.equal((app.match(/^\s*\{logoutConfirmDialog\}/gm) || []).length, 3);
   assert.match(app, /busy=\{loggingOut\}/);
 });
 
@@ -302,7 +302,7 @@ test("the manifest asks for the standards-compliant launch behaviour only", asyn
 // heap as it was when the reader left, including a user whose session may have
 // ended since. That copy is not evidence of a session.
 test("a bfcache restore of an authenticated view revalidates silently without remounting it", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
 
   const handler = app.split("function revalidateRestoredSession")[1].split("window.addEventListener")[0];
   // Only a genuine restore, and only when protected content is on screen: an
@@ -321,7 +321,7 @@ test("a bfcache restore of an authenticated view revalidates silently without re
 });
 
 test("a successful sign-out replaces the protected entry instead of stacking one", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
 
   const confirmLogout = app.split("const confirmLogout")[1].split("const logoutConfirmDialog")[0];
   assert.match(confirmLogout, /const signedOut = await handleLogout\(\)/);
@@ -350,7 +350,7 @@ test("the no-store middleware is registered and scoped to the API only", async (
 
 // Losing a session mid-visit is a different event from arriving without one.
 test("a session that ends mid-visit explains itself instead of just vanishing", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
   const client = readFileSync(new URL("../src/api/client.js", import.meta.url), "utf8");
   const authPage = readFileSync(new URL("../src/components/auth/AuthPage.jsx", import.meta.url), "utf8");
 
@@ -385,7 +385,7 @@ test("the session-expired notice is written in both locales", async () => {
 });
 
 test("a short browser restart restores the non-secret session UI before silent validation", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
 
   assert.match(app, /const SESSION_USER_SNAPSHOT_KEY = "lock-in\.session-user"/);
   assert.match(app, /const \[user, setUser\] = useState\(readSessionUserSnapshot\)/);

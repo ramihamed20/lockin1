@@ -21,7 +21,7 @@ test("the feature registry is the authoritative source for every scheduled featu
 });
 
 test("Study Plan opens its functional entry route while scheduled features remain guarded", async () => {
-  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = await Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n"));
   const layout = await readFile(new URL("../src/components/layout/index.jsx", import.meta.url), "utf8");
 
   assert.match(app, /path="\/study-plan\/\*" element=\{<StudyPlanEntry/);

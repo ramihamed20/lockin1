@@ -1874,9 +1874,9 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "506b30cfce5f8ab98f7459b4d0bc19b23f684c2bfc9123913f84af35da3082db",
+    "frontend/src/App.jsx": "98172cf940f10c63ada07839fa2ccafa263833ffe3507f31d3860bfc4d43a7c2",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
-    "frontend/tests/materials-catalog.test.js": "96234e60d88ceddbabe15fdb604b45b12c963d72f7fe3bb5c0d9cbe17b9b2454",
+    "frontend/tests/materials-catalog.test.js": "93309abd08648c4aa35ee03f8cbef852876ed549d8d3243f067dac1c0b979d79",
     "frontend/src/lib/i18n.js": "df77e6be1e4b2dcbf4c25062f2e05c25930ecc75aff87da802bdabbec8718e26",
     "frontend/src/pages/Materials.jsx": "b85e2aad808987b2c98d0b6a1c1e01e1917dee36b9e53f3e63c6bbe6cb90a160",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "92902038d9121dd8f89a281577fcf66d5b058e6be15562ba38aedb843cf870a3",
