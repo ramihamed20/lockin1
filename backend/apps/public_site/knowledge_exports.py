@@ -7,6 +7,11 @@ Never export drafts, held features, entitlement data or personal study content.
 from django.http import HttpRequest, HttpResponse
 from django.views.decorators.http import require_safe
 
+from .agent_headers import (
+    apply_discovery_link_headers,
+    ensure_vary_accept,
+    markdown_front_matter,
+)
 from .content import (
     FOUNDER_LINKEDIN,
     LANGUAGES,
@@ -26,10 +31,17 @@ def _markdown(key: str, language: str, editions: dict[str, PublicPage]) -> str:
     if edition:
         page.update(edition.published)
     page = public_page_copy(key, page)
+    canonical = ORIGIN + page_path(key, language)
+    front_matter = markdown_front_matter(
+        title=str(page.get("title") or page["heading"]),
+        description=str(page.get("description") or page["lead"]),
+        canonical=canonical,
+        language=language,
+    )
     lines = [
         "# " + page["heading"],
         "",
-        "Source: " + ORIGIN + page_path(key, language),
+        "Source: " + canonical,
         "Language: " + language,
         "",
         page["lead"],
@@ -43,7 +55,7 @@ def _markdown(key: str, language: str, editions: dict[str, PublicPage]) -> str:
         lines.extend(["", "## المصادر / References", ""])
         for source in page["sources"]:
             lines.append(f"- [{source['label']}]({source['url']})")
-    return "\n".join(lines) + "\n"
+    return front_matter + "\n".join(lines) + "\n"
 
 
 def _response(
@@ -63,6 +75,9 @@ def _response(
     )
     if language:
         response.headers["Content-Language"] = language
+    if status == 200:
+        ensure_vary_accept(response)
+        apply_discovery_link_headers(response)
     return response
 
 
