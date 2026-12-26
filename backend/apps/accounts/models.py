@@ -418,6 +418,10 @@ class Friendship(models.Model):
                 name="accounts_friend_requester_in_pair",
             ),
         ]
+        indexes = [
+            models.Index(fields=("first", "status"), name="accounts_friend_first_stat_idx"),
+            models.Index(fields=("second", "status"), name="accounts_friend_sec_stat_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.first_id}:{self.second_id}:{self.status}"

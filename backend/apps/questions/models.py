@@ -402,6 +402,10 @@ class WrittenAttempt(models.Model):
                 condition=models.Q(score_tenths__lte=100), name="written_score_max"
             ),
         ]
+        indexes = [
+            models.Index(fields=("user", "-created_at"), name="written_attempt_user_time_idx"),
+            models.Index(fields=("user", "status"), name="written_attempt_user_stat_idx"),
+        ]
 
     def __str__(self) -> str:
         return str(self.pk)

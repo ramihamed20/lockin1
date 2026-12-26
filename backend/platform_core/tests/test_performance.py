@@ -72,3 +72,99 @@ def test_search_query_cost_does_not_grow_with_result_count() -> None:
     # grows. Keep a small ceiling as a regression guard for accidental N+1s.
     assert len(expanded_queries) <= len(baseline_queries)
     assert len(expanded_queries) <= 8
+
+
+@pytest.mark.django_db
+def test_notifications_list_query_cost_is_constant() -> None:
+    from django.urls import reverse
+
+    from apps.notifications.models import Notification
+
+    user = create_user(with_trial=True)
+    client = APIClient()
+    client.force_authenticate(user)
+    url = reverse("notifications:list")
+
+    def seed(start: int, stop: int) -> None:
+        Notification.objects.bulk_create(
+            [
+                Notification(
+                    recipient=user,
+                    category=Notification.Category.LEARNING,
+                    template_key="wave2.perf",
+                    title=f"Notice {i}",
+                    body="Bounded query check.",
+                    deduplication_key=f"wave2-notif-{i}",
+                )
+                for i in range(start, stop)
+            ]
+        )
+
+    seed(0, 5)
+    with CaptureQueriesContext(connection) as baseline_queries:
+        r1 = client.get(url)
+
+    seed(5, 25)
+    with CaptureQueriesContext(connection) as expanded_queries:
+        r2 = client.get(url)
+
+    assert r1.status_code == 200
+    assert r2.status_code == 200
+    assert len(expanded_queries) <= len(baseline_queries)
+    assert len(expanded_queries) <= 8
+
+
+@pytest.mark.django_db
+def test_practice_slide_reorder_query_cost_is_constant() -> None:
+    from apps.content.models import CatalogSubject, PracticeSet, PracticeSlide
+    from apps.content.practice_sets import reorder_slides
+    from apps.files.models import ManagedFile
+
+    admin = create_user(is_staff=True)
+    subject = CatalogSubject.objects.create(
+        slug=f"wave2-subj-{uuid.uuid4().hex[:8]}",
+        name="Wave 2 Perf Subject",
+        name_ar="مادة الأداء",
+    )
+    pset = PracticeSet.objects.create(
+        subject=subject,
+        title="Wave 2 Perf Practice Set",
+        created_by=admin,
+    )
+
+    def add_slides(start: int, stop: int) -> list[PracticeSlide]:
+        created: list[PracticeSlide] = []
+        for idx in range(start, stop):
+            mf = ManagedFile.objects.create(
+                owner=admin,
+                kind=ManagedFile.Kind.PRACTICE_IMAGE,
+                original_name=f"slide-{idx}.png",
+                content_type="image/png",
+                size_bytes=16,
+                sha256=f"{idx:064x}",
+                storage_key=f"wave2/slide-{uuid.uuid4().hex}.png",
+                status=ManagedFile.Status.READY,
+            )
+            created.append(
+                PracticeSlide.objects.create(
+                    practice_set=pset,
+                    managed_file=mf,
+                    position=idx + 1,
+                    question_label=f"Q{idx + 1}",
+                    accepted_answers=["answer"],
+                )
+            )
+        return created
+
+    batch1 = add_slides(0, 3)
+    ids1 = [s.id for s in reversed(batch1)]
+    with CaptureQueriesContext(connection) as baseline_queries:
+        reorder_slides(practice_set=pset, ordered_ids=ids1)
+
+    batch2 = add_slides(3, 12)
+    ids2 = [s.id for s in reversed(batch1 + batch2)]
+    with CaptureQueriesContext(connection) as expanded_queries:
+        reorder_slides(practice_set=pset, ordered_ids=ids2)
+
+    assert len(expanded_queries) <= len(baseline_queries)
+    assert len(expanded_queries) <= 6

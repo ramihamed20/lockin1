@@ -311,6 +311,9 @@ class NightPurchase(models.Model):
                 name="wallet_night_status_valid",
             ),
         ]
+        indexes = [
+            models.Index(fields=("status", "expires_at"), name="wallet_night_status_exp_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"Night purchase ({self.pk})"
