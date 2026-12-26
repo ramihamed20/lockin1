@@ -304,7 +304,9 @@ def test_year1_questions_plan_unblocks_questions_blocks_premium_and_blocks_year2
 
     # Year 2 cannot buy Year 1 Questions Only plans.
     denied = _manual_payment(
-        _client(year2), code="tripoli_y1_questions_pre", key="y2-tries-y1-questions-0001"
+        _client(year2),
+        code="tripoli_y1_questions_pre",
+        key=f"y2-denied-{year2.pk}",
     )
     assert denied.status_code == 400
 
