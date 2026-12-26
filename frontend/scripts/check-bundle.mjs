@@ -43,10 +43,10 @@ const entryCssGzip = entryRows.filter((row) => row.type === ".css").reduce((sum,
 const budgets = {
   entryJsRaw: 320 * 1024,
   entryJsGzip: 115 * 1024,
-  entryCssRaw: 260 * 1024,
-  entryCssGzip: 55 * 1024,
-  // Lean authenticated student shell (<1.80 MiB); public card/release/** assets load online.
-  precacheRaw: Math.round(1.8 * 1024 * 1024)
+  entryCssRaw: 220 * 1024,
+  entryCssGzip: 42 * 1024,
+  // Lean authenticated student shell (<1.65 MiB); public card/release/** assets load via runtime cache.
+  precacheRaw: Math.round(1.65 * 1024 * 1024)
 };
 
 console.log(`Total entry JS: ${kib(entryJsRaw)} KiB raw (budget ${kib(budgets.entryJsRaw)} KiB), ${kib(entryJsGzip)} KiB gzip (budget ${kib(budgets.entryJsGzip)} KiB)`);

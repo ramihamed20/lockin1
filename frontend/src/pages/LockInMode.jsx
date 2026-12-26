@@ -622,8 +622,13 @@ function LiveTeamPanel({ team, currentUserId, onClose }) {
   useEffect(() => {
     if (!team?.id) return undefined;
     void loadMessages();
-    const timer = window.setInterval(() => { void loadMessages(); }, 10000);
-    return () => window.clearInterval(timer);
+    const refresh = () => { if (!document.hidden) void loadMessages(); };
+    const timer = window.setInterval(refresh, 10000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [loadMessages, team?.id]);
 
   async function sendMessage(event) {

@@ -16,7 +16,7 @@ import { sp3Text } from "./studyPlanV3Copy.js";
 import StudyPlanSettings, { availabilityDraft, availabilityInput, OutsideStudyFields } from "./StudyPlanSettings.jsx";
 import "./study-plan-v3.css";
 
-const starmoAvatar = new URL("../../assets/study-companion/boy.png", import.meta.url).href;
+const starmoAvatar = new URL("../../assets/study-companion/boy.webp", import.meta.url).href;
 
 // Heavy sub-views split into separate chunks so opening Today stays lean.
 const PlanWizardModal = lazyWithRecovery(() => import("./PlanWizardModal.jsx"));
@@ -500,7 +500,7 @@ export default function StudyPlanV3({
               <button type="button" className="sp3-starmo-trigger"
                 aria-label={tr("assistantBtn")} aria-haspopup="dialog" aria-expanded={assistantOpen}
                 onClick={() => setAssistantOpen(true)}>
-                <img src={starmoAvatar} alt="" />
+                <img src={starmoAvatar} alt="" loading="lazy" decoding="async" />
                 <span>{tr("assistantBtn")}</span>
               </button>
             <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>
