@@ -13,6 +13,7 @@ import { visiblePdfPages } from "./visiblePdfPages.js";
 import { recordWorkspacePdfLoadTiming } from "./workspacePerformance.js";
 import { composeWorkspacePages } from "./virtualPages.js";
 import { horizontalPageSlotWidth } from "./horizontalPageLayout.js";
+import { isConstrainedAppleDevice } from "../../lib/legacyAppleCompat.js";
 
 export const A4_PAGE_WIDTH = 595;
 export const A4_PAGE_RATIO = 297 / 210;
@@ -1099,7 +1100,12 @@ export function ContinuousA4Pdf({
           const sourceReady = window.performance.now();
           sourceMs = Math.round(sourceReady - libraryReady);
           const sharedWorker = getSharedPdfWorker(pdfjs);
-          const openWith = (src) => pdfjs.getDocument(sharedWorker ? { ...src, worker: sharedWorker } : src);
+          const openWith = (src) => {
+            const rangeOpts = "url" in src
+              ? { disableAutoFetch: true, disableStream: false, rangeChunkSize: 262144 }
+              : {};
+            return pdfjs.getDocument(sharedWorker ? { ...rangeOpts, ...src, worker: sharedWorker } : { ...rangeOpts, ...src });
+          };
           loadingTask = openWith(source);
           try {
             nextDocument = await loadingTask.promise;
@@ -1206,7 +1212,7 @@ export function ContinuousA4Pdf({
           };
           geometryFrame = window.requestAnimationFrame(() => void measureRemaining().catch(() => undefined));
         }
-        if (!onlineOnly && !usingStoredBytes && rememberOpenedPdf) {
+        if (!onlineOnly && !usingStoredBytes && rememberOpenedPdf && !isConstrainedAppleDevice()) {
           const capture = () => {
             if (!cancelled) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
           };

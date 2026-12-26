@@ -60,3 +60,45 @@
 
 .notifications-v2 .notification-load-more { justify-self: center; }
 }
+
+@layer system {
+/* --- Notifications ------------------------------------------------------------ */
+
+/* One grouped list, newest first: rows with hairlines, not a card each. An
+   unread row carries its dot; the row itself stays plain. */
+
+.notifications-v2 .notification-feed-item {
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.notifications-v2 .notification-feed-item.is-unread { border: 0; background: transparent; }
+
+.notifications-v2 .notification-feed-item + .notification-feed-item::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 68px 0;
+  height: 1px;
+  background: var(--separator);
+  content: "";
+}
+
+html.ix-hover .notifications-v2 .notification-feed-item:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
+
+.notifications-v2 .notification-feed-meta b {
+  width: 8px;
+  height: 8px;
+  overflow: hidden;
+  padding: 0;
+  border-radius: 50%;
+  color: transparent;
+  background: var(--accent);
+  font-size: 0;
+}
+
+/* Numeric unread badge, kept clear of the bell's hit target. */
+
+}

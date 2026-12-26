@@ -808,3 +808,24 @@
 
 
 }
+
+@layer system {
+/* --- Profile --------------------------------------------------------------- */
+
+/* The academy ID card opens the page (its own styles are the historical
+   ones in styles.css and responsive.css), then one row of numbers, one
+   activity map, and the study path that decides what you see. */
+
+/* The card pins its text to the left, which put an Arabic name and ID on the
+   far side from the avatar and the rows beside them. The details follow the
+   reading direction instead (the phone layout still centres them). */
+
+/* The card's compact edit button was 34px tall; a finger needs 44. */
+
+/* One column per week, one row per weekday, the calendar way; the keyboard
+   follows the same geometry. */
+
+/* The active day is marked only while the map has keyboard focus, which is
+   the only time it means something. */
+
+}

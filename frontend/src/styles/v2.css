@@ -239,24 +239,6 @@
   }
 }
 
-/* --- Profile --------------------------------------------------------------- */
-
-/* The academy ID card opens the page (its own styles are the historical
-   ones in styles.css and responsive.css), then one row of numbers, one
-   activity map, and the study path that decides what you see. */
-
-/* The card pins its text to the left, which put an Arabic name and ID on the
-   far side from the avatar and the rows beside them. The details follow the
-   reading direction instead (the phone layout still centres them). */
-
-/* The card's compact edit button was 34px tall; a finger needs 44. */
-
-/* One column per week, one row per weekday, the calendar way; the keyboard
-   follows the same geometry. */
-
-/* The active day is marked only while the map has keyboard focus, which is
-   the only time it means something. */
-
 /* --- Sign-in and registration --------------------------------------------- */
 
 /* The college / specialty / year selects are styled in the system layer from
@@ -267,57 +249,6 @@
 /* Materials, a subject's sheets and a sheet are one path, so they share the
    reading column and the same large title; only the question player (which
    is a session, not a place) keeps its smaller heading. */
-
-/* --- Dashboard ------------------------------------------------------------- */
-
-/* State cards: one value, one label, at most one short note. The grid is
-   decided by the width the cards actually get (the sidebar takes a different
-   share at each size), not by the window:
-     narrow   2 columns - Level across the top, then two rows of two
-     medium   3 columns - Level and Streak, then Review, Completed, Saved
-     wide     6 columns - one row, Level twice as wide for its progress bar
-   Every layout fills its rows, so no card is left stretched or alone, and no
-   width ever needs a sideways scroll. */
-.dash-states {
-  container: dash-states / inline-size;
-  min-width: 0;
-}
-
-.dash-states-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.dash-states-item {
-  display: flex;
-  min-width: 0;
-}
-
-.dash-states-item--wide {
-  grid-column: span 2;
-}
-
-@container dash-states (min-width: 480px) {
-  .dash-states-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@container dash-states (min-width: 860px) {
-  .dash-states-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 12px;
-  }
-}
-
-/* Level's note and bar sit at the card's foot, so the value and label line
-   up with the cards beside it. */
-
-/* A review queue with work in it is the one number that asks for action. */
 
 /* --- Progress -------------------------------------------------------------- */
 
@@ -339,12 +270,6 @@
   }
 }
 
-/* --- Dashboard: no recent sheets yet ---------------------------------------- */
-
-/* Beside the scene the card stretches to the picture's height. Empty, that was
-   one line of text at the top of a tall blank panel; the message now sits in
-   the middle of the space it owns, with the list's own mark above it. */
-
 /* --- Progress title --------------------------------------------------------- */
 
 /* The one page that still drew its own 32px title: it now shares the large
@@ -360,139 +285,6 @@
    (26 / 22 / 18 px), two icon wells (44 / 40 px) and three title treatments.
    The Review Bank keeps the larger title as the screen's primary card; the
    other two read as its secondary siblings. */
-
-/* --- Subscription ----------------------------------------------------------- */
-
-/* The plan you have, as one card: name and state, then its dates. */
-
-/* An information card, not a headline: it explains why the form is absent, so
-   it reads one step below the plan name above it (it had grown a 22px title,
-   larger than the plan itself). */
-
-/* Coming-soon plans are a section, not a card holding cards. */
-
-/* The payment record: one full-width disclosure row. */
-
-.skeleton-profile-v2 {
-  display: grid;
-  gap: 24px;
-  max-width: 760px;
-  margin-inline: auto;
-}
-
-/* The ID card's footprint: photo frame beside the details. */
-.skeleton-profile-v2 .skeleton-card.skeleton-profile-v2-card {
-  display: grid;
-  grid-template-columns: 94px minmax(0, 320px);
-  align-items: start;
-  gap: 16px;
-  min-height: 300px;
-  padding: 72px 20px 20px;
-  border-radius: 24px;
-}
-
-.skeleton-profile-v2 .skeleton-avatar--profile {
-  width: 94px;
-  height: 108px;
-  border-radius: 13px;
-}
-
-.skeleton-profile-v2 .skeleton-card {
-  min-height: 0;
-  padding: 16px;
-}
-
-.skeleton-profile-v2 .skeleton-heatmap {
-  width: min(440px, 100%);
-  height: 190px;
-}
-
-/* Dashboard placeholder: the state row measured like .dash-states (2, 3 or 6
-   columns by the width it gets, Level twice as wide), then the study column
-   beside a scene that fills the column's height, as the loaded page does. */
-.skeleton-page--dashboard {
-  display: grid;
-  gap: clamp(14px, 1.5vw, 20px);
-  container: skeleton-dash / inline-size;
-}
-
-.skeleton-dashboard-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-@container skeleton-dash (min-width: 480px) {
-  .skeleton-dashboard-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
-@container skeleton-dash (min-width: 860px) {
-  .skeleton-dashboard-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
-}
-
-.loading-panel .skeleton-card.skeleton-stat {
-  display: grid;
-  align-content: start;
-  gap: 10px;
-  min-height: 104px;
-  padding: 16px;
-  border-radius: var(--radius-lg);
-}
-
-.skeleton-stat.is-wide { grid-column: span 2; }
-.skeleton-stat-value { width: 44px; height: 26px; }
-.skeleton-stat-label { width: min(110px, 70%); height: 12px; }
-
-@keyframes v2-reveal {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: none; }
-}
-
-
-/* --- Offline Mode ------------------------------------------------------------ */
-
-/* Settings → Offline speaks in outcomes: one status row (can I study offline,
-   for how long), then the choices, then each subject with its one action.
-   Per-file management is behind "Manage Downloads". */
-
-.offline-v2-spinner {
-  flex: 0 0 auto;
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--surface-3);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: offline-v2-spin 0.8s linear infinite;
-}
-
-@keyframes offline-v2-spin { to { transform: rotate(360deg); } }
-
-.ui-row.is-danger .ui-row-body > span:first-child { color: var(--danger); }
-
-.ui-row.is-danger:disabled { cursor: default; opacity: 0.45; }
-
-@media (prefers-reduced-motion: reduce) {
-  .offline-v2-spinner { animation-duration: 2.4s; }
-}
-
-/* --- Paper Workspace ------------------------------------------------------- */
-
-/* Setup is a short settings sheet: a label above each choice, the choice in
-   one plain group, and Start as the capsule. The session keeps its layout;
-   its boxes lose the heavy borders and the gold glow, its facts read as one
-   segmented row, and its labels are sentence case. */
-
-/* The list's rows touch (their hairline separates them); the picked subject is
-   one row whose icon needs the same 14px from its label as a sheet row's. */
-
-/* The clock is a number: it takes the width it needs, so it can never slide
-   under the ring beside it in either direction. */
-
-/* The page range is set LTR so "6 – 12" keeps its order; it still lines up
-   with its label on the reading side. */
-
-/* The Paper checkpoint answers in the same rows as every other question:
-   filled, unframed, a round letter, colour only for the state. */
 
 /* --- Segmented control ------------------------------------------------------ */
 
@@ -527,45 +319,6 @@
 @media (pointer: coarse) {
   .ix-tablist.ui-segmented [role="tab"] { min-height: 44px; }
 }
-
-/* --- Notifications ------------------------------------------------------------ */
-
-/* One grouped list, newest first: rows with hairlines, not a card each. An
-   unread row carries its dot; the row itself stays plain. */
-
-.notifications-v2 .notification-feed-item {
-  position: relative;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.notifications-v2 .notification-feed-item.is-unread { border: 0; background: transparent; }
-
-.notifications-v2 .notification-feed-item + .notification-feed-item::before {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline: 68px 0;
-  height: 1px;
-  background: var(--separator);
-  content: "";
-}
-
-html.ix-hover .notifications-v2 .notification-feed-item:hover { background: color-mix(in srgb, var(--text) 3%, transparent); }
-
-.notifications-v2 .notification-feed-meta b {
-  width: 8px;
-  height: 8px;
-  overflow: hidden;
-  padding: 0;
-  border-radius: 50%;
-  color: transparent;
-  background: var(--accent);
-  font-size: 0;
-}
-
-/* Numeric unread badge, kept clear of the bell's hit target. */
 
 /* --- Achievements ------------------------------------------------------------ */
 

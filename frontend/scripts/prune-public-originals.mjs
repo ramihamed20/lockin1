@@ -30,6 +30,24 @@ export function prunePublicOriginals(directory) {
     unlinkSync(original);
     removed += bytes;
   }
+  const singleWebpOriginals = [
+    { original: "assets/login-scene-new.jpg", replacement: "assets/login-scene-new.webp" }
+  ];
+  for (const { original: relPath, replacement } of singleWebpOriginals) {
+    const original = resolve(directory, relPath);
+    try {
+      const bytes = statSync(original).size;
+      const target = resolve(directory, replacement);
+      if (!statSync(target).isFile() || statSync(target).size === 0) {
+        throw new Error(`Missing WebP replacement asset: ${target}`);
+      }
+      unlinkSync(original);
+      removed += bytes;
+    } catch (error) {
+      if (error && error.code === "ENOENT") continue;
+      throw error;
+    }
+  }
   return removed;
 }
 
