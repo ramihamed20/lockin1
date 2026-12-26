@@ -159,7 +159,12 @@ workerScope.addEventListener("fetch", (event) => {
         event.respondWith((async () => {
           try {
             const response = await fetch(request);
-            if (response.status === 200 && allowsRuntimeResponse(response)) {
+            const cacheControl = response.headers.get("Cache-Control") || "";
+            const isPublicCardHtml = response.status === 200
+              && response.type === "basic"
+              && !response.redirected
+              && !/(?:^|,)\s*(?:private|no-store)(?=\s*(?:[,=]|$))/i.test(cacheControl);
+            if (isPublicCardHtml && (await response.clone().text()).includes('name="lock-in-card-release"')) {
               const cache = await caches.open(cardPageCacheName);
               await cache.put(pageUrl, response.clone()).catch(() => {});
             }
