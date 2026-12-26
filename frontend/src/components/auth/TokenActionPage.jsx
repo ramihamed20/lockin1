@@ -104,7 +104,7 @@ export function TokenActionPage({ type, onAccountChanged }) {
     <main className="auth-v2 auth-v2-token" dir={direction}>
       <header className="auth-v2-topbar">
         <div className="auth-v2-brand" aria-label="Lock-in">
-          <img src={assetPath("/icons/lockin-logo.svg")} alt={t("token.logoAlt")} width="38" height="38" />
+          <img src={assetPath("/icons/lockin-logo.svg")} alt={t("token.logoAlt")} width="28" height="28" />
           <div><strong>Lock-in</strong><span>{t("token.accountSecurity")}</span></div>
         </div>
         <label className="auth-v2-language">
@@ -152,9 +152,11 @@ export function TokenActionPage({ type, onAccountChanged }) {
           </div>
         </section>
         <footer className="auth-v2-footer" aria-label={t("auth.aboutLockin")}>
-          <Link to="/terms">{t("auth.terms")}</Link>
-          <Link to="/privacy">{t("auth.privacy")}</Link>
-          <Link to="/support">{locale === "ar" ? "الدعم" : "Support"}</Link>
+          <a href={locale === "en" ? "/en/home/" : "/home/"}>{t("auth.exploreLockin")}</a>
+          <span className="auth-v2-footer-sep" aria-hidden="true">·</span>
+          <Link to="/support">{t("auth.support")}</Link>
+          <span className="auth-v2-footer-sep" aria-hidden="true">·</span>
+          <Link to="/terms">{t("auth.legal")}</Link>
         </footer>
       </div>
     </main>

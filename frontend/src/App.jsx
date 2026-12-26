@@ -40,6 +40,7 @@ const ProtectedRoute = lazyWithRecovery(() => import("./components/auth/Protecte
 const OfflineIndicator = lazyWithRecovery(() => import("./offline/OfflineIndicator.jsx"));
 const AuthPage = lazyWithRecovery(() => import("./components/auth/AuthPage.jsx").then((m) => ({ default: m.AuthPage })));
 const TokenActionPage = lazyWithRecovery(() => import("./components/auth/TokenActionPage.jsx").then((m) => ({ default: m.TokenActionPage })));
+const QrApprovePage = lazyWithRecovery(() => import("./components/auth/QrApprovePage.jsx"));
 const PublicInfoPage = lazyWithRecovery(() => import("./components/PublicInfoPage.jsx").then((m) => ({ default: m.PublicInfoPage })));
 const PolicyNotice = lazyWithRecovery(() => import("./components/PolicyNotice.jsx").then((m) => ({ default: m.PolicyNotice })));
 const WeeklyReadyToast = lazyWithRecovery(() => import("./components/biweekly/WeeklyReadyToast.jsx").then((m) => ({ default: m.WeeklyReadyToast })));
@@ -282,6 +283,31 @@ function App() {
   useEffect(() => {
     writeSessionUserSnapshot(user);
   }, [user]);
+
+  const [pendingQrToken, setPendingQrToken] = useState(() => {
+    if (typeof window === "undefined") return "";
+    if (window.location.pathname !== "/qr-login" && !window.location.hash.startsWith("#/qr-login")) return "";
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#\/?qr-login\??|^#/, ""));
+    const queryParams = new URLSearchParams(window.location.search);
+    const raw = (hashParams.get("t") || hashParams.get("token") || queryParams.get("t") || queryParams.get("token") || "").trim();
+    return /^[A-Za-z0-9_-]{16,256}$/.test(raw) ? raw : "";
+  });
+
+  useEffect(() => {
+    const isWindowQrPath = typeof window !== "undefined" && window.location.pathname === "/qr-login";
+    const isRouterQrPath = location.pathname === "/qr-login";
+    if (!isWindowQrPath && !isRouterQrPath) return;
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#\/?qr-login\??|^#/, ""));
+    const queryParams = new URLSearchParams(window.location.search || location.search);
+    const raw = (hashParams.get("t") || hashParams.get("token") || queryParams.get("t") || queryParams.get("token") || "").trim();
+    if (/^[A-Za-z0-9_-]{16,256}$/.test(raw)) {
+      setPendingQrToken(raw);
+    }
+    if (isWindowQrPath || window.location.search || window.location.hash.includes("t=")) {
+      window.history.replaceState(window.history.state, "", "/#/qr-login");
+      navigate("/qr-login", { replace: true });
+    }
+  }, [location.hash, location.pathname, location.search, navigate]);
 
   const activeUserId = user?.id || "";
   const onboardingRequired = Boolean(user?.onboardingRequired);
@@ -848,14 +874,24 @@ function App() {
     );
   }
 
+  const isQrApproveRoute = location.pathname === "/qr-login";
+
   if (!user) {
     return (
       <Suspense fallback={<StartupPending />}>
         <AuthPage
           onAuthed={applyAuthedUser}
-          notice={sessionNotice}
+          notice={sessionNotice || (isQrApproveRoute ? t("auth.qr.signInToApprove") : "")}
           onDismissNotice={() => setSessionNotice("")}
         />
+      </Suspense>
+    );
+  }
+
+  if (isQrApproveRoute || pendingQrToken) {
+    return (
+      <Suspense fallback={<StartupPending />}>
+        <QrApprovePage token={pendingQrToken} onClearToken={() => setPendingQrToken("")} />
       </Suspense>
     );
   }
