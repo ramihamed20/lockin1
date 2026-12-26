@@ -200,6 +200,29 @@ function App() {
   const activeTheme = themeSettings.autoTheme
     ? autoThemeBucket
     : themeSettings.theme;
+
+  useEffect(() => {
+    const hasWebMcp =
+      typeof document !== "undefined" &&
+      (Boolean(Reflect.get(document, "modelContext")) ||
+        (typeof navigator !== "undefined" && Boolean(Reflect.get(navigator, "modelContext"))));
+    if (!hasWebMcp) return undefined;
+    let cancelled = false;
+    let cleanup = () => {};
+    import("./lib/webmcp.js")
+      .then(({ registerLockinWebMcpTools }) => {
+        if (cancelled) return;
+        cleanup = registerLockinWebMcpTools({
+          isAuthenticated: Boolean(user?.id && verifiedNavigationId === user.id),
+          navigate: (to) => navigate(to),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      cleanup();
+    };
+  }, [navigate, user?.id, verifiedNavigationId]);
   const inLockInMode = !isFeatureComingSoon("lock-in") && (location.pathname === "/lock-in" || location.pathname.startsWith("/lock-in/"));
   const inFocusWorkspace = location.pathname.endsWith("/workspace") || location.pathname.endsWith("/summary");
 

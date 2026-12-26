@@ -8,6 +8,14 @@
 <meta name="robots" content="{{ robots }}">
 {% if canonical %}<link rel="canonical" href="{{ canonical }}">{% endif %}
 {% if markdown_url %}<link rel="alternate" type="text/markdown" href="{{ markdown_url }}">{% endif %}
+{% if api_catalog_url %}<link rel="api-catalog" href="{{ api_catalog_url }}">{% endif %}
+{% if ai_catalog_url %}<link rel="ai-catalog" href="{{ ai_catalog_url }}">{% endif %}
+{% if agent_search_meta and not preview %}
+<meta name="agent:instructions" content="{{ agent_search_meta.instructions }}">
+<meta name="agent:endpoint" content="{{ agent_search_meta.endpoint }}">
+<meta name="agent:method" content="{{ agent_search_meta.method }}">
+<meta name="agent:documentation" content="{{ agent_search_meta.documentation }}">
+{% endif %}
 {% for code, alternate in alternates %}<link rel="alternate" hreflang="{{ code }}" href="{{ alternate }}">{% endfor %}
 {% if default_alternate and not preview %}<link rel="alternate" hreflang="x-default" href="{{ default_alternate }}">{% endif %}
 {% if google_verification %}<meta name="google-site-verification" content="{{ google_verification }}">{% endif %}

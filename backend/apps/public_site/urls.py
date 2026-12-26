@@ -1,17 +1,34 @@
-from django.http import HttpRequest, HttpResponseRedirect
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import path, re_path
 from django.urls.resolvers import URLPattern
 from django.views.decorators.http import require_safe
 
+from .agent_discovery import ai_catalog, api_catalog, auth_md
+from .agent_headers import apply_discovery_link_headers, ensure_vary_accept, wants_markdown
+from .agent_search import agent_search
+from .agent_skills import agent_skill_document, agent_skills_index
 from .knowledge_exports import feature_markdown, learning_markdown, llms_full, llms_index
-from .views import PUBLIC_ROUTES, canonical_redirect, public_page, sitemap, tool_page, tool_redirect
+from .mcp_server import mcp_endpoint, mcp_server_card
+from .views import (
+    PUBLIC_ROUTES,
+    canonical_redirect,
+    public_page,
+    render_page,
+    sitemap,
+    tool_page,
+    tool_redirect,
+)
 
 
 @require_safe
-def app_entry(request: HttpRequest) -> HttpResponseRedirect:
+def app_entry(request: HttpRequest) -> HttpResponse:
+    if wants_markdown(request):
+        return render_page(request, "home", "ar")
     query = request.META.get("QUERY_STRING", "")
     response = HttpResponseRedirect("/index.html" + ("?" + query if query else ""))
     response.headers["X-Robots-Tag"] = "noindex, follow"
+    ensure_vary_accept(response)
+    apply_discovery_link_headers(response)
     return response
 
 
@@ -26,6 +43,28 @@ urlpatterns: list[URLPattern] = [
     path("sitemap.xml", sitemap),
     path("llms-full.txt", llms_full),
     path("llms.txt", llms_index),
+    path("auth.md", auth_md, name="agent-auth-md"),
+    path("mcp", mcp_endpoint, name="mcp-endpoint"),
+    path(".well-known/api-catalog", api_catalog, name="well-known-api-catalog"),
+    path(".well-known/ai-catalog.json", ai_catalog, name="well-known-ai-catalog"),
+    path(".well-known/ard.json", ai_catalog, name="well-known-ard"),
+    path(
+        ".well-known/agent-skills/index.json",
+        agent_skills_index,
+        name="well-known-agent-skills-index",
+    ),
+    path(
+        ".well-known/agent-skills/<slug:slug>/SKILL.md",
+        agent_skill_document,
+        name="well-known-agent-skill-doc",
+    ),
+    path(
+        ".well-known/mcp/server-card.json",
+        mcp_server_card,
+        name="well-known-mcp-server-card",
+    ),
+    path(".well-known/mcp.json", mcp_server_card, name="well-known-mcp-json"),
+    path(".well-known/search", agent_search, name="well-known-search"),
 ]
 
 keys = "|".join(
