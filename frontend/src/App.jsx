@@ -11,7 +11,7 @@ import { hasOperationalCapability } from "./lib/authz.js";
 import { MOTION_LAB } from "./components/motion-lab/labAvailability.js";
 import { MOTION_SHOWCASE } from "./lib/motionPolicy.js";
 import { appIconOptions } from "./lib/constants.js";
-import { FullScreenState, StartupPending } from "./components/shared/index.jsx";
+import { FullScreenState, StartupPending } from "./components/shared/StartupStates.jsx";
 import { OFFLINE_PENDING_LOGOUT_KEY, bootFailureMessage, bootRetryDelayMs, shouldRetryBootAutomatically, takeEarlySessionCheck } from "./lib/sessionBootstrap.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { setSessionMarker } from "./api/client.js";
@@ -284,25 +284,25 @@ function App() {
     writeSessionUserSnapshot(user);
   }, [user]);
 
+  const readQrToken = (searchFallback = "") => {
+    if (typeof window === "undefined") return "";
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#\/?qr-login\??|^#/, ""));
+    const queryParams = new URLSearchParams(window.location.search || searchFallback);
+    const raw = (hashParams.get("t") || hashParams.get("token") || queryParams.get("t") || queryParams.get("token") || "").trim();
+    return /^[A-Za-z0-9_-]{16,256}$/.test(raw) ? raw : "";
+  };
+
   const [pendingQrToken, setPendingQrToken] = useState(() => {
     if (typeof window === "undefined") return "";
     if (window.location.pathname !== "/qr-login" && !window.location.hash.startsWith("#/qr-login")) return "";
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#\/?qr-login\??|^#/, ""));
-    const queryParams = new URLSearchParams(window.location.search);
-    const raw = (hashParams.get("t") || hashParams.get("token") || queryParams.get("t") || queryParams.get("token") || "").trim();
-    return /^[A-Za-z0-9_-]{16,256}$/.test(raw) ? raw : "";
+    return readQrToken();
   });
 
   useEffect(() => {
     const isWindowQrPath = typeof window !== "undefined" && window.location.pathname === "/qr-login";
-    const isRouterQrPath = location.pathname === "/qr-login";
-    if (!isWindowQrPath && !isRouterQrPath) return;
-    const hashParams = new URLSearchParams(window.location.hash.replace(/^#\/?qr-login\??|^#/, ""));
-    const queryParams = new URLSearchParams(window.location.search || location.search);
-    const raw = (hashParams.get("t") || hashParams.get("token") || queryParams.get("t") || queryParams.get("token") || "").trim();
-    if (/^[A-Za-z0-9_-]{16,256}$/.test(raw)) {
-      setPendingQrToken(raw);
-    }
+    if (!isWindowQrPath && location.pathname !== "/qr-login") return;
+    const token = readQrToken(location.search);
+    if (token) setPendingQrToken(token);
     if (isWindowQrPath || window.location.search || window.location.hash.includes("t=")) {
       window.history.replaceState(window.history.state, "", "/#/qr-login");
       navigate("/qr-login", { replace: true });

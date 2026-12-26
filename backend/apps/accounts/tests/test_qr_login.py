@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from urllib.parse import urlsplit
 
 import pytest
-from django.test import override_settings
+from django.contrib.sessions.backends.db import SessionStore
+from django.db import connections
+from django.test import RequestFactory, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.models import AccountSecurityEvent, AccountSession, QrLoginChallenge, User
 from apps.accounts.qr_login import (
     QrLoginError,
+    approve_qr_challenge,
+    cancel_qr_challenge,
     complete_qr_challenge,
+    deny_qr_challenge,
     purge_expired_qr_challenges,
     qr_requester_cookie_name,
 )
@@ -397,31 +404,158 @@ def test_qr_purge_expired_challenges_cleans_old_records() -> None:
     assert not QrLoginChallenge.objects.filter(id=challenge_id).exists()
 
 
-def test_qr_direct_service_concurrent_completion_only_succeeds_once(rf) -> None:
-    user = _create_verified_user(email="qr.concurrent@lockin.ly")
+def _make_session_request(path: str = "/api/v1/auth/qr/complete"):
+    req = RequestFactory().post(path)
+    session = SessionStore()
+    session.create()
+    req.session = session
+    return req
+
+
+@pytest.mark.django_db(transaction=True)
+def test_qr_concurrent_completion_with_separate_db_connections_succeeds_once() -> None:
+    """Real multi-threaded concurrency test using independent DB connections."""
+    user = _create_verified_user(email="qr.concurrent.pg@lockin.ly")
     phone = _login_client(user.email)
     device = APIClient()
 
     start = device.post("/api/v1/auth/qr/start", {}, format="json")
-    challenge_id = start.json()["challenge_id"]
+    assert start.status_code == 201
+    challenge_id = QrLoginChallenge.objects.get(id=start.json()["challenge_id"]).id
     token = _extract_qr_token(start.json()["qr_url"])
     secret = start.cookies[qr_requester_cookie_name()].value
     assert phone.post("/api/v1/auth/qr/approve", {"token": token}, format="json").status_code == 200
 
-    # First completion via API succeeds
+    sessions_before = AccountSession.objects.filter(user=user).count()
+    workers = 4
+    barrier = threading.Barrier(workers)
+
+    def _worker() -> tuple[bool, str]:
+        connections.close_all()
+        try:
+            req = _make_session_request()
+            barrier.wait(timeout=10)
+            complete_qr_challenge(
+                request=req,
+                challenge_id=challenge_id,
+                requester_secret=secret,
+            )
+            return True, "ok"
+        except QrLoginError as exc:
+            return False, exc.code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        outcomes = list(pool.map(lambda _: _worker(), range(workers)))
+
+    successes = [o for o in outcomes if o[0]]
+    failures = [o for o in outcomes if not o[0]]
+    assert len(successes) == 1
+    assert len(failures) == workers - 1
+    assert all(code == "qr_consumed" for _, code in failures)
+
+    challenge = QrLoginChallenge.objects.get(id=challenge_id)
+    assert challenge.status == QrLoginChallenge.Status.CONSUMED
+    assert challenge.consumed_at is not None
+    assert AccountSession.objects.filter(user=user).count() == sessions_before + 1
     assert (
-        device.post(
-            "/api/v1/auth/qr/complete", {"challenge_id": challenge_id}, format="json"
-        ).status_code
-        == 200
+        AccountSecurityEvent.objects.filter(
+            user=user, event_type=AccountSecurityEvent.EventType.QR_LOGIN_SUCCEEDED
+        ).count()
+        == 1
     )
 
-    # Second direct service invocation raises qr_consumed
-    req = rf.post("/api/v1/auth/qr/complete")
-    with pytest.raises(QrLoginError) as exc:
-        complete_qr_challenge(
-            request=req,
-            challenge_id=QrLoginChallenge.objects.get(id=challenge_id).id,
-            requester_secret=secret,
-        )
-    assert exc.value.code == "qr_consumed"
+
+@pytest.mark.django_db(transaction=True)
+def test_qr_concurrent_approve_deny_cancel_and_complete_have_no_deadlock() -> None:
+    """Verify consistent QrLoginChallenge -> User lock order prevents AB-BA deadlocks."""
+    user = _create_verified_user(email="qr.lockorder@lockin.ly")
+    device_a = APIClient()
+    device_b = APIClient()
+    device_c = APIClient()
+
+    # Challenge A: race approve vs deny
+    start_a = device_a.post("/api/v1/auth/qr/start", {}, format="json")
+    cid_a = QrLoginChallenge.objects.get(id=start_a.json()["challenge_id"]).id
+    tok_a = _extract_qr_token(start_a.json()["qr_url"])
+
+    # Challenge B: race approve vs cancel
+    start_b = device_b.post("/api/v1/auth/qr/start", {}, format="json")
+    cid_b = QrLoginChallenge.objects.get(id=start_b.json()["challenge_id"]).id
+    tok_b = _extract_qr_token(start_b.json()["qr_url"])
+    secret_b = start_b.cookies[qr_requester_cookie_name()].value
+
+    # Challenge C: already approved, race complete(C) against approve(A)/deny(A) on same user
+    start_c = device_c.post("/api/v1/auth/qr/start", {}, format="json")
+    cid_c = QrLoginChallenge.objects.get(id=start_c.json()["challenge_id"]).id
+    tok_c = _extract_qr_token(start_c.json()["qr_url"])
+    secret_c = start_c.cookies[qr_requester_cookie_name()].value
+    approve_qr_challenge(token=tok_c, user=user)
+
+    barrier = threading.Barrier(5)
+
+    def _run_op(fn):
+        connections.close_all()
+        try:
+            barrier.wait(timeout=10)
+            return True, fn()
+        except QrLoginError as exc:
+            return False, exc.code
+        finally:
+            connections.close_all()
+
+    ops = [
+        lambda: approve_qr_challenge(token=tok_a, user=user)["status"],
+        lambda: deny_qr_challenge(token=tok_a, user=user)["status"],
+        lambda: approve_qr_challenge(token=tok_b, user=user)["status"],
+        lambda: cancel_qr_challenge(challenge_id=cid_b, requester_secret=secret_b)["status"],
+        lambda: complete_qr_challenge(
+            request=_make_session_request(),
+            challenge_id=cid_c,
+            requester_secret=secret_c,
+        ).id,
+    ]
+    with ThreadPoolExecutor(max_workers=len(ops)) as pool:
+        results = list(pool.map(_run_op, ops))
+
+    # Challenge A: exactly one of approve/deny succeeded
+    assert sum(1 for ok, _ in results[0:2] if ok) == 1
+    assert QrLoginChallenge.objects.get(id=cid_a).status in {
+        QrLoginChallenge.Status.APPROVED,
+        QrLoginChallenge.Status.DENIED,
+    }
+
+    # Challenge B: terminal cancelled or approved
+    assert QrLoginChallenge.objects.get(id=cid_b).status in {
+        QrLoginChallenge.Status.APPROVED,
+        QrLoginChallenge.Status.CANCELLED,
+    }
+
+    # Challenge C: completed cleanly with zero deadlock
+    assert results[4][0] is True
+    assert QrLoginChallenge.objects.get(id=cid_c).status == QrLoginChallenge.Status.CONSUMED
+
+
+def test_qr_csrf_enforced_and_cache_cookie_isolation() -> None:
+    """Verify CSRF enforcement on authenticated QR actions, Vary: Cookie, and Secure cookie flag."""
+    user = _create_verified_user(email="qr.csrf.headers@lockin.ly")
+    device = APIClient()
+
+    with override_settings(SESSION_COOKIE_SECURE=True):
+        start = device.post("/api/v1/auth/qr/start", {}, format="json")
+    assert start.status_code == 201
+    assert "no-store" in start["Cache-Control"]
+    assert "Cookie" in start["Vary"]
+    assert start["Referrer-Policy"] == "no-referrer"
+    cookie = start.cookies[qr_requester_cookie_name()]
+    assert cookie["httponly"] is True
+    assert cookie["secure"] is True
+
+    token = _extract_qr_token(start.json()["qr_url"])
+    csrf_phone = APIClient(enforce_csrf_checks=True)
+    csrf_phone.force_login(user)
+    for path in ("/api/v1/auth/qr/inspect", "/api/v1/auth/qr/approve", "/api/v1/auth/qr/deny"):
+        resp = csrf_phone.post(path, {"token": token}, format="json")
+        assert resp.status_code == 403, f"Expected CSRF 403 on {path}, got {resp.status_code}"
+

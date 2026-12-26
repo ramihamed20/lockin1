@@ -54,6 +54,11 @@ def _mark_qr_response(response: Response) -> Response:
     response["Cache-Control"] = "no-store, private"
     response["Pragma"] = "no-cache"
     response["Referrer-Policy"] = "no-referrer"
+    existing_vary = response.get("Vary", "")
+    vary_tokens = [tok.strip() for tok in existing_vary.split(",") if tok.strip()]
+    if not any(tok.lower() == "cookie" for tok in vary_tokens):
+        vary_tokens.append("Cookie")
+    response["Vary"] = ", ".join(vary_tokens)
     return response
 
 
@@ -124,7 +129,9 @@ class QrLoginStartView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
-        production_cookie = not settings.DEBUG
+        production_cookie = bool(
+            getattr(settings, "SESSION_COOKIE_SECURE", False) or not settings.DEBUG
+        )
         response.set_cookie(
             qr_requester_cookie_name(),
             created.requester_secret,

@@ -146,18 +146,27 @@ def _check_seo_and_ai_static() -> list[dict[str, Any]]:
     )
 
     t1 = time.perf_counter()
-    webmcp = ROOT / "frontend" / "public" / "public-site" / "webmcp.js"
-    agent_py = ROOT / "backend" / "apps" / "public_site" / "agent_readiness.py"
-    ai_ok = webmcp.exists() and agent_py.exists()
+    webmcp = ROOT / "frontend" / "src" / "lib" / "webmcp.js"
+    agent_discovery = ROOT / "backend" / "apps" / "public_site" / "agent_discovery.py"
+    agent_search = ROOT / "backend" / "apps" / "public_site" / "agent_search.py"
+    agent_skills = ROOT / "backend" / "apps" / "public_site" / "agent_skills.py"
+    mcp_server = ROOT / "backend" / "apps" / "public_site" / "mcp_server.py"
+    ai_ok = all(p.exists() for p in (webmcp, agent_discovery, agent_search, agent_skills, mcp_server))
     checks.append(
         {
             "id": "ai-agent-readiness-artifacts",
             "category": "ai_agent_readiness",
-            "name": "AI Agent Readiness endpoints & CSP-safe WebMCP present",
+            "name": "Canonical AI Agent Readiness stack (Discovery, Search, Skills, MCP, WebMCP)",
             "status": "pass" if ai_ok else "fail",
             "severity": "P2",
             "blocking": True,
-            "evidence": f"agent_readiness.py={agent_py.exists()}, webmcp.js={webmcp.exists()}",
+            "evidence": (
+                f"agent_discovery.py={agent_discovery.exists()}, "
+                f"agent_search.py={agent_search.exists()}, "
+                f"agent_skills.py={agent_skills.exists()}, "
+                f"mcp_server.py={mcp_server.exists()}, "
+                f"webmcp.js={webmcp.exists()}"
+            ),
             "duration_ms": (time.perf_counter() - t1) * 1000.0,
         }
     )
@@ -175,12 +184,20 @@ def compute_scores(checks: list[dict[str, Any]], policy: dict[str, Any]) -> tupl
         skipped = sum(1 for c in cat_checks if c["status"] == "skip")
         unsupported = sum(1 for c in cat_checks if c["status"] == "unsupported")
         evaluated = passed + failed + warned
+        applicable = evaluated + skipped
         if evaluated == 0:
             score = None
             status = "unavailable"
         else:
-            score = round(((passed + 0.5 * warned) / evaluated) * 100.0, 1)
-            status = "fail" if failed > 0 else ("warn" if warned > 0 else "pass")
+            # Account for skipped checks in the denominator so skipping checks
+            # cannot inflate a category score to 100.0 or produce a false pass.
+            score = round(((passed + 0.5 * warned) / applicable) * 100.0, 1)
+            if failed > 0:
+                status = "fail"
+            elif warned > 0 or skipped > 0:
+                status = "warn"
+            else:
+                status = "pass"
         categories[cat] = {
             "score": score,
             "status": status,
@@ -201,8 +218,14 @@ def compute_scores(checks: list[dict[str, Any]], policy: dict[str, Any]) -> tupl
     overall = round(weighted_num / weighted_den, 1) if weighted_den > 0 else 0.0
 
     blocking_failed = any(c["blocking"] and c["status"] == "fail" for c in checks)
-    any_warn = any(c["status"] in ("warn", "fail") for c in checks)
-    gate_status = "fail" if blocking_failed else ("warn" if any_warn else "pass")
+    blocking_skipped = any(c["blocking"] and c["status"] == "skip" for c in checks)
+    any_warn = any(c["status"] in ("warn", "fail", "skip") for c in checks)
+    if blocking_failed:
+        gate_status = "fail"
+    elif blocking_skipped or any_warn:
+        gate_status = "warn"
+    else:
+        gate_status = "pass"
     return categories, overall, gate_status
 
 
@@ -365,6 +388,19 @@ def main() -> int:
                 "duration_ms": ms,
             }
         )
+    else:
+        checks.append(
+            {
+                "id": "sec-ai-pytest-regression",
+                "category": "security",
+                "name": "Backend security boundaries, public_site & AI Agent Readiness pytest",
+                "status": "skip",
+                "severity": "P0",
+                "blocking": True,
+                "evidence": "Skipped via --skip-pytest",
+                "duration_ms": 0.0,
+            }
+        )
 
     # 5. Frontend lint (includes eslint-plugin-jsx-a11y), typecheck, audit, unit tests
     if not args.skip_frontend:
@@ -409,6 +445,24 @@ def main() -> int:
                 "duration_ms": ms,
             }
         )
+    else:
+        for cid, cat, name, sev in [
+            ("fe-eslint-a11y", "accessibility", "Frontend ESLint + jsx-a11y (zero warnings)", "P2"),
+            ("fe-typecheck", "testing_and_api", "Frontend TypeScript checks", "P1"),
+            ("sec-pnpm-audit", "security", "Frontend dependency audit (high/critical)", "P0"),
+        ]:
+            checks.append(
+                {
+                    "id": cid,
+                    "category": cat,
+                    "name": name,
+                    "status": "skip",
+                    "severity": sev,
+                    "blocking": True,
+                    "evidence": "Skipped via --skip-frontend",
+                    "duration_ms": 0.0,
+                }
+            )
 
     # 6. Performance bundle budget, PWA manifest, SEO & AI static checks
     checks.append(_check_bundle_budget(policy))

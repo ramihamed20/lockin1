@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0.0",
-  "generated_at": "2026-12-26T02:08:42.036832+00:00",
+  "generated_at": "2026-12-26T12:46:40.903042+00:00",
   "release": "0.1.7",
-  "git_sha": "6d96310",
+  "git_sha": "39e5245",
   "overall_score": 100.0,
   "gate_status": "pass",
-  "duration_seconds": 98.26,
+  "duration_seconds": 225.18,
   "categories": {
     "security": {
       "score": 100.0,
@@ -80,7 +80,7 @@
       "severity": "P0",
       "blocking": true,
       "evidence": "OK",
-      "duration_ms": 530.6293720000212
+      "duration_ms": 314.8959869999999
     },
     {
       "id": "sec-admission-policy",
@@ -90,7 +90,7 @@
       "severity": "P1",
       "blocking": true,
       "evidence": "OK",
-      "duration_ms": 148.76177199994345
+      "duration_ms": 101.3468759999796
     },
     {
       "id": "sec-local-gate",
@@ -100,7 +100,7 @@
       "severity": "P1",
       "blocking": true,
       "evidence": "OK",
-      "duration_ms": 217.3744550000265
+      "duration_ms": 130.55192000001625
     },
     {
       "id": "be-ruff-lint",
@@ -110,7 +110,7 @@
       "severity": "P2",
       "blocking": true,
       "evidence": "All checks passed!",
-      "duration_ms": 83.86736700003894
+      "duration_ms": 51.12424699996154
     },
     {
       "id": "be-django-check",
@@ -120,7 +120,7 @@
       "severity": "P1",
       "blocking": true,
       "evidence": "System check identified no issues (0 silenced).",
-      "duration_ms": 2962.052063000101
+      "duration_ms": 1874.8483139997916
     },
     {
       "id": "api-openapi-ratchet",
@@ -129,8 +129,8 @@
       "status": "pass",
       "severity": "P1",
       "blocking": true,
-      "evidence": "{   \"returncode\": 0,   \"unique_warnings\": 34,   \"unique_errors\": 332,   \"baseline_max_warnings\": 34,   \"baseline_max_errors\": 332,   \"passed\": true }",
-      "duration_ms": 9830.9296489997
+      "evidence": "{   \"returncode\": 0,   \"unique_warnings\": 0,   \"unique_errors\": 332,   \"baseline_max_warnings\": 0,   \"baseline_max_errors\": 332,   \"passed\": true }",
+      "duration_ms": 6521.1064530001295
     },
     {
       "id": "sec-ai-pytest-regression",
@@ -139,8 +139,8 @@
       "status": "pass",
       "severity": "P0",
       "blocking": true,
-      "evidence": "36 passed in 8.25s",
-      "duration_ms": 11275.864058000025
+      "evidence": "42 passed in 169.98s (0:02:49)",
+      "duration_ms": 172154.263185
     },
     {
       "id": "fe-eslint-a11y",
@@ -150,7 +150,7 @@
       "severity": "P2",
       "blocking": true,
       "evidence": "0 errors, 0 warnings",
-      "duration_ms": 23710.366314999646
+      "duration_ms": 15087.913043000071
     },
     {
       "id": "fe-typecheck",
@@ -160,7 +160,7 @@
       "severity": "P1",
       "blocking": true,
       "evidence": "tsc passed",
-      "duration_ms": 47600.7103830002
+      "duration_ms": 27856.98104700009
     },
     {
       "id": "sec-pnpm-audit",
@@ -170,7 +170,7 @@
       "severity": "P0",
       "blocking": true,
       "evidence": "Dependency audit passed at --audit-level=high.",
-      "duration_ms": 1575.8553299997402
+      "duration_ms": 870.4202829999304
     },
     {
       "id": "perf-bundle-budget",
@@ -179,8 +179,8 @@
       "status": "pass",
       "severity": "P2",
       "blocking": false,
-      "evidence": "JS gzip=1,788,527 B (budget 1,900,000 B), CSS gzip=289,625 B (budget 320,000 B)",
-      "duration_ms": 320.3268620000017
+      "evidence": "JS gzip=1,848,034 B (budget 1,900,000 B), CSS gzip=286,046 B (budget 320,000 B)",
+      "duration_ms": 213.96321899987925
     },
     {
       "id": "pwa-manifest-sw",
@@ -190,7 +190,7 @@
       "severity": "P2",
       "blocking": false,
       "evidence": "name='Lock-in Study Workspace', display='standalone', icons=3, maskable=True, sw_exists=True",
-      "duration_ms": 0.3274569999121013
+      "duration_ms": 0.21689699997295975
     },
     {
       "id": "seo-public-files",
@@ -200,17 +200,17 @@
       "severity": "P2",
       "blocking": true,
       "evidence": "robots.txt=True, sitemap.xml=True, llms.txt=True",
-      "duration_ms": 0.09648000013839919
+      "duration_ms": 0.055739000117682735
     },
     {
       "id": "ai-agent-readiness-artifacts",
       "category": "ai_agent_readiness",
-      "name": "AI Agent Readiness endpoints & CSP-safe WebMCP present",
+      "name": "Canonical AI Agent Readiness stack (Discovery, Search, Skills, MCP, WebMCP)",
       "status": "pass",
       "severity": "P2",
       "blocking": true,
-      "evidence": "agent_readiness.py=True, webmcp.js=True",
-      "duration_ms": 0.07333500025197282
+      "evidence": "agent_discovery.py=True, agent_search.py=True, agent_skills.py=True, mcp_server.py=True, webmcp.js=True",
+      "duration_ms": 0.14972999997553416
     }
   ]
 }

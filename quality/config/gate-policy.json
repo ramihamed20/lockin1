@@ -38,7 +38,7 @@
     "api_p95_local_ms_target": 250
   },
   "baseline_ratchets": {
-    "openapi_unique_warnings_baseline": 34,
+    "openapi_unique_warnings_baseline": 0,
     "openapi_unique_errors_baseline": 332,
     "pip_audit_documented_exceptions": [
       {

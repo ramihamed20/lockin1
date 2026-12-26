@@ -270,14 +270,35 @@ def _jsonrpc_result(request_id: Any, result: dict[str, Any]) -> HttpResponse:
 
 
 def _is_valid_origin(request: HttpRequest) -> bool:
-    """Reject non-HTTP(S) or suspicious Origin headers to mitigate DNS rebinding."""
+    """Validate RFC 6454 Origin headers to mitigate DNS rebinding and malformed origins.
+
+    Supported client security model (documented in docs/AI_AGENT_READINESS_REPORT.md):
+    - Non-browser MCP clients omit Origin (allowed).
+    - Browser-based public read-only MCP clients must send a strict RFC 6454 Origin
+      (`scheme://host[:port]`, no path/query/fragment/userinfo, not `null`).
+    - Only HTTPS origins or loopback HTTP (`localhost`, `127.0.0.1`, `::1`) are accepted.
+    - If `settings.AGENT_MCP_ALLOWED_ORIGINS` is configured (non-empty), the serialized
+      origin must also match that explicit allowlist.
+    """
     origin = request.headers.get("Origin", "").strip()
     if not origin:
         return True
-    parsed = urlsplit(origin)
-    if parsed.scheme not in {"https", "http"} or not parsed.netloc:
+    if origin.lower() == "null":
         return False
-    return not (parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1"})
+    parsed = urlsplit(origin)
+    if parsed.scheme not in {"https", "http"} or not parsed.netloc or not parsed.hostname:
+        return False
+    if parsed.username is not None or parsed.password is not None:
+        return False
+    if parsed.path or parsed.query or parsed.fragment:
+        return False
+    if parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        return False
+    allowed_origins = getattr(settings, "AGENT_MCP_ALLOWED_ORIGINS", None)
+    if allowed_origins:
+        normalized = f"{parsed.scheme}://{parsed.netloc}".lower()
+        return normalized in {str(item).strip().rstrip("/").lower() for item in allowed_origins}
+    return True
 
 
 def _is_mcp_rate_limited(request: HttpRequest) -> bool:

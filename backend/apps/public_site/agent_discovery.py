@@ -412,6 +412,7 @@ def auth_md(request: HttpRequest) -> HttpResponse:
             "",
             "- Email and password",
             "- Passkeys (WebAuthn)",
+            "- Cross-device QR sign-in (approved from an already-signed-in device)",
             "- Google OAuth (Lock-in acts as an OAuth relying party / client)",
             "- Apple Sign-In (Lock-in acts as an OAuth relying party / client)",
             "",

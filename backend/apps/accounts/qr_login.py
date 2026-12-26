@@ -323,13 +323,12 @@ def inspect_qr_challenge(*, token: str, user: User) -> dict[str, Any]:
 @transaction.atomic
 def approve_qr_challenge(*, token: str, user: User) -> dict[str, Any]:
     """Explicitly approve a scanned QR challenge on behalf of an authenticated user."""
-    locked_user = User.objects.select_for_update().get(id=user.id)
-    _assert_user_eligible(locked_user)
-
     clean_token = token.strip()
     if not clean_token:
         raise QrLoginError("This QR code is invalid or expired.", code="qr_invalid")
 
+    # Always acquire QrLoginChallenge lock before User lock to match
+    # complete_qr_challenge and prevent AB-BA deadlocks under concurrent load.
     challenge = (
         QrLoginChallenge.objects.select_for_update()
         .filter(token_hash=_hash_public_token(clean_token))
@@ -337,6 +336,9 @@ def approve_qr_challenge(*, token: str, user: User) -> dict[str, Any]:
     )
     if challenge is None:
         raise QrLoginError("This QR code is invalid or expired.", code="qr_invalid")
+
+    locked_user = User.objects.select_for_update().get(id=user.id)
+    _assert_user_eligible(locked_user)
 
     now = timezone.now()
     _sync_expiry(challenge, now)
@@ -381,13 +383,12 @@ def approve_qr_challenge(*, token: str, user: User) -> dict[str, Any]:
 @transaction.atomic
 def deny_qr_challenge(*, token: str, user: User) -> dict[str, Any]:
     """Explicitly deny a scanned QR challenge."""
-    locked_user = User.objects.select_for_update().get(id=user.id)
-    _assert_user_eligible(locked_user)
-
     clean_token = token.strip()
     if not clean_token:
         raise QrLoginError("This QR code is invalid or expired.", code="qr_invalid")
 
+    # Always acquire QrLoginChallenge lock before User lock to match
+    # complete_qr_challenge and prevent AB-BA deadlocks under concurrent load.
     challenge = (
         QrLoginChallenge.objects.select_for_update()
         .filter(token_hash=_hash_public_token(clean_token))
@@ -395,6 +396,9 @@ def deny_qr_challenge(*, token: str, user: User) -> dict[str, Any]:
     )
     if challenge is None:
         raise QrLoginError("This QR code is invalid or expired.", code="qr_invalid")
+
+    locked_user = User.objects.select_for_update().get(id=user.id)
+    _assert_user_eligible(locked_user)
 
     now = timezone.now()
     _sync_expiry(challenge, now)

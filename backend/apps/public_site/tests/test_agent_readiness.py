@@ -495,3 +495,67 @@ def test_future_available_sheet_is_not_exposed_in_mcp(settings):
         content_type="application/json",
     ).json()["result"]["structuredContent"]
     assert res["count"] == 0
+
+
+def test_mcp_origin_validation_rejects_malformed_and_enforces_optional_allowlist(settings):
+    client = _prod_client(settings)
+    ping_body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"})
+
+    for bad_origin in (
+        "null",
+        "http://evil.example",
+        "https://lockin.ly@evil.example",
+        "https://lockin.ly/some-path",
+        "https://lockin.ly?foo=bar",
+        "https://lockin.ly#frag",
+        "javascript:alert(1)",
+    ):
+        resp = client.post(
+            "/mcp",
+            data=ping_body,
+            content_type="application/json",
+            HTTP_ORIGIN=bad_origin,
+        )
+        assert resp.status_code == 403, f"Expected 403 for Origin={bad_origin!r}"
+
+    for ok_origin in ("https://lockin.ly", "http://localhost:5173", "http://127.0.0.1:8000"):
+        resp = client.post(
+            "/mcp",
+            data=ping_body,
+            content_type="application/json",
+            HTTP_ORIGIN=ok_origin,
+        )
+        assert resp.status_code == 200, f"Expected 200 for Origin={ok_origin!r}"
+
+    settings.AGENT_MCP_ALLOWED_ORIGINS = ["https://lockin.ly"]
+    assert (
+        client.post(
+            "/mcp",
+            data=ping_body,
+            content_type="application/json",
+            HTTP_ORIGIN="https://lockin.ly",
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/mcp",
+            data=ping_body,
+            content_type="application/json",
+            HTTP_ORIGIN="https://other.example",
+        ).status_code
+        == 403
+    )
+
+
+def test_security_txt_rfc9116_endpoint(settings):
+    client = _prod_client(settings)
+    resp = client.get("/.well-known/security.txt")
+    assert resp.status_code == 200
+    assert resp["Content-Type"] == "text/plain; charset=utf-8"
+    text = resp.content.decode("utf-8")
+    assert "Contact: mailto:" in text
+    assert "Expires:" in text
+    assert "Canonical: https://lockin.ly/.well-known/security.txt" in text
+    assert "public, max-age=3600" in resp["Cache-Control"]
+
