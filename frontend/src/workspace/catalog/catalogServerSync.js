@@ -159,6 +159,7 @@ export function createCatalogServerSync({
   let disabled = false;
   let latest = null;
   let inFlight = null;
+  let refreshInFlight = null;
   let pending = false;
 
   function keyFor(slot, payload) {
@@ -364,7 +365,10 @@ export function createCatalogServerSync({
 
   async function drain() {
     while (latest) {
+      if (refreshInFlight) await refreshInFlight;
+      if (disabled) return { status: "unavailable" };
       const snapshot = latest;
+      if (!snapshot) break;
       latest = null;
       try {
         await pushAnnotations(snapshot.annotations);
@@ -399,35 +403,41 @@ export function createCatalogServerSync({
   }
 
   /** Check revisions cheaply, downloading full state only when they moved. */
-  async function refresh({ pageCount, local, getLocal }) {
-    if (disabled || workspaceRevision === null) return { changed: false, unavailable: true };
-    if (inFlight || pending) return { changed: false };
-    if (!hasWorkspace) {
-      // One page is enough to read the collection's revision, which is the only
-      // thing that can have moved for an annotations-only document.
-      const probe = await focus.getAnnotations(documentVersionId, { pages: [1], page: 1, pageSize: 1, scope });
-      if (typeof probe?.collection_revision !== "number") throw unavailable("The Focus annotation response was incomplete.");
-      if (probe.collection_revision === collectionRevision) return { changed: false };
+  function refresh({ pageCount, local, getLocal }) {
+    if (disabled || workspaceRevision === null) return Promise.resolve({ changed: false, unavailable: true });
+    if (refreshInFlight) return refreshInFlight;
+    const run = (async () => {
+      if (inFlight) await inFlight;
+      if (disabled || workspaceRevision === null) return { changed: false, unavailable: true };
+      if (!hasWorkspace) {
+        // One page is enough to read the collection's revision, which is the only
+        // thing that can have moved for an annotations-only document.
+        const probe = await focus.getAnnotations(documentVersionId, { pages: [1], page: 1, pageSize: 1, scope });
+        if (typeof probe?.collection_revision !== "number") throw unavailable("The Focus annotation response was incomplete.");
+        if (probe.collection_revision === collectionRevision) return { changed: false };
+        await load({ pageCount });
+        return { changed: true, ...reconcile(getLocal ? getLocal() : local) };
+      }
+      const result = await catalog.probe(workspaceDocumentId);
+      if (
+        typeof result?.revision !== "number"
+        || typeof result?.collection_revision !== "number"
+        || typeof result?.document_version_id !== "string"
+      ) throw unavailable("The catalog workspace probe was incomplete.");
+      if (result.document_version_id !== documentVersionId) {
+        return { changed: false, documentChanged: true };
+      }
+      if (
+        result.revision === workspaceRevision
+        && result.collection_revision === collectionRevision
+      ) return { changed: false };
       await load({ pageCount });
+      // Read the editing state after the last await: a stroke, deletion or note
+      // made during the download must participate in the three-way merge.
       return { changed: true, ...reconcile(getLocal ? getLocal() : local) };
-    }
-    const result = await catalog.probe(workspaceDocumentId);
-    if (
-      typeof result?.revision !== "number"
-      || typeof result?.collection_revision !== "number"
-      || typeof result?.document_version_id !== "string"
-    ) throw unavailable("The catalog workspace probe was incomplete.");
-    if (result.document_version_id !== documentVersionId) {
-      return { changed: false, documentChanged: true };
-    }
-    if (
-      result.revision === workspaceRevision
-      && result.collection_revision === collectionRevision
-    ) return { changed: false };
-    await load({ pageCount });
-    // Read the editing state after the last await: a stroke, deletion or note
-    // made during the download must participate in the three-way merge.
-    return { changed: true, ...reconcile(getLocal ? getLocal() : local) };
+    })();
+    refreshInFlight = run.finally(() => { refreshInFlight = null; });
+    return refreshInFlight;
   }
 
   return {

@@ -103,6 +103,7 @@ def invoke_study_plan_ai(
             "or propose actions on an account. Return plain text."
         ),
         fallback_fn=dict,
+        shared_cache=True,
     )
     record_site_ai_tokens(
         prompt_tokens=guidance.input_tokens, completion_tokens=guidance.output_tokens
@@ -654,6 +655,7 @@ def invoke_ai(
     preferred_model_id: str | None = None,
     execution_mode: str = "interactive",  # "interactive" | "async_background"
     use_cache: bool = True,
+    shared_cache: bool = False,
     cache_ttl_seconds: int = DEFAULT_CACHE_TTL_SECONDS,
     required_flag: str = "google_ai_gateway",
 ) -> GatewayResult:
@@ -731,7 +733,11 @@ def invoke_ai(
     normalized_decisions = (
         _normalize_decision_questions(decision_questions) if operation == "decisions" else None
     )
-    cache_scope = "" if privacy_class == PRIVACY_PUBLIC_CURRICULUM else (user_id or "")
+    cache_scope = (
+        ""
+        if (shared_cache and privacy_class == PRIVACY_PUBLIC_CURRICULUM)
+        else (user_id or "")
+    )
     cache_payload = (
         f"{cache_scope}\n{operation}\n{json.dumps(json_schema, sort_keys=True)}\n"
         f"{system_instruction}\n{sanitized.text}\n"
