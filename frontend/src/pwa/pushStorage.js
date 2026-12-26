@@ -1,10 +1,17 @@
 /** A non-secret device/account binding, shared with the service worker. */
 function database() {
+  if (typeof globalThis.indexedDB === "undefined") {
+    return Promise.reject(new Error("Push storage is unavailable."));
+  }
   return new Promise((resolve, reject) => {
-    const open = globalThis.indexedDB.open("lock-in-push-v1", 1);
-    open.onupgradeneeded = () => open.result.createObjectStore("state");
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => resolve(open.result);
+    try {
+      const open = globalThis.indexedDB.open("lock-in-push-v1", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("state");
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => resolve(open.result);
+    } catch (error) {
+      reject(error);
+    }
   });
 }
 

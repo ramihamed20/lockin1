@@ -84,8 +84,10 @@ def test_moving_a_subscription_onto_any_purchasable_plan_keeps_access() -> None:
         if (version.terms or {}).get("questions_only"):
             from apps.education.models import StudentCohort
 
+            scope = (version.terms or {}).get("scope") or {}
             user.cohort = StudentCohort.objects.get(
-                program__code="dentistry-tripoli", code="year-2"
+                program__code=scope.get("program_code", "dentistry-tripoli"),
+                code=scope.get("cohort_code", "year-2"),
             )
             user.save(update_fields=["cohort", "updated_at"])
         for code in sorted(required):

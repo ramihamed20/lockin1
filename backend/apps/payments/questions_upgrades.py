@@ -58,9 +58,38 @@ UPGRADES = (
         80_000,
         POST_MIDTERM_ENDS_AT,
     ),
+    QuestionsUpgrade(
+        "tripoli_y1_questions_pre",
+        "dentistry_pre_midterm",
+        Price.Eligibility.QUESTIONS_PRE_UPGRADE,
+        15_000,
+        30_000,
+        PRE_MIDTERM_ENDS_AT,
+    ),
+    QuestionsUpgrade(
+        "tripoli_y1_questions_post",
+        "dentistry_post_midterm",
+        Price.Eligibility.QUESTIONS_POST_UPGRADE,
+        35_000,
+        50_000,
+        POST_MIDTERM_ENDS_AT,
+    ),
+    QuestionsUpgrade(
+        "tripoli_y1_questions_year",
+        "dentistry_full_year",
+        Price.Eligibility.QUESTIONS_YEAR_UPGRADE,
+        50_000,
+        80_000,
+        POST_MIDTERM_ENDS_AT,
+    ),
 )
 UPGRADE_BY_SOURCE = {rule.source_plan_code: rule for rule in UPGRADES}
-UPGRADE_BY_ELIGIBILITY = {rule.price_eligibility: rule for rule in UPGRADES}
+UPGRADE_BY_ELIGIBILITY: dict[str, tuple[QuestionsUpgrade, ...]] = {}
+for _rule in UPGRADES:
+    UPGRADE_BY_ELIGIBILITY[_rule.price_eligibility] = (
+        *UPGRADE_BY_ELIGIBILITY.get(_rule.price_eligibility, ()),
+        _rule,
+    )
 
 
 def eligible_questions_upgrade(
@@ -113,16 +142,17 @@ def eligible_questions_upgrade(
 def questions_upgrade_for_price(
     *, subscription: Subscription | None, price: Price, now: datetime | None = None
 ) -> QuestionsUpgrade | None:
-    rule = UPGRADE_BY_ELIGIBILITY.get(price.eligibility)
-    if rule is None:
+    rules = UPGRADE_BY_ELIGIBILITY.get(price.eligibility)
+    if not rules:
         return None
     eligible = eligible_questions_upgrade(subscription=subscription, now=now)
     if (
-        eligible != rule
-        or price.plan_version.plan.code != rule.target_plan_code
-        or price.amount_minor != rule.difference_minor
+        eligible is None
+        or eligible not in rules
+        or price.plan_version.plan.code != eligible.target_plan_code
+        or price.amount_minor != eligible.difference_minor
         or price.currency != "LYD"
         or price.currency_exponent != 3
     ):
         return None
-    return rule
+    return eligible

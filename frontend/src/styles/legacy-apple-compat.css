@@ -1,0 +1,67 @@
+/* Progressive-enhancement fallbacks for Safari 15.4–16.1 and older Apple GPUs
+   (iPhone 6s/7/8/X/XR/XS, older iPads). Modern browsers skip these rules. */
+
+/* Safari 15.4–16.1 does not support CSS color-mix(). Provide crisp solid/rgba
+   fallbacks on critical modals, cards, and interactive surfaces so nothing
+   renders transparent or borderless. */
+@supports not (color: color-mix(in srgb, white 50%, black)) {
+  .free-upgrade-backdrop,
+  .modal-backdrop,
+  .dialog-backdrop {
+    background: var(--overlay, rgba(7, 11, 22, 0.78));
+  }
+
+  .free-upgrade-modal,
+  .written-exam-card {
+    border-color: var(--border, rgba(255, 255, 255, 0.14));
+    background: var(--surface, #111522);
+  }
+
+  .free-upgrade-icon,
+  .written-exam-emblem {
+    border-color: var(--accent, #3989ed);
+    background: var(--accent-soft, rgba(57, 137, 237, 0.16));
+  }
+
+  .free-badge-pill {
+    border-color: var(--success, #45cf8f);
+  }
+
+  .practice-option.is-correct {
+    background-color: rgba(69, 207, 143, 0.14);
+  }
+
+  .practice-option.is-wrong {
+    background-color: rgba(239, 68, 68, 0.14);
+  }
+}
+
+/* On constrained legacy Apple WebKit (iOS/iPadOS 15–16), replace expensive
+   stacked live backdrop blurs with opaque surfaces to avoid compositor stalls
+   and WebKit Jetsam memory reloads on 2–3 GB RAM devices. */
+html[data-legacy-apple="true"] {
+  --material-filter: none;
+  --glass-blur: 0px;
+}
+
+html[data-legacy-apple="true"] .free-upgrade-backdrop,
+html[data-legacy-apple="true"] .free-upgrade-modal,
+html[data-legacy-apple="true"] .auth-qr-backdrop,
+html[data-legacy-apple="true"] .workspace-floating-toolbar,
+html[data-legacy-apple="true"] .app-mobile-nav,
+html[data-legacy-apple="true"] .sidebar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Fallback positioning if HTMLDialogElement.showModal fell back on Safari < 15.4. */
+dialog[data-legacy-modal="true"] {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  z-index: 200;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
