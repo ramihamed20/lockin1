@@ -8,9 +8,9 @@ from unittest.mock import patch
 import pytest
 from django.utils import timezone
 
-from apps.academics.models import AcademicProgram, StudentCohort
 from apps.accounts.tests.helpers import create_user
 from apps.content.models import CatalogSubject
+from apps.education.models import AcademicProgram, StudentCohort
 from apps.education.tests.helpers import create_admin, published_path
 from apps.questions.models import WrittenAttempt, WrittenQuestion
 from apps.questions.written_attempt_worker import (

@@ -18,6 +18,4 @@ class Command(BaseCommand):
         min_age = 0 if getattr(settings, "WRITTEN_PRACTICE_ASYNC_GRADING_ENABLED", False) else 90
         graded = grade_pending_written_attempts(limit=5, min_age_seconds=min_age)
         if steps or graded:
-            self.stdout.write(
-                f"Advanced {steps} written exam steps and {graded} written attempts."
-            )
+            self.stdout.write(f"Advanced {steps} written exam steps and {graded} written attempts.")
