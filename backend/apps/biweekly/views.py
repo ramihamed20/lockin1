@@ -157,11 +157,16 @@ class BiweeklyReviewTestView(APIView):
         test = BiweeklyReviewTest.objects.create(
             snapshot=report, user=user, answers=result, completed_at=timezone.now()
         )
+        review_item_ids = [question["review_item_id"] for question in questions]
+        active_items = {
+            str(item.id): item
+            for item in ReviewItem.objects.filter(
+                id__in=review_item_ids, user=user, state=ReviewItem.State.ACTIVE
+            )
+        }
         for question in questions:
             key = question["review_item_id"]
-            item = ReviewItem.objects.filter(
-                id=key, user=user, state=ReviewItem.State.ACTIVE
-            ).first()
+            item = active_items.get(str(key))
             if (
                 item
                 and item.correct_option_ids_snapshot == question["correct_option_ids"]
