@@ -1190,7 +1190,13 @@ export function ContinuousA4Pdf({
             const merged = new Map([...geometry, ...extra]);
             const applyWhenSettled = () => {
               if (cancelled) return;
-              if (scrollingRef.current || renderControllerRef.current.suspended) {
+              if (renderControllerRef.current.suspended) {
+                merged.forEach((size, pageNumber) => {
+                  pendingPageGeometryRef.current.set(pageNumber, size);
+                });
+                return;
+              }
+              if (scrollingRef.current) {
                 geometryFrame = window.requestAnimationFrame(applyWhenSettled);
                 return;
               }

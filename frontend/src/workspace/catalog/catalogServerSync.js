@@ -401,6 +401,7 @@ export function createCatalogServerSync({
   /** Check revisions cheaply, downloading full state only when they moved. */
   async function refresh({ pageCount, local, getLocal }) {
     if (disabled || workspaceRevision === null) return { changed: false, unavailable: true };
+    if (inFlight || pending) return { changed: false };
     if (!hasWorkspace) {
       // One page is enough to read the collection's revision, which is the only
       // thing that can have moved for an annotations-only document.
