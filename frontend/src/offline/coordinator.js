@@ -17,6 +17,17 @@ export const DEFAULT_OFFLINE_PREFERENCES = Object.freeze({
   types: { sheet: true, summary: true, active_study: false, questions: false }
 });
 
+const NON_REVOCATION_403_CODES = new Set(["not_authenticated", "authentication_failed", "csrf_failed"]);
+
+export function shouldRevokeOfflineContent(error) {
+  if (!error || error.status !== 403) return false;
+  const code = String(error.code || "").toLowerCase();
+  if (code && NON_REVOCATION_403_CODES.has(code)) return false;
+  const message = String(error.message || "");
+  if (/\bcsrf\b/i.test(message)) return false;
+  return true;
+}
+
 export async function readOfflinePreferences(userId) {
   const stored = await offlineDatabase.get(userId, "preferences") || {};
   return { ...DEFAULT_OFFLINE_PREFERENCES, ...stored, types: { ...DEFAULT_OFFLINE_PREFERENCES.types, ...(stored.types || {}) } };
@@ -395,9 +406,13 @@ export async function synchronizeOffline(userId, onState = () => {}, { force = t
     await reconcileAfterFlush(userId, flushed.acknowledged, assertCurrent);
     assertCurrent();
     if (leaseError) {
-      if (leaseError?.status === 403) {
-        await offlineDatabase.deleteScoped(userId, "lease", assertCurrent).catch(() => undefined);
+      if (shouldRevokeOfflineContent(leaseError)) {
         await clearOfflineDownloads(userId, { logout: true }).catch(() => undefined);
+        // Keep the prior signed lease only while unsynchronized student work
+        // still needs it for the server's sync grace window.
+        if (flushed.remaining.length === 0) {
+          await offlineDatabase.deleteScoped(userId, "lease", assertCurrent).catch(() => undefined);
+        }
       }
       // Access may have ended after work was recorded. The previous signed
       // lease still proves that work for the sync grace window. A successful
