@@ -157,8 +157,9 @@ test("AuthPage recovers from stuck OAuth hand-offs and normalizes OAuth start er
   const source = readFileSync(new URL("../src/components/auth/AuthPage.jsx", import.meta.url), "utf8");
   assert.match(source, /visibilitychange/);
   assert.match(source, /auth\.oauthStuck/);
-  assert.match(source, /setError\(normalizeAuthError\(nextError,\s*\{\s*t,\s*mode\s*\}\)\)/);
-  assert.match(source, /const sent = await resendVerification\(\);\s*if \(sent\) setVerificationPending\(true\);/);
+  assert.match(source, /setErrorState\(\{\s*kind:\s*"server",\s*mode,\s*raw:\s*nextError\s*\}\)/);
+  assert.match(source, /normalizeAuthError\(errorState\.raw,\s*\{\s*t,\s*mode:\s*errorState\.mode \|\| mode\s*\}\)/);
+  assert.match(source, /const sent = await resendVerification\(email\);[\s\S]*?if \(sent\) \{[\s\S]*?setVerificationPending\(true\);/);
 
   const en = messageCatalog("en");
   const ar = messageCatalog("ar");

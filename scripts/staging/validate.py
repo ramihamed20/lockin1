@@ -35,8 +35,14 @@ def validate(plan):
         assert env["EMAIL_HOST"] == "mailpit", "Real SMTP forbidden"
         assert env["STORAGE_BACKEND"] == "filesystem", "External storage forbidden"
         assert env["PAYMENT_PROVIDER"] == "none", "Real payment provider forbidden"
-        for key in ("TELEGRAM_WEBHOOK_SECRET_TOKEN", "GOOGLE_OAUTH_CLIENT_ID", "APPLE_OAUTH_SERVICES_ID", "YOUTUBE_API_KEY"):
+        for key in ("TELEGRAM_WEBHOOK_SECRET_TOKEN", "APPLE_OAUTH_SERVICES_ID", "YOUTUBE_API_KEY"):
             assert not env.get(key), f"External integration must be configured separately: {key}"
+        staging_google_oauth_opt_in = str(env.get("STAGING_GOOGLE_OAUTH_ENABLED", "")).strip().lower() in {"1", "true", "yes", "on"}
+        if env.get("GOOGLE_OAUTH_CLIENT_ID"):
+            assert staging_google_oauth_opt_in, "External integration must be configured separately: GOOGLE_OAUTH_CLIENT_ID"
+            assert env.get("GOOGLE_OAUTH_REDIRECT_URI") == f"https://{host}/api/v1/auth/oauth/google/callback", (
+                "Staging Google OAuth must use the staging callback URI"
+            )
         staging_tg_opt_in = str(env.get("LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED", "")).strip().lower() in {"1", "true", "yes", "on"}
         if env.get("TELEGRAM_BOT_TOKEN"):
             assert staging_tg_opt_in, "External integration must be configured separately: TELEGRAM_BOT_TOKEN"

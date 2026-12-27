@@ -367,7 +367,9 @@ class CsrfTokenView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request: Request) -> Response:
-        return Response({"csrf_token": get_token(_http_request(request))})
+        response = Response({"csrf_token": get_token(_http_request(request))})
+        _mark_no_store(response)
+        return response
 
 
 class RegisterView(APIView):
@@ -399,10 +401,12 @@ class RegisterView(APIView):
             _notify_existing_registration(email=str(data["email"]))
         else:
             _send_verification_code_email(user=user, code=token.raw_token)
-        return Response(
+        response = Response(
             {"status": "verification_required", "email_delivery": account_email_delivery_state()},
             status=status.HTTP_201_CREATED,
         )
+        _mark_no_store(response)
+        return response
 
 
 class VerifyEmailView(APIView):
@@ -443,7 +447,9 @@ class VerifyEmailView(APIView):
         # an account they just proved is theirs. Use persistent sliding session
         # parity (remember_me=True) matching login and OAuth defaults.
         if user.status != User.Status.ACTIVE or not user.is_active:
-            return Response({"status": "verified", "user": None})
+            response = Response({"status": "verified", "user": None})
+            _mark_no_store(response)
+            return response
         try:
             establish_account_session(
                 request=_http_request(request),
@@ -451,9 +457,15 @@ class VerifyEmailView(APIView):
                 remember_me=True,
                 metadata={"method": "email_verification"},
             )
+            verify_payload: dict[str, object] = {
+                "status": "verified",
+                "user": UserSerializer(user).data,
+            }
         except AccountStateError:
-            return Response({"status": "verified", "user": None})
-        return Response({"status": "verified", "user": UserSerializer(user).data})
+            verify_payload = {"status": "verified", "user": None}
+        response = Response(verify_payload)
+        _mark_no_store(response)
+        return response
 
 
 class ResendVerificationView(APIView):
@@ -483,13 +495,15 @@ class ResendVerificationView(APIView):
         # A token's remaining lifetime reveals recent account activity. The
         # public countdown is identical for unknown, verified and known users.
         cooldown = int(getattr(settings, "ACCOUNT_VERIFICATION_RESEND_COOLDOWN_SECONDS", 60))
-        return Response(
+        response = Response(
             {
                 "status": "accepted",
                 "retry_after_seconds": cooldown,
                 "email_delivery": account_email_delivery_state(),
             }
         )
+        _mark_no_store(response)
+        return response
 
 
 RESET_GRANT_COOKIE_NAME = "lockin_pw_reset_grant"  # noqa: S105
@@ -622,7 +636,9 @@ class PasswordResetConfirmView(APIView):
                 )
             except AccountTokenError as error:
                 raise _token_error(RESET_LINK_ERRORS, error) from error
-            return Response({"status": "password_reset"})
+            response = Response({"status": "password_reset"})
+            _mark_no_store(response)
+            return response
 
         raw_code = str(data.get("code") or "").strip()
         if raw_grant and not raw_code:
@@ -635,6 +651,7 @@ class PasswordResetConfirmView(APIView):
                 user = confirm_password_reset_grant(
                     raw_token=raw_grant,
                     new_password=str(data["new_password"]),
+                    expected_email=str(data.get("email") or ""),
                 )
             except AccountTokenError as error:
                 raise _token_error(RESET_LINK_ERRORS, error) from error
@@ -678,9 +695,15 @@ class PasswordResetConfirmView(APIView):
                 remember_me=True,
                 metadata={"method": "password_reset_code"},
             )
+            code_payload: dict[str, object] = {
+                "status": "password_reset",
+                "user": UserSerializer(user).data,
+            }
         except AccountStateError:
-            return Response({"status": "password_reset", "user": None})
-        return Response({"status": "password_reset", "user": UserSerializer(user).data})
+            code_payload = {"status": "password_reset", "user": None}
+        response = Response(code_payload)
+        _mark_no_store(response)
+        return response
 
 
 class LoginView(APIView):
@@ -749,7 +772,9 @@ class LoginView(APIView):
         from .models import AuthAttempt
 
         AuthAttempt.objects.filter(pk__in=attempts).delete()
-        return Response({"user": UserSerializer(user).data})
+        response = Response({"user": UserSerializer(user).data})
+        _mark_no_store(response)
+        return response
 
 
 class CohortListView(APIView):
@@ -771,13 +796,15 @@ class OAuthProviderStatusView(APIView):
             if providers.get("google")
             else ""
         )
-        return Response(
+        response = Response(
             {
                 "providers": providers,
                 "google_client_id": google_client_id,
                 "passkeys": True,
             }
         )
+        _mark_no_store(response)
+        return response
 
 
 class GoogleOneTapView(APIView):
@@ -939,7 +966,7 @@ def _oauth_cookie_samesite(provider: str, *, production_cookie: bool) -> Literal
 
 
 def _mark_no_store(response: Response | HttpResponseRedirect) -> None:
-    response["Cache-Control"] = "no-store, private"
+    response["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
     response["Pragma"] = "no-cache"
 
 
@@ -1186,7 +1213,9 @@ class LogoutView(APIView):
 
     def post(self, request: Request) -> Response:
         logout_current_session(request=_http_request(request), user=_user(request))
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        _mark_no_store(response)
+        return response
 
 
 class LogoutAllView(APIView):
@@ -1196,7 +1225,9 @@ class LogoutAllView(APIView):
         user = _user(request)
         invalidate_sessions(user=user)
         logout_current_session(request=_http_request(request), user=user)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        _mark_no_store(response)
+        return response
 
 
 class CurrentSessionView(APIView):
@@ -1205,7 +1236,9 @@ class CurrentSessionView(APIView):
     def get(self, request: Request) -> Response:
         user = _user(request)
         touch_account_session(request=_http_request(request), user=user)
-        return Response({"user": UserSerializer(user).data})
+        response = Response({"user": UserSerializer(user).data})
+        _mark_no_store(response)
+        return response
 
 
 class ProfileView(APIView):

@@ -116,11 +116,11 @@ test("the Google button states the consent it sends, on login and on create-acco
   const beginSocial = source.split("async function beginSocial")[1].split("async function handleSubmit")[0];
   assert.doesNotMatch(beginSocial, /form\.acceptPolicies/);
   // The create-account form still submits the checkbox it collects.
-  assert.match(source, /authApi\.register\(\{[^}]*acceptPolicies: form\.acceptPolicies/);
+  assert.match(source, /authApi\.register\(\{[^}]*acceptPolicies: (?:form|signupFormState)\.acceptPolicies/);
 
   // Unavailable Google OAuth is hidden cleanly rather than shown as a
   // permanent disabled button with warning text.
-  assert.match(source, /const showGoogle = providers\.google !== false;/);
+  assert.match(source, /const showGoogle = providers\.google === true;/);
   assert.match(source, /\{showGoogle && \(/);
 
   // The email-and-password form keeps its own explicit acceptance checkbox.
@@ -134,7 +134,7 @@ test("the provider consent notice is written in both locales", async () => {
     assert.equal(catalogue.split(`"${key}":`).length - 1, 2, `${key} must exist in both locales`);
   }
   // The English notice has to name what continuing agrees to.
-  assert.match(catalogue, /"auth\.socialConsentPrefix": "By continuing with Google you agree to/);
+  assert.match(catalogue, /"auth\.socialConsentPrefix": "By continuing with Google, you agree to/);
 });
 
 test("a provider sign-in with no account here is offered registration, not a closed platform", () => {
@@ -154,7 +154,7 @@ test("Google sign-in prevents multiple in-flight start requests", () => {
   const handler = source.split("async function beginSocial")[1].split("async function resendVerification")[0];
   assert.match(handler, /if \(socialRequest\.current \|\| submitting\.current \|\| loading\) return;/);
   assert.ok(handler.indexOf("socialRequest.current = request;") < handler.indexOf("authApi.startOAuth"));
-  assert.match(handler, /if \(socialRequest\.current !== request\) return;\s*window\.location\.assign/);
+  assert.match(handler, /if \(socialRequest\.current !== request \|\| flowGenerationRef\.current !== gen\) return;\s*window\.location\.assign/);
   assert.match(handler, /catch \(nextError\) \{[\s\S]*?socialRequest\.current = null;/);
 });
 
@@ -166,8 +166,8 @@ test("the username step submits the username alone, never a name beside it", () 
 
   // While a username is required, the name is withheld and only the username
   // is sent; the name is offered only once the username step is behind us.
-  assert.match(source, /username: requiresUsername \? form\.username\.trim\(\) : undefined/);
-  assert.match(source, /fullName: !requiresUsername && requiresName \? form\.name\.trim\(\) : undefined/);
+  assert.match(source, /username: requiresUsername \? completeForm\.username\.trim\(\) : undefined/);
+  assert.match(source, /fullName: !requiresUsername && requiresName \? completeForm\.name\.trim\(\) : undefined/);
   // Nothing builds a display string out of the two identities together.
   assert.doesNotMatch(source, /form\.name\s*\+/);
   assert.doesNotMatch(source, /\$\{form\.name\}[^`]*\$\{form\.username\}/);
@@ -372,8 +372,8 @@ test("a session that ends mid-visit explains itself instead of just vanishing", 
   assert.match(authPage, /notice = "", onDismissNotice = null/);
   assert.match(authPage, /className="form-alert error auth-v2-session-notice" role="status" dir="auto"/);
   // It clears once the reader acts, so it cannot follow them around.
-  assert.match(authPage, /onDismissNotice\?\.\(\);\s*\n\s*setMode\(nextMode\)/);
-  assert.match(authPage, /onDismissNotice\?\.\(\);\s*\n\s*setError\(null\)/);
+  assert.match(authPage, /function changeMode\(nextMode\) \{[\s\S]*?onDismissNotice\?\.\(\);[\s\S]*?setMode\(nextMode\)/);
+  assert.match(authPage, /onDismissNotice\?\.\(\);\s*\n\s*setErrorState\(null\)/);
 });
 
 test("the session-expired notice is written in both locales", async () => {

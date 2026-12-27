@@ -22,6 +22,7 @@ from platform_core.events import publish_after_commit
 
 from .events import UserEmailVerified, UserRegistered, UserStatusChanged
 from .middleware import (
+    SESSION_IDLE_EXPIRES_AT,
     SESSION_REMEMBER,
     SESSION_SLID_AT,
     SESSION_STARTED_AT,
@@ -613,7 +614,11 @@ def verify_password_reset_code(*, email: str, code: str) -> tuple[User, IssuedTo
                 user=locked_user,
                 kind=OneTimeToken.Kind.PASSWORD_RESET,
                 lifetime=_token_lifetime("ACCOUNT_PASSWORD_RESET_GRANT_TTL_SECONDS", 600),
-                payload={"via": "otp_grant"},
+                payload={
+                    "via": "otp_grant",
+                    "email": locked_user.email,
+                    "code_token_id": str(token.id),
+                },
             )
             grant_result = (locked_user, grant)
     if grant_result is None:
@@ -641,6 +646,9 @@ def inspect_password_reset_grant(*, raw_token: str) -> User | None:
     )
     if token is None or token.payload.get("via") != "otp_grant":
         return None
+    bound_email = token.payload.get("email")
+    if isinstance(bound_email, str) and bound_email and bound_email != token.user.email:
+        return None
     if token.user.status != User.Status.ACTIVE:
         return None
     return token.user
@@ -660,13 +668,20 @@ def revoke_password_reset_grant(*, raw_token: str) -> None:
 
 
 @transaction.atomic
-def confirm_password_reset_grant(*, raw_token: str, new_password: str) -> User:
+def confirm_password_reset_grant(
+    *, raw_token: str, new_password: str, expected_email: str = ""
+) -> User:
     """Consume a single-use OTP reset grant, set the new password, and revoke sessions."""
     token = _get_usable_token(raw_token=raw_token, kind=OneTimeToken.Kind.PASSWORD_RESET)
     if token.payload.get("via") != "otp_grant":
         raise AccountTokenError("This reset session is invalid or has expired.", reason="invalid")
-    now = timezone.now()
     user = token.user
+    bound_email = token.payload.get("email")
+    if isinstance(bound_email, str) and bound_email and bound_email != user.email:
+        raise AccountTokenError("This reset session is invalid or has expired.", reason="invalid")
+    if expected_email and normalize_email(expected_email) != user.email:
+        raise AccountTokenError("This reset session is invalid or has expired.", reason="invalid")
+    now = timezone.now()
     user.set_password(new_password)
     user.save(update_fields=("password", "updated_at"))
     token.used_at = now
@@ -941,13 +956,20 @@ def _coarse_device_label(user_agent: str) -> str:
     return f"{browser} on {device}"
 
 
+def _session_expires_at(request: HttpRequest) -> datetime:
+    idle_expires_at = request.session.get(SESSION_IDLE_EXPIRES_AT)
+    if isinstance(idle_expires_at, int | float):
+        return datetime.fromtimestamp(idle_expires_at, tz=timezone.get_default_timezone())
+    return request.session.get_expiry_date()
+
+
 def register_account_session(*, request: HttpRequest, user: User) -> AccountSession:
     if request.session.session_key is None:
         request.session.save()
     session_key = request.session.session_key
     if session_key is None:
         raise AccountStateError("The session could not be created.")
-    expires_at = request.session.get_expiry_date()
+    expires_at = _session_expires_at(request)
     return AccountSession.objects.update_or_create(
         session_key=session_key,
         defaults={
@@ -974,14 +996,21 @@ def establish_account_session(
     if not current.is_email_verified:
         raise AccountStateError("The account changed. Sign in again before continuing.")
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    idle_seconds, _ = session_windows(remember=bool(remember_me))
+    remember = bool(remember_me)
+    idle_seconds, _ = session_windows(remember=remember)
+    now = time.time()
     # Stamped at sign-in and never rewritten: SlidingSessionMiddleware measures
     # the absolute ceiling from here, and reads the remember flag to know which
     # pair of windows applies.
-    request.session[SESSION_STARTED_AT] = time.time()
-    request.session[SESSION_SLID_AT] = time.time()
-    request.session[SESSION_REMEMBER] = bool(remember_me)
-    request.session.set_expiry(idle_seconds)
+    request.session[SESSION_STARTED_AT] = now
+    request.session[SESSION_SLID_AT] = now
+    request.session[SESSION_IDLE_EXPIRES_AT] = now + idle_seconds
+    request.session[SESSION_REMEMBER] = remember
+    # Remembered sessions use a persistent cookie with Max-Age=idle_seconds;
+    # non-remembered sessions use a browser-length cookie (set_expiry(0)) so
+    # restarting the browser clears the session cookie, while server-side
+    # idle and absolute deadlines remain enforced by SlidingSessionMiddleware.
+    request.session.set_expiry(idle_seconds if remember else 0)
     request.session.save()
     register_account_session(request=request, user=user)
     AccountSecurityEvent.objects.create(
@@ -997,7 +1026,7 @@ def touch_account_session(*, request: HttpRequest, user: User) -> None:
     if session_key is None:
         return
     AccountSession.objects.filter(session_key=session_key, user=user).update(
-        last_seen_at=timezone.now(), expires_at=request.session.get_expiry_date()
+        last_seen_at=timezone.now(), expires_at=_session_expires_at(request)
     )
 
 
