@@ -188,6 +188,20 @@ function drawerRoleLabel(user, t) {
   return t("shell.student");
 }
 
+const studyIcons = new Map([
+  ["/materials", "study"],
+  ["/questions", "questions"],
+  ["/review", "review"],
+  ["/study-plan", "plan"],
+  ["/bookmarks", "saved"],
+  ["/progress", "progress"]
+]);
+
+function StudyNavIcon({ item, size }) {
+  const name = studyIcons.get(item.path);
+  return name ? <LockinIcon name={name} size={size} /> : <Icon name={item.icon} size={size} />;
+}
+
 function DrawerNavGroup({ label = "", items, pathname, tabIndex, onNavigate, className = "", unread = 0 }) {
   const { t, locale } = useI18n();
   const generatedId = useId();
@@ -202,14 +216,14 @@ function DrawerNavGroup({ label = "", items, pathname, tabIndex, onNavigate, cla
           const comingSoon = isFeatureComingSoon(feature);
           if (comingSoon) return (
             <div key={item.path} className="nav-btn nav-btn--coming-soon" role="link" aria-disabled="true" data-feature-id={feature?.id} data-feature-status={feature.status}>
-              <Icon name={item.icon} size={21} />
+              <StudyNavIcon item={item} size={21} />
               <span>{t(item.labelKey || item.label)}</span>
               <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>
             </div>
           );
           return (
             <NavItem key={item.path} className={`nav-btn ${active ? "active" : ""}`.trim()} to={item.path} current={active} tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, item.path)} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id}>
-              <Icon name={item.icon} size={21} />
+              <StudyNavIcon item={item} size={21} />
               <span>{t(item.labelKey || item.label)}</span>
               {item.path === "/notifications" && unread > 0 && <small className="drawer-unread" aria-label={t("notifications.unreadCount", { count: formatNumber(unread, {}, locale) })}>{unread > 99 ? `${formatNumber(99, {}, locale)}+` : formatNumber(unread, {}, locale)}</small>}
               <Icon name="chevron-right" size={16} className="drawer-nav-chevron" aria-hidden="true" />
@@ -233,7 +247,7 @@ function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, o
       </nav>
     );
   }
-  const studyPaths = ["/materials", "/questions", "/review", "/study-plan", "/bookmarks", "/progress"];
+  const studyPaths = Array.from(studyIcons.keys());
   const plannedItems = navItems.filter(item => isFeatureComingSoon(getFeatureForNavigationPath(item.path)));
   const available = navItems.filter(item => !plannedItems.includes(item));
   const mainItems = studyPaths.map(path => available.find(item => item.path === path)).filter(Boolean);
@@ -415,7 +429,7 @@ export function BottomNav({ onMore, menuOpen, inert = false, studio = false, ope
         const active = isNavigationItemActive(location.pathname, item.path);
         return (
           <NavItem key={item.path} to={item.path} current={active} className={active ? "active" : ""} {...navigationWarmHandlers(item.path)}>
-            <Icon name={item.icon} size={20} />
+            <StudyNavIcon item={item} size={20} />
             <span>{t(item.labelKey || item.label)}</span>
           </NavItem>
         );
