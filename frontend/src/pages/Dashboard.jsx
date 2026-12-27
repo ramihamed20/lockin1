@@ -33,7 +33,7 @@ import { sheetCoverTone, sheetReadingPosition } from "../lib/sheetPresentation.j
  * Detailed XP, levels, streaks, and analytics live on /progress.
  */
 export default function Dashboard({ user, themeSettings, activeTheme }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: "progress:recent" });
   const bank = useAsyncData(signal => reviewApi.getBank(user?.id || "", { signal }), [user?.id], { cacheKey: "review:bank" });
   const todayPlan = useAsyncData(
@@ -54,27 +54,33 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
   return <Page title="Dashboard" showHeading={false}>
     <div className="dashboard dashboard--refresh">
       <OfflineIndicator userId={user?.id} inline />
-      <ContinueCard
-        sheetEntry={recent[0] || null}
-        materials={materials}
-        character={themeSettings.character}
-        theme={activeTheme}
-        loading={recentStudy.loading && !recentStudy.data}
-      />
-      {RESCUE_ENABLED && user?.id && <RescueEntry key={user.id} userId={user.id} />}
+      <div className="study-heading">
+        <h1>{locale === "ar" ? "دراستي اليوم" : "Study today"}</h1>
+        {recent[0] && <Link to="/materials">{t("dashboard.browseMaterials")} <Icon name="chevron-right" className="dashboard-forward" size={16} /></Link>}
+      </div>
+      <div className="study-overview">
+        <ContinueCard
+          sheetEntry={recent[0] || null}
+          materials={materials}
+          character={themeSettings.character}
+          theme={activeTheme}
+          loading={recentStudy.loading && !recentStudy.data}
+        />
 
-      <HomeSummaryPair
-        locale={locale}
-        hasActivePlans={hasActivePlans}
-        remainingTasks={remainingTasks}
-        totalTasks={todayTasks.length}
-        planLoading={todayPlan.loading && !todayPlan.data}
-        dueCount={dueCount}
-        reviewLoading={bank.loading && !bank.data}
-        reviewError={Boolean(bank.error)}
-        reviewRefreshing={bank.loading}
-        onRetryReview={bank.reload}
-      />
+        <HomeSummaryPair
+          locale={locale}
+          hasActivePlans={hasActivePlans}
+          remainingTasks={remainingTasks}
+          totalTasks={todayTasks.length}
+          planLoading={todayPlan.loading && !todayPlan.data}
+          dueCount={dueCount}
+          reviewLoading={bank.loading && !bank.data}
+          reviewError={Boolean(bank.error)}
+          reviewRefreshing={bank.loading}
+          onRetryReview={bank.reload}
+        />
+      </div>
+      {RESCUE_ENABLED && user?.id && <RescueEntry key={user.id} userId={user.id} />}
 
       {materials.length > 0 && (
         <RecentSubjectsSection materials={materials} recentEntries={recent} locale={locale} />

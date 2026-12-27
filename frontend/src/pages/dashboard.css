@@ -344,3 +344,90 @@
   .dashboard * { animation: none; scroll-behavior: auto; transition: none; }
 }
 }
+
+/* Home only. Keep the shell's existing desktop/mobile search switch. */
+.topbar.study-bar {
+  display: flex;
+  align-items: center;
+  gap: clamp(6px, 1.5vw, 16px);
+}
+.study-bar .global-search-desktop-input,
+.study-bar .global-search-mobile-trigger {
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: none;
+  width: auto;
+  height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: 15px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.study-bar .global-search-mobile-trigger {
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: start;
+  gap: 9px;
+  padding-inline: 12px;
+}
+.study-bar .global-search-mobile-trigger::after {
+  content: attr(aria-label);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.study-bar .global-search-desktop-input:focus-within {
+  outline: 2px solid var(--accent-text);
+}
+.dashboard .study-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.study-heading h1 {
+  margin: 0;
+  font-size: clamp(1.3rem, 3vw, 1.8rem);
+  letter-spacing: var(--tracking-title);
+}
+.study-heading a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 4px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.study-overview {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.study-overview > * { min-width: 0; }
+.dashboard .study-overview .continue-card {
+  height: 100%;
+  align-content: center;
+  border-radius: 22px;
+  border-color: color-mix(in srgb, var(--accent-text) 28%, var(--border));
+  background: linear-gradient(120deg, var(--surface), var(--accent-soft));
+}
+.study-overview .home-summary-link { border-radius: 18px; }
+.study-overview .home-summary-link:first-child .home-summary-icon {
+  background: var(--info-soft);
+  color: var(--info);
+}
+.dashboard .home-subject-card {
+  border-radius: 18px;
+  background: linear-gradient(165deg, var(--tone-bg, var(--surface-2)), var(--surface) 65%);
+}
+.dashboard .home-activity-list {
+  padding-inline: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+.dashboard.dashboard--refresh { container-type: inline-size; }
+@container (min-width: 720px) {
+  .study-overview { grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr); }
+  .study-overview .home-summary-pair { grid-template-columns: 1fr; }
+}
