@@ -77,6 +77,12 @@
     --material-thick: rgb(23 27 38 / 0.92);
     --material-filter: saturate(1.6) blur(22px);
 
+    /* Representative swatches used by the four-theme appearance control. */
+    --theme-accent-dawn: #1f7a78;
+    --theme-accent-day: #5b4bd6;
+    --theme-accent-sunset: #a8356f;
+    --theme-accent-night: #f1c04f;
+
     /* Accent — Lock-in gold */
     --accent: #f1c04f;
     --accent-hover: #f6cd6c;

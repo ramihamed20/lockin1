@@ -114,16 +114,25 @@ export function ConnectedAccountsCard({
     }
   }
 
+  function methodStatus(label, tone) {
+    return <span className="settings-method-status" data-tone={tone}>
+      <span className="settings-method-status-dot" aria-hidden="true" />{label}
+    </span>;
+  }
+
   const row = provider => {
     const info = data?.providers?.[provider];
     const name = providerLabel(provider);
     const label = provider === "google" ? info?.email : info?.username ? `@${info.username}` : info?.display_name;
     const shortAction = info?.linked ? (ar ? "فصل" : "Unlink") : (ar ? "ربط" : "Link");
-    return <article className="settings-provider-card" key={provider}>
+    return <article className="settings-provider-card settings-provider-card--social" data-provider={provider} key={provider}>
       <div className="settings-provider-title">
         <span className={`settings-provider-icon settings-provider-icon--${provider}`} aria-hidden="true">{provider === "google" ? <GoogleIcon /> : <TelegramIcon />}</span>
         <div><strong>{name}</strong>
-          <small>{info?.linked ? t("settings.connectedLinked") : info?.configured ? t("settings.connectedNotLinked") : ar ? "غير متاح" : "Unavailable"}</small>
+          {methodStatus(
+            info?.linked ? t("settings.connectedLinked") : info?.configured ? t("settings.connectedNotLinked") : ar ? "غير متاح" : "Unavailable",
+            info?.linked ? "active" : info?.configured ? "ready" : "unavailable"
+          )}
         </div>
       </div>
       {label && <small className="settings-provider-address" dir="auto">{label}</small>}
@@ -147,23 +156,35 @@ export function ConnectedAccountsCard({
   };
 
   return <div className="ui-group-block settings-v2-block settings-connected" id="settings-connected-accounts">
-    <h3 className="ui-group-title" id="settings-connected-accounts-heading" tabIndex={-1}>{t("settings.connectedAccounts")}</h3>
+    <h3 className="ui-group-title settings-security-group-title" id="settings-connected-accounts-heading" tabIndex={-1}>{t("settings.connectedAccounts")}</h3>
     {loading && <p role="status">{t("common.loading")}</p>}
     {loadFailed && <div className="settings-provider-card" role="alert"><p>{ar ? "تعذر تحميل طرق الدخول." : "Could not load sign-in methods."}</p><button type="button" className="btn btn-outline compact" onClick={() => void loadAccounts()}>{ar ? "أعد المحاولة" : "Retry"}</button></div>}
     {visibleStatus && <p className="form-alert" role={["linked", "unlinked", "cancelled"].includes(visibleStatus.type) ? "status" : "alert"}>{describe(visibleStatus)}</p>}
     {data && !loadFailed && <>
       <div className="settings-provider-grid">
-        <article className="settings-provider-card">
-          <div className="settings-provider-title"><span className="settings-provider-icon"><Icon name="mail" size={21} /></span><div><strong>{t("settings.connectedEmail")}</strong><small>{data.email.has_password ? t("settings.connectedPasswordSet") : t("settings.connectedNoPassword")}</small></div></div>
-          <small className="settings-provider-address" dir="ltr">{data.email.address}</small>
-          <button type="button" className="btn btn-outline compact" onClick={onOpenEmail}>{t("settings.changeEmail")}</button>
-          <button type="button" className="btn btn-outline compact" onClick={onOpenPassword}>{data.email.has_password ? t("settings.changePassword") : ar ? "إضافة كلمة مرور" : "Set password"}</button>
+        <article className="settings-provider-card settings-provider-card--email" data-provider="email">
+          <div className="settings-provider-title">
+            <span className="settings-provider-icon"><Icon name="mail" size={23} /></span>
+            <div><strong>{t("settings.connectedEmail")}</strong>
+              <small className="settings-provider-address" dir="ltr">{data.email.address}</small>
+            </div>
+          </div>
+          {methodStatus(data.email.has_password ? t("settings.connectedPasswordSet") : t("settings.connectedNoPassword"), data.email.has_password ? "active" : "ready")}
+          <div className="settings-credential-actions">
+            <button type="button" className="btn btn-outline compact" onClick={onOpenEmail}><Icon name="mail" size={16} /><span>{t("settings.changeEmail")}</span></button>
+            <button type="button" className="btn btn-outline compact" onClick={onOpenPassword}><Icon name="lock" size={16} /><span>{data.email.has_password ? t("settings.changePassword") : ar ? "إضافة كلمة مرور" : "Set password"}</span></button>
+          </div>
         </article>
         {row("google")}
         {row("telegram")}
-        <article className="settings-provider-card">
-          <div className="settings-provider-title"><span className="settings-provider-icon"><Icon name="fingerprint" size={21} /></span><div><strong>{t("settings.connectedPasskeys")}</strong><small>{t("settings.connectedPasskeysCount", { count: Number(data.passkeys?.count || 0) })}</small></div></div>
-          <button type="button" className="btn btn-outline compact" onClick={onOpenDevices}>{ar ? "إدارة" : "Manage"}</button>
+        <article className="settings-provider-card settings-provider-card--passkeys" data-provider="passkeys">
+          <div className="settings-provider-title">
+            <span className="settings-provider-icon"><Icon name="fingerprint" size={23} /></span>
+            <div><strong>{t("settings.connectedPasskeys")}</strong>
+              {methodStatus(t("settings.connectedPasskeysCount", { count: Number(data.passkeys?.count || 0) }), Number(data.passkeys?.count || 0) > 0 ? "active" : "ready")}
+            </div>
+          </div>
+          <button type="button" className="btn btn-outline compact" onClick={onOpenDevices}><span>{ar ? "إدارة" : "Manage"}</span><Icon name="chevron-right" className="settings-method-chevron" size={16} /></button>
         </article>
       </div>
       {reauthAction && data.email.has_password && <form className="settings-inline-reauth" onSubmit={event => { event.preventDefault(); if (currentPassword) void perform(reauthAction.provider, reauthAction.action, currentPassword); }}>

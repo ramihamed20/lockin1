@@ -724,7 +724,7 @@ html.ix-hover :is(.theme-section, .settings-panel) > .settings-row:hover {
 .settings-search { display: flex; align-items: center; gap: 8px; min-block-size: 48px; padding-inline: 12px 4px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--muted); }
 .settings-search input { flex: 1; min-inline-size: 0; inline-size: 100%; min-block-size: 46px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text); box-shadow: none; font-size: 16px; }
 .settings-search input::-webkit-search-cancel-button { display: none; }
-.settings-search button { display: grid; place-items: center; flex: 0 0 44px; min-block-size: 44px; border: 0; background: transparent; color: var(--muted); border-radius: var(--radius-full); cursor: pointer; }
+.settings-search button { display: grid; place-items: center; flex: 0 0 44px; min-block-size: 44px; border: 0; background: transparent; color: var(--muted); border-radius: var(--radius-sm); cursor: pointer; }
 .settings-v2-icon--security { background: #687482; }
 .settings-v2-icon--devices { background: #4b78c3; }
 .settings-v2-icon--billing { background: #38917d; }
@@ -1248,7 +1248,7 @@ label.ui-row.offline-v2-choice { cursor: pointer; }
   padding: 14px 8px;
   inline-size: 100%;
   border: 1px solid var(--separator);
-  border-radius: 16px;
+  border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text);
   text-align: center;
@@ -1379,36 +1379,86 @@ label.ui-row.offline-v2-choice { cursor: pointer; }
 .settings-v2 .settings-switch-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .settings-v2 .settings-switch-input:disabled { opacity: .55; }
 
+/* Security methods: a full-width identity card, compact provider cards and
+   a dedicated passkey row. Status is always based on the server response. */
+.settings-security-group-title { margin-block-end: 4px; }
 .settings-provider-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 12px;
   align-items: stretch;
 }
 .settings-provider-card {
   min-inline-size: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 12px;
+  padding: clamp(14px, 2.5vw, 20px);
   border: 1px solid var(--separator);
-  border-radius: 15px;
+  border-radius: var(--radius-md);
   background: var(--surface-2);
 }
-.settings-provider-title { display: flex; align-items: center; gap: 9px; min-inline-size: 0; }
-.settings-provider-title > div { display: grid; gap: 3px; min-inline-size: 0; overflow-wrap: anywhere; }
-.settings-provider-title small, .settings-provider-card > small, .settings-provider-confirm > small { font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
-.settings-provider-icon { flex: 0 0 34px; block-size: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-3); color: var(--accent-text); font-size: 21px; font-weight: 700; }
-.settings-provider-icon--google { color: #4285f4; }
-.settings-provider-icon--telegram { color: #239bd1; }
-.settings-provider-card > .btn { margin-block-start: auto; min-block-size: 44px; width: 100%; white-space: normal; text-align: center; }
-.settings-provider-card > .btn + .btn { margin-block-start: 0; }
+.settings-provider-card--email,
+.settings-provider-card--passkeys { grid-column: 1 / -1; }
+.settings-provider-card--email {
+  background: linear-gradient(125deg, color-mix(in srgb, var(--accent) 6%, var(--surface-2)), var(--surface-2) 65%);
+}
+.settings-provider-title { display: flex; align-items: center; gap: 12px; min-inline-size: 0; }
+.settings-provider-title > div { display: grid; gap: 5px; min-inline-size: 0; overflow-wrap: anywhere; }
+.settings-provider-title strong { font-size: var(--text-base); font-weight: 700; line-height: 1.25; }
+.settings-provider-title small, .settings-provider-card > small, .settings-provider-confirm > small { font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
+.settings-provider-icon {
+  flex: 0 0 44px;
+  block-size: 44px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  background: var(--surface-3);
+  color: var(--accent-text);
+}
+.settings-provider-icon--google { background: #fff; color: #4285f4; }
+.settings-provider-icon--telegram { background: color-mix(in srgb, #239bd1 15%, var(--surface-3)); color: #239bd1; }
+.settings-method-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.settings-method-status-dot { flex: 0 0 7px; block-size: 7px; border-radius: 50%; background: currentColor; }
+.settings-method-status[data-tone="active"] .settings-method-status-dot { background: var(--green); }
+.settings-method-status[data-tone="ready"] .settings-method-status-dot { background: var(--accent); }
+.settings-method-status[data-tone="unavailable"] .settings-method-status-dot { opacity: .5; }
+.settings-provider-card--email > .settings-method-status { margin-inline-start: 56px; }
 .settings-provider-address { overflow-wrap: anywhere; }
+.settings-provider-title .settings-provider-address[dir="ltr"] { text-align: start; }
+.settings-credential-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-block-start: 4px; }
+.settings-provider-card .btn { min-block-size: 44px; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.settings-credential-actions .btn { min-inline-size: 0; padding-inline: 10px; }
+.settings-provider-card > .btn { margin-block-start: auto; inline-size: 100%; }
+.settings-provider-card--passkeys { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.settings-provider-card--passkeys > .btn { inline-size: auto; margin: 0; }
+[dir="rtl"] .settings-method-chevron { transform: scaleX(-1); }
 .settings-inline-check { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: var(--text-xs); }
 .settings-inline-check input { flex: 0 0 auto; inline-size: 18px; block-size: 18px; accent-color: var(--accent); }
 .settings-provider-confirm { display: grid; gap: 8px; margin-block-start: auto; }
-.settings-inline-reauth { border: 1px solid var(--separator); border-radius: 14px; background: var(--surface-2); display: grid; gap: 12px; padding: 14px; min-inline-size: 0; }
+.settings-inline-reauth { border: 1px solid var(--separator); border-radius: var(--radius-md); background: var(--surface-2); display: grid; gap: 12px; padding: 16px; min-inline-size: 0; }
 .settings-inline-reauth input { inline-size: 100%; min-inline-size: 0; min-block-size: 46px; font-size: 16px; }
-@media (max-width: 359px) {
+#settings-security .settings-action-group { border: 1px solid var(--separator); border-radius: var(--radius-md); }
+#settings-security .settings-action-trigger { min-block-size: 64px; }
+.settings-v2 :is(.btn, .icon-btn, .settings-square-action, .settings-owned-tile, .settings-v2-back, .study-alert-days button) {
+  border-radius: var(--radius-sm);
+}
+@media (max-width: 599px) {
   .settings-provider-grid { grid-template-columns: 1fr; }
+  .settings-provider-card--social { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .settings-provider-card--social > :not(.settings-provider-title):not(.btn) { grid-column: 1 / -1; }
+  .settings-provider-card--social > .btn { inline-size: auto; margin: 0; grid-column: 2; grid-row: 1; }
+}
+@media (max-width: 359px) {
+  .settings-credential-actions { grid-template-columns: 1fr; }
+  .settings-provider-card--passkeys > .btn { padding-inline: 10px; }
 }

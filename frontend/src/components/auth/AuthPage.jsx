@@ -16,6 +16,7 @@ const QrLoginModal = lazy(() => import("./QrLoginModal.jsx"));
 const TelegramPendingSignupForm = lazy(() => import("./TelegramPendingSignupForm.jsx"));
 
 const SIGNUP_STEP_COUNT = 2;
+const STAGING_GOOGLE_PREVIEW = /^staging-[0-9a-f]{40}$/.test(import.meta.env.VITE_APP_VERSION || "");
 // The study-path screen is its own history entry, so the browser's Back (and
 // Android's back gesture) returns to the account screen instead of leaving the
 // page with everything typed. Same path, different state: nothing that routes
@@ -1179,6 +1180,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   }
 
   async function beginSocial(provider) {
+    if (provider === "google" && providers.google !== true) return;
     if (socialRequest.current || submitting.current || loading) return;
     if (passkeyLoading) return;
     const gen = flowGenerationRef.current;
@@ -1374,8 +1376,9 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const busy = loading || Boolean(socialLoading) || passkeyLoading;
   const signedUp = verificationPending && (mode === "signup" || mode === "login");
   const resettingWithCode = mode === "forgot" && resetStage !== "email";
-  // Never display a nonfunctional provider button when OAuth is unconfigured.
-  const showGoogle = providers.google === true;
+  // Only immutable staging builds preview the unconfigured Google button.
+  const googleAvailable = providers.google === true;
+  const showGoogle = googleAvailable || STAGING_GOOGLE_PREVIEW;
   const showTelegram = providers.telegram === true;
   const showSocialProvider = showGoogle || showTelegram;
   const showAltMethods = !signedUp && !resettingWithCode && !telegramPending && (
@@ -1751,7 +1754,8 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                       type="button"
                       className="auth-v2-social-button"
                       onClick={() => beginSocial("google")}
-                      disabled={busy}
+                      disabled={busy || !googleAvailable}
+                      title={!googleAvailable ? t("auth.providerUnavailable") : undefined}
                       aria-busy={socialLoading === "google" || undefined}
                       aria-describedby="auth-social-consent"
                     >
