@@ -85,6 +85,10 @@ if (existsSync(swPath)) {
   if (precacheBytes > budgets.precacheRaw) {
     throw new Error(`Workbox precache ${kib(precacheBytes)} KiB exceeds budget ${kib(budgets.precacheRaw)} KiB.`);
   }
+  const maxPrecacheEntries = 165;
+  if (precacheEntries.length > maxPrecacheEntries) {
+    throw new Error(`Workbox precache entry count ${precacheEntries.length} exceeds budget ${maxPrecacheEntries}.`);
+  }
 }
 
 // Report the complete emitted JS/CSS inventory as well as entry chunks.
@@ -94,6 +98,19 @@ for (const name of codeAssets) {
   const bytes = await readFile(join(assetDirectory, name));
   inventory.push({ name, raw: bytes.byteLength, gzip: gzipSync(bytes).byteLength });
 }
+
+// Guardrails for heavy route chunks optimized in 0.1.7.
+const routeChunkBudgets = [
+  { prefix: "CatalogFocusWorkspace-", ext: ".js", maxGzip: 150 * 1024 },
+  { prefix: "Settings-", ext: ".js", maxGzip: 15 * 1024 }
+];
+for (const rule of routeChunkBudgets) {
+  const match = inventory.find((row) => row.name.startsWith(rule.prefix) && row.name.endsWith(rule.ext));
+  if (match && match.gzip > rule.maxGzip) {
+    throw new Error(`Route chunk ${match.name} gzip size ${kib(match.gzip)} KiB exceeds budget ${kib(rule.maxGzip)} KiB.`);
+  }
+}
+
 function report(label, rows) {
   const raw = rows.reduce((total, row) => total + row.raw, 0);
   const gzip = rows.reduce((total, row) => total + row.gzip, 0);

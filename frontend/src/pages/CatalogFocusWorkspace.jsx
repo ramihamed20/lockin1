@@ -1,9 +1,9 @@
 import { currentAppLocale } from "../lib/i18n.js";
 import { createPortal, flushSync } from "react-dom";
 import { localSaveError } from "../lib/userErrors.js";
-import { StudyDock } from "../components/lock-in/StudyDock.jsx";
-import { SheetTranslationPanel } from "../workspace/catalog/SheetTranslationPanel.jsx";
 import { lazy, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+const StudyDock = lazy(() => import("../components/lock-in/StudyDock.jsx").then((module) => ({ default: module.StudyDock })));
+const SheetTranslationPanel = lazy(() => import("../workspace/catalog/SheetTranslationPanel.jsx").then((module) => ({ default: module.SheetTranslationPanel })));
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ChevronLeft,
@@ -68,9 +68,9 @@ import { PERSONAL_MATERIAL, personalSheetsApi, personalWorkspaceApi } from "../a
 import { marksStorageSlug, snapshotFromReader } from "../workspace/catalog/annotationShare.js";
 import { useMarksSet } from "../workspace/catalog/useMarksSet.js";
 import { noteCardHeight, NOTE_CARD_WIDTH } from "../workspace/catalog/noteCardLayout.js";
-import { AnnotationSharePanel } from "../workspace/catalog/AnnotationSharePanel.jsx";
+const AnnotationSharePanel = lazy(() => import("../workspace/catalog/AnnotationSharePanel.jsx").then((module) => ({ default: module.AnnotationSharePanel })));
 import { usePlannedSourceNavigation } from "../workspace/knowledge/usePlannedSourceNavigation.js";
-import StartRescue from "../rescue/StartRescue.jsx";
+const StartRescue = lazy(() => import("../rescue/StartRescue.jsx"));
 import { RESCUE_ENABLED } from "../rescue/model.js";
 import { KNOWLEDGE_FIXTURE_TOOLS, STUDY_TOOLS_ENABLED, COMING_SOON_STUDY_TOOLS, availableStudyTools } from "../workspace/knowledge/model.js";
 import { useMcqExplainLinks } from "../workspace/knowledge/useMcqExplainLinks.js";
@@ -78,10 +78,12 @@ import { createKnowledgeStore } from "../workspace/knowledge/storage.js";
 import { knowledgeApi } from "../api/knowledge.js";
 const KnowledgeWorkspace = lazy(() => import("../workspace/knowledge/KnowledgeWorkspace.jsx"));
 const StudyCompanion = lazy(() => import("../workspace/assistance/StudyCompanion.jsx"));
-import { MySummaryDialog, SummaryReceiveCard, SummaryTextPanel } from "../workspace/summary/MySummary.jsx";
+const MySummaryDialog = lazy(() => import("../workspace/summary/MySummary.jsx").then((module) => ({ default: module.MySummaryDialog })));
+const SummaryReceiveCard = lazy(() => import("../workspace/summary/MySummary.jsx").then((module) => ({ default: module.SummaryReceiveCard })));
+const SummaryTextPanel = lazy(() => import("../workspace/summary/MySummary.jsx").then((module) => ({ default: module.SummaryTextPanel })));
 import { useSheetSummaries } from "../workspace/summary/useSheetSummaries.js";
 import { sheetSummariesApi } from "../api/sheetSummaries.js";
-import { buildSummaryPdf, SUMMARY_COLORS } from "../workspace/summary/summaryPdf.js";
+import { SUMMARY_COLORS } from "../workspace/summary/summaryFormat.js";
 import { useReadingSession } from "../hooks/useReadingSession.js";
 import { useAutomaticReadingTracker } from "../hooks/useAutomaticReadingTracker.js";
 import { subscribeConnection } from "../lib/connectionState.js";
@@ -183,10 +185,9 @@ import {
   scrollForHorizontalPageAnchor
 } from "../workspace/catalog/horizontalPageLayout.js";
 import { WORKSPACE_PAGE_BACKGROUNDS, addSummaryPages, composeWorkspacePages, createVirtualPageId, insertVirtualPage, isVirtualPageKey, removeSummaryPages, removeVirtualPage, sanitizeVirtualPages } from "../workspace/catalog/virtualPages.js";
-import { canvasesToPdf, renderWorkspacePage } from "../workspace/catalog/workspaceExport.js";
 import { canShareFile, createExportHandle, exportFileNameFor, formatFileSize, isAppleTouchDevice, shareExportFile, triggerDownload } from "../workspace/catalog/exportDelivery.js";
 import { loadPdfLibrary } from "../workspace/catalog/pdfJsAdapter.js";
-import { PageThumbnails } from "../workspace/catalog/PageThumbnails.jsx";
+const PageThumbnails = lazy(() => import("../workspace/catalog/PageThumbnails.jsx").then((module) => ({ default: module.PageThumbnails })));
 import { activeStudyResumePage } from "../workspace/catalog/visiblePdfPages.js";
 import WorkspaceTabBar from "../workspace/catalog/WorkspaceTabBar.jsx";
 import {
@@ -232,8 +233,8 @@ import { EmptyState, ErrorPanel, LoadingPanel, Page, RouteLoadingPage } from "..
 import { useI18n } from "../components/I18nProvider.jsx";
 import { formatDate } from "../lib/i18n.js";
 import { savedStudyProgress } from "../components/shared/ActiveStudyCustomization.jsx";
-import { PomodoroStudy } from "../components/shared/PomodoroStudy.jsx";
-import { ActiveStudyExitDialog } from "../components/shared/CheckpointExitDialog.jsx";
+const PomodoroStudy = lazy(() => import("../components/shared/PomodoroStudy.jsx").then((module) => ({ default: module.PomodoroStudy })));
+const ActiveStudyExitDialog = lazy(() => import("../components/shared/CheckpointExitDialog.jsx").then((module) => ({ default: module.ActiveStudyExitDialog })));
 import { acknowledgeFocusDocument, markFocusDocumentDirty, registerOpenFocusDocument } from "../offline/focusSync.js";
 import { readActiveStudyRun } from "../offline/activeStudy.js";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
@@ -6188,6 +6189,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           .map((item) => ({ pdfPage: item.afterPage, background: item.background, annotations: annotationsRef.current.filter((mark) => mark.page === item.id) }))
         : [];
       const progress = summaryProgress(summary);
+      const { buildSummaryPdf } = await import("../workspace/summary/summaryPdf.js");
       const blob = await buildSummaryPdf({
         summary: current,
         sheetTitle: sheet.title,
@@ -6691,6 +6693,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         const annotationsNow = annotationsRef.current;
         const total = pages.length;
         setExportState((current) => current.status === "preparing" ? { ...current, total } : current);
+        const { canvasesToPdf, renderWorkspacePage } = await import("../workspace/catalog/workspaceExport.js");
         const pageCanvases = async function* () {
           for (const item of pages) {
             if (run !== exportRunRef.current) throw Object.assign(new Error(t("focus.exportCancelled")), { name: "AbortError" });
@@ -7098,8 +7101,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
             </div>
             <input ref={imageInputRef} className="workspace-v2-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={!workspaceReady} onChange={addImage} tabIndex={-1} aria-hidden="true" />
             <div className="workspace-v2-toolbar-actions" aria-label={t("focus.workspaceControls")}>
-              {focusPayload?.session?.experience_version === 2 && <StudyDock payload={focusPayload} onChange={setFocusPayload} active={paneActive} portalRef={chromePortalRef} />}
-              {RESCUE_ENABLED && shareDocumentId && user?.id && rescueSource.managed_file_id && <StartRescue
+              {focusPayload?.session?.experience_version === 2 && <Suspense fallback={null}><StudyDock payload={focusPayload} onChange={setFocusPayload} active={paneActive} portalRef={chromePortalRef} /></Suspense>}
+              {RESCUE_ENABLED && shareDocumentId && user?.id && rescueSource.managed_file_id && <Suspense fallback={null}><StartRescue
                 key={user.id + "/" + shareDocumentId}
                 userId={user.id} source={rescueSource} page={page} pageLimit={accessiblePageCount}
                 ready={workspaceReady && pdfDocumentReady && paneActive && !modeDialogOpen && !activeQuiz && focusStatusChecked}
@@ -7114,7 +7117,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                   setKnowledgeNavigation({ requestId: globalThis.crypto.randomUUID(), tool: activity.task_type, question_id: activity.question_id });
                   return true;
                 }}
-              />}
+              /></Suspense>}
               <WorkspaceIconButton label={sideOpen ? t("focus.closeNotes") : t("focus.openNotes")} className="workspace-v3-utility-button is-phone-overflow" active={sideOpen} aria-pressed={sideOpen} aria-expanded={sideOpen} aria-controls="workspace-notes-panel" data-workspace-tool="note" disabled={!workspaceReady} onClick={() => selectTool("note")}><MessageSquare size={19} strokeWidth={1.85} /></WorkspaceIconButton>
               {!whiteboard && !personal && <button type="button" className={`workspace-v2-study-mode-button is-narrow-overflow is-${studyMode || "choose"}${studyMode === "active" && activeStudy ? " has-progress" : ""}${openSurface === "study" ? " is-active" : ""}`} data-workspace-surface="study" aria-haspopup="dialog" aria-expanded={openSurface === "study"} aria-controls="workspace-study-popover" disabled={!workspaceReady} onClick={() => setOpenSurface((current) => current === "study" ? null : "study")} aria-label={studyMode === "active" && activeStudy ? t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page }) : t("focus.study")} title={studyMode === "active" && activeStudy ? t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page }) : t("focus.study")}><Brain size={19} strokeWidth={1.85} />{!(studyMode === "active" && activeStudy) && <span className="workspace-v2-study-mode-label" aria-hidden="true">{t("focus.study")}</span>}{studyMode === "active" && activeStudy && <span className="workspace-v2-study-mode-status"><strong>{t("focus.active")}</strong><small>{t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page })}</small></span>}</button>}
               <WorkspaceIconButton label={t("focus.moreWorkspaceActions")} className={`workspace-v3-utility-button${studyInProgress ? " has-study-progress" : ""}`} active={openSurface === "more" || settingsOpen} aria-expanded={openSurface === "more" || settingsOpen} aria-controls="workspace-more-popover" data-workspace-surface="more" disabled={!workspaceReady} onClick={() => setOpenSurface((current) => current === "more" ? null : "more")}><MoreHorizontal size={20} strokeWidth={1.85} />{studyInProgress && <span className="workspace-v3-more-badge" aria-hidden="true" />}</WorkspaceIconButton>
@@ -7208,7 +7211,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           </div>
           {!workspaceReady && <p className="workspace-v2-hydration-status" role="status">{t("focus.restoringSavedWork")}</p>}
           {!readingMode && (showPageNumber || readingModeAvailable) && <div className={`workspace-v2-page-dock${pageNavigatorOpen ? " is-open" : ""}`} inert={workspaceReady ? undefined : ""}>
-            {thumbsPresence.mounted && searchDocumentProxy && <PageThumbnails
+            {thumbsPresence.mounted && searchDocumentProxy && <Suspense fallback={null}><PageThumbnails
               containerAttrs={thumbsPresence.attrs}
               pdf={searchDocumentProxy}
               total={Math.max(pageCount, searchDocumentProxy.numPages || 0)}
@@ -7217,7 +7220,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               labels={{ title: t("focus.pageThumbnails"), close: t("focus.closePageThumbnails"), page: (number) => t("focus.thumbnailPage", { page: number }), locked: (number) => t("focus.thumbnailLocked", { page: number }) }}
               onJump={(target) => { jumpToPagePosition(target); setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
               onClose={() => { setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
-            />}
+            /></Suspense>}
             {showPageNumber && <PageNavigator zoomLocked={zoomLocked} accessiblePageCount={accessiblePageCount} accessiblePageStart={accessiblePageStart} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} commitPageJump={commitPageJump} deleteBlankPage={deleteBlankPage} fitPdfWidth={fitPdfWidth} jumpToPagePosition={jumpToPagePosition} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} page={page} pageJumpDraft={pageJumpDraft} pageNavigatorOpen={pageNavigatorOpen} pageThumbsOpen={pageThumbsOpen} searchDocumentProxy={searchDocumentProxy} setPageJumpDraft={setPageJumpDraft} setPageThumbsOpen={setPageThumbsOpen} sheet={sheet} t={t} whiteboard={whiteboard} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
             <div className="workspace-v2-page-dock-pills">
               {showPageNumber && <button
@@ -7310,23 +7313,23 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         <button type="button" className={`workspace-v2-checkpoint-button${activeStudyButtonReady ? " is-ready" : ""}`} onClick={openActiveQuiz} disabled={activeStudyBusy || !activeStudyButtonReady} aria-label={activeStudyButtonReady ? t(activeStudy.stage.startsWith("final") ? "activeStudy.openFinal" : "activeStudy.openCheckpoint") : t("activeStudy.reachToUnlock", { page: accessiblePageCount })}>{!activeStudy.stage.startsWith("final") && activeStudy.number_of_parts > 1 && <span className="workspace-v9-step-part" aria-hidden="true">{t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page })}</span>}{activeStudyButtonReady ? <><CheckCircle2 size={20} /><span className="workspace-v2-checkpoint-copy">{t(activeStudy.stage.startsWith("final") ? "activeStudy.finalExam" : "activeStudy.checkpoint")}</span></> : <><CheckCircle2 size={20} /><span className="workspace-v2-checkpoint-copy">{t("activeStudy.reachPage", { page: accessiblePageCount })}</span></>}</button>
       </div>}
       {knowledgeVisited && shareDocumentId && user?.id && <Suspense fallback={null}><KnowledgeWorkspace key={`${user.id}/${shareDocumentId}`} userId={user.id} documentId={shareDocumentId} title={sheet.title} page={page} pageLimit={accessiblePageCount} onSaveState={setKnowledgeSaveStatus} navigation={knowledgeNavigation} visible={!readingMode && knowledgeOpen && paneActive} onClose={() => setKnowledgeOpen(false)} onRead={(target) => { if (target >= accessiblePageStart && target <= accessiblePageCount) jumpToPagePosition(target); }} /></Suspense>}
-      {studyMode === "active" && activeStudy?.study_mode === "pomodoro" && activeStudy?.status === "active" && <PomodoroStudy key={`${user?.id}:${activeStudy.id}`} userId={user?.id || ownerKey} run={activeStudy} page={page} virtualPage={activeVirtualPageId !== null} active={paneActive && workspaceReady && !modeDialogOpen && !activeExitOpen} blocked={Boolean(activeQuiz)} deferSetup={knowledgeOpen || marksOpen || sideOpen} busy={activeStudyBusy} onStartTest={openPomodoroQuiz} onOpenTest={openActiveQuiz} onSaveClock={(clock) => managedStudyApi.savePomodoroClock(activeStudy.id, clock)} />}
-      {!readingMode && translationOpen && shareDocumentId && paneActive && workspaceReady && !activeQuiz && !modeDialogOpen && <SheetTranslationPanel
-        documentId={shareDocumentId} page={page} onClose={() => { setTranslationOpen(false); rootRef.current?.querySelector('[data-workspace-surface="more"]')?.focus(); }} />}
-      {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && summaryPanelOpen && shownKeyboardSummaries.length > 0 && <SummaryTextPanel
+      {studyMode === "active" && activeStudy?.study_mode === "pomodoro" && activeStudy?.status === "active" && <Suspense fallback={null}><PomodoroStudy key={`${user?.id}:${activeStudy.id}`} userId={user?.id || ownerKey} run={activeStudy} page={page} virtualPage={activeVirtualPageId !== null} active={paneActive && workspaceReady && !modeDialogOpen && !activeExitOpen} blocked={Boolean(activeQuiz)} deferSetup={knowledgeOpen || marksOpen || sideOpen} busy={activeStudyBusy} onStartTest={openPomodoroQuiz} onOpenTest={openActiveQuiz} onSaveClock={(clock) => managedStudyApi.savePomodoroClock(activeStudy.id, clock)} /></Suspense>}
+      {!readingMode && translationOpen && shareDocumentId && paneActive && workspaceReady && !activeQuiz && !modeDialogOpen && <Suspense fallback={null}><SheetTranslationPanel
+        documentId={shareDocumentId} page={page} onClose={() => { setTranslationOpen(false); rootRef.current?.querySelector('[data-workspace-surface="more"]')?.focus(); }} /></Suspense>}
+      {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && summaryPanelOpen && shownKeyboardSummaries.length > 0 && <Suspense fallback={null}><SummaryTextPanel
         summaries={shownKeyboardSummaries} activeId={summaryPanelId} onActive={setSummaryPanelId} page={page}
         open={true} onToggle={() => setSummaryPanelOpen(false)}
-        pageText={sheetSummaries.pageText} onWrite={sheetSummaries.writePage} saveState={sheetSummaries.saveState} />}
+        pageText={sheetSummaries.pageText} onWrite={sheetSummaries.writePage} saveState={sheetSummaries.saveState} /></Suspense>}
       {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && jumpSummary && jumpTarget !== undefined && <button type="button" className="summary-jump"
         style={/** @type {any} */ ({ "--summary-accent": SUMMARY_COLORS[jumpSummary.color]?.accent })}
         onClick={() => jumpToPagePosition(jumpTarget)}>{activeSummaryPage ? <ArrowUp size={15} aria-hidden="true" /> : <ArrowDown size={15} aria-hidden="true" />}{t(activeSummaryPage ? "summary.goToSheetPage" : "summary.goToSummaryPage")}</button>}
-      {!readingMode && showSummaryReceive && paneActive && <SummaryReceiveCard busy={summaryBusy} onReceive={() => void receiveSummary(writingSummaries[0])} onDismiss={() => setSummaryReceiveDismissed(true)} />}
-      {summaryDialogOpen && <MySummaryDialog summaries={sheetSummaries.summaries} maxPerSheet={sheetSummaries.maxPerSheet} progressOf={summaryProgress} busy={summaryBusy}
+      {!readingMode && showSummaryReceive && paneActive && <Suspense fallback={null}><SummaryReceiveCard busy={summaryBusy} onReceive={() => void receiveSummary(writingSummaries[0])} onDismiss={() => setSummaryReceiveDismissed(true)} /></Suspense>}
+      {summaryDialogOpen && <Suspense fallback={null}><MySummaryDialog summaries={sheetSummaries.summaries} maxPerSheet={sheetSummaries.maxPerSheet} progressOf={summaryProgress} busy={summaryBusy}
         error={summaryError || (sheetSummaries.error && !sheetSummaries.loaded ? t("summary.loadFailed") : "")}
         onCreate={createSummary} onContinue={continueSummary} onUpdate={updateSummary} onDelete={deleteSummary} onReceive={receiveSummary}
-        onClose={() => { setSummaryDialogOpen(false); setSummaryError(""); }} />}
+        onClose={() => { setSummaryDialogOpen(false); setSummaryError(""); }} /></Suspense>}
       {modeDialogOpen && <StudyModeDialog customization={activeCustomization} setCustomization={setActiveCustomization} availability={selectedActiveStudyAvailability} difficulty={activeDifficulty} setDifficulty={(key) => { setActiveDifficulty(key); setActiveCustomization((current) => ({ ...current, studyMode: current.studyMode === "pomodoro" ? "pomodoro" : "standard" })); }} activeAvailable={activeStudyReady} restartProgress={savedStudyProgress(activeCustomization, selectedActiveStudyAvailability)} completed={(activeStudyAvailability?.difficulties || []).filter((item) => item.completed).map((item) => item.difficulty)} busy={activeStudyBusy || activeStudyAvailabilityLoading} checking={activeStudyAvailabilityLoading && !activeStudyBusy} error={activeStudyError} onNormal={chooseNormalStudy} onActive={(replaceExisting) => chooseActiveStudy(activeDifficulty, { replaceExisting })} onRestart={restartActiveStudy} activeOnly={readingMode || entryModePreference === "active"} onCancel={readingMode || studyMode !== null ? () => setModeDialogOpen(false) : undefined} />}
-      {shareDocumentId && <AnnotationSharePanel
+      {shareDocumentId && marksOpen && <Suspense fallback={null}><AnnotationSharePanel
         open={marksOpen}
         onClose={() => setMarksOpen(false)}
         documentId={shareDocumentId}
@@ -7340,9 +7343,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           return snapshotFromReader({ annotations: annotationsRef.current.filter((item) => !summaryPageIds.has(item.page)), notes: notesRef.current.filter((item) => !summaryPageIds.has(item.page)), virtualPages: virtualPagesRef.current.filter((item) => !item.summary) });
         }}
         onOpenCopy={({ sheetId }) => { setMarksOpen(false); onSelectMarks(sheetId); }}
-      />}
+      /></Suspense>}
       <ConfirmDialog open={deletePageConfirmOpen} title={t("focus.deleteBlankPageConfirm")} message={t("focus.deleteBlankPageUndo")} confirmLabel={t("common.delete")} onCancel={() => setDeletePageConfirmOpen(false)} onConfirm={() => deleteBlankPage({ confirmed: true })} />
-      <ActiveStudyExitDialog open={activeExitOpen} busy={activeStudyBusy} onSave={exitActiveStudyAndSave} onDiscard={exitActiveStudyWithoutSaving} onCancel={() => setActiveExitOpen(false)} />
+      {activeExitOpen && <Suspense fallback={null}><ActiveStudyExitDialog open={activeExitOpen} busy={activeStudyBusy} onSave={exitActiveStudyAndSave} onDiscard={exitActiveStudyWithoutSaving} onCancel={() => setActiveExitOpen(false)} /></Suspense>}
       {activeQuiz && activeStudy && <ActiveStudyQuiz key={activeQuiz.attempt_id} quiz={activeQuiz} answers={activeAnswers} setAnswers={setActiveAnswers} locked={activeLocked} result={activeResult} explainLinks={mcqExplain.links} explainAvailability={!readingMode && STUDY_TOOLS_ENABLED && !COMING_SOON_STUDY_TOOLS.includes("explain") ? mcqExplain.availability : ""} onExplain={openMistakeExplain} busy={activeStudyBusy} onSubmit={submitActiveQuiz} onDismiss={dismissActiveQuiz} onRetake={retakeActiveQuiz} onContinue={continueActiveStudyAnyway} onDiscard={(done) => discardActiveAttempt({ restart: false }, done)} onRestart={(done) => discardActiveAttempt({ restart: true }, done)} onOpenPage={activeStudy.study_mode === "pomodoro" ? openPageFromResult : undefined} />}
     </main>
   );

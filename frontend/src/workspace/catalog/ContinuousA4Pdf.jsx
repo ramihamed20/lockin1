@@ -310,6 +310,8 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
         canvas.height = 0;
       }
       renderedRef.current = { documentProxy: null, qualityScale: 0 };
+      releasePdfPageResources(loadedPageRef.current);
+      loadedPageRef.current = null;
       return undefined;
     }
     if (renderController.suspended) return undefined;

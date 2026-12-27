@@ -454,7 +454,18 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/EmailChangeSettings-*",
           "assets/SubscriptionWalletCheckout-*",
           "assets/Finance-*",
-          "assets/Quality-*"
+          "assets/Quality-*",
+          // Lazy optional PDF workspace drawers and export engines (cached on demand).
+          "assets/AnnotationSharePanel-*",
+          "assets/SheetTranslationPanel-*",
+          "assets/StartRescue-*",
+          "assets/MySummary-*",
+          "assets/PageThumbnails-*",
+          "assets/PomodoroStudy-*",
+          "assets/StudyDock-*",
+          "assets/CheckpointExitDialog-*",
+          "assets/workspaceExport-*",
+          "assets/lock-in-live-*"
         ]
       }
     })

@@ -311,3 +311,11 @@
 
 
 }
+
+@supports (content-visibility: auto) {
+  .operations-row,
+  .admin-sheet-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 72px;
+  }
+}

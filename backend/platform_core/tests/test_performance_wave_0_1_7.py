@@ -237,3 +237,76 @@ def test_avatar_managed_file_preserves_private_no_store_policy(
     assert r1.status_code == 200
     assert r1.headers.get("Cache-Control") == "private, no-store"
     assert "ETag" not in r1.headers
+
+
+@pytest.mark.django_db
+def test_entitlement_memoization_respects_request_boundary_and_queryset_update() -> None:
+    user = _make_user(email="entitlement-boundary@example.com")
+    entitlement_premium, _ = EntitlementDefinition.objects.get_or_create(
+        code="content.premium",
+        defaults={"name": "Premium Content", "is_active": True},
+    )
+    grant = EntitlementGrant.objects.create(
+        user=user,
+        entitlement=entitlement_premium,
+        status=EntitlementGrant.Status.ACTIVE,
+        source_type=EntitlementGrant.SourceType.MANUAL,
+        source_id=uuid4(),
+        starts_at=timezone.now() - timedelta(minutes=5),
+        ends_at=timezone.now() + timedelta(days=7),
+    )
+    assert entitlement_decision(user=user, entitlement_code="content.premium").allowed is True
+
+    # Simulate an out-of-band QuerySet.update() (bypasses post_save) followed by a new HTTP request.
+    EntitlementGrant.objects.filter(pk=grant.pk).update(
+        ends_at=timezone.now() - timedelta(seconds=1)
+    )
+    client = APIClient()
+    client.force_authenticate(user=user)
+    assert client.get("/api/v1/notifications/summary").status_code == 200
+    assert entitlement_decision(user=user, entitlement_code="content.premium").allowed is False
+
+
+@pytest.mark.django_db
+def test_study_plan_v3_config_memoizes_within_request_and_invalidates_on_write() -> None:
+    from apps.study_plans.v3_models import CohortRolloutRule, PlannerConfigVersion
+    from apps.study_plans.v3_services import active_planner_config, is_v3_enabled_for_user
+
+    program = AcademicProgram.objects.create(
+        code="perf-v3-med", name_en="Perf V3 Med", name_ar="طب 3"
+    )
+    cohort = StudentCohort.objects.create(
+        program=program,
+        code="perf-v3-y1",
+        name_en="Year 1",
+        name_ar="السنة 1",
+        is_active=True,
+    )
+    user = _make_user(email="v3-memo@example.com", cohort=cohort)
+    cfg = PlannerConfigVersion.objects.create(
+        version_number=9991,
+        status=PlannerConfigVersion.Status.PUBLISHED,
+        config={"universal_premium_rollout": True},
+    )
+    rule = CohortRolloutRule.objects.create(
+        cohort=cohort,
+        enabled=True,
+        shadow_mode=False,
+        config_version=cfg,
+    )
+
+    with CaptureQueriesContext(connection) as queries:
+        enabled, _ = is_v3_enabled_for_user(user)
+        effective1, _ = active_planner_config(user)
+        effective2, _ = active_planner_config(user)
+
+    assert enabled is True
+    assert effective1["ai_provider"] == effective2["ai_provider"]
+    # Single CohortRolloutRule select_related('config_version') query shared across all 3 calls.
+    assert len(queries) == 1
+
+    # Disabling the rollout rule must invalidate immediately.
+    rule.enabled = False
+    rule.save(update_fields=["enabled"])
+    enabled_after, _ = is_v3_enabled_for_user(user)
+    assert enabled_after is False
