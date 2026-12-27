@@ -188,7 +188,7 @@ function drawerRoleLabel(user, t) {
   return t("shell.student");
 }
 
-function DrawerNavGroup({ label, items, pathname, tabIndex, onNavigate, className = "", unread = 0 }) {
+function DrawerNavGroup({ label = "", items, pathname, tabIndex, onNavigate, className = "", unread = 0 }) {
   const { t, locale } = useI18n();
   const generatedId = useId();
   const labelId = `mobile-drawer-${generatedId.replace(/:/g, "")}`;
