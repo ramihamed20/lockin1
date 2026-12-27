@@ -560,8 +560,8 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     )
     prefix_minutes = [0]
     prefix_days = [0]
-    for day in calendar:
-        effective = round(day.minutes * exam_capacity_pct.get(day.day, 100) / 100)
+    for day_capacity in calendar:
+        effective = round(day_capacity.minutes * exam_capacity_pct.get(day_capacity.day, 100) / 100)
         prefix_minutes.append(prefix_minutes[-1] + effective)
         prefix_days.append(prefix_days[-1] + int(effective > 0))
 
