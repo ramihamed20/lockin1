@@ -123,24 +123,61 @@ export default function Settings({
   }, [location.search, navigate]);
 
   // Opening a section (from the list or a deep link) moves focus to its title,
-  // or to the group a deep link names, so the change is announced.
+  // or to the group a deep link names, so the change is announced. Because
+  // non-default panels are lazy-loaded inside <Suspense>, observe the detail
+  // container if a specific deep-link anchor has not mounted yet.
   useEffect(() => {
     if (!resolved.section) return undefined;
     const focusTarget = resolved.anchor;
-    const target = focusTarget ? document.getElementById(focusTarget) : null;
-    const heading = document.getElementById(`${focusTarget || `settings-${resolved.section}`}-heading`) || target || document.getElementById(`settings-${resolved.section}-heading`);
-    const frame = window.requestAnimationFrame(() => {
-      if (target) {
-        target.scrollIntoView({
-          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-          block: "start"
-        });
-      }
-      if (heading && !heading.matches("button, input, select, a[href], [tabindex]")) heading.setAttribute("tabindex", "-1");
-      if (focusTarget && heading?.getAttribute("aria-expanded") === "false" && heading.matches("button:not(:disabled)")) heading.click();
-      heading?.focus({ preventScroll: true });
-    });
-    return () => window.cancelAnimationFrame(frame);
+    let frame = 0;
+    let observer = null;
+
+    const resolveFocusNodes = () => {
+      const target = focusTarget ? document.getElementById(focusTarget) : null;
+      const heading =
+        document.getElementById(`${focusTarget || `settings-${resolved.section}`}-heading`) ||
+        target ||
+        (!focusTarget ? document.getElementById(`settings-${resolved.section}-heading`) : null);
+      return { target, heading };
+    };
+
+    const applyFocus = ({ target, heading }) => {
+      frame = window.requestAnimationFrame(() => {
+        if (target) {
+          target.scrollIntoView({
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+            block: "start"
+          });
+        }
+        if (heading && !heading.matches("button, input, select, a[href], [tabindex]")) heading.setAttribute("tabindex", "-1");
+        if (focusTarget && heading?.getAttribute("aria-expanded") === "false" && heading.matches("button:not(:disabled)")) heading.click();
+        heading?.focus({ preventScroll: true });
+      });
+    };
+
+    const detailContainer = document.getElementById("settings-v2-detail");
+    const initial = resolveFocusNodes();
+    if (initial.heading) {
+      applyFocus(initial);
+    } else if (focusTarget && detailContainer && typeof MutationObserver !== "undefined") {
+      observer = new MutationObserver(() => {
+        const next = resolveFocusNodes();
+        if (next.heading) {
+          observer?.disconnect();
+          observer = null;
+          applyFocus(next);
+        }
+      });
+      observer.observe(detailContainer, { childList: true, subtree: true });
+    } else {
+      const fallbackHeading = document.getElementById(`settings-${resolved.section}-heading`);
+      if (fallbackHeading) applyFocus({ target: null, heading: fallbackHeading });
+    }
+
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
   }, [location.key, location.search, resolved.anchor, resolved.section]);
 
   function openSection(section, focus = "") {

@@ -205,10 +205,12 @@ def test_notification_summary_supports_etag_304() -> None:
 
 
 @pytest.mark.django_db
-def test_avatar_managed_file_emits_etag_and_304(tmp_path: Any, settings: Any) -> None:
+def test_avatar_managed_file_preserves_private_no_store_policy(
+    tmp_path: Any, settings: Any
+) -> None:
     settings.MEDIA_ROOT = tmp_path
     settings.CONTENT_REQUIRE_CLEAN_SCAN = False
-    user = _make_user(email="avatar-etag@example.com")
+    user = _make_user(email="avatar-nostore@example.com")
     # Minimal valid 1x1 PNG bytes.
     png_bytes = (
         b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
@@ -233,9 +235,5 @@ def test_avatar_managed_file_emits_etag_and_304(tmp_path: Any, settings: Any) ->
     client.force_authenticate(user=user)
     r1 = client.get(f"/api/v1/files/{managed.id}/view")
     assert r1.status_code == 200
-    etag = r1.headers.get("ETag")
-    assert etag == f'"{managed.id}"'
-    assert r1.headers.get("Cache-Control") == "private, max-age=86400"
-
-    r2 = client.get(f"/api/v1/files/{managed.id}/view", HTTP_IF_NONE_MATCH=etag)
-    assert r2.status_code == 304
+    assert r1.headers.get("Cache-Control") == "private, no-store"
+    assert "ETag" not in r1.headers

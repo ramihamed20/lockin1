@@ -164,10 +164,7 @@ def sync_annotations(
 
     mutation_ids = [mutation.annotation_id for mutation in annotations]
     existing_by_id: dict[UUID, FocusAnnotation] = (
-        {
-            item.id: item
-            for item in FocusAnnotation.objects.filter(id__in=mutation_ids)
-        }
+        {item.id: item for item in FocusAnnotation.objects.filter(id__in=mutation_ids)}
         if mutation_ids
         else {}
     )

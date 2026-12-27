@@ -386,7 +386,11 @@ def bump_entitlement_cache_epoch(*_args: object, **_kwargs: object) -> None:
 def _live_effective_grants_for_user(user: User, current: datetime) -> list[EntitlementGrant]:
     cached = user.__dict__.get(_USER_GRANTS_CACHE_ATTR)
     if cached is not None and cached[0] == _ENTITLEMENT_CACHE_EPOCH:
-        return list(cached[1])
+        return [
+            grant
+            for grant in cached[1]
+            if grant.starts_at <= current and (grant.ends_at is None or grant.ends_at > current)
+        ]
     grants = list(effective_grants_for_user(user=user, at=current))
     user.__dict__[_USER_GRANTS_CACHE_ATTR] = (_ENTITLEMENT_CACHE_EPOCH, grants)
     return grants

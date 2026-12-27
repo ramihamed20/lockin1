@@ -687,9 +687,7 @@ def get_authorized_personal_bundle(
             if item.target_type and item.target_id
         }
         version_ids = {
-            item.content_version_id
-            for item in bundle_items
-            if item.content_version_id is not None
+            item.content_version_id for item in bundle_items if item.content_version_id is not None
         }
         for t_type, t_id in target_pairs:
             q_filter |= Q(target_type=t_type, target_id=t_id)
@@ -771,12 +769,8 @@ def get_authorized_personal_bundle(
     quarantine_updates: list[BundleItem] = []
 
     for item in bundle_items:
-        quarantined_now = (
-            (item.target_type, str(item.target_id)) in quarantined_targets
-            or (
-                item.content_version_id is not None
-                and item.content_version_id in quarantined_versions
-            )
+        quarantined_now = (item.target_type, str(item.target_id)) in quarantined_targets or (
+            item.content_version_id is not None and item.content_version_id in quarantined_versions
         )
         if quarantined_now != item.is_quarantined:
             item.is_quarantined = quarantined_now

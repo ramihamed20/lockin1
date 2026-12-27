@@ -995,7 +995,7 @@ def establish_account_session(
     current = _lock_current_identity(user)
     if not current.is_email_verified:
         raise AccountStateError("The account changed. Sign in again before continuing.")
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
     remember = bool(remember_me)
     idle_seconds, _ = session_windows(remember=remember)
     now = time.time()

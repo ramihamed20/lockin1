@@ -93,7 +93,6 @@ class ManagedFileScanDecisionView(APIView):
 RANGE_PATTERN = re.compile(r"bytes=(\d*)-(\d*)$")
 STREAM_CHUNK_SIZE = 64 * 1024
 WORKSPACE_MEDIA_CACHE_CONTROL = "private, max-age=31536000, immutable"
-IMMUTABLE_IMAGE_CACHE_CONTROL = "private, max-age=86400"
 
 
 def _byte_range(value: str, size: int) -> tuple[int, int] | None:
@@ -215,20 +214,11 @@ class ManagedFileDeliveryView(APIView):
             and managed_file.scan_status != ManagedFile.ScanStatus.CLEAN
         ):
             raise NotFound("File not found.")
-        # Lo-Fi clips loop for a whole study session, and UUID-keyed avatars /
-        # practice images are immutable under their id. ``private`` keeps
-        # Cloudflare and any shared proxy from storing them.
-        cache_control: str
-        if managed_file.kind == ManagedFile.Kind.WORKSPACE_MEDIA:
-            cache_control = WORKSPACE_MEDIA_CACHE_CONTROL
-        elif managed_file.kind in {
-            ManagedFile.Kind.AVATAR,
-            ManagedFile.Kind.PRACTICE_IMAGE,
-        }:
-            cache_control = IMMUTABLE_IMAGE_CACHE_CONTROL
-        else:
-            cache_control = "private, no-store"
-        cacheable = cache_control != "private, no-store"
+        # Lo-Fi clips loop for a whole study session and are immutable under
+        # their id. ``private`` keeps Cloudflare and any shared proxy from
+        # storing them; all other private files remain ``private, no-store``.
+        cacheable = managed_file.kind == ManagedFile.Kind.WORKSPACE_MEDIA
+        cache_control = WORKSPACE_MEDIA_CACHE_CONTROL if cacheable else "private, no-store"
         resumable_pdf = managed_file.content_type == "application/pdf"
         etag: str | None
         if cacheable:

@@ -6,6 +6,7 @@ class EducationConfig(AppConfig):
     name = "apps.education"
 
     def ready(self) -> None:
+        from django.core.signals import request_finished, request_started
         from django.db.models.signals import m2m_changed, post_delete, post_save
 
         from apps.content.models import AddedCatalogSubject
@@ -28,4 +29,12 @@ class EducationConfig(AppConfig):
             bump_cohort_paths_cache_epoch,
             sender=StudentCohort.content_nodes.through,
             dispatch_uid="education-cohort-paths-m2m",
+        )
+        request_started.connect(
+            bump_cohort_paths_cache_epoch,
+            dispatch_uid="education-cohort-paths-request-started",
+        )
+        request_finished.connect(
+            bump_cohort_paths_cache_epoch,
+            dispatch_uid="education-cohort-paths-request-finished",
         )
