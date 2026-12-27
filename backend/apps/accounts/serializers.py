@@ -56,7 +56,7 @@ class RegistrationSerializer(StrictSerializer):
     username = serializers.CharField(
         min_length=3, max_length=30, trim_whitespace=True, required=False
     )
-    full_name = serializers.CharField(max_length=150, trim_whitespace=True)
+    full_name = serializers.CharField(min_length=2, max_length=150, trim_whitespace=True)
     email = serializers.EmailField(max_length=254)
     password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=1024)
     password_confirm = serializers.CharField(
@@ -215,11 +215,13 @@ class PasskeyRegisterVerifySerializer(StrictSerializer):
 
 
 class PasskeyLoginOptionsSerializer(StrictSerializer):
-    email = serializers.EmailField(max_length=254, required=False, default="", allow_blank=True)
+    email = serializers.CharField(
+        max_length=254, required=False, default="", allow_blank=True, trim_whitespace=True
+    )
     remember_me = serializers.BooleanField(default=True)
 
     def validate_email(self, value: str) -> str:
-        return normalize_email(value) if value else ""
+        return value.strip().lower() if value else ""
 
 
 class PasskeyLoginVerifySerializer(StrictSerializer):

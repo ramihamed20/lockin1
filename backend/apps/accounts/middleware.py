@@ -28,6 +28,7 @@ from django.utils import timezone
 
 SESSION_STARTED_AT = "lockin_session_started_at"
 SESSION_SLID_AT = "lockin_session_slid_at"
+SESSION_IDLE_EXPIRES_AT = "lockin_session_idle_expires_at"
 SESSION_REMEMBER = "lockin_session_remember"
 
 
@@ -89,6 +90,12 @@ class SlidingSessionMiddleware:
             started_at = now
             session[SESSION_STARTED_AT] = started_at
 
+        idle_expires_at = session.get(SESSION_IDLE_EXPIRES_AT)
+        if isinstance(idle_expires_at, int | float) and now >= idle_expires_at:
+            session.flush()
+            request.user = AnonymousUser()
+            return
+
         remaining_absolute = (started_at + absolute_seconds) - now
         if remaining_absolute <= 0:
             # The ceiling is reached. Flushing alone is not enough: this request
@@ -108,7 +115,11 @@ class SlidingSessionMiddleware:
             return
 
         session[SESSION_SLID_AT] = now
-        session.set_expiry(next_expiry)
+        session[SESSION_IDLE_EXPIRES_AT] = now + next_expiry
+        # Remembered sessions use a persistent Max-Age cookie; non-remembered
+        # sessions remain browser-length cookies (expire on browser close)
+        # while server-side idle and absolute deadlines remain enforced.
+        session.set_expiry(next_expiry if remember else 0)
         self._touch_account_session(request=request, expires_in=next_expiry)
 
     @staticmethod

@@ -221,7 +221,7 @@ test("login remains polished and usable across phone, iPad, landscape, desktop, 
   await page.addInitScript(() => { Object.defineProperty(navigator, "standalone", { configurable: true, value: true }); localStorage.setItem("lock-in.locale", "en"); });
   await mockAuth(page);
   await page.goto("/#/");
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeEnabled();
   // Google is the only federated option, even though the mock still offers Apple.
   await expect(page.getByRole("button", { name: /Apple/i })).toHaveCount(0);
@@ -268,7 +268,7 @@ test("focusing an already-visible field never scrolls the page", async ({ page }
   await mockAuth(page);
   await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
   await page.goto("/#/");
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
 
   // A phone viewport with a keyboard already occluding the lower part of the
   // screen (the "content resizes" shape some browsers use), so every field is
@@ -366,7 +366,7 @@ test("registration requires and sends the selected college, specialty, and year 
   expect(captured.registration).toMatchObject({ full_name: "New Student", email: "new@example.test", password: "Lock-in-test-pass-2026", password_confirm: "Lock-in-test-pass-2026", accept_policies: true });
   await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Log in" }).click();
   await page.getByLabel("Email").fill("student@example.test");
   await page.getByLabel("Password", { exact: true }).fill("Lock-in-test-pass-2026");
   const submit = page.locator(".auth-v2-primary");
@@ -406,9 +406,8 @@ test("forgot-password flow keeps its generic recovery response", async ({ page }
   await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
   await page.getByLabel("Email").fill("student@example.test");
   await page.getByRole("button", { name: "Send reset code" }).click();
-  // Generic either way -- nothing says whether the address has an account --
-  // and it points at the spam folder, where most "missing" mail actually is.
-  await expect(page.getByText(/If this email is eligible, you’ll receive a message with the next steps.*check your spam folder too/)).toBeVisible();
+  // Generic either way -- nothing says whether the address has an account.
+  await expect(page.getByText(/If this email is eligible, enter the 6-digit recovery code/)).toBeVisible();
 });
 
 test("the static signature hands off once when the first route is ready", async ({ page }) => {
@@ -431,7 +430,7 @@ test("the static signature hands off once when the first route is ready", async 
   } finally {
     session.resolve();
   }
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
   await expect(intro).toHaveCount(0);
   await page.getByRole("button", { name: "Forgot password?" }).click();
   await expect(intro).toHaveCount(0);
@@ -464,7 +463,7 @@ test("the animated signature completes before the ready route is revealed and re
 
     const intro = page.locator("#startup-intro");
     const root = page.locator("#root");
-    const heading = root.getByRole("heading", { name: "Sign in to Lock-in", includeHidden: true });
+    const heading = root.getByRole("heading", { name: "Log in to Lock-in", includeHidden: true });
     await expect(heading).toBeVisible();
     // The original final reflection must finish before the crossfade begins.
     await expect(page.locator("html")).toHaveAttribute("data-signature-completed-before-exit", "true");
@@ -568,7 +567,7 @@ test("the standalone PWA rechecks its session on foreground after a network hand
 // for: the six digits, how they are submitted, and what a wrong one does.
 async function signUpToCodeScreen(page) {
   await page.goto("/#/");
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
   await page.getByRole("button", { name: "Sign up" }).click();
   await fillValidSignup(page);
   await page.locator(".auth-v2-form").evaluate((form) => form.requestSubmit());
@@ -633,7 +632,7 @@ test("email verification no longer has a link route to land on", async ({ page }
   // path, and the code screen is one press away from there.
   await page.goto("/#/verify-email?token=an-old-mailed-token");
 
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Verify your email" })).toHaveCount(0);
 });
 
@@ -643,7 +642,7 @@ test("the Google button states its consent and carries it from login and from cr
   await page.goto("/#/");
 
   const consent = page.locator("#auth-social-consent");
-  await expect(consent).toContainText("By continuing with Google you agree to Lock-in’s");
+  await expect(consent).toContainText("By continuing with Google, you agree to Lock-in’s");
   await expect(consent.getByRole("link", { name: "Terms" })).toBeVisible();
   await expect(consent.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
   const google = page.getByRole("button", { name: "Continue with Google" });
@@ -749,7 +748,7 @@ test("logging out asks first, and cancelling keeps the reader signed in", async 
   // Cancelling calls nothing and leaves the session exactly as it was.
   expect(captured.logouts).toBe(0);
   await expect(page.getByRole("button", { name: "Open profile menu" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toHaveCount(0);
 
   // Escape is the same answer as Cancel.
   await page.getByRole("button", { name: "Open profile menu" }).click();
@@ -785,7 +784,7 @@ test("confirming logs out exactly once, however many times the button is pressed
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
 
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible({ timeout: 15_000 });
   expect(captured.logouts).toBe(1);
 });
 
@@ -803,7 +802,7 @@ test("a failed logout keeps the reader signed in and says why", async ({ page })
   await expect(page.getByText("We could not sign you out.")).toBeVisible();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open profile menu" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toHaveCount(0);
   expect(captured.logouts).toBe(1);
 });
 
@@ -854,7 +853,7 @@ test("a verified code lands the reader in the app, not on a login form", async (
 
   // Landed in the authenticated app: no sign-in form, nothing left to press.
   await expect(page.getByRole("button", { name: "Open profile menu" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Enter your code" })).toHaveCount(0);
 });
 
@@ -865,7 +864,7 @@ test("a correct code for an account that may not sign in says exactly that", asy
 
   await page.locator("#auth-code").fill("123456");
 
-  await expect(page.getByText("Your email is verified, but this account cannot sign in right now.")).toBeVisible();
+  await expect(page.getByText("Your email is verified, but this account cannot log in right now.")).toBeVisible();
 });
 
 // After a sign-out the reader must not be able to walk back into the account.
@@ -902,14 +901,14 @@ test("going back after logout never shows the account again", async ({ page }) =
   await expect(accountMenu).toBeVisible();
   await accountMenu.getByRole("menuitem", { name: /Log out/ }).click();
   await page.getByRole("alertdialog").locator(".btn-danger").click();
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible({ timeout: 15_000 });
 
   // Walk the protected stack backwards. Three entries were pushed and the
   // sign-out replaced the last, so two remain behind it; going further would
   // leave the application entirely and stop describing this behaviour.
   for (let step = 0; step < 2; step += 1) {
     await page.goBack();
-    await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Open profile menu" })).toHaveCount(0);
     await expect(page.getByText("Auth Student")).toHaveCount(0);
     await expect(page.getByText("student@example.test")).toHaveCount(0);
@@ -934,7 +933,7 @@ test("a restored session is rechecked as soon as authenticated UI commits", asyn
     observer.observe(document, { subtree: true, childList: true });
   });
   await page.goto("/#/");
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible({ timeout: 15_000 });
   expect(checks).toBeGreaterThan(1);
   await expect(page.getByRole("button", { name: "Open profile menu" })).toHaveCount(0);
 });
@@ -964,7 +963,7 @@ test("a restored page with an ended session re-checks and lands on sign-in", asy
 
   // The restored user object is not trusted: the server is asked, and the
   // account never paints again.
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "Open profile menu" })).toHaveCount(0);
   expect(sessionChecks).toBeGreaterThan(before);
 });
@@ -1006,7 +1005,7 @@ test("a restore while signed out costs no extra session request", async ({ page 
   await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
 
   await page.goto("/#/");
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
   const before = sessionChecks;
 
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
@@ -1034,7 +1033,7 @@ test("back navigation still works normally across public pages", async ({ page }
   await page.goBack();
   await expect(page.getByRole("heading", { name: /Terms/i }).first()).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
   await page.goForward();
   await expect(page.getByRole("heading", { name: /Terms/i }).first()).toBeVisible();
 });
@@ -1061,7 +1060,7 @@ test("a session revoked mid-visit explains itself and lets the reader back in", 
   signedIn = false;
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
 
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Your session has ended. Please sign in again to continue.")).toBeVisible();
   // No protected data survives alongside the explanation.
   await expect(page.getByRole("button", { name: "Open profile menu" })).toHaveCount(0);
@@ -1083,7 +1082,7 @@ test("an anonymous first visit is never told its session expired", async ({ page
   // The session endpoint answers 403 for every anonymous load by design.
   await page.goto("/#/");
 
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
   await expect(page.getByText("Your session has ended.")).toHaveCount(0);
   // Moving between the public screens does not conjure the notice either.
   await page.getByRole("button", { name: "Sign up" }).click();
@@ -1525,7 +1524,7 @@ test("Google switched off on this deployment is shown as unavailable, not broken
   await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/#/");
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
 
   const google = page.getByRole("button", { name: "Continue with Google" });
   await expect(google).toHaveCount(0);
@@ -1540,7 +1539,7 @@ test("Google switched off on this deployment is shown as unavailable, not broken
   await page.getByLabel("Email").fill("student@example.test");
   await page.getByLabel("Password", { exact: true }).fill("Lock-in-test-pass-2026");
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("Lock-in-test-pass-2026");
-  await page.getByRole("button", { name: "Sign in" }).first().click();
+  await page.getByRole("button", { name: "Log in" }).first().click();
   await expect.poll(() => captured.logins).toBe(1);
 });
 
@@ -1612,7 +1611,7 @@ test("a created account ends the form and asks for the code instead", async ({ p
   await expect(page.getByText("new@example.test")).toBeVisible();
   // The create-account form is gone, so it cannot be submitted a second time.
   await expect(page.getByLabel("Confirm password")).toHaveCount(0);
-  await page.getByRole("button", { name: "Use a different email" }).click();
+  await page.getByRole("button", { name: "Use another email" }).click();
   await expect(page.getByLabel("Confirm password")).toBeVisible();
 });
 
@@ -1621,7 +1620,7 @@ test("a rejected sign-in marks the password, keeps the typing, and offers verifi
   await page.goto("/#/");
   await waitForStartupReady(page);
   // The session check remounts the form; typing before it settles is lost.
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
   await page.getByLabel("Email").fill("student@example.test");
   await page.getByLabel("Password", { exact: true }).fill("wrong-password-here");
   await page.locator(".auth-v2-form").evaluate((form) => form.requestSubmit());
@@ -1640,7 +1639,7 @@ test("one sign-in at a time, however many times the button is pressed", async ({
   const captured = await mockAuth(page, { loginDelay: 1500 });
   await page.goto("/#/");
   await waitForStartupReady(page);
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
   await page.getByLabel("Email").fill("student@example.test");
   await page.getByLabel("Password", { exact: true }).fill("Lock-in-test-pass-2026");
   const submit = page.locator(".auth-v2-primary");
@@ -1677,7 +1676,7 @@ test("a code for an address that is already verified points the reader to sign i
   await signUpToCodeScreen(page);
   await page.locator("#auth-code").fill("999999");
   await expect(page.locator(".auth-v2-code .form-alert.error")).toHaveText("This email is already verified. Log in to continue.");
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 });
 
 test("the code screen never claims delivery, and says when mail is slow", async ({ page }) => {
@@ -1687,8 +1686,8 @@ test("the code screen never claims delivery, and says when mail is slow", async 
   await expect(page.getByText("We’re sending a 6-digit code to")).toBeVisible();
   await expect(page.getByText(/We sent/)).toHaveCount(0);
   // The same screen for a new address and one that already has an account.
-  await expect(page.getByText("If this email already has an account, we’ll email you a way to sign in instead of a code.")).toBeVisible();
-  await expect(page.locator(".auth-v2-delivery-note")).toHaveText("Emails are arriving slowly right now. Yours is queued and may take a few minutes.");
+  await expect(page.getByText("If this email already has an account, we’ll email you a way to log in instead of a code.")).toBeVisible();
+  await expect(page.locator(".auth-v2-delivery-note")).toHaveText("Email delivery is slightly delayed.");
 });
 
 test("the code screen reads truthfully in Arabic too", async ({ page }) => {
@@ -1778,6 +1777,7 @@ test("a weak new password on the reset page is explained on that box", async ({ 
   await mockAuth(page, { resetConfirmError: { status: 400, code: "invalid", fields: { new_password: ["This password is too common."] } } });
   await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
   await page.goto("/#/reset-password?token=mailed-reset-token");
+  await waitForStartupReady(page);
   // The page strips the token from the address as soon as it has it; type after that.
   await expect(page).not.toHaveURL(/token=/);
   await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
@@ -1822,6 +1822,6 @@ test("3-step password recovery verifies OTP on server, survives refresh via gran
   // Step 3: set new password and confirm
   await page.locator("#auth-reset-password").fill("Brand-new-pass-2026");
   await page.locator("#auth-reset-confirm").fill("Brand-new-pass-2026");
-  await page.getByRole("button", { name: "Reset password & sign in" }).click();
+  await page.getByRole("button", { name: "Reset password & log in" }).click();
   await expect.poll(() => captured.resetConfirms).toBe(1);
 });

@@ -223,10 +223,12 @@ export const passkeysApi = {
   getPasswordResetGrant: () => request("/auth/password-reset/grant"),
   clearPasswordResetGrant: () =>
     request("/auth/password-reset/grant", { method: "DELETE" }).catch(() => undefined),
-  async confirmPasswordResetGrant({ password, passwordConfirm }) {
+  async confirmPasswordResetGrant({ email = "", password, passwordConfirm }) {
+    const body = { new_password: password, new_password_confirm: passwordConfirm };
+    if (email) body.email = email;
     const payload = await request("/auth/password-reset/confirm", {
       method: "POST",
-      body: { new_password: password, new_password_confirm: passwordConfirm }
+      body
     });
     const source = payload && typeof payload === "object" ? payload : null;
     const user = toAppUser(source && "user" in source ? source.user : null);

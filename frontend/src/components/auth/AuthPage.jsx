@@ -5,7 +5,7 @@ import { Icon } from "../../lib/icons.jsx";
 import { authApi } from "../../lib/api.js";
 import { assetPath } from "../../lib/utils.js";
 import { educationPathFor, isSelectableStudyPath, uniqueEducationOptions } from "../../lib/educationPath.js";
-import { loadLocaleMessages, normalizeLocale, translate } from "../../lib/i18n.js";
+import { loadLocaleMessages, normalizeLocale } from "../../lib/i18n.js";
 import { useI18n } from "../I18nProvider.jsx";
 import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../account/AccountFormErrors.jsx";
 import { fieldsForSignupStep, firstInvalidField, focusAuthField, MIN_PASSWORD_LENGTH, normalizeAuthError, signupStepForField, validateAuthForm } from "../../lib/authValidation.js";
@@ -27,8 +27,13 @@ const SLOW_REQUEST_MS = 3000;
 // form and threw away everything typed, the password included.
 const POLICY_LINK_PROPS = Object.freeze({ target: "_blank", rel: "noopener noreferrer" });
 
-const EMPTY_FORM = Object.freeze({
-  username: "",
+const EMPTY_LOGIN_FORM = Object.freeze({
+  email: "",
+  password: "",
+  remember: true
+});
+
+const EMPTY_SIGNUP_FORM = Object.freeze({
   name: "",
   email: "",
   password: "",
@@ -36,8 +41,19 @@ const EMPTY_FORM = Object.freeze({
   collegeId: "",
   specialtyId: "",
   cohortId: "",
-  remember: true,
   acceptPolicies: false
+});
+
+const EMPTY_FORGOT_FORM = Object.freeze({
+  email: ""
+});
+
+const EMPTY_COMPLETE_FORM = Object.freeze({
+  username: "",
+  name: "",
+  collegeId: "",
+  specialtyId: "",
+  cohortId: ""
 });
 
 /** Which error messages a change to each form field answers. */
@@ -107,7 +123,7 @@ function PasswordField({ id, name = undefined, label, labelAction = null, value,
       <div className="auth-v2-input-shell auth-v2-password-shell">
         <input id={id} name={inputName} type={show ? "text" : "password"} value={value} onChange={onChange} autoComplete={autoComplete} autoCapitalize="none" autoCorrect="off" spellCheck="false" enterKeyHint={enterKeyHint} placeholder={placeholder} {...fieldErrorAttributes(error, field, errorId, hintId)} />
         <button className="auth-v2-password-toggle" type="button" onClick={onToggle} aria-label={show ? t("auth.hidePassword") : t("auth.showPassword")} aria-pressed={show}>
-          <Icon name={show ? "eye-off" : "eye"} size={18} />
+          <Icon name={show ? "eye" : "eye-off"} size={18} />
         </button>
       </div>
       {hint && <p className="auth-v2-field-hint" id={hintId}>{hint}</p>}
@@ -154,6 +170,57 @@ function useResendCooldown(initialSeconds = RESEND_COOLDOWN_SECONDS) {
   return [wait, restart];
 }
 
+function OtpCodeInput({ id, inputRef, label, value, onChange, error, errorId, hintId = "" }) {
+  const [focused, setFocused] = useState(false);
+  const activeIndex = Math.min(value.length, VERIFICATION_CODE_LENGTH - 1);
+  const invalid = Boolean(error?.fields?.code?.length);
+
+  return (
+    <div className="auth-v2-field auth-v2-otp-field">
+      <label className="auth-v2-code-label" htmlFor={id}>{label}</label>
+      <div
+        className={`auth-v2-otp-shell${focused ? " is-focused" : ""}${invalid ? " is-invalid" : ""}`}
+        dir="ltr"
+      >
+        <div className="auth-v2-otp-slots" aria-hidden="true">
+          {Array.from({ length: VERIFICATION_CODE_LENGTH }, (_, index) => {
+            const digit = value[index] || "";
+            const isActive = focused && index === activeIndex;
+            return (
+              <span
+                key={index}
+                className={`auth-v2-otp-slot${digit ? " is-filled" : ""}${isActive ? " is-active" : ""}`}
+              >
+                {digit}
+              </span>
+            );
+          })}
+        </div>
+        <input
+          ref={inputRef}
+          id={id}
+          name="one-time-code"
+          className="auth-v2-code-input auth-v2-otp-native"
+          type="text"
+          dir="ltr"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck="false"
+          enterKeyHint="go"
+          aria-label={label}
+          {...fieldErrorAttributes(error, "code", errorId, hintId)}
+        />
+      </div>
+    </div>
+  );
+}
+
 /**
  * The six digits mailed to a new account, and nothing else on screen.
  *
@@ -168,8 +235,13 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
   const [wait, restartWait] = useResendCooldown(RESEND_COOLDOWN_SECONDS);
   const attempted = useRef("");
   const field = useRef(null);
+  const mounted = useRef(true);
 
-  useEffect(() => { field.current?.focus(); }, []);
+  useEffect(() => {
+    mounted.current = true;
+    field.current?.focus();
+    return () => { mounted.current = false; };
+  }, []);
 
   const verify = useCallback(async (value) => {
     if (checking || attempted.current === value) return;
@@ -177,17 +249,19 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
     setChecking(true);
     try {
       const result = await authApi.verifyEmailCode({ email, code: value });
+      if (!mounted.current) return;
       if (result.user) onVerified(result.user);
-      else onFailed({ message: t("auth.codeVerifiedNoSession"), fields: {}, code: "inactive_account" });
+      else onFailed({ kind: "key", key: "auth.codeVerifiedNoSession", code: "inactive_account" });
     } catch (nextError) {
-      onFailed(normalizeAuthError(nextError, { t, mode: "verify" }));
+      if (!mounted.current) return;
+      onFailed({ kind: "server", mode: "verify", raw: nextError });
       setCode("");
       attempted.current = "";
       field.current?.focus();
     } finally {
-      setChecking(false);
+      if (mounted.current) setChecking(false);
     }
-  }, [checking, email, onFailed, onVerified, t]);
+  }, [checking, email, onFailed, onVerified]);
 
   function change(value) {
     const digits = normalizeOtpDigits(value, VERIFICATION_CODE_LENGTH);
@@ -201,7 +275,7 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
     attempted.current = "";
     restartWait(RESEND_COOLDOWN_SECONDS);
     await onResend();
-    field.current?.focus();
+    if (mounted.current) field.current?.focus();
   }
 
   const working = checking || loading;
@@ -218,29 +292,16 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
         onSubmit={(event) => { event.preventDefault(); if (code.length === VERIFICATION_CODE_LENGTH) verify(code); }}
         noValidate
       >
-        <label className="auth-v2-field">
-          <span className="auth-v2-code-label">{t("auth.codeLabel")}</span>
-          <input
-            ref={field}
-            id="auth-code"
-            name="one-time-code"
-            className="auth-v2-code-input"
-            type="text"
-            dir="ltr"
-            value={code}
-            onChange={(event) => change(event.target.value)}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck="false"
-            enterKeyHint="go"
-            placeholder="------"
-            aria-label={t("auth.codeLabel")}
-            aria-describedby="auth-code-hint"
-            {...fieldErrorAttributes(error, "code", "auth-code-error", "auth-code-hint")}
-          />
-        </label>
+        <OtpCodeInput
+          id="auth-code"
+          inputRef={field}
+          label={t("auth.codeLabel")}
+          value={code}
+          onChange={change}
+          error={error}
+          errorId="auth-code-error"
+          hintId="auth-code-hint"
+        />
         <p id="auth-code-hint" className="auth-v2-field-hint">{t("auth.codeHint")}</p>
         <p className="auth-v2-field-hint auth-v2-code-spam">{t("auth.codeSpamHint")}</p>
         <AccountFieldErrors error={error} field="code" id="auth-code-error" />
@@ -249,10 +310,10 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
       </form>
 
       <div className="auth-v2-sent-actions">
-        <button className="auth-v2-text-action" type="button" disabled={busy || checking || wait > 0} onClick={resend}>
+        <button className="auth-v2-secondary" type="button" disabled={busy || checking || wait > 0} onClick={resend}>
           {wait > 0 ? t("auth.codeResendIn", { seconds: wait }) : t("auth.resendVerification")}
         </button>
-        <button className="auth-v2-text-action" type="button" disabled={busy || checking} onClick={onUseAnotherEmail}>
+        <button className="auth-v2-secondary" type="button" disabled={busy || checking} onClick={onUseAnotherEmail}>
           {t("auth.codeChangeEmail")}
         </button>
       </div>
@@ -281,7 +342,7 @@ function SuccessCheckStage({ label }) {
  * Verifies on the server, receives an HttpOnly single-use reset grant cookie,
  * plays a brief checkmark confirmation (650ms), then advances to Step 3.
  */
-function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryDelayed, t, onCodeVerified, onFailed, onResend, onUseAnotherEmail }) {
+function PasswordResetCodeStep({ email, error, busy, loading, deliveryDelayed, t, onCodeVerified, onFailed, onResend, onUseAnotherEmail }) {
   const [code, setCode] = useState("");
   const [checking, setChecking] = useState(false);
   const [verified, setVerified] = useState(false);
@@ -289,10 +350,15 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
   const attempted = useRef("");
   const codeField = useRef(null);
   const advanceTimer = useRef(null);
+  const mounted = useRef(true);
 
   useEffect(() => {
+    mounted.current = true;
     codeField.current?.focus();
-    return () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); };
+    return () => {
+      mounted.current = false;
+      if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    };
   }, []);
 
   const verifyCode = useCallback(async (value) => {
@@ -301,22 +367,26 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
     setChecking(true);
     try {
       await passkeysApi.verifyPasswordResetCode({ email, code: value });
+      if (!mounted.current) return;
       setVerified(true);
       const delay = prefersReducedMotion() ? 0 : 650;
       if (delay === 0) {
         onCodeVerified();
       } else {
-        advanceTimer.current = setTimeout(() => { onCodeVerified(); }, delay);
+        advanceTimer.current = setTimeout(() => {
+          if (mounted.current) onCodeVerified();
+        }, delay);
       }
     } catch (nextError) {
-      onFailed(normalizeAuthError(nextError, { t, mode: "verify" }));
+      if (!mounted.current) return;
+      onFailed({ kind: "server", mode: "verify", raw: nextError });
       setCode("");
       attempted.current = "";
       codeField.current?.focus();
     } finally {
-      setChecking(false);
+      if (mounted.current) setChecking(false);
     }
-  }, [checking, email, onCodeVerified, onFailed, t, verified]);
+  }, [checking, email, onCodeVerified, onFailed, verified]);
 
   function handleCodeChange(value) {
     const digits = normalizeOtpDigits(value, VERIFICATION_CODE_LENGTH);
@@ -330,7 +400,7 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
     attempted.current = "";
     restartWait(RESEND_COOLDOWN_SECONDS);
     await onResend();
-    codeField.current?.focus();
+    if (mounted.current) codeField.current?.focus();
   }
 
   if (verified) {
@@ -341,9 +411,8 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
   return (
     <div className="auth-v2-code">
       <h1 id="auth-v2-title" tabIndex={-1}>{t("auth.resetCodeTitle")}</h1>
-      <p>{t("auth.resetCodeSubtitle")}</p>
+      <p id="auth-reset-code-hint">{t("auth.resetCodeSubtitle")}</p>
       <p className="auth-v2-sent-address" dir="ltr">{email}</p>
-      {message && <p className="auth-v2-sent-note" role="status">{message}</p>}
       {deliveryDelayed && <p className="form-alert warning auth-v2-delivery-note" role="status">{t("auth.emailDelayed")}</p>}
 
       <form
@@ -351,40 +420,26 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
         onSubmit={(event) => { event.preventDefault(); if (code.length === VERIFICATION_CODE_LENGTH) verifyCode(code); }}
         noValidate
       >
-        <label className="auth-v2-field">
-          <span className="auth-v2-code-label">{t("auth.codeLabel")}</span>
-          <input
-            ref={codeField}
-            id="auth-reset-code"
-            name="one-time-code"
-            className="auth-v2-code-input"
-            type="text"
-            dir="ltr"
-            value={code}
-            onChange={(event) => handleCodeChange(event.target.value)}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck="false"
-            enterKeyHint="go"
-            placeholder="------"
-            aria-label={t("auth.codeLabel")}
-            aria-describedby="auth-reset-code-hint"
-            {...fieldErrorAttributes(error, "code", "auth-reset-code-error", "auth-reset-code-hint")}
-          />
-        </label>
-        <p id="auth-reset-code-hint" className="auth-v2-field-hint">{t("auth.codeHint")}</p>
+        <OtpCodeInput
+          id="auth-reset-code"
+          inputRef={codeField}
+          label={t("auth.codeLabel")}
+          value={code}
+          onChange={handleCodeChange}
+          error={error}
+          errorId="auth-reset-code-error"
+          hintId="auth-reset-code-hint"
+        />
         <AccountFieldErrors error={error} field="code" id="auth-reset-code-error" />
         <AccountFormAlert error={error?.fields?.code ? null : error} message="" />
         {working && <p className="auth-v2-code-status" role="status">{t("auth.codeChecking")}</p>}
       </form>
 
       <div className="auth-v2-sent-actions">
-        <button className="auth-v2-text-action" type="button" disabled={busy || checking || wait > 0} onClick={resend}>
+        <button className="auth-v2-secondary" type="button" disabled={busy || checking || wait > 0} onClick={resend}>
           {wait > 0 ? t("auth.codeResendIn", { seconds: wait }) : t("auth.resetCodeResend")}
         </button>
-        <button className="auth-v2-text-action" type="button" disabled={busy || checking} onClick={onUseAnotherEmail}>
+        <button className="auth-v2-secondary" type="button" disabled={busy || checking} onClick={onUseAnotherEmail}>
           {t("auth.codeChangeEmail")}
         </button>
       </div>
@@ -396,7 +451,7 @@ function PasswordResetCodeStep({ email, error, message, busy, loading, deliveryD
  * Step 3 of Password Recovery: New password + confirmation ONLY, authorized by
  * the server-side HttpOnly single-use reset grant cookie.
  */
-function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, onFailed, onGrantExpired, onUseAnotherEmail }) {
+function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, onFailed, onClearFieldError, onGrantExpired, onUseAnotherEmail }) {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showNew, setShowNew] = useState(false);
@@ -404,43 +459,55 @@ function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, 
   const [submitting, setSubmitting] = useState(false);
   const [succeeded, setSucceeded] = useState(false);
   const advanceTimer = useRef(null);
+  const mounted = useRef(true);
 
-  useEffect(() => () => { if (advanceTimer.current) clearTimeout(advanceTimer.current); }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (advanceTimer.current) clearTimeout(advanceTimer.current);
+    };
+  }, []);
 
   async function submitNewPassword(event) {
     event.preventDefault();
     if (submitting || succeeded) return;
-    const fields = {};
-    if (!newPassword) fields.new_password = [t("auth.errorRequired")];
-    else if (newPassword.length < MIN_PASSWORD_LENGTH) fields.new_password = [t("auth.errorPasswordShort")];
-    if (!confirmPassword) fields.new_password_confirm = [t("auth.errorRequired")];
-    else if (confirmPassword !== newPassword) fields.new_password_confirm = [t("auth.passwordMismatch")];
-    if (Object.keys(fields).length) {
-      onFailed({ message: Object.values(fields).flat()[0], fields, code: "client_validation" });
+    const fieldKeys = {};
+    if (!newPassword) fieldKeys.new_password = "auth.errorRequired";
+    else if (newPassword.length < MIN_PASSWORD_LENGTH) fieldKeys.new_password = "auth.errorPasswordShort";
+    if (!confirmPassword) fieldKeys.new_password_confirm = "auth.errorRequired";
+    else if (confirmPassword !== newPassword) fieldKeys.new_password_confirm = "auth.passwordMismatch";
+    if (Object.keys(fieldKeys).length) {
+      onFailed({ kind: "fieldKeys", fieldKeys });
       return;
     }
     setSubmitting(true);
     try {
       const result = await passkeysApi.confirmPasswordResetGrant({
+        email,
         password: newPassword,
         passwordConfirm: confirmPassword
       });
+      if (!mounted.current) return;
       setSucceeded(true);
       const delay = prefersReducedMotion() ? 0 : 650;
       if (delay === 0) {
         onResetComplete(result.user);
       } else {
-        advanceTimer.current = setTimeout(() => { onResetComplete(result.user); }, delay);
+        advanceTimer.current = setTimeout(() => {
+          if (mounted.current) onResetComplete(result.user);
+        }, delay);
       }
     } catch (nextError) {
+      if (!mounted.current) return;
       const normalized = normalizeAuthError(nextError, { t, mode: "reset" });
       if (["reset_link_expired", "reset_link_used", "invalid_reset_token", "invalid_or_expired_token"].includes(normalized?.code)) {
-        onGrantExpired(normalized);
+        onGrantExpired({ kind: "server", mode: "reset", raw: nextError });
       } else {
-        onFailed(normalized);
+        onFailed({ kind: "server", mode: "reset", raw: nextError });
       }
     } finally {
-      setSubmitting(false);
+      if (mounted.current) setSubmitting(false);
     }
   }
 
@@ -449,9 +516,11 @@ function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, 
   }
 
   return (
-    <div className="auth-v2-code">
-      <h1 id="auth-v2-title" tabIndex={-1}>{t("token.choosePassword")}</h1>
-      {email && <p className="auth-v2-sent-address" dir="ltr">{email}</p>}
+    <div className="auth-v2-reset-stage">
+      <div className="auth-v2-heading">
+        <h1 id="auth-v2-title" tabIndex={-1}>{t("token.choosePassword")}</h1>
+        {email && <p className="auth-v2-sent-address" dir="ltr">{email}</p>}
+      </div>
 
       <form className="auth-v2-form auth-v2-reset-code-form" onSubmit={submitNewPassword} noValidate>
         {email && <input type="email" name="username" value={email} autoComplete="username" readOnly hidden aria-hidden="true" tabIndex={-1} />}
@@ -461,7 +530,7 @@ function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, 
           errorField="new_password"
           label={t("token.newPassword")}
           value={newPassword}
-          onChange={(event) => setNewPassword(event.target.value)}
+          onChange={(event) => { setNewPassword(event.target.value); onClearFieldError?.("new_password", "new_password_confirm"); }}
           autoComplete="new-password"
           placeholder={t("auth.passwordPlaceholder")}
           error={error}
@@ -477,7 +546,7 @@ function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, 
           errorField="new_password_confirm"
           label={t("token.confirmNewPassword")}
           value={confirmPassword}
-          onChange={(event) => setConfirmPassword(event.target.value)}
+          onChange={(event) => { setConfirmPassword(event.target.value); onClearFieldError?.("new_password_confirm"); }}
           autoComplete="new-password"
           placeholder={t("auth.confirmPasswordPlaceholder")}
           error={error}
@@ -495,7 +564,7 @@ function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, 
       </form>
 
       <div className="auth-v2-sent-actions">
-        <button className="auth-v2-text-action" type="button" disabled={busy || submitting} onClick={onUseAnotherEmail}>
+        <button className="auth-v2-secondary" type="button" disabled={busy || submitting} onClick={onUseAnotherEmail}>
           {t("auth.codeChangeEmail")}
         </button>
       </div>
@@ -503,8 +572,8 @@ function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, 
   );
 }
 
-function oauthMessage(t, outcome, code) {
-  if (outcome === "cancelled") return t("auth.oauthCancelled");
+function oauthMessageKey(outcome, code) {
+  if (outcome === "cancelled") return "auth.oauthCancelled";
   const keys = {
     account_link_required: "auth.oauthAccountLink",
     configuration: "auth.oauthConfiguration",
@@ -515,7 +584,7 @@ function oauthMessage(t, outcome, code) {
     signup_required: "auth.oauthSignupRequired",
     provider_error: "auth.oauthProviderError"
   };
-  return t(keys[code] || "auth.oauthProviderError");
+  return keys[code] || "auth.oauthProviderError";
 }
 
 export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, notice = "", onDismissNotice = null }) {
@@ -523,10 +592,15 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const location = useLocation();
   const navigate = useNavigate();
   const [mode, setMode] = useState(() => (completionUser ? "complete" : (authModeFromPath(location.pathname) || "login")));
-  const [form, setForm] = useState(() => {
+  // Explicit per-flow form isolation: switching between Login, Registration,
+  // Forgot Password, and Profile Completion can never leak typed values.
+  const [loginForm, setLoginForm] = useState(() => ({ ...EMPTY_LOGIN_FORM }));
+  const [signupFormState, setSignupFormState] = useState(() => ({ ...EMPTY_SIGNUP_FORM }));
+  const [forgotForm, setForgotForm] = useState(() => ({ ...EMPTY_FORGOT_FORM }));
+  const [completeForm, setCompleteForm] = useState(() => {
     const path = completionUser?.cohort ? educationPathFor(completionUser.cohort) : null;
     return {
-      ...EMPTY_FORM,
+      ...EMPTY_COMPLETE_FORM,
       username: completionUser?.username || "",
       name: completionUser?.name || "",
       collegeId: path?.collegeId || "",
@@ -534,27 +608,49 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       cohortId: completionUser?.cohort?.id || ""
     };
   });
+  const form = /** @type {Record<string, any>} */ (
+    mode === "signup"
+      ? signupFormState
+      : mode === "forgot"
+        ? forgotForm
+        : mode === "complete"
+          ? completeForm
+          : loginForm
+  );
+
+  const setActiveForm = useCallback((updater) => {
+    if (mode === "signup") setSignupFormState(updater);
+    else if (mode === "forgot") setForgotForm(updater);
+    else if (mode === "complete") setCompleteForm(updater);
+    else setLoginForm(updater);
+  }, [mode]);
+
   const [cohorts, setCohorts] = useState([]);
   const [cohortLoading, setCohortLoading] = useState(true);
   const [cohortError, setCohortError] = useState(false);
   const [cohortRetry, setCohortRetry] = useState(0);
   const [providers, setProviders] = useState({ google: null, apple: false, googleClientId: "", passkeys: true });
-  const [error, setError] = useState(null);
-  const [message, setMessage] = useState("");
+  const [errorState, setErrorState] = useState(null);
+  const [messageState, setMessageState] = useState(null);
   const [verificationPending, setVerificationPending] = useState(false);
+  const [verificationEmail, setVerificationEmail] = useState("");
   const [resetStage, setResetStage] = useState("email");
+  const flowGenerationRef = useRef(0);
+
   useEffect(() => {
     if (completionUser || mode !== "forgot" || resetStage !== "email") return undefined;
     let active = true;
+    const gen = flowGenerationRef.current;
     passkeysApi.getPasswordResetGrant().then((payload) => {
-      if (!active || !payload?.active) return;
+      if (!active || flowGenerationRef.current !== gen || !payload?.active) return;
       if (typeof payload.email === "string" && payload.email) {
-        setForm((current) => ({ ...current, email: payload.email }));
+        setForgotForm((current) => ({ ...current, email: payload.email }));
       }
       setResetStage("password");
     }).catch(() => undefined);
     return () => { active = false; };
   }, [completionUser, mode, resetStage]);
+
   const [loading, setLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState("");
   const [passkeyLoading, setPasskeyLoading] = useState(false);
@@ -573,17 +669,98 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const requiresCohort = !completionUser || completionUser.requiredProfileFields.includes("cohort");
   const requiresUsername = Boolean(completionUser?.usernameRequired);
 
+  // Derive localized errors and messages from structured state so switching
+  // Arabic <-> English immediately updates every visible validation or server error.
+  const error = useMemo(() => {
+    if (!errorState) return null;
+    if (errorState.kind === "key") {
+      return {
+        message: t(errorState.key, errorState.vars),
+        fields: {},
+        code: errorState.code || ""
+      };
+    }
+    if (errorState.kind === "fieldKeys") {
+      const fields = {};
+      for (const [field, key] of Object.entries(errorState.fieldKeys || {})) {
+        fields[field] = [t(key)];
+      }
+      const messages = Object.values(fields).flat();
+      if (!messages.length) return null;
+      return { message: messages[0], fields, code: "client_validation" };
+    }
+    if (errorState.kind === "client") {
+      const targetForm = errorState.mode === "signup"
+        ? signupFormState
+        : errorState.mode === "forgot"
+          ? forgotForm
+          : errorState.mode === "complete"
+            ? completeForm
+            : loginForm;
+      const fresh = validateAuthForm({
+        mode: errorState.mode,
+        form: targetForm,
+        t,
+        requiresName,
+        requiresCohort,
+        requiresUsername
+      });
+      const fields = Object.fromEntries(
+        (errorState.fields || []).filter((key) => fresh[key]).map((key) => [key, fresh[key]])
+      );
+      const messages = Object.values(fields).flat();
+      if (!messages.length) return null;
+      return { message: messages[0], fields, code: "client_validation" };
+    }
+    if (errorState.kind === "server") {
+      const normalized = normalizeAuthError(errorState.raw, { t, mode: errorState.mode || mode });
+      const cleared = new Set(errorState.clearedFields || []);
+      if (!cleared.size) return normalized;
+      const remainingFields = Object.fromEntries(
+        Object.entries(normalized.fields || {}).filter(([key]) => !cleared.has(key))
+      );
+      const remainingMessages = Object.values(remainingFields).flat();
+      const hadFields = Object.keys(normalized.fields || {}).length > 0;
+      if (hadFields && !remainingMessages.length) {
+        return normalized.code ? { ...normalized, fields: {}, message: "" } : null;
+      }
+      return {
+        ...normalized,
+        fields: remainingFields,
+        message: remainingMessages.length ? remainingMessages[0] : normalized.message
+      };
+    }
+    return null;
+  }, [completeForm, errorState, forgotForm, loginForm, mode, requiresCohort, requiresName, requiresUsername, signupFormState, t]);
+
+  const message = useMemo(
+    () => (messageState ? t(messageState.key, messageState.vars) : ""),
+    [messageState, t]
+  );
+
+  const lastRoutePathRef = useRef(location.pathname);
   useEffect(() => {
     if (completionUser) return;
+    if (lastRoutePathRef.current === location.pathname) return;
+    lastRoutePathRef.current = location.pathname;
     const routeMode = authModeFromPath(location.pathname);
-    if (routeMode && routeMode !== mode) {
+    if (routeMode) {
+      flowGenerationRef.current += 1;
       setMode(routeMode);
-      setError(null);
-      setMessage("");
+      setErrorState(null);
+      setMessageState(null);
       setVerificationPending(false);
+      setVerificationEmail("");
       setResetStage("email");
+      setShowPassword(false);
+      setShowConfirm(false);
+      setLoading(false);
+      submitting.current = false;
+      setPasskeyLoading(false);
+      socialRequest.current = null;
+      setSocialLoading("");
     }
-  }, [completionUser, location.pathname, mode]);
+  }, [completionUser, location.pathname]);
 
   // Creating an account is two screens over one form: the account, then the
   // study path. Both stay mounted so nothing typed is lost moving between them;
@@ -592,7 +769,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   // a reload or a Forward press cannot land on it with the account half-typed.
   const historyStep = location.state?.[SIGNUP_STEP_STATE] === 2 ? 2 : 1;
   const accountStepComplete = mode === "signup"
-    && Object.keys(fieldsForSignupStep(validateAuthForm({ mode: "signup", form, t }), 1)).length === 0;
+    && Object.keys(fieldsForSignupStep(validateAuthForm({ mode: "signup", form: signupFormState, t }), 1)).length === 0;
   const signupStep = mode === "signup" && historyStep === 2 && accountStepComplete ? 2 : 1;
   // The direction of a change is known only by comparing with the last screen
   // shown, whichever way the change came (a button or the browser's Back).
@@ -691,15 +868,15 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     const outcome = params.get("oauth");
     if (!outcome) return;
     const code = params.get("oauth_error") || "";
-    if (outcome === "cancelled") setMessage(oauthMessage(t, outcome, ""));
-    if (outcome === "error") setError(new Error(oauthMessage(t, outcome, code)));
+    if (outcome === "cancelled") setMessageState({ key: oauthMessageKey(outcome, "") });
+    if (outcome === "error") setErrorState({ kind: "key", key: oauthMessageKey(outcome, code), code: code || "provider_error" });
     // The provider button carries the policy acceptance, so this outcome now
     // means the acceptance never reached the backend at all (a stale client, a
     // hand-written request). The create-account screen is where the reader can
     // see the policies and state the acceptance in full, so send them there.
     if (outcome === "error" && code === "signup_required" && !completionUser) setMode("signup");
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.hash}`);
-  }, [completionUser, t]);
+  }, [completionUser]);
 
   useEffect(() => { document.title = `${heading[0]} — Lock-in`; }, [heading]);
 
@@ -744,8 +921,8 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   }
 
   function goToSignupStep(nextStep, focusTarget = "heading") {
-    setError(null);
-    setMessage("");
+    setErrorState(null);
+    setMessageState(null);
     pendingFocus.current = focusTarget;
     if (nextStep === 2) {
       // An entry left over from a reload is reused rather than stacked, so one
@@ -756,44 +933,38 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     }
   }
 
-  /**
-   * The messages on screen were written in the language that was chosen when
-   * they appeared. The form's own messages are re-asked in the new one, so a
-   * reader who switches language mid-form is not left reading the old one;
-   * the server's messages stay as they came.
-   */
   function changeLanguage(value) {
     const nextLocale = normalizeLocale(value);
     setLocale(nextLocale);
-    // The new language may still be arriving; re-ask once it can be read.
-    loadLocaleMessages(nextLocale).then(() => setError((current) => {
-      if (current?.code !== "client_validation" || !current.fields) return current;
-      const nextT = (key, variables) => translate(nextLocale, key, variables);
-      const fresh = validateAuthForm({ mode, form, t: nextT, requiresName, requiresCohort, requiresUsername });
-      const fields = Object.fromEntries(Object.keys(current.fields).filter((key) => fresh[key]).map((key) => [key, fresh[key]]));
-      const messages = Object.values(fields).flat();
-      if (!messages.length) return null;
-      return { ...current, fields, message: messages[0] };
-    }), () => undefined);
+    void loadLocaleMessages(nextLocale);
   }
 
   // Editing a box answers its own complaint. Clearing only that field's message
   // leaves every other one standing, so fixing one mistake never hides the next.
-  function clearFieldError(...fieldKeys) {
-    setError((current) => {
-      if (!current?.fields) return current;
-      const remaining = { ...current.fields };
-      let changed = false;
-      for (const key of fieldKeys) if (key in remaining) { delete remaining[key]; changed = true; }
-      if (!changed) return current;
-      const messages = Object.values(remaining).flat();
-      if (!messages.length && !current.code) return null;
-      return { ...current, fields: remaining, message: messages.length ? current.message : "" };
+  const clearFieldError = useCallback((...fieldKeys) => {
+    setErrorState((current) => {
+      if (!current) return current;
+      if (current.kind === "client") {
+        const remaining = (current.fields || []).filter((key) => !fieldKeys.includes(key));
+        return remaining.length ? { ...current, fields: remaining } : null;
+      }
+      if (current.kind === "fieldKeys") {
+        const nextKeys = { ...(current.fieldKeys || {}) };
+        let changed = false;
+        for (const key of fieldKeys) if (key in nextKeys) { delete nextKeys[key]; changed = true; }
+        if (!changed) return current;
+        return Object.keys(nextKeys).length ? { ...current, fieldKeys: nextKeys } : null;
+      }
+      if (current.kind === "server") {
+        const cleared = new Set([...(current.clearedFields || []), ...fieldKeys]);
+        return { ...current, clearedFields: [...cleared] };
+      }
+      return current;
     });
-  }
+  }, []);
 
   function updateForm(field, value) {
-    setForm((current) => ({ ...current, [field]: value }));
+    setActiveForm((current) => ({ ...current, [field]: value }));
     clearFieldError(...(FORM_FIELD_ERRORS[field] || []));
   }
 
@@ -802,34 +973,37 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   useEffect(() => {
     if (completionUser || mode !== "login" || verificationPending || !passkeyAvailable) return undefined;
     let disposed = false;
+    const gen = flowGenerationRef.current;
     const controller = new AbortController();
     void (async () => {
       if (!(await isConditionalMediationAvailable()) || disposed) return;
       try {
-        const challenge = await passkeysApi.passkeyLoginOptions({ remember: form.remember });
-        if (disposed) return;
+        const challenge = await passkeysApi.passkeyLoginOptions({ remember: loginForm.remember });
+        if (disposed || flowGenerationRef.current !== gen) return;
         const credential = await getPasskeyCredential(challenge.options, {
           mediation: "conditional",
           signal: controller.signal
         });
-        if (disposed) return;
+        if (disposed || flowGenerationRef.current !== gen) return;
         setPasskeyLoading(true);
         const result = await passkeysApi.passkeyLoginVerify({
           challengeId: challenge.challenge_id,
           credential
         });
-        if (!disposed && result.user) onAuthed(result.user, { newSession: true });
+        if (!disposed && flowGenerationRef.current === gen && result.user) {
+          onAuthed(result.user, { newSession: true });
+        }
       } catch {
         // Conditional UI is passive; cancellations or aborts stay silent.
       } finally {
-        if (!disposed) setPasskeyLoading(false);
+        if (!disposed && flowGenerationRef.current === gen) setPasskeyLoading(false);
       }
     })();
     return () => {
       disposed = true;
       controller.abort();
     };
-  }, [completionUser, form.remember, mode, onAuthed, passkeyAvailable, verificationPending]);
+  }, [completionUser, loginForm.remember, mode, onAuthed, passkeyAvailable, verificationPending]);
 
   // Google One Tap / FedCM on desktop & Android Chrome when Google is enabled.
   // Skipped in iOS standalone PWAs where the standard OAuth redirect is safer.
@@ -841,6 +1015,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       return undefined;
     }
     let cancelled = false;
+    const gen = flowGenerationRef.current;
     const initOneTap = () => {
       if (cancelled || !win?.google?.accounts?.id) return;
       try {
@@ -849,21 +1024,25 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
           use_fedcm_for_prompt: true,
           cancel_on_tap_outside: true,
           callback: async (response) => {
-            if (cancelled || !response?.credential) return;
+            if (cancelled || flowGenerationRef.current !== gen || !response?.credential) return;
             setSocialLoading("google");
-            setError(null);
+            setErrorState(null);
             try {
               const result = await passkeysApi.googleOneTap({
                 credential: response.credential,
                 preferredLanguage: locale,
-                remember: form.remember,
+                remember: loginForm.remember,
                 acceptPolicies: true
               });
-              if (!cancelled && result.user) onAuthed(result.user, { newSession: true });
+              if (!cancelled && flowGenerationRef.current === gen && result.user) {
+                onAuthed(result.user, { newSession: true });
+              }
             } catch (nextError) {
-              if (!cancelled) setError(normalizeAuthError(nextError, { t, mode: "login" }));
+              if (!cancelled && flowGenerationRef.current === gen) {
+                setErrorState({ kind: "server", mode: "login", raw: nextError });
+              }
             } finally {
-              if (!cancelled) setSocialLoading("");
+              if (!cancelled && flowGenerationRef.current === gen) setSocialLoading("");
             }
           }
         });
@@ -894,23 +1073,36 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
       script?.removeEventListener("load", initOneTap);
       try { win?.google?.accounts?.id?.cancel?.(); } catch { /* ignore */ }
     };
-  }, [completionUser, form.remember, locale, mode, onAuthed, providers.google, providers.googleClientId, t, verificationPending]);
+  }, [completionUser, locale, loginForm.remember, mode, onAuthed, providers.google, providers.googleClientId, verificationPending]);
 
   function changeMode(nextMode) {
     onDismissNotice?.();
-    setMode(nextMode);
-    setError(null);
-    setMessage("");
-    setVerificationPending(false);
+    flowGenerationRef.current += 1;
     if (mode === "forgot" && nextMode !== "forgot" && resetStage === "password") {
       passkeysApi.clearPasswordResetGrant();
     }
+    // Reset the target flow's transient state so values never leak across flows.
+    if (nextMode === "signup") {
+      setSignupFormState({ ...EMPTY_SIGNUP_FORM });
+    } else if (nextMode === "forgot") {
+      setForgotForm({ ...EMPTY_FORGOT_FORM });
+    } else if (nextMode === "login") {
+      setLoginForm((current) => ({ ...EMPTY_LOGIN_FORM, remember: current.remember }));
+    }
+    setMode(nextMode);
+    setErrorState(null);
+    setMessageState(null);
+    setVerificationPending(false);
+    setVerificationEmail("");
     setResetStage("email");
     setShowPassword(false);
     setShowConfirm(false);
+    setDeliveryState("");
     if (historyStep === 2) navigate(historyTarget, { replace: true, state: historyStateWithout() });
     setStepMotion("");
     pendingFocus.current = "none";
+    submitting.current = false;
+    setLoading(false);
     if (socialTimeout.current) {
       window.clearTimeout(socialTimeout.current);
       socialTimeout.current = null;
@@ -923,114 +1115,138 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
   async function beginPasskeyLogin() {
     if (passkeyLoading || submitting.current || loading || socialRequest.current) return;
+    const gen = flowGenerationRef.current;
     setPasskeyLoading(true);
-    setError(null);
-    setMessage("");
+    setErrorState(null);
+    setMessageState(null);
     try {
+      // Discoverable resident passkeys do not require or depend on the email
+      // input, so any text currently in the email field never blocks Passkey login.
       const challenge = await passkeysApi.passkeyLoginOptions({
-        email: form.email.trim(),
-        remember: form.remember
+        remember: loginForm.remember
       });
+      if (flowGenerationRef.current !== gen) return;
       const credential = await getPasskeyCredential(challenge.options, { mediation: "optional" });
+      if (flowGenerationRef.current !== gen) return;
       const result = await passkeysApi.passkeyLoginVerify({
         challengeId: challenge.challenge_id,
         credential
       });
+      if (flowGenerationRef.current !== gen) return;
       if (result.user) onAuthed(result.user, { newSession: true });
     } catch (nextError) {
+      if (flowGenerationRef.current !== gen) return;
       if (nextError?.name !== "AbortError" && nextError?.name !== "NotAllowedError") {
-        setError(normalizeAuthError(nextError, { t, mode: "login" }));
+        setErrorState({ kind: "server", mode: "login", raw: nextError });
       }
     } finally {
-      setPasskeyLoading(false);
+      if (flowGenerationRef.current === gen) setPasskeyLoading(false);
     }
   }
 
   async function beginSocial(provider) {
     if (socialRequest.current || submitting.current || loading) return;
     if (passkeyLoading) return;
+    const gen = flowGenerationRef.current;
     const request = Symbol("oauth-start");
     socialRequest.current = request;
-    setError(null);
-    setMessage("");
+    setErrorState(null);
+    setMessageState(null);
     setSocialLoading(provider);
     try {
       rememberPostAuthRoute(`${location.pathname}${location.search}`);
       const authorizationUrl = await authApi.startOAuth(provider, {
         intent: mode === "signup" ? "register" : "login",
         preferredLanguage: locale,
-        remember: form.remember,
+        remember: loginForm.remember,
         acceptPolicies: true
       });
-      if (socialRequest.current !== request) return;
+      if (socialRequest.current !== request || flowGenerationRef.current !== gen) return;
       window.location.assign(authorizationUrl);
       socialTimeout.current = window.setTimeout(() => {
         socialTimeout.current = null;
-        if (socialRequest.current !== request) return;
+        if (socialRequest.current !== request || flowGenerationRef.current !== gen) return;
         socialRequest.current = null;
         setSocialLoading("");
-        setError(new Error(t("auth.oauthStuck")));
+        setErrorState({ kind: "key", key: "auth.oauthStuck", code: "oauth_stuck" });
       }, 12_000);
     } catch (nextError) {
-      if (socialRequest.current !== request) return;
+      if (socialRequest.current !== request || flowGenerationRef.current !== gen) return;
       socialRequest.current = null;
-      setError(normalizeAuthError(nextError, { t, mode }));
+      setErrorState({ kind: "server", mode, raw: nextError });
       setSocialLoading("");
     }
   }
 
-  async function resendVerification() {
+  async function resendVerification(emailOverride = "") {
     if (submitting.current || loading) return false;
+    const targetEmail = (emailOverride || verificationEmail || form.email || "").trim();
+    const gen = flowGenerationRef.current;
     submitting.current = true;
     setLoading(true);
-    setError(null);
+    setErrorState(null);
     try {
-      const result = await authApi.resendVerification(form.email.trim());
+      const result = await authApi.resendVerification(targetEmail);
+      if (flowGenerationRef.current !== gen) return false;
       setDeliveryState(result?.email_delivery || "");
-      setMessage(t("auth.verificationSent"));
+      setMessageState({ key: "auth.verificationSent" });
       return true;
     } catch (nextError) {
-      setError(normalizeAuthError(nextError, { t, mode }));
+      if (flowGenerationRef.current !== gen) return false;
+      setErrorState({ kind: "server", mode, raw: nextError });
       return false;
     } finally {
-      submitting.current = false;
-      setLoading(false);
+      if (flowGenerationRef.current === gen) {
+        submitting.current = false;
+        setLoading(false);
+      }
     }
   }
 
   async function resendPasswordReset() {
     if (submitting.current || loading) return false;
+    const gen = flowGenerationRef.current;
     submitting.current = true;
     setLoading(true);
-    setError(null);
+    setErrorState(null);
     try {
-      const result = await authApi.requestPasswordReset(form.email.trim());
+      const result = await authApi.requestPasswordReset(forgotForm.email.trim());
+      if (flowGenerationRef.current !== gen) return false;
       setDeliveryState(result?.email_delivery || "");
-      setMessage(t("auth.resetSent"));
+      setMessageState({ key: "auth.resetSent" });
       return true;
     } catch (nextError) {
-      setError(normalizeAuthError(nextError, { t, mode: "forgot" }));
+      if (flowGenerationRef.current !== gen) return false;
+      setErrorState({ kind: "server", mode: "forgot", raw: nextError });
       return false;
     } finally {
-      submitting.current = false;
-      setLoading(false);
+      if (flowGenerationRef.current === gen) {
+        submitting.current = false;
+        setLoading(false);
+      }
     }
   }
 
   /** Send a fresh code and open the screen that asks for it. */
   async function startVerification() {
-    const email = form.email.trim();
+    const email = (form.email || "").trim();
     if (!email) {
-      reportFieldErrors({ message: t("auth.errorRequired"), fields: { email: [t("auth.errorRequired")] }, code: "client_validation" });
+      reportFieldErrors(
+        { kind: "fieldKeys", fieldKeys: { email: "auth.errorRequired" } },
+        { email: [t("auth.errorRequired")] }
+      );
       return;
     }
-    const sent = await resendVerification();
-    if (sent) setVerificationPending(true);
+    const sent = await resendVerification(email);
+    if (sent) {
+      setVerificationEmail(email);
+      setVerificationPending(true);
+    }
   }
 
-  function reportFieldErrors(nextError) {
-    setError(nextError);
-    const target = firstInvalidField(nextError?.fields, mode);
+  function reportFieldErrors(nextErrorState, resolvedFields) {
+    setErrorState(nextErrorState);
+    const target = firstInvalidField(resolvedFields, mode);
     if (target && mode === "signup" && signupStepForField(target) !== signupStep) {
       pendingFocus.current = target;
       leaveStudyPathStep();
@@ -1043,17 +1259,22 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     event.preventDefault();
     if (submitting.current || loading || socialRequest.current || socialLoading) return;
     if (passkeyLoading) return;
+    const gen = flowGenerationRef.current;
+    const submitMode = mode;
     submitting.current = true;
     onDismissNotice?.();
-    setError(null);
-    setMessage("");
+    setErrorState(null);
+    setMessageState(null);
 
-    const allInvalid = validateAuthForm({ mode, form, t, requiresName, requiresCohort, requiresUsername });
+    const allInvalid = validateAuthForm({ mode: submitMode, form, t, requiresName, requiresCohort, requiresUsername });
     const accountStep = mode === "signup" && signupStep === 1;
     const invalid = accountStep ? fieldsForSignupStep(allInvalid, 1) : allInvalid;
     if (Object.keys(invalid).length) {
       submitting.current = false;
-      reportFieldErrors({ message: Object.values(invalid).flat()[0], fields: invalid, code: "client_validation" });
+      reportFieldErrors(
+        { kind: "client", mode: submitMode, fields: Object.keys(invalid) },
+        invalid
+      );
       return;
     }
     if (accountStep) {
@@ -1064,40 +1285,63 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
     setLoading(true);
     try {
-      if (mode === "forgot") {
-        const result = await authApi.requestPasswordReset(form.email.trim());
+      if (submitMode === "forgot") {
+        const result = await authApi.requestPasswordReset(forgotForm.email.trim());
+        if (flowGenerationRef.current !== gen) return;
         setDeliveryState(result?.email_delivery || "");
-        setMessage(t("auth.resetSent"));
+        setMessageState({ key: "auth.resetSent" });
         setResetStage("code");
-      } else if (mode === "signup") {
-        const created = await authApi.register({ fullName: form.name.trim(), email: form.email.trim(), password: form.password, passwordConfirm: form.confirm, preferredLanguage: locale, cohortId: form.cohortId, acceptPolicies: form.acceptPolicies });
+      } else if (submitMode === "signup") {
+        const email = signupFormState.email.trim();
+        const created = await authApi.register({
+          fullName: signupFormState.name.trim(),
+          email,
+          password: signupFormState.password,
+          passwordConfirm: signupFormState.confirm,
+          preferredLanguage: locale,
+          cohortId: signupFormState.cohortId,
+          acceptPolicies: signupFormState.acceptPolicies
+        });
+        if (flowGenerationRef.current !== gen) return;
         setDeliveryState(created?.email_delivery || "");
-        setMessage("");
+        setMessageState(null);
+        setVerificationEmail(email);
         setVerificationPending(true);
-      } else if (mode === "complete") {
+      } else if (submitMode === "complete") {
         const nextUser = await authApi.updateProfile({
-          username: requiresUsername ? form.username.trim() : undefined,
-          fullName: !requiresUsername && requiresName ? form.name.trim() : undefined,
-          cohortId: !requiresUsername && requiresCohort ? form.cohortId : undefined,
+          username: requiresUsername ? completeForm.username.trim() : undefined,
+          fullName: !requiresUsername && requiresName ? completeForm.name.trim() : undefined,
+          cohortId: !requiresUsername && requiresCohort ? completeForm.cohortId : undefined,
           preferredLanguage: locale
         });
+        if (flowGenerationRef.current !== gen) return;
         onAuthed(nextUser, { newSession: false });
       } else {
-        const result = await authApi.login({ email: form.email.trim(), password: form.password, remember: form.remember });
+        const result = await authApi.login({
+          email: loginForm.email.trim(),
+          password: loginForm.password,
+          remember: loginForm.remember
+        });
+        if (flowGenerationRef.current !== gen) return;
         onAuthed(result.user, { newSession: true });
       }
     } catch (nextError) {
-      reportFieldErrors(normalizeAuthError(nextError, { t, mode }));
+      if (flowGenerationRef.current !== gen) return;
+      const normalized = normalizeAuthError(nextError, { t, mode: submitMode });
+      reportFieldErrors({ kind: "server", mode: submitMode, raw: nextError }, normalized.fields);
     } finally {
-      submitting.current = false;
-      setLoading(false);
+      if (flowGenerationRef.current === gen) {
+        submitting.current = false;
+        setLoading(false);
+      }
     }
   }
 
   const busy = loading || Boolean(socialLoading) || passkeyLoading;
   const signedUp = verificationPending && (mode === "signup" || mode === "login");
   const resettingWithCode = mode === "forgot" && resetStage !== "email";
-  const showGoogle = providers.google !== false;
+  // Never display a nonfunctional Google button when OAuth is unconfigured.
+  const showGoogle = providers.google === true;
   const showAltMethods = !signedUp && !resettingWithCode && (
     mode === "login" || (mode === "signup" && signupStep === 1 && showGoogle)
   );
@@ -1140,7 +1384,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     <>
       <div className="auth-v2-field">
         <label htmlFor="auth-college">{t("auth.college")}</label>
-        <select id="auth-college" value={form.collegeId} onChange={(event) => { setForm((current) => ({ ...current, collegeId: event.target.value, specialtyId: "", cohortId: "" })); clearFieldError("college", "specialty", "cohort_id"); }} disabled={cohortLoading || !colleges.length || busy} aria-describedby={cohortLoading || cohortError ? "auth-cohort-status" : undefined} {...fieldErrorAttributes(error, "college", "auth-college-error")}>
+        <select id="auth-college" value={form.collegeId} onChange={(event) => { setActiveForm((current) => ({ ...current, collegeId: event.target.value, specialtyId: "", cohortId: "" })); clearFieldError("college", "specialty", "cohort_id"); }} disabled={cohortLoading || !colleges.length || busy} aria-describedby={cohortLoading || cohortError ? "auth-cohort-status" : undefined} {...fieldErrorAttributes(error, "college", "auth-college-error")}>
           <option value="">{cohortLoading ? t("auth.loadingPrograms") : t("auth.chooseCollege")}</option>
           {colleges.map((college) => <option value={college.id} key={college.id}>{college.label}</option>)}
         </select>
@@ -1151,7 +1395,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
       <div className="auth-v2-field">
         <label htmlFor="auth-specialty">{t("auth.specialty")}</label>
-        <select id="auth-specialty" value={form.specialtyId} onChange={(event) => { setForm((current) => ({ ...current, specialtyId: event.target.value, cohortId: "" })); clearFieldError("specialty", "cohort_id"); }} disabled={!form.collegeId || cohortLoading || !specialties.length || busy} {...fieldErrorAttributes(error, "specialty", "auth-specialty-error")}>
+        <select id="auth-specialty" value={form.specialtyId} onChange={(event) => { setActiveForm((current) => ({ ...current, specialtyId: event.target.value, cohortId: "" })); clearFieldError("specialty", "cohort_id"); }} disabled={!form.collegeId || cohortLoading || !specialties.length || busy} {...fieldErrorAttributes(error, "specialty", "auth-specialty-error")}>
           <option value="">{form.collegeId ? t("auth.chooseSpecialty") : t("auth.chooseCollegeFirst")}</option>
           {specialties.map((specialty) => <option value={specialty.id} key={specialty.id}>{specialty.label}</option>)}
         </select>
@@ -1181,7 +1425,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   );
 
   return (
-    <main className="auth-v2" dir={direction}>
+    <main className="auth-v2" dir={direction} data-mode={mode} data-reset-stage={mode === "forgot" ? resetStage : undefined}>
       <header className="auth-v2-topbar">
         <a className="auth-v2-brand" href={locale === "en" ? "/en/home/" : "/home/"} aria-label={t("auth.aboutLockin")} {...POLICY_LINK_PROPS}>
           <img src={assetPath("/icons/lockin-logo.svg")} alt="" width="28" height="28" />
@@ -1228,7 +1472,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
             {signedUp && (
               <VerificationCodeStep
-                email={form.email.trim()}
+                email={verificationEmail || form.email.trim()}
                 error={error}
                 message={message}
                 busy={busy}
@@ -1236,12 +1480,14 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                 deliveryDelayed={deliveryState === "delayed"}
                 t={t}
                 onVerified={(user) => onAuthed(user, { newSession: true })}
-                onFailed={(nextError) => setError(nextError)}
+                onFailed={(nextError) => setErrorState(nextError)}
                 onResend={resendVerification}
                 onUseAnotherEmail={() => {
+                  flowGenerationRef.current += 1;
                   setVerificationPending(false);
-                  setError(null);
-                  setMessage("");
+                  setVerificationEmail("");
+                  setErrorState(null);
+                  setMessageState(null);
                   if (mode === "signup" && signupStep !== 1) {
                     pendingFocus.current = "email";
                     leaveStudyPathStep();
@@ -1252,56 +1498,61 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
             {mode === "forgot" && resetStage === "code" && (
               <PasswordResetCodeStep
-                email={form.email.trim()}
+                email={forgotForm.email.trim()}
                 error={error}
-                message={message}
                 busy={busy}
                 loading={loading}
                 deliveryDelayed={deliveryState === "delayed"}
                 t={t}
                 onCodeVerified={() => {
-                  setError(null);
-                  setMessage("");
+                  flowGenerationRef.current += 1;
+                  setErrorState(null);
+                  setMessageState(null);
                   setResetStage("password");
                 }}
-                onFailed={(nextError) => setError(nextError)}
+                onFailed={(nextError) => setErrorState(nextError)}
                 onResend={resendPasswordReset}
                 onUseAnotherEmail={() => {
+                  flowGenerationRef.current += 1;
                   passkeysApi.clearPasswordResetGrant();
                   setResetStage("email");
-                  setError(null);
-                  setMessage("");
+                  setErrorState(null);
+                  setMessageState(null);
                 }}
               />
             )}
 
             {mode === "forgot" && resetStage === "password" && (
               <PasswordResetNewPasswordStep
-                email={form.email.trim()}
+                email={forgotForm.email.trim()}
                 error={error}
                 busy={busy}
                 t={t}
                 onResetComplete={(user) => {
+                  flowGenerationRef.current += 1;
                   setResetStage("email");
                   if (user) {
                     onAuthed(user, { newSession: true });
                   } else {
                     changeMode("login");
-                    setMessage(t("token.resetSuccess"));
+                    setMessageState({ key: "token.resetSuccess" });
                   }
                 }}
-                onFailed={(nextError) => setError(nextError)}
+                onFailed={(nextError) => setErrorState(nextError)}
+                onClearFieldError={clearFieldError}
                 onGrantExpired={(nextError) => {
+                  flowGenerationRef.current += 1;
                   passkeysApi.clearPasswordResetGrant();
                   setResetStage("email");
-                  setError(nextError);
-                  setMessage("");
+                  setErrorState(nextError);
+                  setMessageState(null);
                 }}
                 onUseAnotherEmail={() => {
+                  flowGenerationRef.current += 1;
                   passkeysApi.clearPasswordResetGrant();
                   setResetStage("email");
-                  setError(null);
-                  setMessage("");
+                  setErrorState(null);
+                  setMessageState(null);
                 }}
               />
             )}
@@ -1360,11 +1611,31 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               {(mode === "login" || mode === "forgot") && emailField}
 
               {mode === "login" && (
-                <PasswordField
-                  id="auth-password"
-                  name="password"
-                  label={t("auth.password")}
-                  labelAction={
+                <>
+                  <PasswordField
+                    id="auth-password"
+                    name="password"
+                    label={t("auth.password")}
+                    value={form.password}
+                    onChange={(event) => updateForm("password", event.target.value)}
+                    autoComplete="current-password"
+                    placeholder={t("auth.passwordPlaceholder")}
+                    error={error}
+                    show={showPassword}
+                    onToggle={() => setShowPassword((current) => !current)}
+                    t={t}
+                    enterKeyHint="go"
+                  />
+                  <div className="auth-v2-login-options">
+                    <label className="auth-v2-check">
+                      <input
+                        type="checkbox"
+                        name="remember_me"
+                        checked={loginForm.remember}
+                        onChange={(event) => updateForm("remember", event.target.checked)}
+                      />
+                      <span>{t("auth.remember")}</span>
+                    </label>
                     <button
                       type="button"
                       className="auth-v2-forgot-link"
@@ -1372,31 +1643,8 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                     >
                       {t("auth.forgotPassword")}
                     </button>
-                  }
-                  value={form.password}
-                  onChange={(event) => updateForm("password", event.target.value)}
-                  autoComplete="current-password"
-                  placeholder="••••••••"
-                  error={error}
-                  show={showPassword}
-                  onToggle={() => setShowPassword((current) => !current)}
-                  t={t}
-                  enterKeyHint="go"
-                />
-              )}
-
-              {mode === "login" && (
-                <div className="auth-v2-remember-row">
-                  <label className="auth-v2-check">
-                    <input
-                      type="checkbox"
-                      name="remember_me"
-                      checked={form.remember}
-                      onChange={(event) => updateForm("remember", event.target.checked)}
-                    />
-                    <span>{t("auth.remember")}</span>
-                  </label>
-                </div>
+                  </div>
+                </>
               )}
 
               <AccountFormAlert error={error} message={verificationPending ? "" : message} />
@@ -1434,11 +1682,12 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                       type="button"
                       className="auth-v2-social-button"
                       onClick={() => beginSocial("google")}
-                      disabled={busy || providers.google !== true}
+                      disabled={busy}
+                      aria-busy={socialLoading === "google" || undefined}
                       aria-describedby="auth-social-consent"
                     >
-                      {socialLoading === "google" ? <span className="auth-v2-spinner" /> : <GoogleIcon />}
-                      <span>{t("auth.continueGoogle")}</span>
+                      <GoogleIcon />
+                      <span>{socialLoading === "google" ? t("auth.working") : t("auth.continueGoogle")}</span>
                     </button>
                   )}
                   {mode === "login" && (
@@ -1449,8 +1698,9 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                           className="auth-v2-social-button auth-v2-passkey-button"
                           onClick={() => void beginPasskeyLogin()}
                           disabled={busy}
+                          aria-busy={passkeyLoading || undefined}
                         >
-                          {passkeyLoading ? <span className="auth-v2-spinner" /> : <PasskeyIcon />}
+                          <PasskeyIcon />
                           <span>{passkeyLoading ? t("auth.passkeyWorking") : t("auth.passkeyShort")}</span>
                         </button>
                       )}
@@ -1487,9 +1737,10 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                   <button type="button" onClick={() => changeMode("login")}>{t("auth.signInButton")}</button>
                 </p>
               )}
-              {mode === "forgot" && (
-                <button type="button" onClick={() => changeMode("login")}>
-                  <Icon name="chevron-left" size={17} />{t("auth.backToLogin")}
+              {mode === "forgot" && resetStage === "email" && (
+                <button className="auth-v2-secondary auth-v2-back-button" type="button" onClick={() => changeMode("login")}>
+                  <Icon name="chevron-left" size={17} aria-hidden="true" />
+                  <span>{t("auth.backToLogin")}</span>
                 </button>
               )}
               {mode === "complete" && onSignOut && (
@@ -1512,7 +1763,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
         <Suspense fallback={null}>
           <QrLoginModal
             open={qrOpen}
-            remember={form.remember}
+            remember={loginForm.remember}
             onClose={() => setQrOpen(false)}
             onAuthed={(user, options) => {
               setQrOpen(false);

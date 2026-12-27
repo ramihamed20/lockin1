@@ -1,13 +1,13 @@
 import "../../styles/route-auth.css";
 import "./auth.css";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
 import { authApi } from "../../lib/api.js";
 import { assetPath } from "../../lib/utils.js";
 import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../account/AccountFormErrors.jsx";
 import { useI18n } from "../I18nProvider.jsx";
-import { normalizeAuthError } from "../../lib/authValidation.js";
+import { MIN_PASSWORD_LENGTH, normalizeAuthError } from "../../lib/authValidation.js";
 
 // Email verification left this page when it became a code typed in the app.
 // What remains are the two flows that are still links.
@@ -33,10 +33,11 @@ export function TokenActionPage({ type, onAccountChanged }) {
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [error, setError] = useState(null);
-  // Preserve only a non-sensitive completion message if replacing the URL
+  const [errorState, setErrorState] = useState(null);
+  // Preserve only a non-sensitive completion message key if replacing the URL
   // remounts this route. The token itself is never placed in navigation state.
-  const [message, setMessage] = useState(() => location.state?.accountActionMessage || "");
+  const [messageKey, setMessageKey] = useState(() => location.state?.accountActionMessageKey || "");
+  const [fallbackMessage] = useState(() => location.state?.accountActionMessage || "");
   const [loading, setLoading] = useState(false);
   const isReset = type === "reset-password";
   const flow = FLOW[type];
@@ -52,28 +53,68 @@ export function TokenActionPage({ type, onAccountChanged }) {
     document.title = `${pageTitle} — Lock-in`;
   }, [pageTitle]);
 
+  const error = useMemo(() => {
+    if (!errorState) return null;
+    if (errorState.kind === "key") {
+      return { message: t(errorState.key), fields: {}, code: errorState.code || "" };
+    }
+    if (errorState.kind === "client") {
+      const fields = {};
+      for (const [field, key] of Object.entries(errorState.fieldKeys || {})) {
+        fields[field] = [t(key)];
+      }
+      const messages = Object.values(fields).flat();
+      if (!messages.length) return null;
+      return { message: messages[0], fields, code: "client_validation" };
+    }
+    if (errorState.kind === "server") {
+      return normalizeAuthError(errorState.raw, { t, mode: isReset ? "reset" : type });
+    }
+    return null;
+  }, [errorState, isReset, t, type]);
+
+  const message = messageKey ? t(messageKey) : fallbackMessage;
+
+  function clearFieldError(field) {
+    setErrorState((current) => {
+      if (!current || current.kind !== "client" || !current.fieldKeys?.[field]) return current;
+      const nextKeys = { ...current.fieldKeys };
+      delete nextKeys[field];
+      return Object.keys(nextKeys).length ? { ...current, fieldKeys: nextKeys } : null;
+    });
+  }
+
   async function submit(event) {
     event.preventDefault();
-    setError(null);
-    setMessage("");
+    setErrorState(null);
+    setMessageKey("");
     if (!token) {
-      setError(new Error(t("token.missingToken")));
+      setErrorState({ kind: "key", key: "token.missingToken", code: "invalid_reset_token" });
       return;
     }
-    if (isReset && password !== passwordConfirm) {
-      setError({ message: t("auth.passwordMismatch"), fields: { new_password_confirm: [t("auth.passwordMismatch")] } });
-      return;
+    if (isReset) {
+      const fieldKeys = {};
+      if (!password) fieldKeys.new_password = "auth.errorRequired";
+      else if (password.length < MIN_PASSWORD_LENGTH) fieldKeys.new_password = "auth.errorPasswordShort";
+      if (!passwordConfirm) fieldKeys.new_password_confirm = "auth.errorRequired";
+      else if (password !== passwordConfirm) fieldKeys.new_password_confirm = "auth.passwordMismatch";
+      if (Object.keys(fieldKeys).length) {
+        setErrorState({ kind: "client", fieldKeys });
+        return;
+      }
     }
     setLoading(true);
     try {
       let authenticated = false;
+      let nextMessageKey = isReset ? "token.resetSuccess" : flow.successKey;
       if (isReset) {
         await authApi.confirmPasswordReset(token, password, passwordConfirm);
-        setMessage(t("token.resetSuccess"));
+        setMessageKey("token.resetSuccess");
       } else {
         const result = await flow.run(token);
         authenticated = Boolean(result?.user);
-        setMessage(t(authenticated ? flow.successAuthenticatedKey || flow.successKey : flow.successKey));
+        nextMessageKey = authenticated ? (flow.successAuthenticatedKey || flow.successKey) : flow.successKey;
+        setMessageKey(nextMessageKey);
       }
       let refreshedUser = null;
       try {
@@ -87,10 +128,10 @@ export function TokenActionPage({ type, onAccountChanged }) {
       }
       navigate(routePath, {
         replace: true,
-        state: { accountActionMessage: isReset ? t("token.resetSuccess") : t(flow.successKey) }
+        state: { accountActionMessageKey: nextMessageKey }
       });
     } catch (requestError) {
-      setError(normalizeAuthError(requestError, { t, mode: isReset ? "reset" : type }));
+      setErrorState({ kind: "server", raw: requestError });
     } finally {
       setLoading(false);
     }
@@ -101,7 +142,7 @@ export function TokenActionPage({ type, onAccountChanged }) {
   const action = isReset ? t("token.resetAction") : t(flow.actionKey);
 
   return (
-    <main className="auth-v2 auth-v2-token" dir={direction}>
+    <main className="auth-v2 auth-v2-token" dir={direction} data-mode={isReset ? "reset" : type}>
       <header className="auth-v2-topbar">
         <div className="auth-v2-brand" aria-label="Lock-in">
           <img src={assetPath("/icons/lockin-logo.svg")} alt={t("token.logoAlt")} width="28" height="28" />
@@ -125,30 +166,65 @@ export function TokenActionPage({ type, onAccountChanged }) {
                 <div className="auth-v2-field">
                   <label htmlFor="reset-password">{t("token.newPassword")}</label>
                   <div className="auth-v2-input-shell auth-v2-password-shell">
-                    <input id="reset-password" name="new-password" type={showPassword ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck="false" value={password} onChange={(event) => setPassword(event.target.value)} required {...fieldErrorAttributes(error, "new_password", "reset-password-error")} />
+                    <input
+                      id="reset-password"
+                      name="new-password"
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="new-password"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck="false"
+                      enterKeyHint="next"
+                      placeholder={t("auth.passwordPlaceholder")}
+                      value={password}
+                      onChange={(event) => { setPassword(event.target.value); clearFieldError("new_password"); }}
+                      required
+                      {...fieldErrorAttributes(error, "new_password", "reset-password-error", "reset-password-hint")}
+                    />
                     <button className="auth-v2-password-toggle" type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? t("auth.hidePassword") : t("auth.showPassword")} aria-pressed={showPassword}>
-                      <Icon name={showPassword ? "eye-off" : "eye"} size={18} />
+                      <Icon name={showPassword ? "eye" : "eye-off"} size={18} />
                     </button>
                   </div>
-                  <p className="auth-v2-field-hint">{t("auth.passwordRule")}</p>
+                  <p id="reset-password-hint" className="auth-v2-field-hint">{t("auth.passwordRule")}</p>
                   <AccountFieldErrors error={error} field="new_password" id="reset-password-error" />
                 </div>
                 <div className="auth-v2-field">
                   <label htmlFor="reset-password-confirm">{t("token.confirmNewPassword")}</label>
                   <div className="auth-v2-input-shell auth-v2-password-shell">
-                    <input id="reset-password-confirm" name="new-password-confirm" type={showConfirm ? "text" : "password"} autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck="false" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} required {...fieldErrorAttributes(error, "new_password_confirm", "reset-password-confirm-error")} />
+                    <input
+                      id="reset-password-confirm"
+                      name="new-password-confirm"
+                      type={showConfirm ? "text" : "password"}
+                      autoComplete="new-password"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck="false"
+                      enterKeyHint="go"
+                      placeholder={t("auth.confirmPasswordPlaceholder")}
+                      value={passwordConfirm}
+                      onChange={(event) => { setPasswordConfirm(event.target.value); clearFieldError("new_password_confirm"); }}
+                      required
+                      {...fieldErrorAttributes(error, "new_password_confirm", "reset-password-confirm-error")}
+                    />
                     <button className="auth-v2-password-toggle" type="button" onClick={() => setShowConfirm((v) => !v)} aria-label={showConfirm ? t("auth.hidePassword") : t("auth.showPassword")} aria-pressed={showConfirm}>
-                      <Icon name={showConfirm ? "eye-off" : "eye"} size={18} />
+                      <Icon name={showConfirm ? "eye" : "eye-off"} size={18} />
                     </button>
                   </div>
                   <AccountFieldErrors error={error} field="new_password_confirm" id="reset-password-confirm-error" />
                 </div>
               </>}
               <AccountFormAlert error={error} message={message} />
-              {!message && <button className="auth-v2-primary" type="submit" disabled={loading}>{loading && <span className="auth-v2-spinner auth-v2-spinner-light" aria-hidden="true" />}<span>{loading ? t("auth.working") : action}</span></button>}
+              {!message && <button className="auth-v2-primary" type="submit" disabled={loading} aria-busy={loading || undefined}>{loading && <span className="auth-v2-spinner auth-v2-spinner-light" aria-hidden="true" />}<span>{loading ? t("auth.working") : action}</span></button>}
               {message && <button className="auth-v2-primary" type="button" onClick={() => navigate("/")}><span>{t("token.continueSignIn")}</span></button>}
             </form>
-            {!message && <div className="auth-v2-switch"><Link to="/"><Icon name="chevron-left" size={17} />{t("token.backSignIn")}</Link></div>}
+            {!message && (
+              <div className="auth-v2-switch auth-v2-switch-button-wrap">
+                <Link className="auth-v2-secondary auth-v2-back-button" to="/">
+                  <Icon name="chevron-left" size={17} aria-hidden="true" />
+                  <span>{t("token.backSignIn")}</span>
+                </Link>
+              </div>
+            )}
           </div>
         </section>
         <footer className="auth-v2-footer" aria-label={t("auth.aboutLockin")}>
