@@ -286,8 +286,10 @@ for (const [name, viewport, locale] of [
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/#/settings");
     const drawer = page.locator("#mobile-drawer");
-    const rail = page.locator(".sidebar .rail-expand");
-    const trigger = await rail.isVisible() ? rail : page.locator(".mobile-menu");
+    // Wait for the actual responsive shell: the auth bootstrap can render
+    // neither trigger yet, so a synchronous visibility probe races desktop.
+    const trigger = page.locator(".sidebar .rail-expand:visible, .mobile-menu:visible");
+    await expect(trigger).toHaveCount(1);
     await trigger.click();
     await expect(drawer).toBeVisible();
     await expect(drawer.locator(".drawer-close")).toBeFocused();
@@ -324,6 +326,7 @@ for (const [name, viewport, locale] of [
     await expect(drawer).toBeHidden();
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "night");
+    await expect(trigger).toHaveCount(1);
     await trigger.click();
     await drawer.locator('a[href="#/ranked"]').click();
     await expect(page).toHaveURL(/#\/ranked$/);

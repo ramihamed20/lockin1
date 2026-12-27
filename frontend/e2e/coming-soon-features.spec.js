@@ -42,27 +42,10 @@ test("desktop navigation displays scheduled features without navigating", async 
   await page.goto("/#/");
   await expect(page.locator(".sidebar a[data-feature-status='coming-soon']")).toHaveCount(0);
 
+  await page.locator(".sidebar .rail-expand").click();
+  const drawer = page.getByRole("dialog", { name: "Mobile navigation" });
+  await expect(drawer).toBeVisible();
   for (const feature of features) {
-    await page.locator(".sidebar .rail-expand").click();
-    const navItem = page.locator(`.mobile-drawer.open [data-feature-id="${feature.id}"]`);
-    await expect(navItem).toHaveAttribute("data-feature-status", "coming-soon");
-    await expect(navItem).toContainText("Coming soon");
-    await expect(navItem).toHaveAttribute("aria-disabled", "true");
-    expect(await navItem.getAttribute("href")).toBeNull();
-    await navItem.dispatchEvent("click");
-    await expect(page).toHaveURL(/#\/$/);
-    await page.goto("/#/");
-  }
-});
-
-test("mobile drawer exposes the same locked state and cannot enter the real feature page", async ({ page }) => {
-  await mockStudent(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-
-  for (const feature of features) {
-    await page.goto("/#/");
-    await page.getByRole("button", { name: "Open navigation" }).click();
-    const drawer = page.getByRole("dialog", { name: "Mobile navigation" });
     const navItem = drawer.locator(`[data-feature-id="${feature.id}"]`);
     await expect(navItem).toHaveAttribute("data-feature-status", "coming-soon");
     await expect(navItem).toContainText("Coming soon");
@@ -70,6 +53,27 @@ test("mobile drawer exposes the same locked state and cannot enter the real feat
     expect(await navItem.getAttribute("href")).toBeNull();
     await navItem.dispatchEvent("click");
     await expect(page).toHaveURL(/#\/$/);
+    await expect(drawer).toBeVisible();
+  }
+});
+
+test("mobile drawer exposes the same locked state and cannot enter the real feature page", async ({ page }) => {
+  await mockStudent(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.goto("/#/");
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const drawer = page.getByRole("dialog", { name: "Mobile navigation" });
+  await expect(drawer).toBeVisible();
+  for (const feature of features) {
+    const navItem = drawer.locator(`[data-feature-id="${feature.id}"]`);
+    await expect(navItem).toHaveAttribute("data-feature-status", "coming-soon");
+    await expect(navItem).toContainText("Coming soon");
+    await expect(navItem).toHaveAttribute("aria-disabled", "true");
+    expect(await navItem.getAttribute("href")).toBeNull();
+    await navItem.dispatchEvent("click");
+    await expect(page).toHaveURL(/#\/$/);
+    await expect(drawer).toBeVisible();
   }
 });
 
