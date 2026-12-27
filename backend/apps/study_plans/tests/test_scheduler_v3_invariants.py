@@ -12,12 +12,12 @@ from apps.study_plans.scheduler_v3 import (
 )
 
 
-def test_scheduler_v3_invariants_across_50_randomized_scenarios() -> None:
+def test_scheduler_v3_invariants_across_500_randomized_scenarios() -> None:
     """Verify minute conservation, rest-day safety, deadlines, and capacity bounds."""
     rng = random.Random(20261226)  # noqa: S311 - deterministic test-only RNG
     base_day = date(2026, 12, 26)
 
-    for trial in range(50):
+    for trial in range(500):
         horizon_days = rng.randint(5, 21)
         daily_minutes = rng.choice([45, 60, 90, 120, 180])
         active_weekdays = sorted(rng.sample(range(7), k=rng.randint(3, 7)))
@@ -73,3 +73,8 @@ def test_scheduler_v3_invariants_across_50_randomized_scenarios() -> None:
         # Invariant 3: Daily assigned minutes never exceed daily capacity
         for day, used in used_by_day.items():
             assert used <= cap_by_day[day]
+
+        # Any required work left out must be visible and trigger rescue.
+        if any(u.tier != "optional" and u.remaining_minutes for u in result.unscheduled):
+            assert result.rescue_active
+            assert "required_work_unscheduled" in result.reason_codes

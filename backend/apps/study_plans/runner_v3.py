@@ -570,6 +570,15 @@ def replan_user_v3(
             }
         )
 
+    required_unplaced = [unit for unit in result.unscheduled if unit.tier != "optional"]
+    schedule_health = {
+        "unscheduled_required_count": len(required_unplaced),
+        "unscheduled_required_minutes": sum(unit.remaining_minutes for unit in required_unplaced),
+        "scheduled_required_minutes": sum(
+            assignment.minutes for assignment in result.assignments if assignment.tier != "optional"
+        ),
+        "deferred_optional_count": sum(unit.tier == "optional" for unit in result.unscheduled),
+    }
     revision = commit_plan_revision(
         user,
         trigger=effective_trigger,
@@ -579,6 +588,7 @@ def replan_user_v3(
         client_request_id=client_request_id,
         preserve_pool_ids=protected_pool_ids,
         unavailable_days=unavailable_days,
+        schedule_health=schedule_health,
     )
 
     # Advance the automatic due time from this successful calculation.
@@ -600,6 +610,7 @@ def replan_user_v3(
         "trigger": effective_trigger,
         "assigned_count": len(result.assignments),
         "unscheduled_count": len(result.unscheduled),
+        "schedule_health": schedule_health,
         "feasibility_ratio": result.feasibility_ratio,
         "rescue_active": result.rescue_active,
         "welcome_back_triggered": result.welcome_back_triggered,

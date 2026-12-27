@@ -28,6 +28,8 @@ export default function PlanWizardModal({ materials = [], examPeriods = [], avai
   const [includeSummary, setIncludeSummary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [acceptShortfall, setAcceptShortfall] = useState(false);
   const attempt = useRef(null);
   const stageRef = useRef(null);
   const selected = useMemo(() => materials.filter(m => m.id && (canSelectSubjects ? adminSelected.includes(m.id) : !removed.includes(m.id))), [materials, canSelectSubjects, adminSelected, removed]);
@@ -57,6 +59,10 @@ export default function PlanWizardModal({ materials = [], examPeriods = [], avai
 
   function go(next) {
     setError("");
+    if (next < 4) {
+      setPreview(null);
+      setAcceptShortfall(false);
+    }
     setStep(next);
     if (stageRef.current) stageRef.current.scrollTop = 0;
   }
@@ -64,13 +70,9 @@ export default function PlanWizardModal({ materials = [], examPeriods = [], avai
     const setter = canSelectSubjects ? setAdminSelected : setRemoved;
     setter(previous => previous.includes(id) ? previous.filter(value => value !== id) : [...previous, id]);
   }
-  async function create(event) {
-    event.preventDefault();
-    if (!canContinue || busy) return;
-    if (step < 4) { go(step + 1); return; }
-    if (attempt.current?.pending || !selectedIds.length) return;
+  function planInput() {
     const validSheets = new Set(selected.flatMap(m => (m.sheets || []).map(s => s.learningObjectId || s.id)));
-    const body = {
+    return {
       ...(title.trim() ? { title: title.trim() } : {}),
       goal_type: goal,
       ...(goal === "exam_period" ? { exam_period_id: examId } : { target_date: target }),
@@ -80,6 +82,39 @@ export default function PlanWizardModal({ materials = [], examPeriods = [], avai
       scopes: selectedIds.map(id => ({ catalog_subject_id: id, include_future_sheets: true })),
       exclusions: exclusions.filter(id => validSheets.has(id)).map(sheet_id => ({ sheet_id, reason: "studied_externally" }))
     };
+  }
+
+  async function create(event) {
+    event.preventDefault();
+    if (!canContinue || busy || attempt.current?.pending) return;
+    if (step < 3) { go(step + 1); return; }
+    const body = planInput();
+    if (step === 3) {
+      setBusy(true);
+      setError("");
+      setPreview(null);
+      setAcceptShortfall(false);
+      try {
+        const result = await studyPlanV3Api.previewFeasibility({
+          ...(goal === "exam_period" ? { exam_period_id: examId } : { target_date: target }),
+          edition: body.edition,
+          availability: body.availability,
+          scopes: body.scopes,
+          exclusions: body.exclusions
+        });
+        if (!Number.isFinite(result.estimated_required_minutes) || !Number.isFinite(result.available_minutes)) {
+          throw new Error(copy("The estimate is incomplete. Please try again.", "التقدير غير مكتمل. حاول مجددًا."));
+        }
+        setPreview(result);
+        go(4);
+      } catch (err) {
+        setError(err?.message || copy("Could not estimate your plan. Please retry.", "تعذّر تقدير خطتك. حاول مجددًا."));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    if (!preview || (preview.rescue_recommended && !acceptShortfall) || !selectedIds.length) return;
     const key = JSON.stringify(body);
     if (attempt.current?.key !== key) attempt.current = { key, id: globalThis.crypto.randomUUID(), pending: false };
     attempt.current.pending = true;
@@ -91,6 +126,7 @@ export default function PlanWizardModal({ materials = [], examPeriods = [], avai
       if (err?.status === 409) {
         const latest = await studyPlanV3Api.getAvailability().catch(() => null);
         if (latest) setDraft(current => ({ ...current, revision: latest.revision }));
+        go(3);
       }
       setError(err?.message || tr("conflictBanner"));
     } finally {
@@ -145,11 +181,29 @@ export default function PlanWizardModal({ materials = [], examPeriods = [], avai
           <div><dt>{copy("Weekly rest days", "أيام الراحة الأسبوعية")}</dt><dd>{7 - draft.weekdays.length}</dd></div>
           <div><dt>{copy("Days off", "تواريخ عدم الدراسة")}</dt><dd>{unavailable.length}</dd></div>
           <div><dt>{copy("Lock-in summaries", "ملخصات Lock-in")}</dt><dd>{includeSummary ? copy("Optional", "اختيارية") : copy("Not included", "غير مضافة")}</dd></div>
-        </dl></div><p className="sp3-reason">{copy("Lock-in automatically schedules your study tasks around your availability.", "يتولى Lock-in توزيع المهام تلقائيًا وفق ظروفك الدراسية.")}</p></div>}
+        </dl></div>
+        {preview && <section className="sp3-review-summary" aria-label={copy("Estimated feasibility", "تقدير قابلية التنفيذ")}>
+          <h3>{copy("Time estimate", "تقدير الوقت")}</h3>
+          <dl>
+            <div><dt>{copy("Required (estimated)", "الوقت المطلوب تقديريًا")}</dt><dd>{new Intl.NumberFormat(locale).format(preview.estimated_required_minutes)} {copy("min", "دقيقة")}</dd></div>
+            <div><dt>{copy("Available", "الوقت المتاح")}</dt><dd>{new Intl.NumberFormat(locale).format(preview.available_minutes)} {copy("min", "دقيقة")}</dd></div>
+            <div><dt>{copy("Study days", "أيام الدراسة")}</dt><dd>{new Intl.NumberFormat(locale).format(preview.days_available ?? 0)}</dd></div>
+          </dl>
+          <p className="sp3-reason">{copy("Preliminary estimate for required work; actual scheduling may change with progress, task dependencies and optional material.", "تقدير أولي للمهام الأساسية؛ قد يختلف الجدول الفعلي حسب تقدمك وترابط المهام والمحتوى الاختياري.")}</p>
+          {preview.rescue_recommended ? <div className="sp3-banner rescue" role="status">
+            <div><strong>{copy("Your available time may not be enough.", "قد لا يكفي وقتك المتاح.")}</strong>
+            <p>{copy("Estimated shortfall before a deadline:", "العجز التقديري قبل أحد المواعيد:")} {new Intl.NumberFormat(locale).format(preview.estimated_shortfall_minutes ?? 0)} {copy("min", "دقيقة")}</p>
+            <p>{copy("Go back to adjust study time, subjects or target date.", "ارجع لتعديل وقت الدراسة أو المواد أو موعد الانتهاء.")}</p>
+            <label className="sp3-checkbox-row"><input type="checkbox" checked={acceptShortfall} onChange={event => setAcceptShortfall(event.target.checked)} disabled={busy} />{copy("Create anyway with Rescue Mode if needed", "إنشاء الخطة مع وضع الإنقاذ عند الحاجة")}</label></div>
+          </div> : <p role="status">{preview.estimated_required_minutes === 0
+            ? copy("No published required work was found yet. Newly published sheets can be included later.", "لا توجد مهام أساسية منشورة ضمن اختيارك حاليًا. يمكن إضافة الشيتات المنشورة لاحقًا.")
+            : copy("Your estimated workload fits the available time.", "الوقت المتاح يكفي حسب التقدير الأولي.")}</p>}
+        </section>}
+        </div>}
       </div>
       <div className="sp3-wizard-footer">
         <button type="button" className="btn btn-soft" onClick={() => step === 1 ? onClose() : go(step - 1)} disabled={busy}>{tr(step === 1 ? "cancelBtn" : "wizardBack")}</button>
-        <button type="submit" className="btn btn-primary" disabled={busy || !canContinue}>{busy ? tr("wizardCreating") : tr(step < 4 ? "wizardNext" : "wizardCreateBtn")}</button>
+        <button type="submit" className="btn btn-primary" disabled={busy || !canContinue || (step === 4 && (!preview || (preview.rescue_recommended && !acceptShortfall)))}>{busy ? (step === 3 ? copy("Estimating…", "جارٍ التقدير…") : tr("wizardCreating")) : tr(step < 4 ? "wizardNext" : "wizardCreateBtn")}</button>
       </div>
     </form>
   </div>;

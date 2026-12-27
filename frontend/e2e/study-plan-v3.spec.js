@@ -6,7 +6,7 @@ test.use({ serviceWorkers: "block" });
 
 const TODAY = "2026-10-16";
 
-async function mountStudyPlanV3(page, { locale = "en" } = {}) {
+async function mountStudyPlanV3(page, { locale = "en", shortfall = false, previewFailures = 0 } = {}) {
   let availability = {
     daily_minutes: 120,
     session_minutes: 45,
@@ -91,6 +91,7 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
     profileResets: 0,
     replanCalls: 0,
     creations: [],
+    previews: [],
     assistantMessages: [],
     assistantConfirmations: []
   };
@@ -162,6 +163,19 @@ async function mountStudyPlanV3(page, { locale = "en" } = {}) {
       });
     }
 
+    if (path === "/api/v1/study-plan/v3/plans/preview-feasibility") {
+      calls.previews.push(req.postDataJSON());
+      if (calls.previews.length <= previewFailures) {
+        return send({ detail: "Could not estimate plan." }, 503);
+      }
+      return send({
+        estimated_required_minutes: 600,
+        available_minutes: shortfall ? 300 : 900,
+        days_available: 5,
+        rescue_recommended: shortfall,
+        estimated_shortfall_minutes: shortfall ? 300 : 0
+      });
+    }
     if (path === "/api/v1/study-plan/v3/plans" && req.method() === "POST") {
       calls.creations.push(req.postDataJSON());
       return send({ ...plans[0], generation: { status: "scheduled" } }, 201);
@@ -460,6 +474,9 @@ test("automatic Study Plan creation uses the selected goal, outside study, and d
   await dialog.getByLabel("Date", { exact: true }).fill("2026-12-20");
   await dialog.getByRole("button", { name: "Add date" }).click();
   await dialog.getByRole("button", { name: "Next" }).click();
+  await expect(dialog.getByRole("region", { name: "Estimated feasibility" })).toBeVisible();
+  expect(calls.previews[0].availability.daily_minutes).toBe(150);
+  expect(calls.previews[0].availability.date_minutes).toEqual({ "2026-12-20": 0 });
   await dialog.getByRole("button", { name: "Create & Schedule Plan" }).click();
   await expect.poll(() => calls.creations.length).toBe(1);
   expect(calls.creations[0]).toMatchObject({
@@ -593,4 +610,48 @@ test("automatic Study Plan settings save rest days and validate high daily avail
     weekly_minutes: {}, date_minutes: { "2026-12-22": 0 }, acknowledge_over_8h: false
   });
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test("shortfall requires explicit consent and can be re-estimated", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const calls = await mountStudyPlanV3(page, { shortfall: true });
+  await page.goto("/#/study-plan");
+  await page.getByRole("button", { name: "+ New Plan", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create Study Plan" });
+  for (let step = 0; step < 3; step++) await dialog.getByRole("button", { name: "Next" }).click();
+  await expect(dialog.getByText("Your available time may not be enough.")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  const create = dialog.getByRole("button", { name: "Create & Schedule Plan" });
+  await expect(create).toBeDisabled();
+  expect(calls.creations).toHaveLength(0);
+  await dialog.getByRole("checkbox", { name: "Create anyway with Rescue Mode if needed" }).check();
+  await expect(create).toBeEnabled();
+  await dialog.getByRole("button", { name: "Back", exact: true }).click();
+  await dialog.getByLabel("Custom time (minutes)").fill("180");
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await expect(create).toBeDisabled();
+  expect(calls.previews).toHaveLength(2);
+  expect(calls.previews[1].availability.daily_minutes).toBe(180);
+  await dialog.getByRole("checkbox", { name: "Create anyway with Rescue Mode if needed" }).check();
+  await create.click();
+  await expect.poll(() => calls.creations.length).toBe(1);
+});
+
+
+test("failed feasibility request retains schedule draft for retry", async ({ page }) => {
+  const calls = await mountStudyPlanV3(page, { previewFailures: 1 });
+  await page.goto("/#/study-plan");
+  await page.getByRole("button", { name: "+ New Plan", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create Study Plan" });
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await dialog.getByLabel("Custom time (minutes)").fill("150");
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(dialog.getByLabel("Custom time (minutes)")).toHaveValue("150");
+  expect(calls.creations).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await expect(dialog.getByRole("region", { name: "Estimated feasibility" })).toBeVisible();
+  expect(calls.previews).toHaveLength(2);
+  expect(calls.previews[1].availability.daily_minutes).toBe(150);
 });
