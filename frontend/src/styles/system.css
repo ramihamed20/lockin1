@@ -604,7 +604,7 @@ body::after {
   gap: 7px;
   padding: 0 18px;
   border: 1px solid transparent;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   font-size: var(--text-md);
   font-weight: var(--weight-semibold);
   letter-spacing: 0;
@@ -632,7 +632,7 @@ body::after {
 .btn.compact {
   min-height: var(--control-h-sm);
   padding: 0 14px;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
 }
 
