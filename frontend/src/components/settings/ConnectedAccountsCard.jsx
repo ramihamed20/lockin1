@@ -137,7 +137,9 @@ export function ConnectedAccountsCard({
       </div>
       {label && <small className="settings-provider-address" dir="auto">{label}</small>}
       {provider === "telegram" && info?.linked && info.phone_verified && info.phone_masked && <small dir="ltr">{info.phone_masked}</small>}
-      {/* Phone sharing stays optional and is never selected by default. */}
+      {provider === "telegram" && !info?.linked && <small dir="auto">
+        {ar ? "أكّد الدخول عبر تيليجرام. قد يطلب منك رقمك للتحقق، ومشاركته مع Lock-in اختيارية." : "Confirm sign-in through Telegram. Telegram may ask for your number to verify you. Sharing it with Lock-in is optional."}
+      </small>}
       {provider === "telegram" && info?.configured && !info.linked &&
         <label className="settings-inline-check"><input type="checkbox" checked={requestPhone} onChange={event => setRequestPhone(event.target.checked)} disabled={Boolean(busyAction)} /><span>{t("settings.telegramSharePhone")}</span></label>}
       {confirmUnlink === provider ? <div className="settings-provider-confirm">
