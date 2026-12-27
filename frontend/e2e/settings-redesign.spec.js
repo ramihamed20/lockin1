@@ -120,6 +120,8 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       await expect(connected.locator('[data-provider="telegram"] .settings-method-status')).toHaveAttribute("data-tone", "ready");
       await expect(connected.locator('[data-provider="passkeys"] .settings-method-status')).toHaveAttribute("data-tone", "active");
       await expect(connected.locator('[data-provider="email"] .settings-method-status')).toHaveAttribute("data-tone", "active");
+      await expect(page.locator("#settings-security .settings-action-trigger")).toHaveCount(2);
+      await expect(connected.locator('[data-provider="email"] .settings-action-trigger')).toHaveCount(2);
       const buttonShapes = await connected.locator(".btn").evaluateAll(buttons => buttons.map(button => ({
         radius: parseFloat(getComputedStyle(button).borderTopLeftRadius),
         height: button.getBoundingClientRect().height
