@@ -55,6 +55,34 @@ function Core({ cx, cy, r }) {
 }
 
 const LOCKIN_ICONS = {
+  questions: (
+    <>
+      <path d="M10 22v-2H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3h-4l-4 2Z" />
+      <path d="M9.3 9a2.8 2.8 0 1 1 4.4 2.3Q12 12.2 12 13" />
+      <Core cx={12} cy={16.4} r={1.25} />
+    </>
+  ),
+  review: (
+    <>
+      <path d="M4 9a8.4 8.4 0 1 1 0 6M4 4v5h5" />
+      <path d="m10 13 2 2 4.5-5" />
+      <Core cx={4} cy={15} r={1.8} />
+    </>
+  ),
+  plan: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="3" />
+      <path d="M8 3v4m8-4v4M3 10h18" />
+      <path d="M8 15.5h3" />
+      <Core cx={16} cy={15.5} r={2} />
+    </>
+  ),
+  saved: (
+    <>
+      <path d="M5 6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v13a1.5 1.5 0 0 1-2.3 1.3L12 17.5l-4.7 2.8A1.5 1.5 0 0 1 5 19Z" />
+      <Core cx={12} cy={9.6} r={2.2} />
+    </>
+  ),
   // Two facing arcs closing on a solid centre: attention narrowing onto one
   // thing. The product's own mark, and the shape the rest of the set echoes.
   focus: (
