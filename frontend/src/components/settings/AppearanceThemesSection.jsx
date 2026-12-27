@@ -56,7 +56,7 @@ export default function AppearanceThemesSection({
       source: "store",
       code: theme.code,
       title_en: theme.title_en,
-      title_ar: theme.title_en,
+      title_ar: theme.title_ar || theme.title_en,
       color_scheme: theme.color_scheme,
       palette: theme.palette,
       auto_theme: false
@@ -88,69 +88,29 @@ export default function AppearanceThemesSection({
 
   return (
     <div className="ui-group-block settings-v2-block" id="settings-owned-themes">
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", flexWrap: "wrap" }}>
-        <h3 className="ui-group-title" style={{ margin: 0 }}>
-          {isAr ? "الثيمات المملوكة" : "Owned Store Themes"}
+      <div className="settings-v2-group-head">
+        <h3 className="ui-group-title" id="settings-owned-themes-heading" tabIndex={-1}>
+          {isAr ? "الثيمات المملوكة" : "Owned themes"}
         </h3>
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="btn btn-soft"
-            onClick={() => onResetDefault?.()}
-            disabled={Boolean(busyCode)}
-          >
-            {isAr ? "استعادة الافتراضي" : "Reset to default"}
-          </button>
-          <Link className="btn btn-primary" to="/store">
-            {isAr ? "استكشف الثيمات" : "Explore Themes"}
-          </Link>
-        </div>
       </div>
-
       {ownedThemes.length > 0 ? (
-        <div className="store-v1-grid" style={{ marginTop: "0.75rem" }} data-testid="appearance-owned-themes">
-          {ownedThemes.map((theme) => {
+        <div className="settings-owned-grid" data-testid="appearance-owned-themes">
+          {ownedThemes.map(theme => {
             const isActive = activeStoreTheme?.source === "store" && activeStoreTheme?.code === theme.code;
-            return (
-              <button
-                key={theme.code}
-                type="button"
-                className={`store-theme-card ${isActive ? "is-active" : ""}`}
-                style={{ textAlign: "start", cursor: "pointer", padding: "0.85rem" }}
-                disabled={Boolean(busyCode)}
-                onClick={() => void handleApplyOwned(theme)}
-              >
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-                  <strong lang="en" dir="ltr">{theme.title_en}</strong>
-                  <span className={`store-state-badge ${isActive ? "store-state-badge--active" : "store-state-badge--owned"}`}>
-                    {isActive ? (isAr ? "مستخدم حاليًا" : "Active") : (isAr ? "مملوك" : "Owned")}
-                  </span>
-                </div>
-                <div style={{ display: "flex", gap: "0.35rem", marginTop: "0.65rem" }} aria-hidden="true">
-                  {[theme.palette?.background, theme.palette?.surface, theme.palette?.accent, theme.palette?.text].filter(Boolean).map((color, idx) => (
-                    <span
-                      key={idx}
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: 6,
-                        background: color,
-                        border: "1px solid var(--border-strong)"
-                      }}
-                    />
-                  ))}
-                </div>
-              </button>
-            );
+            const colors = theme.palette || {};
+            return <button key={theme.code} type="button" className="settings-owned-tile" aria-pressed={isActive} disabled={Boolean(busyCode)} onClick={() => void handleApplyOwned(theme)}>
+              <span className="settings-owned-art" aria-hidden="true" style={/** @type {import("react").CSSProperties} */ ({"--theme-background": colors.background, "--theme-surface": colors.surface, "--theme-accent": colors.accent})}>
+                {isActive && <span className="settings-owned-active">✓</span>}
+              </span>
+              <strong dir="auto">{isAr ? theme.title_ar || theme.title_en : theme.title_en}</strong>
+            </button>;
           })}
         </div>
-      ) : (
-        <p className="ui-group-footer" style={{ marginTop: "0.6rem" }}>
-          {isAr
-            ? "لم تقتنِ ثيمات إضافية بعد. استكشف 15 ثيمًا جديدًا في المتجر باستخدام Lock Coin."
-            : "You do not own any Store themes yet. Explore 15 new themes in the Store with Lock Coin."}
-        </p>
-      )}
+      ) : <p className="settings-owned-empty">{isAr ? "لا توجد ثيمات مملوكة." : "No owned themes."}</p>}
+      <div className="settings-tile-actions">
+        <button type="button" className="btn btn-outline compact" onClick={() => onResetDefault?.()} disabled={Boolean(busyCode)}>{isAr ? "استعادة الافتراضي" : "Reset default"}</button>
+        <Link className="btn btn-primary compact" to="/store">{isAr ? "المتجر" : "Theme store"}</Link>
+      </div>
       {error && <ErrorPanel message={error} />}
     </div>
   );

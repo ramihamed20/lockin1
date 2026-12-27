@@ -66,6 +66,8 @@ class User(AbstractBaseUser, PermissionsMixin):
         blank=True,
         related_name="students",
     )
+    # An explicit Google unlink must not be undone by email-based auto-linking.
+    google_auto_link_disabled = models.BooleanField(default=False)
     profile_completion_required = models.BooleanField(default=False)
     welcome_completed_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)

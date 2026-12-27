@@ -38,7 +38,7 @@ export default function StudyReminderSettings({ userId }) {
   }
   const paused = saved?.paused_until && Date.parse(saved.paused_until) > Date.now();
   const scheduleDate = value => new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short", timeZone: saved.timezone }).format(new Date(value));
-  const toggle = (key, label) => <label className="ui-row study-alert-toggle"><input type="checkbox" checked={draft[key]} onChange={event => set(key, event.target.checked)} /><span>{t(label)}</span></label>;
+  const toggle = (key, label) => <label className="ui-row study-alert-toggle"><span>{t(label)}</span><input type="checkbox" className="settings-switch-input" checked={draft[key]} onChange={event => set(key, event.target.checked)} /></label>;
   return <div className="ui-group-block settings-v2-block" id="settings-reminder">
     <h3 className="ui-group-title" id="settings-reminder-heading" tabIndex={-1}>{t("reminder.title")}</h3>
     {state.loading && <p role="status">{t("common.loading")}</p>}
@@ -58,7 +58,7 @@ export default function StudyReminderSettings({ userId }) {
         </fieldset>
         {draft.weekly_enabled && <label className="field"><span>{t("reminder.weeklyDay")}</span><select value={draft.weekly_day} onChange={event => set("weekly_day", Number(event.target.value))}>{days.map(day => <option key={day.value} value={day.value}>{day.label}</option>)}</select></label>}
         <fieldset className="study-alert-days"><legend>{t("reminder.days")}</legend><div>{days.map(day => <button key={day.value} type="button" aria-pressed={draft.weekdays.includes(day.value)} onClick={() => set("weekdays", draft.weekdays.includes(day.value) ? draft.weekdays.filter(value => value !== day.value) : [...draft.weekdays, day.value].sort())}>{day.label}</button>)}</div></fieldset>
-        <p className="ui-group-footer">{t("reminder.daysHint")}</p>
+
         <div className="study-alert-grid">
           <label className="field"><span>{t("reminder.timezone")}</span><select value={draft.timezone} onChange={event => set("timezone", event.target.value)}>{[...new Set([deviceZone, draft.timezone])].filter(Boolean).map(zone => <option key={zone} value={zone}>{t(zone === deviceZone ? "reminder.localTimezone" : "reminder.savedTimezone")}</option>)}</select></label>
         </div>
@@ -67,7 +67,7 @@ export default function StudyReminderSettings({ userId }) {
         {draft.quiet_enabled && <div className="study-alert-grid">
           <label className="field"><span>{t("reminder.quietStart")}</span><input type="time" required value={draft.quiet_start} onChange={event => set("quiet_start", event.target.value)} /></label>
           <label className="field"><span>{t("reminder.quietEnd")}</span><input type="time" required value={draft.quiet_end} onChange={event => set("quiet_end", event.target.value)} /></label>
-          <p className="ui-group-footer">{t("reminder.quietHint")}</p>
+
         </div>}
         {toggle("push_preview", "reminder.preview")}
         </div></details>

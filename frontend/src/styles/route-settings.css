@@ -1227,3 +1227,188 @@ label.ui-row.offline-v2-choice { cursor: pointer; }
 }
 
 }
+
+/* Compact, touch-first Settings actions. Keep theme token contrast and logical
+   layout in both directions; the swatches are intentionally not app previews. */
+.settings-device-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.settings-device-action { min-inline-size: 0; display: grid; gap: 6px; }
+.settings-device-action > small { color: var(--muted); font-size: var(--text-xs); }
+.settings-square-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-block-size: 112px;
+  padding: 14px 8px;
+  inline-size: 100%;
+  border: 1px solid var(--separator);
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: center;
+  font: inherit;
+  cursor: pointer;
+}
+.settings-square-action svg { color: var(--accent-text); }
+.settings-square-action strong { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.settings-square-action:disabled { opacity: .58; cursor: not-allowed; }
+.settings-square-action:focus-visible, .settings-owned-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.settings-passkey-details { grid-column: 1 / -1; min-inline-size: 0; display: grid; gap: 8px; }
+.settings-passkeys-list { list-style: none; padding: 0; margin: 0; }
+.settings-passkeys-list .ui-row { flex-wrap: wrap; gap: 10px; }
+.settings-passkeys-list .ui-row-body { min-inline-size: 90px; overflow-wrap: anywhere; }
+.settings-passkeys-list .btn { min-block-size: 44px; }
+
+.settings-v2 .settings-v2-choices--themes {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr));
+  gap: 12px;
+}
+.settings-v2 .settings-theme-swatch {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.15;
+  color: var(--swatch-text);
+  background: radial-gradient(ellipse at 20% 10%, var(--swatch-accent), transparent 68%),
+              linear-gradient(150deg, var(--swatch-start), var(--swatch-end));
+}
+.settings-theme-swatch--dawn { --swatch-start: #f5dbd5; --swatch-end: #a795c7; --swatch-accent: #fce9ad; --swatch-text: #382d58; }
+.settings-theme-swatch--day { --swatch-start: #fff9e4; --swatch-end: #a9d5ed; --swatch-accent: #ffdf83; --swatch-text: #42381c; }
+.settings-theme-swatch--sunset { --swatch-start: #6c446f; --swatch-end: #482c5f; --swatch-accent: #e6a06a; --swatch-text: #fff5e8; }
+.settings-theme-swatch--night { --swatch-start: #303b5c; --swatch-end: #101625; --swatch-accent: #586e9b; --swatch-text: #e8eefc; }
+.settings-owned-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 126px), 1fr));
+  gap: 10px;
+}
+.settings-owned-tile {
+  display: grid;
+  gap: 9px;
+  min-inline-size: 0;
+  padding: 8px;
+  border: 1px solid var(--separator);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.settings-owned-tile[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.settings-owned-tile strong { overflow-wrap: anywhere; font-size: var(--text-sm); }
+.settings-owned-art {
+  display: block;
+  position: relative;
+  aspect-ratio: 1.65;
+  border-radius: 9px;
+  background: radial-gradient(ellipse at 28% 20%, var(--theme-accent, #77849c), transparent 70%),
+              linear-gradient(145deg, var(--theme-background, #152033), var(--theme-surface, #47536b));
+}
+.settings-owned-active {
+  position: absolute;
+  inset-block-start: 7px;
+  inset-inline-end: 7px;
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent-text);
+}
+.settings-owned-empty { margin: 0; color: var(--muted); }
+.settings-tile-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-tile-actions > * { flex: 1 1 120px; min-block-size: 44px; }
+
+.settings-subscription > .ui-group {
+  border: 1px solid var(--separator);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 7%, var(--surface-2)), var(--surface-2));
+  border-radius: 18px;
+}
+.settings-subscription .ui-row { min-block-size: 100px; padding: 16px; }
+.settings-subscription .ui-row-icon { inline-size: 46px; block-size: 46px; background: color-mix(in srgb, var(--accent) 16%, var(--surface-2)); color: var(--accent-text); }
+.settings-payments > .ui-group { display: grid; gap: 9px; background: transparent; border: 0; }
+.settings-payments > .ui-group > li {
+  border: 1px solid var(--separator);
+  background: var(--surface-2);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.settings-payments .settings-payment summary { min-block-size: 68px; }
+.settings-payments .settings-payment-status { width: max-content; max-inline-size: 100%; padding: 3px 7px; border-radius: 6px; background: var(--surface-3); }
+.settings-payments .settings-payment-value { align-items: end; min-inline-size: 0; }
+.settings-payments .settings-payment-value strong { font-variant-numeric: tabular-nums; }
+.settings-modern-deletion > .ui-group { border-radius: 14px; border: 1px solid var(--separator); }
+.settings-modern-deletion .settings-v2-form--inset { display: grid; gap: 14px; padding: 16px; }
+.settings-modern-deletion .settings-v2-form--inset input { min-block-size: 48px; font-size: 16px; border-radius: 10px; }
+.settings-modern-deletion .settings-v2-form--inset button { min-block-size: 44px; }
+.settings-v2 .study-alert-form { border-radius: 14px; }
+.settings-v2 .study-alert-toggle { justify-content: space-between; }
+.settings-v2 .study-alert-toggle .settings-switch-input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: 0 0 46px;
+  inline-size: 46px;
+  block-size: 28px;
+  border: 1px solid var(--separator);
+  border-radius: 20px;
+  background: var(--surface-3);
+  cursor: pointer;
+}
+.settings-v2 .settings-switch-input::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 50%;
+  background: var(--text);
+}
+.settings-v2 .settings-switch-input:checked { background: var(--accent); }
+.settings-v2 .settings-switch-input:checked::after { inset-inline-start: 21px; background: #202020; }
+.settings-v2 .settings-switch-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.settings-v2 .settings-switch-input:disabled { opacity: .55; }
+
+.settings-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+.settings-provider-card {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--separator);
+  border-radius: 15px;
+  background: var(--surface-2);
+}
+.settings-provider-title { display: flex; align-items: center; gap: 9px; min-inline-size: 0; }
+.settings-provider-title > div { display: grid; gap: 3px; min-inline-size: 0; overflow-wrap: anywhere; }
+.settings-provider-title small, .settings-provider-card > small, .settings-provider-confirm > small { font-size: var(--text-xs); color: var(--muted); overflow-wrap: anywhere; }
+.settings-provider-icon { flex: 0 0 34px; block-size: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-3); color: var(--accent-text); font-size: 21px; font-weight: 700; }
+.settings-provider-icon--google { color: #4285f4; }
+.settings-provider-icon--telegram { color: #239bd1; }
+.settings-provider-card > .btn { margin-block-start: auto; min-block-size: 44px; width: 100%; white-space: normal; text-align: center; }
+.settings-provider-card > .btn + .btn { margin-block-start: 0; }
+.settings-provider-address { overflow-wrap: anywhere; }
+.settings-inline-check { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: var(--text-xs); }
+.settings-inline-check input { flex: 0 0 auto; inline-size: 18px; block-size: 18px; accent-color: var(--accent); }
+.settings-provider-confirm { display: grid; gap: 8px; margin-block-start: auto; }
+.settings-inline-reauth { border: 1px solid var(--separator); border-radius: 14px; background: var(--surface-2); display: grid; gap: 12px; padding: 14px; min-inline-size: 0; }
+.settings-inline-reauth input { inline-size: 100%; min-inline-size: 0; min-block-size: 46px; font-size: 16px; }
+@media (max-width: 359px) {
+  .settings-provider-grid { grid-template-columns: 1fr; }
+}

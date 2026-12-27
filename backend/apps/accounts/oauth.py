@@ -977,6 +977,16 @@ def link_social_identity(
         )
         raise OAuthAccountLinkError("This account cannot link external providers.")
 
+    if profile.provider == SocialIdentity.Provider.GOOGLE:
+        if not profile.email_verified or not profile.email:
+            raise OAuthAccountLinkError("A verified Google email is required.")
+        if not locked_user.is_email_verified:
+            raise OAuthAccountLinkError("Verify your Lock-in email before linking Google.")
+        if User.objects.filter(email__iexact=profile.email).exclude(id=locked_user.id).exists():
+            raise OAuthIdentityAlreadyLinked(
+                "This Google account belongs to a different Lock-in account."
+            )
+
     existing_subject = (
         SocialIdentity.objects.select_for_update()
         .filter(provider=profile.provider, subject=profile.subject)
@@ -1075,6 +1085,9 @@ def unlink_social_identity(*, user: User, provider: str) -> None:
         raise LastAuthMethodError(
             "Add a password, passkey, or another sign-in method before unlinking this account."
         )
+    if provider == SocialIdentity.Provider.GOOGLE:
+        locked_user.google_auto_link_disabled = True
+        locked_user.save(update_fields=("google_auto_link_disabled",))
     identity.delete()
     AccountSecurityEvent.objects.create(
         user=locked_user,
@@ -1093,7 +1106,16 @@ def resolve_social_user(*, profile: ProviderProfile, flow: OAuthFlow) -> User:
         .first()
     )
     if identity is not None:
-        if identity.issuer and profile.issuer and identity.issuer != profile.issuer:
+        if (
+            identity.issuer
+            and profile.issuer
+            and identity.issuer != profile.issuer
+            and not (
+                profile.provider == SocialIdentity.Provider.GOOGLE
+                and identity.issuer in GOOGLE_ISSUERS
+                and profile.issuer in GOOGLE_ISSUERS
+            )
+        ):
             raise OAuthProviderError(
                 "The identity provider issuer did not match the linked account."
             )
@@ -1143,6 +1165,10 @@ def resolve_social_user(*, profile: ProviderProfile, flow: OAuthFlow) -> User:
     created = False
     if matched_user is not None:
         user = matched_user
+        if profile.provider == SocialIdentity.Provider.GOOGLE and user.google_auto_link_disabled:
+            raise OAuthAccountLinkError(
+                "This Google account was disconnected. Link it again in Settings."
+            )
         if not user.is_email_verified:
             raise OAuthAccountLinkError(
                 "Verify the existing Lock-in account before using social sign-in."
@@ -1394,11 +1420,11 @@ def oauth_frontend_redirect(
         query = urlencode(
             {
                 "section": "security",
-                "telegram_link": safe_outcome,
-                **({"telegram_link_error": safe_error} if safe_error else {}),
+                f"{provider}_link": safe_outcome,
+                **({f"{provider}_link_error": safe_error} if safe_error else {}),
             }
         )
-        return urlunsplit((base.scheme, base.netloc, "/settings", query, ""))
+        return urlunsplit((base.scheme, base.netloc, base.path or "/", "", f"/settings?{query}"))
     query = urlencode(
         {
             "oauth": safe_outcome,

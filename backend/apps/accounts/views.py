@@ -1417,7 +1417,7 @@ class ConnectedAccountsView(APIView):
                         "linked_at": google_identity.created_at if google_identity else None,
                         "last_used_at": google_identity.last_used_at if google_identity else None,
                         "email": google_identity.provider_email if google_identity else "",
-                        "can_unlink": False,
+                        "can_unlink": google_identity is not None and usable_methods > 1,
                     },
                     "telegram": {
                         "configured": providers_status.get("telegram", False),
@@ -1455,6 +1455,7 @@ class ConnectedAccountsView(APIView):
 
 class TelegramLinkStartView(APIView):
     permission_classes = [IsAuthenticated]
+    provider = SocialIdentity.Provider.TELEGRAM
 
     @extend_schema(request=TelegramLinkStartSerializer, responses=OAuthStartResponseSerializer)
     def post(self, request: Request) -> Response:
@@ -1465,7 +1466,7 @@ class TelegramLinkStartView(APIView):
         _enforce_sensitive_request_limit(
             request=request,
             scope="oauth_start",
-            identifier=f"telegram_link:{user.id}",
+            identifier=f"{self.provider}_link:{user.id}",
         )
         try:
             require_recent_authentication(
@@ -1478,14 +1479,15 @@ class TelegramLinkStartView(APIView):
         try:
             browser_binding = new_oauth_browser_binding()
             authorization_url = begin_oauth_flow(
-                provider=SocialIdentity.Provider.TELEGRAM,
+                provider=self.provider,
                 intent=OAuthFlow.Intent.LINK,
                 user=user,
                 preferred_language=str(data.get("preferred_language") or user.preferred_language),
                 remember_me=True,
                 policy_accepted=True,
                 browser_binding=browser_binding,
-                request_phone=bool(data.get("request_phone", False)),
+                request_phone=self.provider == SocialIdentity.Provider.TELEGRAM
+                and bool(data.get("request_phone", False)),
             )
         except OAuthConfigurationError as error:
             raise OAuthUnavailable() from error
@@ -1506,6 +1508,7 @@ class TelegramLinkStartView(APIView):
 
 class TelegramUnlinkView(APIView):
     permission_classes = [IsAuthenticated]
+    provider = SocialIdentity.Provider.TELEGRAM
 
     @extend_schema(request=TelegramUnlinkSerializer, responses={204: None})
     def delete(self, request: Request) -> Response:
@@ -1516,7 +1519,7 @@ class TelegramUnlinkView(APIView):
         _enforce_sensitive_request_limit(
             request=request,
             scope="oauth_start",
-            identifier=f"telegram_unlink:{user.id}",
+            identifier=f"{self.provider}_unlink:{user.id}",
         )
         try:
             require_recent_authentication(
@@ -1527,7 +1530,7 @@ class TelegramUnlinkView(APIView):
         except RecentAuthenticationRequired as error:
             raise PermissionDenied(str(error), code="recent_auth_required") from error
         try:
-            unlink_social_identity(user=user, provider=SocialIdentity.Provider.TELEGRAM)
+            unlink_social_identity(user=user, provider=self.provider)
         except LastAuthMethodError as error:
             raise RequestRejected(str(error), code="last_auth_method") from error
         except OAuthAccountLinkError as error:
@@ -1535,6 +1538,14 @@ class TelegramUnlinkView(APIView):
         response = Response(status=status.HTTP_204_NO_CONTENT)
         _mark_no_store(response)
         return response
+
+
+class GoogleLinkStartView(TelegramLinkStartView):
+    provider = SocialIdentity.Provider.GOOGLE
+
+
+class GoogleUnlinkView(TelegramUnlinkView):
+    provider = SocialIdentity.Provider.GOOGLE
 
 
 class LogoutView(APIView):
@@ -1693,7 +1704,17 @@ class PasswordChangeView(APIView):
         _enforce_sensitive_request_limit(
             request=request, scope="password_change", identifier=str(user.id)
         )
-        serializer = PasswordChangeSerializer(data=request.data, context={"user": user})
+        # A social/passkey-only account may set its first password or change
+        # email only after recent authentication, with a verified Lock-in email.
+        allow_passwordless = not user.has_usable_password() and user.is_email_verified
+        if allow_passwordless and not is_recently_authenticated(_http_request(request)):
+            raise PermissionDenied(
+                "Sign in again before changing your account.", code="recent_auth_required"
+            )
+        serializer = PasswordChangeSerializer(
+            data=request.data,
+            context={"user": user, "allow_passwordless": allow_passwordless},
+        )
         serializer.is_valid(raise_exception=True)
         old_session_key = request.session.session_key
         try:
@@ -1726,7 +1747,17 @@ class EmailChangeRequestView(APIView):
         _enforce_sensitive_request_limit(
             request=request, scope="email_change_request", identifier=str(user.id)
         )
-        serializer = EmailChangeRequestSerializer(data=request.data, context={"user": user})
+        # A social/passkey-only account may set its first password or change
+        # email only after recent authentication, with a verified Lock-in email.
+        allow_passwordless = not user.has_usable_password() and user.is_email_verified
+        if allow_passwordless and not is_recently_authenticated(_http_request(request)):
+            raise PermissionDenied(
+                "Sign in again before changing your account.", code="recent_auth_required"
+            )
+        serializer = EmailChangeRequestSerializer(
+            data=request.data,
+            context={"user": user, "allow_passwordless": allow_passwordless},
+        )
         serializer.is_valid(raise_exception=True)
         try:
             token = request_email_change(

@@ -1,4 +1,5 @@
 import { Suspense, lazy, useState } from "react";
+import { Icon } from "../../lib/icons.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 
 const QrScannerModal = lazy(() => import("./QrScannerModal.jsx"));
@@ -12,20 +13,11 @@ export function LinkDeviceCard({ onDeviceLinked }) {
   const [scannerOpen, setScannerOpen] = useState(false);
 
   return (
-    <section className="settings-passkeys" aria-label={t("auth.qr.linkDeviceTitle")}>
-      <div className="settings-passkeys-header">
-        <div>
-          <h3>{t("auth.qr.linkDeviceTitle")}</h3>
-          <p className="muted">{t("auth.qr.linkDeviceSubtitle")}</p>
-        </div>
-        <button
-          className="btn btn-secondary"
-          type="button"
-          onClick={() => setScannerOpen(true)}
-        >
-          {t("auth.qr.openScanner")}
-        </button>
-      </div>
+    <section className="settings-device-action" id="settings-qr" aria-label={t("auth.qr.linkDeviceTitle")}>
+      <button className="settings-square-action" id="settings-qr-heading" type="button" onClick={() => setScannerOpen(true)}>
+        <Icon name="qr-code" size={26} />
+        <strong>{t("auth.qr.openScanner")}</strong>
+      </button>
       {scannerOpen && (
         <Suspense fallback={null}>
           <QrScannerModal

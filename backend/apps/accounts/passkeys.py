@@ -317,6 +317,7 @@ def finish_passkey_authentication(
 
 @transaction.atomic
 def remove_passkey(*, user: User, passkey_id: str) -> None:
+    user = User.objects.select_for_update().get(id=user.id)
     try:
         passkey = UserPasskey.objects.select_for_update().get(id=passkey_id, user=user)
     except (UserPasskey.DoesNotExist, ValueError) as error:

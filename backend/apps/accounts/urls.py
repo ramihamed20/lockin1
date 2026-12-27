@@ -24,7 +24,9 @@ from .views import (
     DashboardView,
     EmailChangeConfirmView,
     EmailChangeRequestView,
+    GoogleLinkStartView,
     GoogleOneTapView,
+    GoogleUnlinkView,
     LoginView,
     LogoutAllView,
     LogoutView,
@@ -138,6 +140,16 @@ urlpatterns = [
         "account/connected-accounts/telegram",
         TelegramUnlinkView.as_view(),
         name="telegram-unlink",
+    ),
+    path(
+        "account/connected-accounts/google/link/start",
+        GoogleLinkStartView.as_view(),
+        name="google-link-start",
+    ),
+    path(
+        "account/connected-accounts/google",
+        GoogleUnlinkView.as_view(),
+        name="google-unlink",
     ),
     path("account/passkeys", PasskeyListView.as_view(), name="passkeys"),
     path(

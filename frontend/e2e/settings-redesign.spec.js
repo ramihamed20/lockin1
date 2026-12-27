@@ -19,6 +19,8 @@ async function server(page, locale) {
   await page.route("**/api/v1/auth/csrf", route => route.fulfill({ json: { csrf_token: "synthetic-csrf" } }));
   await page.route("**/api/v1/account/**", async route => {
     const req = route.request(); const path = new URL(req.url()).pathname;
+    if (path.endsWith("/connected-accounts")) return route.fulfill({ json: { email: {address: user.email, verified: true, has_password: true}, providers: {google: {configured: true, linked: true, email: user.email, can_unlink: true}, telegram: {configured: true, linked: false}}, passkeys: {count: 1} } });
+    if (path.endsWith("/passkeys")) return route.fulfill({json: {passkeys: [{id: "passkey-1", device_label: "iPhone Passkey"}]}});
     if (path.endsWith("/sessions")) return route.fulfill({ json: { sessions: sessions.filter(session => !state.revokes.includes(session.id)) } });
     if (path.includes("/sessions/") && req.method() === "DELETE") { state.revokes.push(path.split("/").at(-1)); return route.fulfill({ status: 204 }); }
     if (path.endsWith("/deletion/confirm")) { state.confirmations += 1; state.deletionStatus = "confirmed"; return route.fulfill({ json: { status: "confirmed", request: { policy_version: "test" } } }); }
@@ -54,7 +56,8 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       await expect(nav.locator("ul button")).toHaveCount(1);
       await nav.locator("ul button").click();
       await expect(page.locator("#settings-billing")).toBeVisible();
-      await expect(page.locator("#settings-billing-heading")).toBeFocused();
+      await expect(page.locator("#settings-payment-history-heading")).toBeFocused();
+      await expect(page).toHaveURL(/focus=payment-history/);
       if (config.width < 1100) {
         await page.locator(".settings-v2-back").click();
         await expect(nav.getByRole("searchbox")).toHaveValue("payment history");
@@ -92,24 +95,46 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `test-results/settings-preview/${config.name}-payments.png`, fullPage: true });
     });
-    test("notification channels are grouped and required security alerts stay enabled", async ({ page }) => {
+    test("student notification options are concise and server categories are hidden", async ({ page }) => {
       await server(page, config.locale);
+      let preferenceRequests = 0;
+      await page.route("**/api/v1/notifications/preferences", route => { preferenceRequests += 1; return route.fulfill({ json: [] }); });
       await page.goto("/#/settings?section=notifications");
       await waitForStartupReady(page);
-      const preferences = page.locator("#settings-notification-preferences");
-      await expect(preferences.locator(".settings-notification-category")).toHaveCount(0);
-      await preferences.locator(".settings-action-trigger").click();
-      await expect(page.locator(".settings-notification-category")).toHaveCount(2);
-      const switches = page.locator(".settings-notification-category").first().getByRole("switch");
-      await expect(switches.first()).toHaveAttribute("aria-checked", "true");
-      await switches.first().click();
-      await expect(switches.first()).toHaveAttribute("aria-checked", "false");
-      await expect(page.locator(".settings-notification-category").last().getByRole("switch")).toBeDisabled();
+      await expect(page.locator("#settings-notification-preferences")).toHaveCount(0);
       await expect(page.locator("#settings-reminder").getByRole("checkbox").first()).not.toBeChecked();
       await expect(page.locator(".study-alert-advanced")).not.toHaveAttribute("open", "");
       await expect(page.locator("#settings-device-push")).not.toContainText(/Send a test notification|إرسال إشعار تجريبي/);
+      expect(preferenceRequests).toBe(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `test-results/settings-preview/${config.name}-notifications.png`, fullPage: true });
+    });
+    test("security cards navigate directly to password, email and passkey management", async ({ page }) => {
+      await server(page, config.locale);
+      await page.goto("/#/settings?section=security");
+      await waitForStartupReady(page);
+      const connected = page.locator("#settings-connected-accounts");
+      await expect(connected.locator(".settings-provider-card")).toHaveCount(4);
+      const email = page.locator("#settings-email");
+      await connected.getByRole("button", { name: config.locale === "ar" ? "تغيير البريد الإلكتروني" : "Change email" }).click();
+      await expect(email.locator('input[type="email"]')).toBeVisible();
+      await expect(page).toHaveURL(/focus=email/);
+      await page.screenshot({ path: `test-results/settings-preview/${config.name}-security.png`, fullPage: true });
+      await connected.getByRole("button", { name: config.locale === "ar" ? "إدارة" : "Manage", exact: true }).click();
+      await expect(page.locator("#settings-passkeys-heading")).toBeVisible();
+      await expect(page).toHaveURL(/focus=passkeys/);
+      await expect(page.locator(".settings-square-action")).toHaveCount(2);
+    });
+    test("theme tiles replace app preview artwork and hide study character", async ({ page }) => {
+      await server(page, config.locale);
+      await page.goto("/#/settings?section=appearance");
+      await waitForStartupReady(page);
+      await expect(page.locator(".settings-theme-swatch")).toHaveCount(4);
+      await expect(page.locator("#settings-themes img")).toHaveCount(0);
+      await expect(page.locator("#settings-character")).toHaveCount(0);
+      await expect(page.locator("#settings-owned-themes")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: `test-results/settings-preview/${config.name}-appearance.png`, fullPage: true });
     });
     test("privacy exports data without opening deletion and security accepts an email change request", async ({ page }) => {
       const state = await server(page, config.locale);
