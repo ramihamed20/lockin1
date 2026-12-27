@@ -69,9 +69,12 @@ async function enrollDevice(page, context) {
     };
   });
   const panel = page.locator("#settings-device-push");
-  await expect(panel.getByRole("button", { name: "Enable notifications" })).toBeEnabled();
+  const toggle = panel.getByRole("switch", { name: "Device notifications", exact: true });
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).not.toBeChecked();
   expect(await page.evaluate(() => window.__pushAsks)).toBe(0);
-  await panel.getByRole("button", { name: "Enable notifications" }).click();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
   await expect(panel.getByText("Enabled on this device", { exact: true })).toBeVisible();
   expect(changes).toEqual(["POST"]);
   // The simplified settings no longer expose a synthetic test-push button.
@@ -103,7 +106,10 @@ test("device opt-in receives a push while outside Lock-in and disable blocks sta
   await page.goto("/#/settings?section=notifications");
   await expect(panel.getByText("Enabled on this device", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.__pushAsks)).toBe(0);
-  await panel.getByRole("button", { name: "Turn off", exact: true }).click();
+  const toggle = panel.getByRole("switch", { name: "Device notifications", exact: true });
+  await expect(toggle).toBeChecked();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
   await expect(panel.getByText("Off on this device", { exact: true })).toBeVisible();
   // Clear the fake OS surface; the next delivery must be suppressed by the worker.
   await worker.evaluate(() => { globalThis.__pushNotices = []; });
@@ -123,7 +129,9 @@ test("iPhone browser view explains installation and never asks for permission", 
   await page.goto("/#/settings?section=notifications");
   const panel = page.locator("#settings-device-push");
   await expect(panel).toContainText("Home Screen");
-  await expect(panel.getByRole("button", { name: "Enable notifications" })).toBeDisabled();
+  const toggle = panel.getByRole("switch", { name: "Device notifications", exact: true });
+  await expect(toggle).toBeDisabled();
+  await expect(toggle).not.toBeChecked();
   expect(await page.evaluate(() => window.__pushAsks)).toBe(0);
 });
 
