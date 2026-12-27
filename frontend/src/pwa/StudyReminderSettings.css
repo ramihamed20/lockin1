@@ -11,15 +11,10 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  cursor: pointer;
+  line-height: 1.55;
   min-block-size: 52px;
   font-weight: 600;
   border-block-end: 1px solid var(--settings-line);
 }
-.study-alert-toggle input {
-  flex: none;
-  inline-size: 22px;
-  block-size: 22px;
-  accent-color: var(--accent);
-}
+.study-alert-toggle .ui-switch { flex: none; min-block-size: 44px; }
 .study-alert-fields button { min-block-size: 46px; }
