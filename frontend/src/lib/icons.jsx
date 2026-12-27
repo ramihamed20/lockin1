@@ -1,3 +1,4 @@
+import { LockinIcon } from "./lockinIcons.jsx";
 import { memo } from "react";
 import {
   Activity,
@@ -99,6 +100,15 @@ import {
   Fingerprint,
   Mail
 } from "lucide-react";
+
+// Retain the compact control glyphs at small sizes.
+const concepts = new Map([
+  ["book-open", "study"], ["file-question", "questions"], ["help", "questions"],
+  ["calendar", "plan"], ["bookmark", "saved"], ["activity", "progress"],
+  ["home", "home"], ["user", "profile"], ["bell", "alerts"],
+  ["shopping-bag", "store"], ["coins", "wallet"], ["award", "achievement"],
+  ["lock", "locked"]
+]);
 
 const icons = {
   devices: Laptop,
@@ -216,6 +226,17 @@ const MIRRORED_IN_RTL = new Set(["chevron-left", "chevron-right", "arrow-left", 
 
 /** @type {import("react").NamedExoticComponent<IconProps>} */
 export const Icon = memo(function Icon({ name, size = 20, strokeWidth = 1.9, ...props }) {
+  const concept = concepts.get(name);
+  if (concept && Number(size) >= 20 && Number.isFinite(Number(strokeWidth)) && !props.absoluteStrokeWidth && !props.children) {
+    return (
+      <LockinIcon
+        name={concept}
+        size={Number(size)}
+        strokeWidth={Number(strokeWidth)}
+        {...props}
+      />
+    );
+  }
   const Component = icons[name] || CircleHelp;
   // The flip itself is a stylesheet rule, so it follows the direction of the
   // element the icon actually sits in rather than a locale read at render time.
