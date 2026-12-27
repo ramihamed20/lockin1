@@ -690,14 +690,19 @@ function App() {
     void loadOperationsSession();
   }
 
-  function updateThemeSettings(nextSettings) {
-    setThemeSettings(normalizeThemeSettings(nextSettings));
-    setUser((current) => current ? { ...current, themeSettings: normalizeThemeSettings(nextSettings) } : current);
-  }
+  const updateThemeSettings = useCallback((nextSettings) => {
+    const normalized = normalizeThemeSettings(nextSettings);
+    setThemeSettings(normalized);
+    setUser((current) => current ? { ...current, themeSettings: normalized } : current);
+  }, []);
 
-  function setManualTheme(nextTheme) {
-    updateThemeSettings({ ...themeSettings, theme: nextTheme, autoTheme: false });
-  }
+  const setManualTheme = useCallback((nextTheme) => {
+    setThemeSettings((current) => {
+      const normalized = normalizeThemeSettings({ ...current, theme: nextTheme, autoTheme: false });
+      setUser((userCurrent) => userCurrent ? { ...userCurrent, themeSettings: normalized } : userCurrent);
+      return normalized;
+    });
+  }, []);
 
   const handleLogout = useCallback(async () => {
     setSessionNotice("");

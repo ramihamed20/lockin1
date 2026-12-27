@@ -143,7 +143,7 @@ export function createNavigationCache({ now = Date.now } = {}) {
 // decisions remain in their existing server-authoritative paths.
 /** @type {Array<[RegExp, string[]]>} */
 const WRITE_DEPENDENCIES = [
-  [/^\/study-plan(?:\/|$)/, ["study-plan:"]],
+  [/^\/study-plan(?:\/|$)/, ["study-plan:", "studyPlanV3:"]],
   [/^\/bookmarks(?:\/|$)/, ["bookmarks:"]],
   [/^\/my-group\/?$/, ["my-group"]],
   [/^\/catalog\/(?:summaries|documents\/[^/]+\/summaries)(?:\/|$)/, ["summaries:"]],
@@ -152,7 +152,7 @@ const WRITE_DEPENDENCIES = [
   [/^\/progression\/rankings\/profile$/, ["ranking:"]],
   [/^\/notifications\/preferences$/, ["settings:notifications"]],
   [/^\/(?:payments|subscriptions|refunds|wallet)(?:\/|$)/, ["billing:", "catalog:subject:", "catalog:full"]],
-  [/^\/(?:review-bank|review-queue|weekly-recall|question-attempts|assessments|focus|progress)(?:\/|$)|\/(?:answer|retry)$/, ["review:", "progress:", "ranking:", "study-plan:"]]
+  [/^\/(?:review-bank|review-queue|weekly-recall|question-attempts|assessments|focus|progress)(?:\/|$)|\/(?:answer|retry)$/, ["review:", "progress:", "ranking:", "study-plan:", "studyPlanV3:"]]
 ];
 
 export function affectedNavigationReads(path) {

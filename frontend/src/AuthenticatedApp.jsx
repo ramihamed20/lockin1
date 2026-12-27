@@ -16,13 +16,15 @@ import { useI18n } from "./components/I18nProvider.jsx";
 import { NavigationDataProvider } from "./hooks/navigationData.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
-const NotificationInboxProvider = lazyWithRecovery(() => import("./components/notifications/NotificationInboxProvider.jsx").then((m) => ({ default: m.NotificationInboxProvider })));
+import { SubscriptionSessionProvider } from "./lib/SubscriptionSessionContext.jsx";
+import { NotificationInboxProvider } from "./components/notifications/NotificationInboxProvider.jsx";
+import { Shell } from "./components/layout/index.jsx";
+import { ProtectedRoute } from "./components/auth/ProtectedRoute.jsx";
+import { NotFoundPage, RouteLoadingBoundary } from "./components/ui/index.jsx";
+
 const MotionLab = MOTION_LAB ? lazyWithRecovery(() => import("./components/motion-lab/MotionLab.jsx")) : null;
 const StarmoLivingLab = MOTION_LAB ? lazyWithRecovery(() => import("./components/starmo-lab/StarmoLivingLab.jsx")) : null;
 const MotionShowcase = MOTION_SHOWCASE ? lazyWithRecovery(() => import("./components/motion/MotionShowcase.jsx")) : null;
-const SubscriptionSessionProvider = lazyWithRecovery(() => import("./lib/SubscriptionSessionContext.jsx").then((m) => ({ default: m.SubscriptionSessionProvider })));
-const Shell = lazyWithRecovery(() => import("./components/layout/index.jsx").then((m) => ({ default: m.Shell })));
-const ProtectedRoute = lazyWithRecovery(() => import("./components/auth/ProtectedRoute.jsx").then((m) => ({ default: m.ProtectedRoute })));
 const OfflineIndicator = lazyWithRecovery(() => import("./offline/OfflineIndicator.jsx"));
 const PolicyNotice = lazyWithRecovery(() => import("./components/PolicyNotice.jsx").then((m) => ({ default: m.PolicyNotice })));
 const WeeklyReadyToast = lazyWithRecovery(() => import("./components/biweekly/WeeklyReadyToast.jsx").then((m) => ({ default: m.WeeklyReadyToast })));
@@ -30,8 +32,6 @@ const WhatsNew = lazyWithRecovery(() => import("./components/WhatsNew.jsx").then
 const ReminderToast = lazyWithRecovery(() => import("./components/shared/ReminderToast.jsx").then((m) => ({ default: m.ReminderToast })));
 const StudyTrackingFeedbackToast = lazyWithRecovery(() => import("./components/shared/StudyTrackingFeedbackToast.jsx").then((m) => ({ default: m.StudyTrackingFeedbackToast })));
 const FeatureComingSoon = lazyWithRecovery(() => import("./components/FeatureComingSoon.jsx").then((m) => ({ default: m.FeatureComingSoon })));
-const RouteLoadingBoundary = lazyWithRecovery(() => import("./components/ui/index.jsx").then((m) => ({ default: m.RouteLoadingBoundary })));
-const NotFoundPage = lazyWithRecovery(() => import("./components/ui/index.jsx").then((m) => ({ default: m.NotFoundPage })));
 
 // --- Lazy-loaded authenticated pages ---
 const StudyPlanEntry = lazyWithRecovery(() => loadNavigationRoute("/study-plan"));

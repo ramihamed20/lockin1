@@ -1,12 +1,5 @@
 import "../styles/route-settings.css";
-import { CompanionCard } from "../components/profile/CompanionCard.jsx";
-import AppearanceThemesSection from "../components/settings/AppearanceThemesSection.jsx";
-import LearnFromOthersSettings from "../components/settings/LearnFromOthersSettings.jsx";
-import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
-import { ConnectedAccountsCard } from "../components/settings/ConnectedAccountsCard.jsx";
-import SettingsAction from "../components/settings/SettingsAction.jsx";
-import AccountDataExport from "../components/settings/AccountDataExport.jsx";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { accountsApi, isTrustedOAuthAuthorizationUrl } from "../api/accounts.js";
 import { ApiError, request } from "../api/client.js";
@@ -14,6 +7,7 @@ import { storeApi } from "../api/store.js";
 import { clearStoreThemeOverrides, writeAccountThemeCache } from "../lib/themes/storeThemeEngine.js";
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";
+import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
 import { useSubscriptionSession } from "../lib/SubscriptionSessionContext.jsx";
 import { appIconOptions, themeOptions } from "../lib/constants.js";
 import { assetPath, normalizeThemeSettings } from "../lib/utils.js";
@@ -23,24 +17,33 @@ import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../c
 import { normalizeAuthError } from "../lib/authValidation.js";
 import { hasProductRole } from "../lib/authz.js";
 import { useI18n } from "../components/I18nProvider.jsx";
-import PaymentHistory from "../components/settings/PaymentHistory.jsx";
+import SettingsAction from "../components/settings/SettingsAction.jsx";
 import { SETTINGS_SECTIONS, resolveSettingsSection, searchSettingsTargets } from "../lib/settingsNavigation.js";
-import { LinkDeviceCard } from "../components/account/LinkDeviceCard.jsx";
-import { PasskeyManager } from "../components/account/PasskeyManager.jsx";
-import { SessionList } from "../components/account/SessionList.jsx";
-import { SubscriptionStatus } from "../components/subscription/SubscriptionStatus.jsx";
 import { UserAvatar } from "../components/shared/UserAvatar.jsx";
 import { Page, ErrorPanel, RadioGroup, RadioOption, Switch } from "../components/ui/index.jsx";
-import OfflineSettings from "../offline/OfflineSettings.jsx";
-import StudyReminderSettings from "../pwa/StudyReminderSettings.jsx";
-import DevicePushSettings from "../pwa/DevicePushSettings.jsx";
-import AppUpdateSettings from "../pwa/AppUpdateSettings.jsx";
-import FeedbackSettings from "./Feedback.jsx";
-import AddedSubjectsSettings, { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
-import PublicKnowledgeSettings from "./PublicKnowledgeSettings.jsx";
+import { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
 import { BUILD_INFO } from "../pwa/buildInfo.js";
 import { UPDATE_STATUS } from "../pwa/updateManager.js";
 import { usePwaUpdates } from "../pwa/usePwaUpdates.js";
+
+const CompanionCard = lazyWithRecovery(() => import("../components/profile/CompanionCard.jsx").then((m) => ({ default: m.CompanionCard })));
+const AppearanceThemesSection = lazyWithRecovery(() => import("../components/settings/AppearanceThemesSection.jsx"));
+const LearnFromOthersSettings = lazyWithRecovery(() => import("../components/settings/LearnFromOthersSettings.jsx"));
+const EmailChangeSettings = lazyWithRecovery(() => import("../components/settings/EmailChangeSettings.jsx"));
+const ConnectedAccountsCard = lazyWithRecovery(() => import("../components/settings/ConnectedAccountsCard.jsx").then((m) => ({ default: m.ConnectedAccountsCard })));
+const AccountDataExport = lazyWithRecovery(() => import("../components/settings/AccountDataExport.jsx"));
+const PaymentHistory = lazyWithRecovery(() => import("../components/settings/PaymentHistory.jsx"));
+const LinkDeviceCard = lazyWithRecovery(() => import("../components/account/LinkDeviceCard.jsx").then((m) => ({ default: m.LinkDeviceCard })));
+const PasskeyManager = lazyWithRecovery(() => import("../components/account/PasskeyManager.jsx").then((m) => ({ default: m.PasskeyManager })));
+const SessionList = lazyWithRecovery(() => import("../components/account/SessionList.jsx").then((m) => ({ default: m.SessionList })));
+const SubscriptionStatus = lazyWithRecovery(() => import("../components/subscription/SubscriptionStatus.jsx").then((m) => ({ default: m.SubscriptionStatus })));
+const OfflineSettings = lazyWithRecovery(() => import("../offline/OfflineSettings.jsx"));
+const StudyReminderSettings = lazyWithRecovery(() => import("../pwa/StudyReminderSettings.jsx"));
+const DevicePushSettings = lazyWithRecovery(() => import("../pwa/DevicePushSettings.jsx"));
+const AppUpdateSettings = lazyWithRecovery(() => import("../pwa/AppUpdateSettings.jsx"));
+const FeedbackSettings = lazyWithRecovery(() => import("./Feedback.jsx"));
+const AddedSubjectsSettings = lazyWithRecovery(() => import("../components/learning/AddedSubjectsSettings.jsx"));
+const PublicKnowledgeSettings = lazyWithRecovery(() => import("./PublicKnowledgeSettings.jsx"));
 
 /**
  * Settings is organised the way a native settings app is: a short list of
@@ -276,6 +279,7 @@ export default function Settings({
             </div>
           </section>}
 
+          <Suspense fallback={null}>
           {activeSection === "companion" && <section className="settings-v2-section" id="settings-companion" aria-labelledby="settings-companion-heading">
             <SettingsCompanion key={user?.id} userId={user?.id} />
           </section>}
@@ -398,6 +402,7 @@ export default function Settings({
           {activeSection === "updates" && <AppUpdateSettings user={user} />}
 
           {["about", "support"].includes(activeSection) && <PublicKnowledgeSettings section={activeSection} />}
+          </Suspense>
 
           {saving && <p className="save-hint settings-v2-saving" role="status">{t("settings.saving")}</p>}
         </div>
