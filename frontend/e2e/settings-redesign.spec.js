@@ -103,7 +103,8 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       await waitForStartupReady(page);
       await expect(page.locator("#settings-notification-preferences")).toHaveCount(0);
       await expect(page.locator("#settings-reminder").getByRole("checkbox").first()).not.toBeChecked();
-      await expect(page.locator(".study-alert-advanced")).not.toHaveAttribute("open", "");
+      await expect(page.locator("#settings-reminder").getByRole("checkbox")).toHaveCount(2);
+      await expect(page.locator('#settings-reminder :is(details, select, input[type="time"], button[aria-pressed])')).toHaveCount(0);
       await expect(page.locator("#settings-device-push")).not.toContainText(/Send a test notification|إرسال إشعار تجريبي/);
       expect(preferenceRequests).toBe(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
