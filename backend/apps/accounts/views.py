@@ -1417,7 +1417,8 @@ class ConnectedAccountsView(APIView):
                         "linked_at": google_identity.created_at if google_identity else None,
                         "last_used_at": google_identity.last_used_at if google_identity else None,
                         "email": google_identity.provider_email if google_identity else "",
-                        "can_unlink": google_identity is not None and usable_methods > 1,
+                        "can_unlink": google_identity is not None
+                        and usable_methods > int(providers_status.get("google", False)),
                     },
                     "telegram": {
                         "configured": providers_status.get("telegram", False),
@@ -1439,7 +1440,8 @@ class ConnectedAccountsView(APIView):
                             else ""
                         ),
                         "phone_source": user.phone_source,
-                        "can_unlink": telegram_identity is not None and usable_methods > 1,
+                        "can_unlink": telegram_identity is not None
+                        and usable_methods > int(providers_status.get("telegram", False)),
                     },
                 },
                 "recent_auth": {

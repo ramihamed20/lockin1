@@ -1,20 +1,26 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from time import time
 from typing import Any
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from django.db import close_old_connections
 from rest_framework.test import APIClient
 
 from apps.accounts.middleware import SESSION_STARTED_AT
-from apps.accounts.models import OAuthFlow, SocialIdentity, User
+from apps.accounts.models import OAuthFlow, SocialIdentity, User, UserPasskey
 from apps.accounts.oauth import (
+    LastAuthMethodError,
     OAuthAccountLinkError,
     OAuthIdentityAlreadyLinked,
     ProviderProfile,
     link_social_identity,
     resolve_social_user,
+    unlink_social_identity,
 )
+from apps.accounts.passkeys import PasskeyError, remove_passkey
 from apps.accounts.tests.helpers import PASSWORD, create_user, csrf_client
 from apps.accounts.tests.test_oauth import configure_google
 
@@ -170,3 +176,79 @@ def test_passwordless_email_requires_recent_auth_and_confirms_new_mailbox() -> N
     assert accepted.json()["status"] == "confirmation_required"
     user.refresh_from_db()
     assert user.email != body["new_email"]
+
+
+def test_disabled_provider_does_not_count_as_another_sign_in_method(settings: Any) -> None:
+    configure_google(settings)
+    settings.TELEGRAM_LOGIN_ENABLED = False
+    user = create_user(email="disabled-provider@gmail.com")
+    link_social_identity(user=user, profile=google_profile(user.email))
+    SocialIdentity.objects.create(user=user, provider="telegram", subject="disabled-telegram")
+    client, csrf = login(user)
+    make_passwordless(client, user)
+    details = client.get("/api/v1/account/connected-accounts").json()
+    assert details["usable_auth_method_count"] == 1
+    assert not details["providers"]["google"]["can_unlink"]
+    assert details["providers"]["telegram"]["can_unlink"]
+    response = unlink(client, csrf)
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "last_auth_method"
+    assert SocialIdentity.objects.filter(user=user, provider="google").exists()
+
+
+def test_disabled_provider_cannot_replace_last_passkey(settings: Any) -> None:
+    settings.TELEGRAM_LOGIN_ENABLED = False
+    user = create_user(email="passkey-disabled-provider@example.test")
+    SocialIdentity.objects.create(user=user, provider="telegram", subject="disabled-tg-passkey")
+    passkey = UserPasskey.objects.create(
+        user=user,
+        webauthn_user_handle="dXNlcmhhbmRsZQ",
+        credential_id="Y3JlZGVudGlhbGlk",
+        public_key="cHVibGlja2V5",
+        device_label="Test passkey",
+    )
+    client, csrf = login(user)
+    make_passwordless(client, user)
+    response = client.delete(f"/api/v1/account/passkeys/{passkey.id}", HTTP_X_CSRFTOKEN=csrf)
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "passkey_last_method"
+    assert UserPasskey.objects.filter(id=passkey.id).exists()
+
+
+@pytest.mark.postgres
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
+def test_concurrent_google_unlink_and_passkey_removal_keep_one_method(settings: Any) -> None:
+    configure_google(settings)
+    user = create_user(email="concurrent-remove@gmail.com")
+    link_social_identity(user=user, profile=google_profile(user.email))
+    passkey = UserPasskey.objects.create(
+        user=user,
+        webauthn_user_handle="dXNlcmhhbmRsZQ",
+        credential_id="Y3JlZGVudGlhbGlk",
+        public_key="cHVibGlja2V5",
+    )
+    user.set_unusable_password()
+    user.save(update_fields=("password",))
+    barrier = Barrier(2)
+
+    def attempt(method: str) -> str:
+        close_old_connections()
+        try:
+            barrier.wait(timeout=10)
+            if method == "google":
+                unlink_social_identity(user=user, provider="google")
+            else:
+                remove_passkey(user=user, passkey_id=str(passkey.id))
+            return "removed"
+        except (LastAuthMethodError, PasskeyError):
+            return "blocked"
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(attempt, ["google", "passkey"]))
+    assert sorted(results) == ["blocked", "removed"]
+    assert (
+        SocialIdentity.objects.filter(user=user, provider="google").count()
+        + UserPasskey.objects.filter(user=user).count()
+    ) == 1

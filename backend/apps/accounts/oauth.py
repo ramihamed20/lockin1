@@ -340,11 +340,22 @@ def require_recent_authentication(
     )
 
 
-def count_usable_auth_methods(user: User) -> int:
+def count_usable_auth_methods(
+    user: User, *, excluding_provider: str = "", excluding_passkey_id: str = ""
+) -> int:
     password_count = 1 if user.has_usable_password() else 0
-    passkey_count = UserPasskey.objects.filter(user=user).count()
-    social_count = SocialIdentity.objects.filter(user=user).count()
-    return password_count + passkey_count + social_count
+    passkeys = UserPasskey.objects.filter(user=user)
+    if excluding_passkey_id:
+        passkeys = passkeys.exclude(id=excluding_passkey_id)
+    configured_providers = [
+        provider
+        for provider, configured in oauth_provider_status().items()
+        if configured and provider != excluding_provider
+    ]
+    social_count = SocialIdentity.objects.filter(
+        user=user, provider__in=configured_providers
+    ).count()
+    return password_count + passkeys.count() + social_count
 
 
 @transaction.atomic
@@ -1081,7 +1092,7 @@ def unlink_social_identity(*, user: User, provider: str) -> None:
     )
     if identity is None:
         raise OAuthAccountLinkError("This provider is not linked to your account.")
-    if count_usable_auth_methods(locked_user) <= 1:
+    if count_usable_auth_methods(locked_user, excluding_provider=provider) == 0:
         raise LastAuthMethodError(
             "Add a password, passkey, or another sign-in method before unlinking this account."
         )
