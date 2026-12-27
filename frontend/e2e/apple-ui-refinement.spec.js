@@ -53,10 +53,10 @@ for (const config of [
       await mock(page, config.locale, config.theme);
       await page.goto("/#/settings?section=notifications");
       await waitForStartupReady(page);
-      await expect(page.locator("#settings-reminder").getByRole("checkbox").first()).toBeVisible({ timeout: 20000 });
+      await expect(page.locator("#settings-reminder").getByRole("switch").first()).toBeVisible({ timeout: 20000 });
       await expect(page.locator(".settings-notification-preview, .settings-detail-description")).toHaveCount(0);
       expect(Number.parseFloat(await page.locator("#settings-notifications-heading").evaluate(node => getComputedStyle(node).fontSize))).toBeLessThanOrEqual(22);
-      const reminder = page.locator("#settings-reminder").getByRole("checkbox").first();
+      const reminder = page.locator("#settings-reminder").getByRole("switch").first();
       await expect(reminder).not.toBeChecked();
       await reminder.focus(); await page.keyboard.press("Space");
       await expect(reminder).toBeChecked();
