@@ -564,6 +564,27 @@
   color: var(--auth-ink);
 }
 
+.auth-v2-telegram-badge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--auth-border);
+  background: var(--auth-control-hover);
+  font-size: 13px;
+  color: var(--auth-muted);
+}
+.auth-v2-telegram-badge strong {
+  color: var(--auth-ink);
+  font-weight: 600;
+}
+.auth-v2-telegram-badge small {
+  margin-inline-start: auto;
+  color: var(--auth-quiet);
+}
+
 /* --- Switch & Utility Actions ---------------------------------------------- */
 .auth-v2-text-action,
 .auth-v2-switch button:not(.auth-v2-secondary) {

@@ -166,6 +166,9 @@ x-backend-common: &backend-common
     APPLE_OAUTH_TEAM_ID: ${APPLE_OAUTH_TEAM_ID:-}
     APPLE_OAUTH_KEY_ID: ${APPLE_OAUTH_KEY_ID:-}
     APPLE_OAUTH_REDIRECT_URI: ${APPLE_OAUTH_REDIRECT_URI:-}
+    TELEGRAM_LOGIN_ENABLED: ${TELEGRAM_LOGIN_ENABLED:-false}
+    TELEGRAM_CLIENT_ID: ${TELEGRAM_CLIENT_ID:-}
+    TELEGRAM_REDIRECT_URI: ${TELEGRAM_REDIRECT_URI:-}
     # OAuth credentials are secrets and are mounted as files, like every other
     # one here. `secret_env` reads NAME_FILE when it is set, and refuses to read
     # both NAME and NAME_FILE, so a deployment cannot half-migrate by accident.
@@ -178,6 +181,7 @@ x-backend-common: &backend-common
     # secret file. Set the *_FILE path variables to enable a provider.
     GOOGLE_OAUTH_CLIENT_SECRET_FILE: ${GOOGLE_OAUTH_CLIENT_SECRET_FILE:+/run/secrets/google_oauth_client_secret}
     APPLE_OAUTH_PRIVATE_KEY_FILE: ${APPLE_OAUTH_PRIVATE_KEY_FILE:+/run/secrets/apple_oauth_private_key}
+    TELEGRAM_CLIENT_SECRET_FILE: ${TELEGRAM_CLIENT_SECRET_FILE:+/run/secrets/telegram_client_secret}
     OAUTH_FLOW_TTL_SECONDS: ${OAUTH_FLOW_TTL_SECONDS:-600}
     OAUTH_HTTP_TIMEOUT_SECONDS: ${OAUTH_HTTP_TIMEOUT_SECONDS:-10}
     OBSERVABILITY_STATSD_HOST: ${OBSERVABILITY_STATSD_HOST:?Set OBSERVABILITY_STATSD_HOST}
@@ -195,6 +199,7 @@ x-backend-common: &backend-common
     - storage_secret_access_key
     - google_oauth_client_secret
     - apple_oauth_private_key
+    - telegram_client_secret
   networks:
     - application
     - data
@@ -288,6 +293,7 @@ services:
       - storage_secret_access_key
       - google_oauth_client_secret
       - apple_oauth_private_key
+      - telegram_client_secret
       - postgres_owner_password
     depends_on:
       db:
@@ -314,6 +320,7 @@ services:
       - storage_secret_access_key
       - google_oauth_client_secret
       - apple_oauth_private_key
+      - telegram_client_secret
       - postgres_runtime_password
     depends_on:
       release:
@@ -376,6 +383,7 @@ services:
       - storage_secret_access_key
       - google_oauth_client_secret
       - apple_oauth_private_key
+      - telegram_client_secret
       - postgres_runtime_password
     depends_on:
       preflight:
@@ -429,6 +437,7 @@ services:
       - storage_secret_access_key
       - google_oauth_client_secret
       - apple_oauth_private_key
+      - telegram_client_secret
       - postgres_runtime_password
     depends_on:
       preflight:
@@ -461,6 +470,7 @@ services:
       - storage_secret_access_key
       - google_oauth_client_secret
       - apple_oauth_private_key
+      - telegram_client_secret
       - postgres_runtime_password
     depends_on:
       preflight:
@@ -543,6 +553,8 @@ secrets:
     file: ${GOOGLE_OAUTH_CLIENT_SECRET_FILE:-/dev/null}
   apple_oauth_private_key:
     file: ${APPLE_OAUTH_PRIVATE_KEY_FILE:-/dev/null}
+  telegram_client_secret:
+    file: ${TELEGRAM_CLIENT_SECRET_FILE:-/dev/null}
   postgres_owner_password:
     file: ${POSTGRES_OWNER_PASSWORD_FILE:?Set POSTGRES_OWNER_PASSWORD_FILE}
   postgres_runtime_password:

@@ -57,6 +57,10 @@ services:
       APPLE_OAUTH_KEY_ID: ${APPLE_OAUTH_KEY_ID:-}
       APPLE_OAUTH_PRIVATE_KEY: ${APPLE_OAUTH_PRIVATE_KEY:-}
       APPLE_OAUTH_REDIRECT_URI: ${APPLE_OAUTH_REDIRECT_URI:-}
+      TELEGRAM_LOGIN_ENABLED: ${TELEGRAM_LOGIN_ENABLED:-false}
+      TELEGRAM_CLIENT_ID: ${TELEGRAM_CLIENT_ID:-}
+      TELEGRAM_CLIENT_SECRET: ${TELEGRAM_CLIENT_SECRET:-}
+      TELEGRAM_REDIRECT_URI: ${TELEGRAM_REDIRECT_URI:-}
       # Optional locally: point at MinIO or a scratch bucket to rehearse the
       # object-storage path that every deployed environment uses.
       STORAGE_BACKEND: ${STORAGE_BACKEND:-filesystem}

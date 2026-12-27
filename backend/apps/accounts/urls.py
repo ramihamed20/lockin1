@@ -18,6 +18,7 @@ from .views import (
     AdminUserListView,
     AdminUserRolesView,
     CohortListView,
+    ConnectedAccountsView,
     CsrfTokenView,
     CurrentSessionView,
     DashboardView,
@@ -46,10 +47,15 @@ from .views import (
     ResendVerificationView,
     SessionDetailView,
     SessionListView,
+    TelegramCompleteSignupView,
+    TelegramLinkStartView,
+    TelegramPendingSignupView,
+    TelegramUnlinkView,
     VerifyEmailView,
     WelcomeCompleteView,
     apple_oauth_callback,
     google_oauth_callback,
+    telegram_oauth_callback,
 )
 
 app_name = "accounts"
@@ -70,6 +76,17 @@ urlpatterns = [
     path("auth/oauth/<str:provider>/start", OAuthStartView.as_view(), name="oauth-start"),
     path("auth/oauth/google/callback", google_oauth_callback, name="oauth-google-callback"),
     path("auth/oauth/apple/callback", apple_oauth_callback, name="oauth-apple-callback"),
+    path("auth/telegram/callback", telegram_oauth_callback, name="oauth-telegram-callback"),
+    path(
+        "auth/oauth/telegram/pending",
+        TelegramPendingSignupView.as_view(),
+        name="oauth-telegram-pending",
+    ),
+    path(
+        "auth/oauth/telegram/complete-signup",
+        TelegramCompleteSignupView.as_view(),
+        name="oauth-telegram-complete-signup",
+    ),
     path(
         "auth/passkeys/login/options",
         PasskeyLoginOptionsView.as_view(),
@@ -107,6 +124,21 @@ urlpatterns = [
     path("auth/logout", LogoutView.as_view(), name="logout"),
     path("auth/logout-all", LogoutAllView.as_view(), name="logout-all"),
     path("auth/session", CurrentSessionView.as_view(), name="session"),
+    path(
+        "account/connected-accounts",
+        ConnectedAccountsView.as_view(),
+        name="connected-accounts",
+    ),
+    path(
+        "account/connected-accounts/telegram/link/start",
+        TelegramLinkStartView.as_view(),
+        name="telegram-link-start",
+    ),
+    path(
+        "account/connected-accounts/telegram",
+        TelegramUnlinkView.as_view(),
+        name="telegram-unlink",
+    ),
     path("account/passkeys", PasskeyListView.as_view(), name="passkeys"),
     path(
         "account/passkeys/register/options",

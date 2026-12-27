@@ -224,6 +224,24 @@ _validate_optional_oauth_provider(
     redirect_uri=APPLE_OAUTH_REDIRECT_URI,  # noqa: F405
     expected_path="/api/v1/auth/oauth/apple/callback",
 )
+if TELEGRAM_LOGIN_ENABLED or any(  # noqa: F405
+    (TELEGRAM_CLIENT_ID, TELEGRAM_CLIENT_SECRET, TELEGRAM_REDIRECT_URI)  # noqa: F405
+):
+    _validate_optional_oauth_provider(
+        provider="Telegram",
+        values={
+            "client ID": TELEGRAM_CLIENT_ID,  # noqa: F405
+            "client secret": TELEGRAM_CLIENT_SECRET,  # noqa: F405
+        },
+        redirect_uri=TELEGRAM_REDIRECT_URI,  # noqa: F405
+        expected_path="/api/v1/auth/telegram/callback",
+    )
+    if TELEGRAM_LOGIN_ENABLED and not all(  # noqa: F405
+        (TELEGRAM_CLIENT_ID, TELEGRAM_CLIENT_SECRET, TELEGRAM_REDIRECT_URI)  # noqa: F405
+    ):
+        raise ImproperlyConfigured(
+            "Telegram OAuth is enabled without complete client ID, client secret, and redirect URI."
+        )
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
 if not CSRF_TRUSTED_ORIGINS or any(
     urlparse(origin).scheme != "https"

@@ -70,6 +70,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     welcome_completed_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
     email_verified_at = models.DateTimeField(null=True, blank=True)
+    phone_number = models.CharField(max_length=24, blank=True)
+    phone_verified_at = models.DateTimeField(null=True, blank=True)
+    phone_source = models.CharField(max_length=32, blank=True)
     policy_accepted_at = models.DateTimeField(null=True, blank=True)
     policy_version = models.CharField(max_length=64, blank=True)
     avatar_default = models.CharField(max_length=32, choices=AvatarDefault.choices, blank=True)
@@ -242,7 +245,13 @@ class AccountSecurityEvent(models.Model):
         PASSWORD_RESET = "password_reset", "Password reset"
         LOGIN_SUCCEEDED = "login_succeeded", "Login succeeded"
         SOCIAL_IDENTITY_LINKED = "social_identity_linked", "Social identity linked"
+        SOCIAL_IDENTITY_UNLINKED = "social_identity_unlinked", "Social identity unlinked"
+        SOCIAL_IDENTITY_LINK_REJECTED = (
+            "social_identity_link_rejected",
+            "Social identity link rejected",
+        )
         SOCIAL_LOGIN_SUCCEEDED = "social_login_succeeded", "Social login succeeded"
+        PHONE_NUMBER_UPDATED = "phone_number_updated", "Phone number updated"
         LOGOUT = "logout", "Logout"
         ROLE_CHANGED = "role_changed", "Role changed"
         STATUS_CHANGED = "status_changed", "Status changed"
@@ -265,7 +274,7 @@ class AccountSecurityEvent(models.Model):
         blank=True,
         related_name="account_security_actions",
     )
-    event_type = models.CharField(max_length=24, choices=EventType.choices)
+    event_type = models.CharField(max_length=40, choices=EventType.choices)
     metadata = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
@@ -280,14 +289,24 @@ class SocialIdentity(models.Model):
     class Provider(models.TextChoices):
         GOOGLE = "google", "Google"
         APPLE = "apple", "Apple"
+        TELEGRAM = "telegram", "Telegram"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="social_identities")
     provider = models.CharField(max_length=16, choices=Provider.choices)
+    issuer = models.CharField(max_length=255, blank=True)
     subject = models.CharField(max_length=255)
+    provider_user_id = models.CharField(max_length=128, blank=True)
     provider_email = models.EmailField(max_length=254, blank=True)
+    provider_username = models.CharField(max_length=150, blank=True)
+    provider_display_name = models.CharField(max_length=150, blank=True)
     email_verified = models.BooleanField(default=False)
     is_private_relay = models.BooleanField(default=False)
+    # Future opt-in Telegram Bot API notification extension points.
+    # Messaging permission is never requested during default login and remains
+    # disabled until a separate explicit user opt-in flow is introduced.
+    bot_messaging_enabled = models.BooleanField(default=False)
+    notification_preferences = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     last_used_at = models.DateTimeField(default=timezone.now)
 
@@ -312,13 +331,23 @@ class OAuthFlow(models.Model):
     class Intent(models.TextChoices):
         LOGIN = "login", "Login"
         REGISTER = "register", "Register"
+        LINK = "link", "Link"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     provider = models.CharField(max_length=16, choices=SocialIdentity.Provider.choices)
     intent = models.CharField(max_length=16, choices=Intent.choices)
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="oauth_flows",
+    )
     state_digest = models.CharField(max_length=64, editable=False)
     nonce_digest = models.CharField(max_length=64, editable=False)
     browser_binding_digest = models.CharField(max_length=64, editable=False)
+    code_verifier = models.CharField(max_length=128, blank=True, editable=False)
+    request_phone = models.BooleanField(default=False)
     preferred_language = models.CharField(
         max_length=2,
         choices=User.Language.choices,
@@ -345,6 +374,68 @@ class OAuthFlow(models.Model):
     @property
     def is_usable(self) -> bool:
         return self.used_at is None and self.expires_at > timezone.now()
+
+
+class OAuthPendingSignup(models.Model):
+    """Short-lived, single-use, browser-bound verified external identity awaiting signup."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    provider = models.CharField(max_length=16, choices=SocialIdentity.Provider.choices)
+    issuer = models.CharField(max_length=255)
+    subject = models.CharField(max_length=255)
+    provider_user_id = models.CharField(max_length=128, blank=True)
+    provider_username = models.CharField(max_length=150, blank=True)
+    provider_display_name = models.CharField(max_length=150, blank=True)
+    phone_number = models.CharField(max_length=24, blank=True)
+    phone_verified = models.BooleanField(default=False)
+    browser_binding_digest = models.CharField(max_length=64, editable=False)
+    preferred_language = models.CharField(
+        max_length=2,
+        choices=User.Language.choices,
+        default=User.Language.ENGLISH,
+    )
+    remember_me = models.BooleanField(default=True)
+    policy_accepted = models.BooleanField(default=False)
+    policy_version = models.CharField(max_length=64, blank=True)
+    expires_at = models.DateTimeField(db_index=True)
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=("provider", "expires_at", "used_at"),
+                name="accounts_oauth_pending_idx",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Pending {self.provider} signup {self.id}"
+
+    @property
+    def is_usable(self) -> bool:
+        return self.used_at is None and self.expires_at > timezone.now()
+
+
+class OAuthUsedToken(models.Model):
+    """Tracks consumed OIDC ID tokens by salted digest to prevent token replay."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    provider = models.CharField(max_length=16, choices=SocialIdentity.Provider.choices)
+    token_digest = models.CharField(max_length=64, unique=True, editable=False)
+    expires_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=("provider", "expires_at"),
+                name="accounts_oauth_used_tok_idx",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Used {self.provider} token {self.id}"
 
 
 class AccountDeletionRequest(models.Model):

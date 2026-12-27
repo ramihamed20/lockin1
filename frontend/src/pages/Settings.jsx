@@ -3,6 +3,7 @@ import { CompanionCard } from "../components/profile/CompanionCard.jsx";
 import AppearanceThemesSection from "../components/settings/AppearanceThemesSection.jsx";
 import LearnFromOthersSettings from "../components/settings/LearnFromOthersSettings.jsx";
 import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
+import { ConnectedAccountsCard } from "../components/settings/ConnectedAccountsCard.jsx";
 import SettingsAction from "../components/settings/SettingsAction.jsx";
 import AccountDataExport from "../components/settings/AccountDataExport.jsx";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -268,6 +269,12 @@ export default function Settings({
           </section>}
 
           {activeSection === "security" && <section className="settings-v2-section" id="settings-security" aria-labelledby="settings-security-heading">
+            <ConnectedAccountsCard
+              key={user?.id}
+              telegramLinkOutcome={searchParameters.get("telegram_link") || ""}
+              telegramLinkError={searchParameters.get("telegram_link_error") || ""}
+              onOpenDevices={() => openSection("devices")}
+            />
             <PasswordCard key={user?.id} id="settings-password" headingId="settings-password-heading" initialOpen={focusedAction === "password"} />
             <EmailChangeSettings key={user?.id} email={user?.email} initialOpen={focusedAction === "email"} />
           </section>}

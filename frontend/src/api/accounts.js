@@ -9,7 +9,8 @@ import { normalizeCohort, normalizeSessionResponse, normalizeUser } from "./cont
 
 const OAUTH_AUTHORIZATION_ORIGINS = Object.freeze({
   google: "https://accounts.google.com",
-  apple: "https://appleid.apple.com"
+  apple: "https://appleid.apple.com",
+  telegram: "https://oauth.telegram.org"
 });
 
 export function isTrustedOAuthAuthorizationUrl(provider, value) {
@@ -125,23 +126,28 @@ export const accountsApi = {
     return {
       google: providers.google === true,
       apple: false,
+      telegram: providers.telegram === true,
       googleClientId: typeof source.google_client_id === "string" ? source.google_client_id : "",
       passkeys: source.passkeys !== false
     };
   },
 
-  async startOAuth(provider, { intent, preferredLanguage, remember, acceptPolicies }) {
+  async startOAuth(provider, { intent, preferredLanguage, remember, acceptPolicies, requestPhone = false }) {
     if (!(provider in OAUTH_AUTHORIZATION_ORIGINS)) {
       throw new ApiError(400, null, "This sign-in provider is not supported.", "unsupported_provider");
     }
+    const body = {
+      intent,
+      preferred_language: preferredLanguage,
+      remember_me: Boolean(remember),
+      accept_policies: Boolean(acceptPolicies)
+    };
+    if (provider === "telegram" && requestPhone) {
+      body.request_phone = true;
+    }
     const payload = await request(`/auth/oauth/${provider}/start`, {
       method: "POST",
-      body: {
-        intent,
-        preferred_language: preferredLanguage,
-        remember_me: Boolean(remember),
-        accept_policies: Boolean(acceptPolicies)
-      }
+      body
     });
     const authorizationUrl = payload && typeof payload === "object"
       ? /** @type {{authorization_url?: unknown}} */ (payload).authorization_url
@@ -150,6 +156,55 @@ export const accountsApi = {
       throw new ApiError(500, payload, "The sign-in redirect was invalid.", "invalid_oauth_redirect");
     }
     return authorizationUrl;
+  },
+
+  async getTelegramPendingSignup() {
+    return request("/auth/oauth/telegram/pending");
+  },
+
+  async completeTelegramSignup({ email, fullName, username, cohortId, preferredLanguage, acceptPolicies }) {
+    return request("/auth/oauth/telegram/complete-signup", {
+      method: "POST",
+      body: {
+        email,
+        full_name: fullName,
+        username,
+        cohort_id: cohortId,
+        preferred_language: preferredLanguage,
+        accept_policies: Boolean(acceptPolicies)
+      }
+    });
+  },
+
+  async getConnectedAccounts() {
+    return request("/account/connected-accounts");
+  },
+
+  async startTelegramLink({ preferredLanguage = "en", requestPhone = false, currentPassword = "" } = {}) {
+    const body = {
+      preferred_language: preferredLanguage,
+      request_phone: Boolean(requestPhone)
+    };
+    if (currentPassword) body.current_password = currentPassword;
+    const payload = await request("/account/connected-accounts/telegram/link/start", {
+      method: "POST",
+      body
+    });
+    const authorizationUrl = payload && typeof payload === "object"
+      ? /** @type {{authorization_url?: unknown}} */ (payload).authorization_url
+      : null;
+    if (typeof authorizationUrl !== "string" || !isTrustedOAuthAuthorizationUrl("telegram", authorizationUrl)) {
+      throw new ApiError(500, payload, "The sign-in redirect was invalid.", "invalid_oauth_redirect");
+    }
+    return authorizationUrl;
+  },
+
+  async unlinkTelegram({ currentPassword = "" } = {}) {
+    const body = currentPassword ? { current_password: currentPassword } : {};
+    return request("/account/connected-accounts/telegram", {
+      method: "DELETE",
+      body
+    });
   },
 
   async verifyEmailCode({ email, code }) {
