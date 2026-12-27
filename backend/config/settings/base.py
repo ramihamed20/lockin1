@@ -137,6 +137,7 @@ DATABASES = {
 }
 
 AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["apps.accounts.authentication.LockinModelBackend"]
 
 ACCOUNT_POLICY_VERSION = env("ACCOUNT_POLICY_VERSION", "2026.10")
 if ACCOUNT_POLICY_VERSION == "2026.12":

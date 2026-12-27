@@ -71,7 +71,20 @@ class NotificationSummaryView(APIView):
         responses={200: NotificationSummaryResponseSerializer},
     )
     def get(self, request: Request) -> Response:
-        return Response(notification_summary(user=_user(request)))
+        user = _user(request)
+        summary = notification_summary(user=user)
+        etag = f'W/"notif-{user.id}-{summary["revision"]}-{summary["unread_count"]}"'
+        if etag in request.headers.get("If-None-Match", ""):
+            not_modified = Response(status=status.HTTP_304_NOT_MODIFIED)
+            not_modified["ETag"] = etag
+            not_modified["Cache-Control"] = "private, no-cache"
+            not_modified["Vary"] = "Cookie"
+            return not_modified
+        response = Response(summary)
+        response["ETag"] = etag
+        response["Cache-Control"] = "private, no-cache"
+        response["Vary"] = "Cookie"
+        return response
 
 
 class NotificationReadView(APIView):

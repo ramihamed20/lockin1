@@ -248,9 +248,13 @@ class Command(BaseCommand):
 
         from django.db import close_old_connections
 
+        next_check_at: dict[str, float] = {}
+        max_local_skip_seconds = 300.0
+
         while not stopped.is_set():
             if not run_once:
                 close_old_connections()
+            tick_now = monotonic()
             for job in JOBS:
                 if stopped.is_set():
                     break
@@ -261,6 +265,8 @@ class Command(BaseCommand):
                 if job.code == "libyana_verified_settlement" and not getattr(
                     settings, "WALLET_PRODUCTION_LIBYANA_FUNDING_ENABLED", False
                 ):
+                    continue
+                if not run_once and tick_now < next_check_at.get(job.code, 0.0):
                     continue
                 interval = int(
                     getattr(settings, job.interval_setting, job.default_interval_seconds)
@@ -277,8 +283,18 @@ class Command(BaseCommand):
                     minimum_interval_seconds=job.min_interval_seconds,
                 )
                 if claim is None:
+                    if not run_once:
+                        next_check_at[job.code] = monotonic() + min(
+                            float(max(interval, job.min_interval_seconds)),
+                            max_local_skip_seconds,
+                        )
                     continue
                 started = monotonic()
+                if not run_once:
+                    next_check_at[job.code] = started + min(
+                        float(max(interval, job.min_interval_seconds)),
+                        max_local_skip_seconds,
+                    )
                 attributes = {"job": job.code}
                 try:
                     call_command(job.command, **job.options())

@@ -70,6 +70,44 @@ def _published_sheets_for_subject(subject: CatalogSubject) -> list[LearningObjec
     )
 
 
+def _published_sheets_by_subject(
+    subjects: list[CatalogSubject],
+) -> dict[UUID, list[LearningObject]]:
+    """Fetch published PDF sheets for all given subjects in one DB query."""
+    path_to_subject_ids: dict[str, list[UUID]] = {}
+    for subject in subjects:
+        if subject.source_node_id and subject.source_node is not None:
+            path_to_subject_ids.setdefault(subject.source_node.path, []).append(subject.id)
+    result: dict[UUID, list[LearningObject]] = {subject.id: [] for subject in subjects}
+    if not path_to_subject_ids:
+        return result
+    path_filter = Q()
+    for path in path_to_subject_ids:
+        path_filter |= Q(published_version__academic_node__path=path) | Q(
+            published_version__academic_node__path__startswith=f"{path}/"
+        )
+    all_sheets = list(
+        LearningObject.objects.filter(
+            archived_at__isnull=True,
+            published_version__isnull=False,
+            published_version__content_type=LearningObjectVersion.ContentType.PDF,
+        )
+        .filter(path_filter)
+        .select_related("published_version", "published_version__academic_node")
+        .order_by("position", "published_version__title", "id")
+    )
+    for sheet in all_sheets:
+        pv = sheet.published_version
+        if pv is None or pv.academic_node is None:
+            continue
+        node_path = pv.academic_node.path
+        for prefix, s_ids in path_to_subject_ids.items():
+            if node_path == prefix or node_path.startswith(f"{prefix}/"):
+                for sid in s_ids:
+                    result[sid].append(sheet)
+    return result
+
+
 def _policy_snapshot(policy: SubjectFreeAccessPolicy | None) -> dict[str, Any]:
     if policy is None:
         return {
@@ -192,12 +230,10 @@ class AdminFreeAccessSubjectsView(APIView):
         past_map = resolve_free_past_exam_targets_for_subjects(subjects)
 
         # Precompute sheet lists and question counts in bulk.
-        sheets_by_subject: dict[UUID, list[LearningObject]] = {}
-        all_sheet_ids: list[UUID] = []
-        for subject in subjects:
-            s_sheets = _published_sheets_for_subject(subject)
-            sheets_by_subject[subject.id] = s_sheets
-            all_sheet_ids.extend(lo.id for lo in s_sheets)
+        sheets_by_subject = _published_sheets_by_subject(subjects)
+        all_sheet_ids: list[UUID] = [
+            lo.id for s_sheets in sheets_by_subject.values() for lo in s_sheets
+        ]
 
         q_counts: dict[UUID, int] = {}
         exam_counts: dict[UUID, int] = {}

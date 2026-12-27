@@ -664,6 +664,7 @@ def get_authorized_personal_bundle(
     if bundle is None:
         raise LookupError("PersonalBundle not found.")
 
+    bundle_items = list(bundle.items.all())
     has_premium, _ = _entitlements_for_user(user)
     any_quarantined = False
     any_deleted = False
@@ -671,28 +672,172 @@ def get_authorized_personal_bundle(
     locked_count = 0
     serialized_items: list[dict[str, Any]] = []
 
-    for item in bundle.items.all():
-        qflag = active_quarantine_flag_for_target(
-            target_type=item.target_type,
-            target_id=item.target_id,
-            content_version_id=item.content_version_id,
+    # Batch-load all referenced metadata once to keep get_personal_bundle O(1) in queries.
+    from .flags import is_flag_enabled
+    from .models import ContentQualityFlag
+
+    quarantined_targets: set[tuple[str, str]] = set()
+    quarantined_versions: set[UUID] = set()
+    if bundle_items and is_flag_enabled("content_quality_quarantine"):
+        q_filter = Q()
+        has_q_filter = False
+        target_pairs = {
+            (item.target_type, str(item.target_id))
+            for item in bundle_items
+            if item.target_type and item.target_id
+        }
+        version_ids = {
+            item.content_version_id
+            for item in bundle_items
+            if item.content_version_id is not None
+        }
+        for t_type, t_id in target_pairs:
+            q_filter |= Q(target_type=t_type, target_id=t_id)
+            has_q_filter = True
+        if version_ids:
+            q_filter |= Q(content_version_id__in=version_ids)
+            has_q_filter = True
+        if has_q_filter:
+            for t_type, t_id, cv_id in ContentQualityFlag.objects.filter(
+                q_filter,
+                quarantined_from_personalization=True,
+                status=ContentQualityFlag.Status.QUARANTINED,
+            ).values_list("target_type", "target_id", "content_version_id"):
+                if t_type and t_id:
+                    quarantined_targets.add((t_type, str(t_id)))
+                if cv_id is not None:
+                    quarantined_versions.add(cv_id)
+
+    import contextlib
+
+    sheet_lo_ids: set[UUID] = set()
+    qv_ids: set[UUID] = set()
+    idea_ids: set[UUID] = set()
+    node_ids: set[UUID] = set()
+    for item in bundle_items:
+        if item.academic_node_id is not None:
+            node_ids.add(item.academic_node_id)
+        if item.target_type == ContentAnchor.TargetType.SHEET_PAGE and item.content_version_id:
+            with contextlib.suppress(ValueError):
+                sheet_lo_ids.add(UUID(str(item.target_id).split(":", 1)[0]))
+        elif (
+            item.target_type == ContentAnchor.TargetType.QUESTION_VERSION
+            and item.content_version_id
+        ):
+            qv_ids.add(item.content_version_id)
+        elif (
+            item.target_type == ContentAnchor.TargetType.COMPANION_IDEA
+            and isinstance(item.provenance, dict)
+            and item.provenance.get("source") == "study_assistance_idea"
+        ):
+            with contextlib.suppress(ValueError):
+                idea_ids.add(UUID(str(item.target_id)))
+
+    lo_by_id: dict[UUID, LearningObject] = (
+        {
+            lo.id: lo
+            for lo in LearningObject.objects.filter(pk__in=sheet_lo_ids).only(
+                "id", "workflow_status", "published_version_id"
+            )
+        }
+        if sheet_lo_ids
+        else {}
+    )
+    qv_by_id: dict[UUID, QuestionVersion] = (
+        {
+            qv.id: qv
+            for qv in QuestionVersion.objects.filter(pk__in=qv_ids)
+            .select_related("question")
+            .only("id", "question__workflow_status", "question__published_version_id")
+        }
+        if qv_ids
+        else {}
+    )
+    idea_by_id: dict[UUID, StudyAssistanceIdea] = (
+        {
+            idea.id: idea
+            for idea in StudyAssistanceIdea.objects.filter(pk__in=idea_ids).only(
+                "id", "is_published"
+            )
+        }
+        if idea_ids
+        else {}
+    )
+    node_by_id: dict[UUID, EducationNode] = (
+        {node.id: node for node in EducationNode.objects.filter(pk__in=node_ids)}
+        if node_ids
+        else {}
+    )
+    quarantine_updates: list[BundleItem] = []
+
+    for item in bundle_items:
+        quarantined_now = (
+            (item.target_type, str(item.target_id)) in quarantined_targets
+            or (
+                item.content_version_id is not None
+                and item.content_version_id in quarantined_versions
+            )
         )
-        quarantined_now = qflag is not None
         if quarantined_now != item.is_quarantined:
             item.is_quarantined = quarantined_now
-            item.save(update_fields=["is_quarantined"])
+            quarantine_updates.append(item)
         if quarantined_now:
             any_quarantined = True
 
-        deleted_now = _item_source_deleted(item)
+        deleted_now = False
+        stale_now = False
+        if item.target_type == ContentAnchor.TargetType.SHEET_PAGE and item.content_version_id:
+            try:
+                lo_id = UUID(str(item.target_id).split(":", 1)[0])
+            except ValueError:
+                lo_id = None
+            if lo_id is not None:
+                lo = lo_by_id.get(lo_id)
+                if (
+                    lo is None
+                    or lo.workflow_status != LearningObject.WorkflowStatus.PUBLISHED
+                    or lo.published_version_id is None
+                ):
+                    deleted_now = True
+                elif lo.published_version_id != item.content_version_id:
+                    stale_now = True
+        elif (
+            item.target_type == ContentAnchor.TargetType.QUESTION_VERSION
+            and item.content_version_id
+        ):
+            qv = qv_by_id.get(item.content_version_id)
+            if (
+                qv is None
+                or qv.question.workflow_status != Question.WorkflowStatus.PUBLISHED
+                or qv.question.published_version_id is None
+            ):
+                deleted_now = True
+            elif qv.question.published_version_id != item.content_version_id:
+                stale_now = True
+        elif (
+            item.target_type == ContentAnchor.TargetType.COMPANION_IDEA
+            and isinstance(item.provenance, dict)
+            and item.provenance.get("source") == "study_assistance_idea"
+        ):
+            try:
+                idea_id = UUID(str(item.target_id))
+            except ValueError:
+                idea_id = None
+            if idea_id is not None:
+                idea = idea_by_id.get(idea_id)
+                deleted_now = idea is None or not idea.is_published
+
         if deleted_now:
             any_deleted = True
-
-        stale_now = False if deleted_now else _item_version_stale(item)
         if stale_now:
             any_stale = True
 
         # Live entitlement & cohort check on EVERY read!
+        node_ok = True
+        if item.academic_node_id is not None:
+            node = node_by_id.get(item.academic_node_id)
+            node_ok = node is not None and bool(can_view_academic_node(user=user, node=node))
+
         locked = False
         lock_reason = ""
         if quarantined_now:
@@ -701,7 +846,7 @@ def get_authorized_personal_bundle(
         elif deleted_now:
             locked = True
             lock_reason = "source_deleted"
-        elif not _node_authorized(user, item.academic_node_id):
+        elif not node_ok:
             locked = True
             lock_reason = "cohort_unauthorized"
         elif item.required_entitlement != "personal_free" and not has_premium:
@@ -753,6 +898,9 @@ def get_authorized_personal_bundle(
                 ),
             }
         )
+
+    if quarantine_updates:
+        BundleItem.objects.bulk_update(quarantine_updates, ["is_quarantined"])
 
     # Revision / invalidation lifecycle persistence (source_manifest & checksum remain immutable!).
     if (any_quarantined or any_deleted) and bundle.status not in (

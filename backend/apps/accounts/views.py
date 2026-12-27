@@ -75,7 +75,6 @@ from .oauth import (
     complete_oauth_callback,
     complete_telegram_pending_signup,
     consume_oauth_flow,
-    count_usable_auth_methods,
     exchange_oauth_code,
     is_deletion_oauth_state,
     is_link_oauth_state,
@@ -1397,8 +1396,13 @@ class ConnectedAccountsView(APIView):
         }
         google_identity = identities.get(SocialIdentity.Provider.GOOGLE)
         telegram_identity = identities.get(SocialIdentity.Provider.TELEGRAM)
-        usable_methods = count_usable_auth_methods(user)
         passkey_count = UserPasskey.objects.filter(user=user).count()
+        configured_social_count = sum(
+            1 for provider in identities if providers_status.get(provider, False)
+        )
+        usable_methods = (
+            (1 if user.has_usable_password() else 0) + passkey_count + configured_social_count
+        )
         max_age = int(getattr(settings, "ACCOUNT_RECENT_AUTH_MAX_AGE_SECONDS", 900))
         response = Response(
             {
