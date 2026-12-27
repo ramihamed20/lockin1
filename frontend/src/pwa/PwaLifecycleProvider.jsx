@@ -110,20 +110,67 @@ export function PwaLifecycleProvider({ children }) {
     ) {
       return undefined;
     }
-    const warmLoadedAssets = () => {
-      if (!navigator.serviceWorker.controller) return;
-      const assetUrls = new Set();
-      for (const entry of globalThis.performance.getEntriesByType("resource")) {
-        if (/\/assets\/[^?#]+\.(?:m?js|css)$/.test(entry.name)) assetUrls.add(entry.name);
-      }
-      for (const url of assetUrls) {
-        void fetch(url).then((res) => res.arrayBuffer()).catch(() => undefined);
+    let cancelled = false;
+    let idleHandle = null;
+    const warmedUrls = new Set();
+
+    const scheduleWarm = () => {
+      const controller = navigator.serviceWorker.controller;
+      if (!controller || cancelled) return;
+      const runWarm = async () => {
+        idleHandle = null;
+        if (cancelled || !navigator.serviceWorker.controller) return;
+        const queue = [];
+        for (const entry of globalThis.performance.getEntriesByType("resource")) {
+          if (/\/assets\/[^?#]+\.(?:m?js|css)$/.test(entry.name) && !warmedUrls.has(entry.name)) {
+            warmedUrls.add(entry.name);
+            queue.push(entry.name);
+          }
+        }
+        // Bound concurrent background fetches and release bodies immediately
+        // instead of allocating full ArrayBuffers on the main thread.
+        const concurrency = 2;
+        let cursor = 0;
+        const worker = async () => {
+          while (!cancelled && cursor < queue.length) {
+            const url = queue[cursor++];
+            try {
+              const res = await fetch(url);
+              await res.body?.cancel?.();
+            } catch {
+              // Non-fatal background cache warm-up.
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker));
+      };
+      if (idleHandle != null) return;
+      if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+        idleHandle = { kind: "idle", id: window.requestIdleCallback(() => { void runWarm(); }, { timeout: 5000 }) };
+      } else if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+        idleHandle = { kind: "raf", id: window.requestAnimationFrame(() => { void runWarm(); }) };
+      } else {
+        void runWarm();
       }
     };
-    warmLoadedAssets();
-    navigator.serviceWorker.addEventListener("controllerchange", warmLoadedAssets);
+
+    const onControllerChange = () => {
+      warmedUrls.clear();
+      scheduleWarm();
+    };
+
+    scheduleWarm();
+    navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
     return () => {
-      navigator.serviceWorker.removeEventListener("controllerchange", warmLoadedAssets);
+      cancelled = true;
+      if (idleHandle != null && typeof window !== "undefined") {
+        if (idleHandle.kind === "idle" && typeof window.cancelIdleCallback === "function") {
+          window.cancelIdleCallback(idleHandle.id);
+        } else if (idleHandle.kind === "raf" && typeof window.cancelAnimationFrame === "function") {
+          window.cancelAnimationFrame(idleHandle.id);
+        }
+      }
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
     };
   }, [serviceWorkerStatus]);
 

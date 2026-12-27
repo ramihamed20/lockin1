@@ -248,11 +248,16 @@ workerScope.addEventListener("activate", (event) => {
     try {
       await caches.delete(legacyPrivateCacheName);
       const cacheNames = await caches.keys();
-      const cardCacheNames = cacheNames.filter((name) => name.startsWith(cardCachePrefix));
+      const cardCacheNames = cacheNames.filter(
+        (name) => name.startsWith(cardCachePrefix) && name !== cardCachePrefix + "pages"
+      );
       // CacheStorage preserves creation order. Keep the active and previous Card
       // snapshot. A failed or waiting installation cannot evict either one.
-      const currentCard = cardCacheNames.indexOf(cardCachePrefix + cardToken);
-      await Promise.all(cardCacheNames.slice(0, Math.max(0, currentCard - 1))
+      const currentCard = cardToken ? cardCacheNames.indexOf(cardCachePrefix + cardToken) : -1;
+      const evictCount = currentCard >= 0
+        ? Math.max(0, currentCard - 1)
+        : Math.max(0, cardCacheNames.length - 2);
+      await Promise.all(cardCacheNames.slice(0, evictCount)
         .map((name) => caches.delete(name)));
       await Promise.all(cacheNames.map((cacheName) => {
         if (cacheName.startsWith(runtimeCachePrefix) && cacheName !== optionalAssetCache) return caches.delete(cacheName);
