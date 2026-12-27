@@ -67,7 +67,7 @@ export default function Settings({
   onSettingsChange,
   onSignedOut
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isAdmin = hasProductRole(user, "administrator");
   const location = useLocation();
   const navigate = useNavigate();
@@ -297,7 +297,7 @@ export default function Settings({
           <header className="settings-v2-detail-head">
             <button type="button" className="settings-v2-back" onClick={backToList}>
               <Icon name="chevron-left" size={20} />
-              <span>{t("settings.pageTitle")}</span>
+              <span>{locale === "ar" ? "رجوع" : "Back"}</span>
             </button>
             <h2 id={`settings-${activeSection}-heading`} tabIndex={-1} dir="auto">{sectionTitle}</h2>
           </header>
