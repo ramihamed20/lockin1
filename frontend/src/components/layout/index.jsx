@@ -1245,8 +1245,8 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             </button>
           </div>
           <div className="drawer-scroll" ref={drawerScrollRef}>
-            {!studio && <StreakCard key={user?.id} user={user} drawer />}
             <MobileDrawerNavigation studio={studio} user={user} operationsSession={operationsSession} pathname={location.pathname} tabIndex={drawerTabIndex} onNavigate={navigateFromDrawer} />
+            {!studio && <StreakCard key={user?.id} user={user} drawer />}
             <DrawerThemeSelector activeTheme={theme} onThemeChange={onThemeChange} tabIndex={drawerTabIndex} />
             <div className="drawer-footer">
               <button className="nav-btn drawer-logout" type="button" tabIndex={drawerTabIndex} onClick={() => { closeDrawer({ restoreFocus: false }); onLogout(); }}>
