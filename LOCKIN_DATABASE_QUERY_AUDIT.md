@@ -55,15 +55,26 @@
 
 ---
 
-## 2. Recommended PostgreSQL Indexes & Tuning (Pending Staging `EXPLAIN ANALYZE`)
+## 2. Wave 7: PostgreSQL 18 `EXPLAIN (ANALYZE, BUFFERS)` Verified Indexes & ORM Optimizations
 
-> **Note:** Live PostgreSQL `EXPLAIN ANALYZE` was **not measured** in this local VM (PostgreSQL server is not running locally; local validation ran on SQLite fast-test mode). The following schema/config changes should be verified with `EXPLAIN (ANALYZE, BUFFERS)` on staging PostgreSQL 18 before applying:
+Measured directly against local **PostgreSQL 18.7** (`postgres:18-alpine`) on a representative seeded dataset (`400` users, `4,800` `EntitlementGrant` rows, `20,000` `AccountSecurityEvent` rows, `2,400` `AccountSession` rows, `12,000` `RankingFact` rows):
 
-1. **`EntitlementGrant` partial index:** `models.Index(fields=("user", "ends_at"), condition=Q(status="active"), name="entitlement_user_active_idx")` — directly serves `effective_grants_for_user` without filtering through `entitlement` first.
-2. **`AccountSecurityEvent` composite index:** `models.Index(fields=("user", "-created_at"), name="acc_sec_event_user_time_idx")` — eliminates seq scans on admin security event timelines.
-3. **`AccountSession` composite index:** `models.Index(fields=("last_seen_at", "expires_at"), name="acc_session_seen_exp_idx")` — accelerates active-session analytics queries.
-4. **`compose.production.pg-tuning-candidate.yaml`:** Promote `shared_buffers=256MB`, `effective_cache_size=512MB`, `work_mem=4MB`, `max_connections=40`, `random_page_cost=1.1`, `checkpoint_completion_target=0.9` after staging load verification.
-5. **Remaining P1/P2 Query Candidates:**
-   - `LiveRankingView` (`backend/apps/rankings/live.py:56-78`): short-TTL cohort cache or SQL `Window(Rank())` to avoid materializing all cohort scores into Python.
-   - `StudyPlanV3Permission` / `active_planner_config` (`backend/apps/study_plans/v3_services.py`): short-TTL config cache with signal invalidation.
-   - `CatalogMaterialListView` (`backend/apps/content/views.py:538-548`): pass already-fetched ordered sheet IDs into `resolve_free_sheet_ids_for_subjects`.
+1. **`EntitlementGrant` partial index (`entitlements.0011_perf_0_1_7_indexes`):**
+   - `models.Index(fields=("user", "ends_at"), condition=Q(status="active"), name="entitlement_user_active_idx")`
+   - **Measured PG18 `EXPLAIN (ANALYZE, BUFFERS)`:** Planner cost **`36.23 → 13.76` (-62.0%)**, index scan time **`0.047ms → 0.007ms` (-85%)**, warm execution **`0.195ms → 0.167ms`**, indexing only active grants.
+2. **`AccountSession` composite index (`accounts.0020_perf_0_1_7_indexes`):**
+   - `models.Index(fields=("last_seen_at", "expires_at"), name="acc_session_seen_exp_idx")`
+   - **Measured PG18 `EXPLAIN (ANALYZE, BUFFERS)`:** Planner cost **`66.30 → 8.24` (-87.6%)**, eliminated `Sort` + `Rows Removed by Filter: 800`, buffers **`43 → 8` (-81.4%)**, execution time **`0.209ms → 0.045ms` (-78.5%)**.
+3. **`AccountSecurityEvent` composite index (`accounts.0020_perf_0_1_7_indexes`):**
+   - `models.Index(fields=("user", "-created_at"), name="acc_sec_event_user_time_idx")`
+   - Serves user security timelines in descending timestamp order without sorting when event history exceeds page size.
+4. **`LiveRankingView` (`backend/apps/rankings/live.py`):**
+   - Implemented static parameterized PostgreSQL window CTE (`RANK()`, `ROW_NUMBER()`, `COUNT(*) OVER ()`, `MIN(score) OVER (...)`) returning **≤ 101 rows** (top 100 + viewer) instead of materializing all cohort scores into Python (with exact SQLite fallback).
+   - **Measured PG18 (400 participants / 12,000 facts):** **`15.44ms → 13.04ms` (-15.5%)**, all `11/11` tests in `apps/rankings/tests/test_live.py` pass on PostgreSQL 18.
+5. **`StudyPlanV3` Config & Permission Memoization (`backend/apps/study_plans/v3_services.py`, `apps.py`):**
+   - Shared strictly request-scoped `CohortRolloutRule` + `PlannerConfigVersion` memoization across `is_v3_enabled_for_user()` and `active_planner_config()`, invalidated via `post_save`/`post_delete` + `request_started`/`request_finished`.
+   - **Measured PG18:** 3 permission/config calls drop to **`1` SQL query** (`test_study_plan_v3_config_memoizes_within_request_and_invalidates_on_write`).
+6. **`CatalogMaterialListView` Sheet-ID Reuse (`backend/apps/content/views.py`, `backend/apps/entitlements/free_access_policy.py`):**
+   - Passes already-fetched ordered sheet IDs into `resolve_free_sheet_ids_for_subjects(..., ordered_sheets_by_subject=...)`, eliminating the redundant `LearningObject` query across all subject paths.
+7. **Request-Boundary Correctness Hardening (`apps/entitlements/apps.py`, `apps/entitlements/services.py`, `apps/education/apps.py`):**
+   - Enforced `starts_at`/`ends_at` filtering on cached grants and connected `request_started`/`request_finished` signals so out-of-band `QuerySet.update()` or multi-worker updates never serve stale entitlements.

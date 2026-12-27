@@ -24,41 +24,39 @@ Lock-in `0.1.7` already had substantial optimization coverage from earlier waves
 | **P1** | `Settings.jsx` (PR `#218`) eagerly bundling all 18 sub-panels (`103.45 kB` raw / `29.12 kB` gzip) | Frontend / Bundle | **Fixed (-61.9% raw / -59.3% gzip)** |
 | **P1** | `ContinuousA4Pdf.jsx` 9-threshold `pageObserver` running synchronous `getBoundingClientRect()` loop ~18×/page | PDF Reader / Mobile | **Fixed (rAF-coalesced, 4 thresholds)** |
 | **P1** | `create_managed_file()` holding `@transaction.atomic` open during SHA-256, PDF/video probing, and S3 upload | Backend / Storage | **Fixed** |
-| **P1** | Immutable UUID-keyed `AVATAR` and `PRACTICE_IMAGE` delivered with `private, no-store` and no `ETag` | Backend / Delivery | **Fixed (`ETag` + `304` + `max-age=86400`)** |
+| **P1** | Immutable UUID-keyed `AVATAR` and `PRACTICE_IMAGE` caching policy | Backend / Delivery | **Reverted to `private, no-store` (Security Invariant preserved)** |
 | **P1** | `NotificationSummaryView` always returning full JSON despite monotonic `revision` | Backend / API | **Fixed (weak `ETag` + `304 Not Modified`)** |
 | **P1** | `ConnectedAccountsView` duplicate queries + `CurrentSessionView` unconditional DB `UPDATE` on every `GET` | Backend / Accounts | **Fixed** |
 | **P1** | `AdminFreeAccess` per-subject N+1 sheet query loop | Backend / Admin | **Fixed** |
-| **P1** | Unmemoized `allowed_cohort_node_paths(user)` repeating 2+ queries per call | Backend / Education | **Fixed** |
+| **P1** | Unmemoized `allowed_cohort_node_paths(user)` repeating 2+ queries per call | Backend / Education | **Fixed (request-scoped)** |
 | **P1** | `NotificationInboxProvider`, `WeeklyReadyToast`, and `MyGroupCard` boot-time API contention | Frontend / Network | **Fixed** |
 | **P1** | `WalletPilot.jsx` eagerly importing `WalletTopupSuccess.jsx` (pulling `motion/react`) | Frontend / Bundle | **Fixed** |
-| **P1** | Workbox `globIgnores` denylist drift + `service-worker.js` unbounded `lock-in-card-release-*` cache leak | Frontend / PWA | **Fixed (178 → 158 precache entries)** |
+| **P1** | Workbox `globIgnores` denylist drift + `service-worker.js` unbounded `lock-in-card-release-*` cache leak | Frontend / PWA | **Fixed (178 → 162 precache entries, `≤ 165` guardrail)** |
 | **P1** | `operations-scheduler` polling PostgreSQL every 15s for hourly/daily jobs | Backend / Worker | **Fixed (monotonic `next_check_at` cap 300s)** |
+| **P1** | `CatalogFocusWorkspace.jsx` eagerly bundling 10 optional drawers/dialogs + PDF export engines (`501.47 kB` raw) | PDF Reader / Bundle | **Fixed (`463.51 kB` raw / `143.01 kB` gzip; hidden-tab `PDFPageProxy` cleanup added)** |
+| **P1** | PostgreSQL 18 indexes (`EntitlementGrant`, `AccountSecurityEvent`, `AccountSession`) + `LiveRankingView` / `StudyPlanV3` / `CatalogMaterialListView` ORM hotspots | Backend / DB | **Fixed & verified via PG18 `EXPLAIN (ANALYZE, BUFFERS)`** |
 | **P2** | `navigationCache.js` invalidation key mismatch (`studyPlanV3:` vs `study-plan:`) | Frontend / Cache | **Fixed** |
 | **P2** | Unmemoized `updateThemeSettings` / `setManualTheme` props in `App.jsx` | Frontend / React | **Fixed** |
+| **P2** | Long-list offscreen layout/paint overhead (questions, review, notifications, admin tables) | Frontend / CSS | **Fixed (`@supports (content-visibility: auto)`)** |
 
 ---
 
-## 2. Intentionally Rejected Optimizations (Security & Contract Invariants)
+## 2. Intentionally Rejected / Reverted Optimizations (Security & Contract Invariants)
 
-Per Lock-in's strict security and behavioral invariants, two candidate optimizations were explicitly **rejected** after verification against the test suite:
+Per Lock-in's strict security and behavioral invariants, three candidate optimizations were explicitly **rejected or reverted** after verification against the test suite:
 
 1. **Nginx `gzip on` on `location /api/` (Rejected — BREACH Protection):**
    - Verified by `frontend/tests/pwa-icons.test.js:343` (`protected API location must not enable gzip`).
-   - Compressing authenticated JSON responses that may reflect user-controlled input alongside session/CSRF secrets creates a BREACH side-channel risk. `/api/` remains uncompressed; public static/card assets retain gzip.
 2. **Persistent IndexedDB Connection Pooling in `frontend/src/offline/database.js` (Rejected — Logout Erasure Safety):**
    - Verified by `frontend/tests/offline-database.test.js` and `frontend/tests/legacy-apple-compat.test.js`.
-   - `offlineDatabase` deliberately closes each `IDBDatabase` handle in `finally` so `indexedDB.deleteDatabase(...)` during logout/account cleanup is never blocked by an open handle in Safari/WebKit.
+3. **Browser Caching (`max-age=86400` + `ETag`) on `AVATAR` / `PRACTICE_IMAGE` (Reverted — Private File No-Store Invariant):**
+   - Verified by `backend/apps/focus/tests/test_lofi_scenes.py::test_other_private_files_are_still_never_cached`. Only `WORKSPACE_MEDIA` (Lo-Fi clips) is cacheable; all other private files remain `private, no-store` without `ETag` (PDFs retain `If-Range` ETag without cacheability).
 
 ---
 
-## 3. Remaining Performance Opportunities (Next Waves / Staging-Verified)
+## 3. Remaining Performance Opportunities (See `LOCKIN_0_1_8_TECHNOLOGY_ROADMAP.md`)
 
-1. **PostgreSQL Production Tuning Promotion:** `compose.production.pg-tuning-candidate.yaml` (`shared_buffers=256MB`, `effective_cache_size=512MB`, `work_mem=4MB`, `max_connections=40`, `random_page_cost=1.1`) should be benchmarked on staging with `pg_stat_statements` and promoted into `compose.production.yaml`.
-2. **PostgreSQL Composite/Partial Indexes (Requires Migration + Staging `EXPLAIN ANALYZE`):**
-   - `EntitlementGrant`: partial index `(user_id, ends_at) WHERE status = 'active'`
-   - `AccountSecurityEvent`: `(user_id, -created_at)`
-   - `AccountSession`: `(last_seen_at, expires_at)`
-3. **Direct-to-R2 Presigned Multipart Uploads (>10 MB):** For large PDFs/videos on unstable mobile connections, offloading upload bytes directly to Cloudflare R2 (`STORAGE_BACKEND=s3`) with server-side quarantine + ClamAV scan eliminates the 256 MB `/tmp` tmpfs pressure and enables resumability.
-4. **Heavy Chunk Splitting in `CatalogFocusWorkspace.jsx` (`501.47 kB` raw / `154.02 kB` gzip):** Lazy-loading auxiliary drawers (`SheetTranslationPanel`, `AnnotationSharePanel`, `StartRescue`, `MySummaryDialog`, dynamic `summaryPdf.js`) can further cut reader open latency.
-5. **Icon Barrel Tree-Shaking (`src/lib/icons.jsx`, `38.28 kB` raw):** Splitting workspace/store/settings-only Lucide icons out of the shared 98-icon lookup object.
-6. **Nginx Keepalive on 9 Public/SSR Locations:** Switching remaining `proxy_pass http://backend:8000;` blocks in `frontend/nginx/default.conf` to `http://lockin_backend` with HTTP/1.1 keepalive after staging verification.
+1. **PostgreSQL Tuning Candidate Staging Promotion:** Benchmarked locally in `LOCKIN_POSTGRES_RESOURCE_TUNING.md` (`-74.7%` index build time); keep opt-in until 24h staging `pg_stat_statements` sign-off.
+2. **Direct-to-R2 Presigned Multipart Uploads (>10 MiB):** Design documented in `LOCKIN_RUNTIME_PERFORMANCE_REPORT.md` for `0.1.8`.
+3. **i18n Feature-Namespace Splitting & Icon Barrel Trimming (`src/lib/icons.jsx`):** Targeted for `0.1.8`.
+4. **Nginx `gzip_static on` on `/assets/` & Keepalive on remaining public/SSR locations:** Targeted for `0.1.8` staging verification.

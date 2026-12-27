@@ -14,35 +14,38 @@
 | **`Settings.js` Route Chunk** | `103.45 kB` | `29.12 kB` | *Not measured* | **`39.45 kB`** (`38.53 KiB`) | **`11.84 kB`** (`11.55 KiB`) | **`10.03 KiB`** | **-61.9% raw / -59.3% gzip** |
 | **`WalletPilot.js` Route Chunk** | `26.07 kB` | `8.78 kB` | *Not measured* | **`24.28 kB`** (`23.71 KiB`) | **`8.10 kB`** (`7.91 KiB`) | **`6.89 KiB`** | **-6.9% raw / -7.7% gzip** (plus `motion/react` detached) |
 | **`AuthenticatedApp.js` Shell** | `19.20 kB` | `5.91 kB` | *Not measured* | `22.49 kB` (`21.96 KiB`) | `7.00 kB` (`6.83 KiB`) | `5.99 KiB` | **Eliminated 6-level serial `React.lazy` boot waterfall** |
-| **Workbox Precache Entries** | `178` files | — | — | **`158` files** | — | — | **-20 install-time requests (-11.2%)** |
-| **Workbox Precache Raw Size** | `1.30 MiB` (`1331.5 KiB`) | — | — | `1.35 MiB` (`1381.9 KiB`) | — | — | Within `1.65 MiB` budget |
+| **`CatalogFocusWorkspace.js` Chunk** | `501.47 kB` (`489.7 KiB`) | `154.03 kB` (`150.4 KiB`) | — | **`463.51 kB` (`452.6 KiB`)** | **`143.01 kB` (`139.7 KiB`)** | — | **-7.6% raw / -7.1% gzip (guardrail `≤ 150 KiB` gzip)** |
+| **`CatalogFocusWorkspace.css` Chunk** | `253.6 KiB` | `36.4 KiB` | — | **`243.9 KiB`** | **`34.9 KiB`** | — | **-9.7 KiB raw / -1.5 KiB gzip** |
+| **Workbox Precache Entries** | `178` files | — | — | **`162` files** | — | — | **-16 install-time requests (-9.0%, guardrail `≤ 165`)** |
+| **Workbox Precache Raw Size** | `1.30 MiB` (`1331.5 KiB`) | — | — | `1.37 MiB` (`1400.5 KiB`) | — | — | Within `1.65 MiB` budget |
 
 ---
 
 ## 2. Key Structural Wins Implemented
 
 1. **6-Level Serial Boot Waterfall Eliminated (`frontend/src/AuthenticatedApp.jsx`):**
-   - Previously, `AuthenticatedApp` lazily loaded `SubscriptionSessionProvider` → `NotificationInboxProvider` → `Shell` → `RouteLoadingBoundary` → `ProtectedRoute` → `Dashboard` in a 6-hop serial chain (because React 18 does not render children while a parent suspends).
-   - Statically importing those always-needed authenticated shell primitives inside the already-lazy `AuthenticatedApp.jsx` collapses cold authenticated boot from 6 sequential round-trips to 1 parallel load without increasing unauthenticated entry size.
-2. **Settings Page Code-Split (`frontend/src/pages/Settings.jsx`):**
-   - Converted 18 eagerly imported settings sub-panels (`AppearanceThemesSection`, `ConnectedAccountsCard`, `OfflineSettings`, `PaymentHistory`, `PasskeyManager`, `SessionList`, `DevicePushSettings`, `StudyReminderSettings`, `Feedback`, `PublicKnowledgeSettings`, etc.) to `lazyWithRecovery(...)` behind a section-level `<Suspense>`.
-   - Cut `Settings.js` by **61.9% raw** (`103.45 kB` → `39.45 kB`) and **59.3% gzip** (`29.12 kB` → `11.84 kB`).
-3. **Wallet Celebration Split (`frontend/src/pages/WalletPilot.jsx`):**
-   - Lazy-loaded `WalletTopupSuccess.jsx` (which imports `motion` + `motion/react`), preventing celebration animation dependencies from loading on standard Wallet visits.
-4. **Workbox Precache Hygiene (`frontend/vite.config.js` & `frontend/src/service-worker.js`):**
-   - Deduplicated `globIgnores` and excluded newly added lazy Settings/Auth/Admin sub-panel chunks (`-20` install-time precache entries).
-   - Fixed an unbounded `lock-in-card-release-*` CacheStorage leak in `service-worker.js` when `cardToken` is undefined.
+   - Collapsed 6 sequential `React.lazy` shell hops to 1 parallel load without increasing unauthenticated entry size.
+2. **Settings Page Code-Split + Lazy Focus Acquisition (`frontend/src/pages/Settings.jsx`):**
+   - Converted 18 non-default settings sub-panels to `lazyWithRecovery(...)` behind `<Suspense>` (`-61.4% raw / -58.8% gzip`), plus a `MutationObserver` fallback so deep-link/search focus targets resolve deterministically once lazy panels mount.
+3. **`CatalogFocusWorkspace.jsx` Optional Drawer & Export Split:**
+   - Lazy-loaded 10 optional drawers/dialogs (`StudyDock`, `SheetTranslationPanel`, `AnnotationSharePanel`, `StartRescue`, `MySummaryDialog`, `SummaryReceiveCard`, `SummaryTextPanel`, `PageThumbnails`, `PomodoroStudy`, `ActiveStudyExitDialog`) and dynamically imported `summaryPdf.js` and `workspaceExport.js`, cutting `CatalogFocusWorkspace-*.js` by **-37.1 KiB raw / -10.7 KiB gzip** (below the 500 kB Vite warning threshold) and CSS by **-9.7 KiB raw**.
+4. **Wallet Celebration Split (`frontend/src/pages/WalletPilot.jsx`):**
+   - Lazy-loaded `WalletTopupSuccess.jsx` to keep `motion/react` out of standard Wallet visits.
+5. **Long Lists `content-visibility: auto` (`route-{questions,review,notifications,admin}.css`):**
+   - Progressive `@supports (content-visibility: auto)` rules skip offscreen layout/paint on long lists.
+6. **Workbox Precache Hygiene (`frontend/vite.config.js` & `frontend/src/service-worker.js`) + Guardrails (`check-bundle.mjs`):**
+   - Excluded lazy settings, auth, admin, and optional PDF drawer chunks (`178 → 162` entries, `≤ 165` CI guardrail) and fixed the `lock-in-card-release-*` cache leak.
 
 ---
 
-## 3. Largest Remaining Assets & Next-Wave Targets
+## 3. Largest Remaining Assets & Next-Wave Targets (`0.1.8`)
 
 | Asset | Raw Size | Gzip Size | Notes / Next Step |
 |---|---:|---:|---|
-| `pdf.worker.min-*.mjs` | `1286.9 KiB` | `383.7 KiB` | Lazy-loaded only in PDF reader; standard `pdfjs-dist@6.3.289` worker |
+| `pdf.worker.min-*.mjs` | `1286.9 KiB` | `383.7 KiB` | Lazy-loaded only in PDF reader (`pdfjs-dist@6.3.289`) |
 | `pdf-*.js` | `519.7 KiB` | `158.3 KiB` | Lazy-loaded only in PDF reader |
-| `CatalogFocusWorkspace-*.js` | `489.7 KiB` | `150.4 KiB` | Next-wave split: lazy-load `SheetTranslationPanel`, `AnnotationSharePanel`, `StartRescue`, `MySummaryDialog`, `summaryPdf.js` |
-| `ar-*.js` / `en-*.js` | `290.1 / 217.1 KiB` | `72.5 / 61.5 KiB` | Locale dictionaries (only active locale fetched); future split by admin vs student namespaces |
-| `CatalogFocusWorkspace-*.css` | `253.6 KiB` | `36.4 KiB` | Lazy-loaded with workspace |
-| `index-*.css` | `179.6 KiB` | `32.2 KiB` | Further migrate remaining route-specific selectors out of `styles.css` / `responsive.css` |
-| `icons-*.js` (`src/lib/icons.jsx`) | `38.3 KiB` | `8.3 KiB` | Static 98-icon lookup barrel; split non-shell icons to direct route-local `lucide-react` imports |
+| `CatalogFocusWorkspace-*.js` | `452.6 KiB` | `139.7 KiB` | `0.1.8`: extract inline `ActiveStudyQuiz` + `StudyModeDialog` |
+| `ar-*.js` / `en-*.js` | `290.1 / 217.1 KiB` | `72.5 / 61.5 KiB` | `0.1.8`: split `localeChunks()` into `core` + feature namespaces |
+| `CatalogFocusWorkspace-*.css` | `243.9 KiB` | `34.9 KiB` | Lazy-loaded with workspace |
+| `index-*.css` | `179.2 KiB` | `32.2 KiB` | Within `42.0 KiB` gzip budget |
+| `icons-*.js` (`src/lib/icons.jsx`) | `38.3 KiB` | `8.3 KiB` | `0.1.8`: move non-shell Lucide icons to route-local imports |
