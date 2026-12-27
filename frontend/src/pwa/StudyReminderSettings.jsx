@@ -44,8 +44,7 @@ export default function StudyReminderSettings({ userId }) {
     {state.loading && <p role="status">{t("common.loading")}</p>}
     {state.error && <ErrorPanel message={state.error} onRetry={state.reload} />}
     {draft && !state.error && <form className="ui-group settings-v2-form study-alert-form" onSubmit={event => { event.preventDefault(); void save(); }}>
-      <fieldset disabled={busy} className="study-alert-fields">
-        <legend className="sr-only">{t("reminder.title")}</legend>
+      <fieldset disabled={busy} className="study-alert-fields" aria-labelledby="settings-reminder-heading">
         {options.map(([key, label]) => (
           <div key={key} className="study-alert-toggle">
             <span>{label}</span>
