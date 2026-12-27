@@ -5,7 +5,7 @@ import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../a
 import { useI18n } from "../I18nProvider.jsx";
 import SettingsAction from "./SettingsAction.jsx";
 
-export default function EmailChangeSettings({ email, initialOpen, hasPassword = true }) {
+export default function EmailChangeSettings({ email, initialOpen, onOpen, hasPassword = true }) {
   const { t } = useI18n();
   const [form, setForm] = useState({ email: "", password: "" });
   const [busy, setBusy] = useState(false);
@@ -24,7 +24,7 @@ export default function EmailChangeSettings({ email, initialOpen, hasPassword = 
     } catch (failure) { setError(failure?.code === "recent_auth_required" ? { message: t("settings.telegramRecentAuthRequired") } : normalizeAuthError(failure, { t })); }
     finally { inFlight.current = false; setBusy(false); }
   }
-  return <SettingsAction id="settings-email" title={t("settings.changeEmail")} icon="mail" value={email} initialOpen={initialOpen} busy={busy} onClose={() => { setForm({ email: "", password: "" }); setMessage(""); setError(null); }}>
+  return <SettingsAction id="settings-email" title={t("settings.changeEmail")} icon="mail" onOpen={onOpen} initialOpen={initialOpen} busy={busy} onClose={() => { setForm({ email: "", password: "" }); setMessage(""); setError(null); }}>
     <form className="ui-group settings-v2-form" onSubmit={submit}>
       <label className="field"><span>{t("settings.newEmail")}</span><input type="email" autoComplete="email" dir="ltr" required disabled={busy} value={form.email} onChange={event => setForm(current => ({ ...current, email: event.target.value }))} {...fieldErrorAttributes(error, "new_email", "settings-email-error")} /><AccountFieldErrors error={error} field="new_email" id="settings-email-error" /></label>
       {hasPassword && <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" autoComplete="current-password" required disabled={busy} value={form.password} onChange={event => setForm(current => ({ ...current, password: event.target.value }))} {...fieldErrorAttributes(error, "current_password", "settings-email-password-error")} /><AccountFieldErrors error={error} field="current_password" id="settings-email-password-error" /></label>}
