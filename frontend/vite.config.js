@@ -351,6 +351,20 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/authValidation-*",
           "assets/TokenActionPage-*",
           "assets/passkeys-*",
+          // Shared chunks emitted by online-only account, payment, and admin
+          // routes, plus optional public integrations. Keep these on-demand
+          // even when Rollup emits them separately in CI.
+          "assets/AccountFormErrors-*",
+          "assets/QrApprovalPanel-*",
+          "assets/qrLogin-*",
+          "assets/QueueDetail-*",
+          "assets/wallet-*",
+          "assets/walletMoney-*",
+          "assets/feedback-*",
+          "assets/PublicInfoPage-*",
+          "assets/webmcp-*",
+          // The Learning Memory and personal bundle route JS is already excluded.
+          "assets/learning-memory-*",
           // Secondary / online-only companion chunks (runtime-cached on first visit)
           "assets/route-workspace-*",
           "assets/study-flow-*",
