@@ -96,47 +96,33 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 
-  test(`study notification types, quiet hours, pause and reload persist — ${config.locale}`, async ({ page, context }) => {
+  test(`review and weekly alerts persist and can both be disabled — ${config.locale}`, async ({ page, context }) => {
     const state = await server(context, config);
     await page.setViewportSize({ width: config.width, height: config.height });
     await page.goto("/#/settings?section=notifications");
     const panel = page.locator("#settings-reminder");
-    const checks = panel.getByRole("checkbox");
-    await checks.nth(0).check();
-    await panel.locator(".study-alert-advanced > summary").click();
-    await checks.nth(2).check();
-    await checks.nth(3).check();
-    await panel.locator("select").first().selectOption("4");
-    await panel.locator(".study-alert-days button").nth(1).click();
-    await checks.nth(5).check();
-    await checks.nth(6).uncheck();
+    const checks = panel.getByRole("switch");
+    await expect(checks).toHaveCount(2);
+    await checks.first().click();
+    await checks.last().click();
     const save = panel.getByRole("button", { name: config.locale === "ar" ? "حفظ" : "Save", exact: true });
-    await panel.locator('input[type="time"]').first().fill("23:00");
-    await save.click();
-    await expect(panel.getByRole("alert")).toContainText(config.locale === "ar" ? "خارج ساعات الهدوء" : "outside quiet hours");
-    expect(state.reminderWrites).toHaveLength(0);
-    await panel.locator('input[type="time"]').first().fill("20:30");
     await save.click();
     await expect.poll(() => state.reminderWrites.length).toBe(1);
-    expect(state.reminderWrites[0]).toMatchObject({ review_enabled: true, weekly_enabled: true, weekly_day: 4, quiet_enabled: true, push_preview: false, weekdays: [0, 2, 3, 4, 5, 6] });
-    await expect(panel.locator(".study-alert-schedule")).toBeVisible();
+    expect(state.reminderWrites[0]).toMatchObject({ enabled: true, study_enabled: false, review_enabled: true, weekly_enabled: true });
     await page.reload();
-    await panel.locator(".study-alert-advanced > summary").click();
-    await expect(panel.getByRole("checkbox").nth(2)).toBeChecked();
-    await expect(panel.locator(".study-alert-days button").nth(1)).toHaveAttribute("aria-pressed", "false");
-    await panel.getByRole("button", { name: config.locale === "ar" ? "إيقاف تنبيهات الدراسة لمدة 24 ساعة" : "Pause study alerts for 24 hours", exact: true }).click();
+    await expect(checks.first()).toBeChecked();
+    await expect(checks.last()).toBeChecked();
+    await checks.first().click();
+    await checks.last().click();
+    await save.click();
     await expect.poll(() => state.reminderWrites.length).toBe(2);
-    expect(state.reminderWrites[1].pause_hours).toBe(24);
-    await expect(panel.locator(".study-alert-schedule")).toContainText(config.locale === "ar" ? "متوقفة" : "paused");
-    await panel.getByRole("button", { name: config.locale === "ar" ? "استئناف تنبيهات الدراسة" : "Resume study alerts", exact: true }).click();
-    await expect.poll(() => state.reminderWrites.length).toBe(3);
-    expect(state.reminderWrites[2].pause_hours).toBe(0);
+    expect(state.reminderWrites[1]).toMatchObject({ enabled: false, review_enabled: false, weekly_enabled: false });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     // Measure actual hit targets after the press animation and layout settle.
-    await expect.poll(() => panel.locator(":is(.study-alert-days button, .study-alert-toggle, .study-alert-actions button):visible").evaluateAll(elements => elements.filter(el => el.getBoundingClientRect().height < 44).map(el => ({ text: el.textContent.trim(), height: el.getBoundingClientRect().height })))).toEqual([]);
+    await expect.poll(() => panel.locator(":is(.study-alert-toggle, .ui-switch, button[type=submit]):visible").evaluateAll(elements => elements.filter(el => el.getBoundingClientRect().height < 44).map(el => ({ text: el.textContent.trim(), height: el.getBoundingClientRect().height })))).toEqual([]);
   });
 
-  test(`daily reminder saves the account schedule without requesting device permission — ${config.locale}`, async ({ page, context }) => {
+  test(`review alert saves preferences without requesting device permission — ${config.locale}`, async ({ page, context }) => {
     const state = await server(context, config);
     await context.addInitScript(() => {
       window.__reminderPermissionRequests = 0;
@@ -148,12 +134,10 @@ for (const config of [{ locale: "en", width: 390, height: 844 }, { locale: "ar",
     await page.setViewportSize({ width: config.width, height: config.height });
     await page.goto("/#/settings?section=notifications");
     const panel = page.locator("#settings-reminder");
-    await panel.locator(".study-alert-fields > .study-alert-toggle input").check();
-    await expect(panel.locator('.study-alert-main-time input')).toHaveValue("18:00");
-    await panel.locator('.study-alert-main-time input').fill("20:30");
+    await panel.getByRole("switch").first().click();
     await panel.getByRole("button", { name: config.locale === "ar" ? "حفظ" : "Save", exact: true }).click();
     await expect.poll(() => state.reminderWrites.length).toBe(1);
-    expect(state.reminderWrites[0]).toMatchObject({ enabled: true, time: "20:30", timezone: "Africa/Tripoli", locale: config.locale, expected_revision: 0, study_enabled: true, review_enabled: false, weekly_enabled: false, weekdays: [0, 1, 2, 3, 4, 5, 6] });
+    expect(state.reminderWrites[0]).toMatchObject({ enabled: true, time: "18:00", timezone: "Africa/Tripoli", locale: config.locale, expected_revision: 0, study_enabled: false, review_enabled: true, weekly_enabled: false, weekdays: [0, 1, 2, 3, 4, 5, 6] });
     await expect(panel.getByRole("status")).toBeVisible();
     expect(await page.evaluate(() => window.__reminderPermissionRequests)).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
