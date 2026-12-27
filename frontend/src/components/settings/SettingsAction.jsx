@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../lib/icons.jsx";
 
 /** A compact native-style setting; editing is an explicit action. */
-export default function SettingsAction({ id, headingId = id + "-heading", title, icon, value = undefined, initialOpen = false, busy = false, onClose = undefined, children }) {
+export default function SettingsAction({ id, headingId = id + "-heading", title, icon, value = undefined, initialOpen = false, busy = false, onOpen = undefined, onClose = undefined, children }) {
   const [open, setOpen] = useState(initialOpen);
   const trigger = useRef(null);
   const panel = useRef(null);
@@ -13,7 +13,10 @@ export default function SettingsAction({ id, headingId = id + "-heading", title,
     if (open) {
       onClose?.();
       setOpen(false);
-    } else setOpen(true);
+    } else {
+      setOpen(true);
+      onOpen?.();
+    }
   }
 
   useEffect(() => {

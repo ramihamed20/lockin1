@@ -1435,9 +1435,9 @@ label.ui-row.offline-v2-choice { cursor: pointer; }
 .settings-provider-card--email > .settings-method-status { margin-inline-start: 56px; }
 .settings-provider-address { overflow-wrap: anywhere; }
 .settings-provider-title .settings-provider-address[dir="ltr"] { text-align: start; }
-.settings-credential-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-block-start: 4px; }
+
 .settings-provider-card .btn { min-block-size: 44px; white-space: normal; text-align: center; overflow-wrap: anywhere; }
-.settings-credential-actions .btn { min-inline-size: 0; padding-inline: 10px; }
+
 .settings-provider-card > .btn { margin-block-start: auto; inline-size: 100%; }
 .settings-provider-card--passkeys { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .settings-provider-card--passkeys > .btn { inline-size: auto; margin: 0; }
@@ -1449,7 +1449,7 @@ label.ui-row.offline-v2-choice { cursor: pointer; }
 .settings-inline-reauth input { inline-size: 100%; min-inline-size: 0; min-block-size: 46px; font-size: 16px; }
 #settings-security .settings-action-group { border: 1px solid var(--separator); border-radius: var(--radius-md); }
 #settings-security .settings-action-trigger { min-block-size: 64px; }
-.settings-v2 :is(.btn, .icon-btn, .settings-square-action, .settings-owned-tile, .settings-v2-back, .study-alert-days button) {
+.settings-v2 :is(.btn, .icon-btn, .settings-square-action, .settings-owned-tile, .settings-v2-back) {
   border-radius: var(--radius-sm);
 }
 @media (max-width: 599px) {
@@ -1459,6 +1459,130 @@ label.ui-row.offline-v2-choice { cursor: pointer; }
   .settings-provider-card--social > .btn { inline-size: auto; margin: 0; grid-column: 2; grid-row: 1; }
 }
 @media (max-width: 359px) {
-  .settings-credential-actions { grid-template-columns: 1fr; }
+
   .settings-provider-card--passkeys > .btn { padding-inline: 10px; }
 }
+
+.settings-v2 {
+  --settings-line: color-mix(in srgb, var(--text) 24%, var(--surface));
+}
+.settings-v2 :is(.ui-group, .settings-search, .settings-provider-card, #settings-owned-themes, .settings-device-card) {
+  border: 1px solid var(--settings-line);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+}
+.settings-v2 .settings-nav-group li + li,
+.settings-v2 .ui-group > .ui-row + .ui-row {
+  border-block-start: 1px solid var(--settings-line);
+}
+.settings-v2 .settings-v2-nav .ui-row[data-current] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border-inline-start: 4px solid var(--accent);
+}
+#settings-owned-themes { padding: 16px; min-inline-size: 0; }
+.settings-v2 .settings-v2-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.settings-v2 .settings-v2-detail-head h2 { font-size: 1.25rem; }
+body:has(.settings-v2) .topbar-lang-chip { display: none; }
+.settings-v2-nav .settings-v2-icon {
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent-text);
+}
+.settings-v2-nav .ui-row[data-current] .settings-v2-icon {
+  background: var(--accent);
+  color: var(--surface);
+}
+.settings-v2 :is(.ui-row-body small, .settings-provider-card > small, .settings-owned-empty, .settings-inline-check, .settings-provider-address) {
+  color: color-mix(in srgb, var(--text) 78%, var(--surface));
+  font-size: max(14px, var(--text-sm));
+  line-height: 1.55;
+}
+.settings-v2 .settings-provider-card { padding: 14px; gap: 10px; }
+.settings-v2 .settings-provider-card--social > .btn { min-inline-size: 76px; }
+
+.settings-v2 .settings-owned-empty {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.settings-v2 #settings-owned-themes .settings-tile-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+}
+.settings-v2 #settings-owned-themes .btn { min-block-size: 44px; white-space: normal; }
+.settings-v2 .ui-switch:not([aria-checked="true"]) .ui-switch-track {
+  background: color-mix(in srgb, var(--text) 38%, var(--surface));
+}
+.settings-v2 .settings-v2-back,
+.settings-v2 .btn-outline {
+  border: 1px solid var(--settings-line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+  min-block-size: 44px;
+}
+.settings-v2 .settings-v2-back { margin: 0; padding-inline: 12px; gap: 6px; }
+.settings-v2 .settings-device-details > .btn,
+.settings-v2 .ui-row.is-danger {
+  min-block-size: 46px;
+  inline-size: 100%;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, #dc2626 8%, var(--surface));
+  color: var(--danger, #ba2531);
+  font-weight: 650;
+}
+
+/* Match the spacing and grouped surfaces of the appearance panel. */
+.settings-v2-section:not(#settings-appearance) {
+  --settings-tint: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.settings-v2-section:not(#settings-appearance) :is(.settings-v2-icon, .settings-action-icon, .settings-square-action svg) {
+  color: var(--accent-text);
+  background: var(--settings-tint);
+}
+.settings-v2 .settings-credential-editors {
+  display: grid;
+  border-block-start: 1px solid var(--settings-line);
+}
+.settings-credential-editors .settings-action + .settings-action {
+  border-block-start: 1px solid var(--settings-line);
+}
+#settings-security .settings-credential-editors .settings-action-group {
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+#settings-security .settings-credential-editors .settings-action-trigger { padding-inline: 0; min-block-size: 54px; }
+.settings-credential-editors .settings-action-editor { padding-inline: 2px; }
+.settings-provider-card--passkeys .settings-provider-title { gap: 8px; }
+.settings-v2 .settings-square-action {
+  background: var(--surface);
+  border: 1px solid var(--settings-line);
+  border-radius: var(--radius-md);
+  min-block-size: 104px;
+  gap: 8px;
+}
+.settings-square-action svg { box-sizing: content-box; padding: 9px; border-radius: 12px; }
+.settings-v2 .settings-device { padding: 14px 16px 6px; }
+.settings-device-list .settings-device-summary { gap: 12px; }
+.settings-device-list .settings-device-art { flex-basis: 56px; inline-size: 56px; block-size: 56px; }
+.settings-device-list .settings-device-body { gap: 2px; }
+.settings-device-list .settings-device-details { margin-block-start: 0; }
+.settings-device-list .settings-device-details summary { margin-inline-start: auto; }
+.settings-device-list .settings-device-current {
+  background: color-mix(in srgb, var(--success) 10%, var(--surface));
+  border-radius: 8px;
+  width: fit-content;
+  padding: 2px 8px;
+}
+.settings-v2 #settings-notifications .ui-group { padding: 16px; }
+#settings-device-push .ui-row { padding-inline: 0; }
+#settings-notifications .study-alert-toggle { min-block-size: 60px; }

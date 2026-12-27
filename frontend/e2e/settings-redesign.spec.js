@@ -102,8 +102,9 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       await page.goto("/#/settings?section=notifications");
       await waitForStartupReady(page);
       await expect(page.locator("#settings-notification-preferences")).toHaveCount(0);
-      await expect(page.locator("#settings-reminder").getByRole("checkbox").first()).not.toBeChecked();
-      await expect(page.locator(".study-alert-advanced")).not.toHaveAttribute("open", "");
+      await expect(page.locator("#settings-reminder").getByRole("switch").first()).not.toBeChecked();
+      await expect(page.locator("#settings-reminder").getByRole("switch")).toHaveCount(2);
+      await expect(page.locator('#settings-reminder :is(details, select, input[type="time"], button[aria-pressed])')).toHaveCount(0);
       await expect(page.locator("#settings-device-push")).not.toContainText(/Send a test notification|إرسال إشعار تجريبي/);
       expect(preferenceRequests).toBe(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -119,6 +120,8 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       await expect(connected.locator('[data-provider="telegram"] .settings-method-status')).toHaveAttribute("data-tone", "ready");
       await expect(connected.locator('[data-provider="passkeys"] .settings-method-status')).toHaveAttribute("data-tone", "active");
       await expect(connected.locator('[data-provider="email"] .settings-method-status')).toHaveAttribute("data-tone", "active");
+      await expect(page.locator("#settings-security .settings-action-trigger")).toHaveCount(2);
+      await expect(connected.locator('[data-provider="email"] .settings-action-trigger')).toHaveCount(2);
       const buttonShapes = await connected.locator(".btn").evaluateAll(buttons => buttons.map(button => ({
         radius: parseFloat(getComputedStyle(button).borderTopLeftRadius),
         height: button.getBoundingClientRect().height

@@ -29,7 +29,7 @@ function TelegramIcon() {
 
 export function ConnectedAccountsCard({
   telegramLinkOutcome = "", telegramLinkError = "", googleLinkOutcome = "", googleLinkError = "",
-  onOpenDevices, onOpenEmail, onOpenPassword, onMethodsLoaded, refreshKey = 0
+  onOpenDevices, children, onMethodsLoaded, refreshKey = 0
 }) {
   const { locale, t } = useI18n();
   const ar = locale === "ar";
@@ -137,7 +137,9 @@ export function ConnectedAccountsCard({
       </div>
       {label && <small className="settings-provider-address" dir="auto">{label}</small>}
       {provider === "telegram" && info?.linked && info.phone_verified && info.phone_masked && <small dir="ltr">{info.phone_masked}</small>}
-      {/* Phone sharing stays optional and is never selected by default. */}
+      {provider === "telegram" && !info?.linked && <small dir="auto">
+        {ar ? "أكّد الدخول عبر تيليجرام. قد يطلب منك رقمك للتحقق، ومشاركته مع Lock-in اختيارية." : "Confirm sign-in through Telegram. Telegram may ask for your number to verify you. Sharing it with Lock-in is optional."}
+      </small>}
       {provider === "telegram" && info?.configured && !info.linked &&
         <label className="settings-inline-check"><input type="checkbox" checked={requestPhone} onChange={event => setRequestPhone(event.target.checked)} disabled={Boolean(busyAction)} /><span>{t("settings.telegramSharePhone")}</span></label>}
       {confirmUnlink === provider ? <div className="settings-provider-confirm">
@@ -160,21 +162,19 @@ export function ConnectedAccountsCard({
     {loading && <p role="status">{t("common.loading")}</p>}
     {loadFailed && <div className="settings-provider-card" role="alert"><p>{ar ? "تعذر تحميل طرق الدخول." : "Could not load sign-in methods."}</p><button type="button" className="btn btn-outline compact" onClick={() => void loadAccounts()}>{ar ? "أعد المحاولة" : "Retry"}</button></div>}
     {visibleStatus && <p className="form-alert" role={["linked", "unlinked", "cancelled"].includes(visibleStatus.type) ? "status" : "alert"}>{describe(visibleStatus)}</p>}
-    {data && !loadFailed && <>
-      <div className="settings-provider-grid">
+    <div className="settings-provider-grid">
         <article className="settings-provider-card settings-provider-card--email" data-provider="email">
-          <div className="settings-provider-title">
+          {data && <><div className="settings-provider-title">
             <span className="settings-provider-icon"><Icon name="mail" size={23} /></span>
             <div><strong>{t("settings.connectedEmail")}</strong>
               <small className="settings-provider-address" dir="ltr">{data.email.address}</small>
             </div>
           </div>
           {methodStatus(data.email.has_password ? t("settings.connectedPasswordSet") : t("settings.connectedNoPassword"), data.email.has_password ? "active" : "ready")}
-          <div className="settings-credential-actions">
-            <button type="button" className="btn btn-outline compact" onClick={onOpenEmail}><Icon name="mail" size={16} /><span>{t("settings.changeEmail")}</span></button>
-            <button type="button" className="btn btn-outline compact" onClick={onOpenPassword}><Icon name="lock" size={16} /><span>{data.email.has_password ? t("settings.changePassword") : ar ? "إضافة كلمة مرور" : "Set password"}</span></button>
-          </div>
+          </>}
+          <div className="settings-credential-editors">{children}</div>
         </article>
+        {data && !loadFailed && <>
         {row("google")}
         {row("telegram")}
         <article className="settings-provider-card settings-provider-card--passkeys" data-provider="passkeys">
@@ -186,7 +186,9 @@ export function ConnectedAccountsCard({
           </div>
           <button type="button" className="btn btn-outline compact" onClick={onOpenDevices}><span>{ar ? "إدارة" : "Manage"}</span><Icon name="chevron-right" className="settings-method-chevron" size={16} /></button>
         </article>
+        </>}
       </div>
+      {data && !loadFailed && <>
       {reauthAction && data.email.has_password && <form className="settings-inline-reauth" onSubmit={event => { event.preventDefault(); if (currentPassword) void perform(reauthAction.provider, reauthAction.action, currentPassword); }}>
         <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} autoComplete="current-password" disabled={Boolean(busyAction)} required /></label>
         <div className="settings-tile-actions">

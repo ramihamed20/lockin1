@@ -67,7 +67,7 @@ export default function Settings({
   onSettingsChange,
   onSignedOut
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const isAdmin = hasProductRole(user, "administrator");
   const location = useLocation();
   const navigate = useNavigate();
@@ -297,7 +297,7 @@ export default function Settings({
           <header className="settings-v2-detail-head">
             <button type="button" className="settings-v2-back" onClick={backToList}>
               <Icon name="chevron-left" size={20} />
-              <span>{t("settings.pageTitle")}</span>
+              <span>{locale === "ar" ? "رجوع" : "Back"}</span>
             </button>
             <h2 id={`settings-${activeSection}-heading`} tabIndex={-1} dir="auto">{sectionTitle}</h2>
           </header>
@@ -329,13 +329,12 @@ export default function Settings({
               googleLinkOutcome={searchParameters.get("google_link") || ""}
               googleLinkError={searchParameters.get("google_link_error") || ""}
               onOpenDevices={() => openSection("devices", "passkeys")}
-              onOpenEmail={() => openSection("security", "email")}
-              onOpenPassword={() => openSection("security", "password")}
               onMethodsLoaded={onMethodsLoaded}
               refreshKey={connectedRefreshKey}
-            />
-            <PasswordCard key={`password-${user?.id}`} id="settings-password" headingId="settings-password-heading" initialOpen={focusedAction === "password"} hasPassword={hasPassword} onChanged={() => { onMethodsLoaded(true); setConnectedRefreshKey(value => value + 1); }} />
-            <EmailChangeSettings key={`email-${user?.id}`} email={user?.email} initialOpen={focusedAction === "email"} hasPassword={hasPassword} />
+            >
+              <EmailChangeSettings onOpen={() => openSection("security", "email")} key={`email-${user?.id}`} email={user?.email} initialOpen={focusedAction === "email"} hasPassword={hasPassword} />
+              <PasswordCard onOpen={() => openSection("security", "password")} key={`password-${user?.id}`} id="settings-password" headingId="settings-password-heading" initialOpen={focusedAction === "password"} hasPassword={hasPassword} onChanged={() => { onMethodsLoaded(true); setConnectedRefreshKey(value => value + 1); }} />
+            </ConnectedAccountsCard>
           </section>}
 
           {activeSection === "devices" && <section className="settings-v2-section" id="settings-devices" aria-labelledby="settings-devices-heading">
@@ -546,7 +545,7 @@ function UsernameCard({ user, onUserUpdate, initialOpen }) {
   );
 }
 
-function PasswordCard({ id, headingId, initialOpen, hasPassword = true, onChanged }) {
+function PasswordCard({ onOpen, id, headingId, initialOpen, hasPassword = true, onChanged }) {
   const { t, locale } = useI18n();
   const [form, setForm] = useState({ currentPassword: "", password: "", passwordConfirm: "" });
   const [saving, setSaving] = useState(false);
@@ -574,7 +573,7 @@ function PasswordCard({ id, headingId, initialOpen, hasPassword = true, onChange
     }
   }
 
-  return <SettingsAction id={id} headingId={headingId} title={hasPassword ? t("settings.changePassword") : locale === "ar" ? "إضافة كلمة مرور" : "Set password"} icon="lock" initialOpen={initialOpen} busy={saving} onClose={() => { setForm({ currentPassword: "", password: "", passwordConfirm: "" }); setError(null); setMessage(""); }}>
+  return <SettingsAction onOpen={onOpen} id={id} headingId={headingId} title={hasPassword ? t("settings.changePassword") : locale === "ar" ? "إضافة كلمة مرور" : "Set password"} icon="lock" initialOpen={initialOpen} busy={saving} onClose={() => { setForm({ currentPassword: "", password: "", passwordConfirm: "" }); setError(null); setMessage(""); }}>
     <form className="ui-group settings-v2-form" onSubmit={submit}>
       {hasPassword && <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" autoComplete="current-password" value={form.currentPassword} onChange={(event) => setForm((current) => ({ ...current, currentPassword: event.target.value }))} required {...fieldErrorAttributes(error, "current_password", "settings-current-password-error")} /><AccountFieldErrors error={error} field="current_password" id="settings-current-password-error" /></label>}
       <label className="field"><span>{t("settings.newPassword")}</span><input type="password" dir="ltr" minLength={8} autoComplete="new-password" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} required {...fieldErrorAttributes(error, "new_password", "settings-new-password-error")} /><AccountFieldErrors error={error} field="new_password" id="settings-new-password-error" /></label>

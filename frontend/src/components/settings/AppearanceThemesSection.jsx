@@ -106,7 +106,7 @@ export default function AppearanceThemesSection({
             </button>;
           })}
         </div>
-      ) : <p className="settings-owned-empty">{isAr ? "لا توجد ثيمات مملوكة." : "No owned themes."}</p>}
+      ) : <p className="settings-owned-empty">{isAr ? "ستظهر هنا الثيمات التي تضيفها من المتجر." : "Themes you get from the store will appear here."}</p>}
       <div className="settings-tile-actions">
         <button type="button" className="btn btn-outline compact" onClick={() => onResetDefault?.()} disabled={Boolean(busyCode)}>{isAr ? "استعادة الافتراضي" : "Reset default"}</button>
         <Link className="btn btn-primary compact" to="/store">{isAr ? "المتجر" : "Theme store"}</Link>
