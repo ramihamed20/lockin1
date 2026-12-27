@@ -4,12 +4,12 @@ import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { walletAmount } from "../../pages/walletMoney.js";
 import { formatDateTime } from "../../lib/i18n.js";
 
-export default function ProductionWalletSummary({ locale }) {
+export default function ProductionWalletSummary({ locale, collapsed = false }) {
   const summary = useAsyncData(signal => request("/wallet/summary", { signal }), []);
   const wallet = summary.data;
   if (!wallet?.enabled) return null;
   const ar = locale === "ar";
-  return (
+  const content = (
     <section className="subscription-saved-banner" aria-label={ar ? "المحفظة" : "Wallet"}>
       <div>
         <h2>{ar ? "محفظتي" : "My wallet"}</h2>
@@ -32,4 +32,8 @@ export default function ProductionWalletSummary({ locale }) {
       </button>
     </section>
   );
+  return collapsed ? <details className="subscription-secondary subscription-wallet-disclosure">
+    <summary>{ar ? "المحفظة" : "Wallet"}</summary>
+    {content}
+  </details> : content;
 }

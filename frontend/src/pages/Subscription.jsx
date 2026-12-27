@@ -216,7 +216,11 @@ function priceBadge(price, t) {
 
 function offerCopy(plan, version, locale) {
   const translated = PLAN_COPY[plan.code]?.[locale];
-  return translated ? { title: translated[0], description: translated[1] } : { title: version.title, description: version.description };
+  const title = translated?.[0] || version.title;
+  const description = version.fixed_period_ends_at
+    ? (locale === "ar" ? "حتى " : "Until ") + formatDate(version.fixed_period_ends_at, { dateStyle: "medium" })
+    : translated?.[1] || version.description;
+  return { title, description };
 }
 
 /**
@@ -310,7 +314,6 @@ export default function Subscription({ onPoliciesAccepted }) {
   const coveredOffers = useMemo(() => details.data ? lydOffers(details.data.catalog).length - offers.length : 0, [details.data, offers]);
   const comingSoon = useMemo(() => details.data ? comingSoonOffers(details.data.catalog) : [], [details.data]);
   const effectivePlan = offers.find(({ plan }) => plan.id === selectedPlan)?.plan.id || offers[0]?.plan.id || "";
-  const questionsUpgrade = offers.find(({ price }) => price.upgrade_offer);
   const review = subscriptionSession.manualPaymentReview;
 
   useEffect(() => {
@@ -366,6 +369,7 @@ export default function Subscription({ onPoliciesAccepted }) {
   // term already covered, installments still open, the legacy seven-day
   // renewal window); only offers it would accept reach this screen.
   const canSubmit = review?.status === "rejected" || !pendingManualReview;
+  const checkoutInProgress = checkoutStep > 0 && canSubmit && catalog.manualPaymentAvailable && Boolean(selectedOffer);
   const periodEnd = subscription?.status === "trialing"
     ? subscription?.trial_ends_at
     : subscription?.current_period_ends_at;
@@ -378,9 +382,9 @@ export default function Subscription({ onPoliciesAccepted }) {
   if (import.meta.env.VITE_WALLET_PILOT === "true" && (!walletLiveEnabled || liveWalletAvailable) && !legacyCheckout) {
     const reloadAccount = () => { details.reload(); void subscriptionSession.refresh(); };
     return <Page title={t("subscription.title")} headingHandled>
-      {liveWalletAvailable && <button className="btn btn-soft" type="button" onClick={() => setLegacyCheckout(true)}>{locale === "ar" ? "طرق الدفع السابقة" : "Other payment methods"}</button>}
       <SubscriptionWalletCheckout subscription={subscription?.access_allowed ? subscription : null} payments={payments}
-        catalogOffers={lydOffers(catalog)} planCopy={PLAN_COPY} onPaid={reloadAccount} onRefundChanged={reloadAccount} />
+        catalogOffers={lydOffers(catalog)} planCopy={PLAN_COPY} onPaid={reloadAccount} onRefundChanged={reloadAccount}
+        onOtherPaymentMethods={liveWalletAvailable ? () => setLegacyCheckout(true) : undefined} />
     </Page>;
   }
 
@@ -391,14 +395,23 @@ export default function Subscription({ onPoliciesAccepted }) {
       ? t("subscription.freeAccessBody", { date: formatDate(freeUntil, { dateStyle: "long" }) })
       : t("subscription.directAccessBody");
     return (
-      <Page title={heading} subtitle={body}>
-        <ProductionWalletSummary locale={locale} />
-        {liveWalletAvailable && <button className="btn btn-soft" type="button" onClick={() => setLegacyCheckout(false)}>{locale === "ar" ? "الدفع من المحفظة" : "Pay from wallet"}</button>}
-        <section className="subscription-saved-banner subscription-direct-access">
-          <div><h2>{heading}</h2><p>{body}</p></div>
-        </section>
-        <ComingSoonPlans offers={comingSoon} t={t} />
-        <RefundRequests payments={payments} onChanged={() => { details.reload(); void subscriptionSession.refresh(); }} />
+      <Page title={t("subscription.title")} headingHandled>
+        <div className="subscription-premium subscription-v2 subscription-rebuilt" dir={direction}>
+          <h1>{t("subscription.title")}</h1>
+          <section className="subscription-current-summary subscription-free-summary">
+            <h2>{heading}</h2><p>{body}</p>
+          </section>
+          <ProductionWalletSummary locale={locale} collapsed />
+          {liveWalletAvailable && <button className="btn btn-soft" type="button" onClick={() => setLegacyCheckout(false)}>{locale === "ar" ? "الدفع من المحفظة" : "Pay from wallet"}</button>}
+          {!!comingSoon.length && <details className="subscription-secondary">
+            <summary>{t("subscription.comingSoonPlans")}</summary>
+            <ComingSoonPlans offers={comingSoon} t={t} />
+          </details>}
+          <details className="subscription-secondary subscription-refunds-disclosure">
+            <summary>{locale === "ar" ? "الاسترداد وإنهاء الأقساط" : "Refunds & installment cancellation"}</summary>
+            <RefundRequests payments={payments} onChanged={() => { details.reload(); void subscriptionSession.refresh(); }} />
+          </details>
+        </div>
       </Page>
     );
   }
@@ -453,81 +466,32 @@ export default function Subscription({ onPoliciesAccepted }) {
 
   return (
     <Page title={t("subscription.title")} headingHandled>
-      <div className="subscription-premium subscription-v2">
-        <ProductionWalletSummary locale={locale} />
-        {liveWalletAvailable && <button className="btn btn-soft" type="button" onClick={() => setLegacyCheckout(false)}>{locale === "ar" ? "الدفع من المحفظة" : "Pay from wallet"}</button>}
-        {/* While an installment holds access back, the review banner's "your
-            access is on" is not true; the installment panel says what is. */}
-        {!installmentHold && <ReviewBanner review={review} t={t} />}
-        {notice && <p className="form-alert success" role="status">{notice}</p>}
-
-        <InstallmentPlan plan={installmentPlan} pendingManualReview={pendingManualReview} locale={locale} t={t} onPay={payInstallment} />
-
-        {!subscription?.access_allowed && !pendingManualReview && !installmentHold && (
-          <section className="subscription-review-banner is-expired" role="status">
-            <div><h2>{t("subscription.expiredTitle")}</h2><p>{t("subscription.expiredBody")}</p></div>
-            <a className="btn btn-primary" href="#libyana-payment">{t("subscription.renew")}</a>
-          </section>
-        )}
-
-        {subscription?.early_renewal_available && (
-          <section className="subscription-saved-banner subscription-early-renewal">
-            <div><h2>{t("subscription.earlyRenewalDays", { count: subscription.remaining_days })}</h2><p>{t("subscription.earlyRenewalPromise")}</p></div>
-            <a className="btn btn-primary" href="#libyana-payment">{t("subscription.renew")}</a>
-          </section>
-        )}
-
-        {/* What you have comes first; what you could buy follows it. The
-            facts that used to sit in a collapsed "Current access" block are
-            the card itself now. */}
-        <header className="subscription-premium-header">
-          <div className="visually-hidden">
-            <h1 className="visually-hidden">{t("subscription.title")}</h1>
-          </div>
+      <div className="subscription-premium subscription-v2 subscription-rebuilt" dir={direction}>
+        <h1>{t("subscription.title")}</h1>
+        <header className="subscription-premium-header" hidden={checkoutInProgress}>
           <div className="subscription-current-summary">
             <span>{t("subscription.currentPlan")}</span>
             <strong>{PLAN_COPY[subscription?.plan_code]?.[locale]?.[0] || subscription?.plan_title || t("subscription.noPlan")}</strong>
             <SubscriptionStatus subscription={subscription} compact />
-            {questionsUpgrade && !pendingManualReview && <div className="subscription-upgrade-prompt">
-              <p>{locale === "ar"
-                ? "اشتركت في الأسئلة فقط؟ أضف الشيتات والملاحظات بدفع فرق السعر فقط، مع الاحتفاظ بتاريخ انتهاء اشتراكك."
-                : "Already have questions only? Add sheets and notes by paying only the difference, without changing your expiration date."}</p>
-              <a href="#libyana-payment" className="btn btn-primary compact" onClick={() => { setSelectedPlan(questionsUpgrade.plan.id); setCheckoutStep(0); }}>
-                {locale === "ar"
-                  ? `ترقية إلى شيتات + أسئلة — ${money(questionsUpgrade.price.amount_minor, questionsUpgrade.price.currency, questionsUpgrade.price.currency_exponent, locale)}`
-                  : `Upgrade to sheets + questions — ${money(questionsUpgrade.price.amount_minor, questionsUpgrade.price.currency, questionsUpgrade.price.currency_exponent, locale)}`}
-              </a>
-            </div>}
-            {subscription && <dl className="subscription-v2-facts">
-              <div><dt>{subscription.status === "trialing" ? t("subscription.trialExpiration") : t("subscription.subscriptionExpiration")}</dt><dd>{periodEnd ? formatDate(periodEnd, { dateStyle: "medium" }) : "—"}</dd></div>
-              <div><dt>{t("subscription.remaining")}</dt><dd>{t("subscription.daysRemaining", { count: subscription.remaining_days || 0 })}</dd></div>
-              <div><dt>{t("subscription.paymentVerification")}</dt><dd>{paymentLabel}</dd></div>
+            {(periodEnd || subscription?.access_allowed || subscription?.payment_verification) && <dl className="subscription-v2-facts">
+              {periodEnd && <div><dt>{subscription.status === "trialing" ? t("subscription.trialExpiration") : t("subscription.subscriptionExpiration")}</dt><dd>{formatDate(periodEnd, { dateStyle: "medium" })}</dd></div>}
+              {subscription.access_allowed && <div><dt>{t("subscription.remaining")}</dt><dd>{t("subscription.daysRemaining", { count: subscription.remaining_days || 0 })}</dd></div>}
+              {subscription?.payment_verification && <div><dt>{t("subscription.paymentVerification")}</dt><dd>{paymentLabel}</dd></div>}
             </dl>}
             {subscription?.status === "grace" && <p className="subscription-grace-note">{t("subscription.graceMessage", { count: subscription.remaining_days })}</p>}
+            {!subscription?.access_allowed && !pendingManualReview && !installmentHold && (
+              <p className="subscription-access-note">{locale === "ar" ? "دراستك محفوظة. اختر باقة للمتابعة." : "Your work is saved. Choose a plan to continue."}</p>
+            )}
+            {subscription?.early_renewal_available && <p className="subscription-access-note">{t("subscription.earlyRenewalPromise")}</p>}
           </div>
         </header>
 
-        <LockinCodeWallet
-          selectedPlanId={effectivePlan}
-          appliedDiscount={appliedDiscount}
-          onDiscountApplied={(preview) => {
-            setAppliedDiscount(preview);
-            setPayInInstallments(false);
-            if (preview.restricted_plan_id) setSelectedPlan(preview.restricted_plan_id);
-          }}
-          onDiscountCleared={() => setAppliedDiscount(null)}
-          onFreeRedeemed={(result) => {
-            subscriptionSession.setAuthoritativeSubscription(result.subscription);
-            setAppliedDiscount(null);
-            setCheckoutStep(0);
-            details.reload();
-            myCodes.reload();
-          }}
-          disabled={submitting || pendingManualReview}
-          locale={locale}
-        />
+        {!installmentHold && <ReviewBanner review={review} t={t} />}
+        {notice && <p className="form-alert success" role="status">{notice}</p>}
+        <InstallmentPlan plan={installmentPlan} pendingManualReview={pendingManualReview} locale={locale} t={t} onPay={payInstallment} />
+        {liveWalletAvailable && !checkoutInProgress && <button className="btn btn-soft subscription-wallet-switch" type="button" onClick={() => setLegacyCheckout(false)}>{locale === "ar" ? "الدفع من المحفظة" : "Pay from wallet"}</button>}
 
-        <section className="subscription-purchase" id="libyana-payment" dir={direction} aria-labelledby="subscription-plan-heading">
+        <section className="subscription-purchase" id="libyana-payment" dir={direction} aria-label={t("subscription.choosePlan")}>
           {!offers.length && coveredOffers > 0 ? (
             <div className="subscription-payment-unavailable">
               <h2>{t("subscription.nothingToBuyTitle")}</h2>
@@ -537,8 +501,8 @@ export default function Subscription({ onPoliciesAccepted }) {
             <div className="subscription-payment-unavailable" role="status">
               <h2>{locale === "ar" ? "الاشتراكات متوقفة مؤقتًا" : "Subscriptions are temporarily unavailable"}</h2>
               <p>{locale === "ar"
-                ? "لم يكتمل تفعيل سياسة الدفع على الخادم بعد. لا يمكن إرسال بطاقة شحن أو إنشاء اشتراك حتى يكتمل التفعيل، حتى إذا وافقت على السياسات."
-                : "Payment policy activation is not complete on the server. Recharge cards cannot be submitted or subscriptions created until activation is complete, even after consenting."}</p>
+                ? "الدفع غير متاح حاليًا. حاول مرة أخرى لاحقًا."
+                : "Payment is temporarily unavailable. Please try again later."}</p>
             </div>
           ) : !catalog.manualPaymentAvailable || !offers.length ? (
             <EmptyState title={t("subscription.noOffers")} text={t("subscription.noOffersBody")} />
@@ -577,7 +541,9 @@ export default function Subscription({ onPoliciesAccepted }) {
                       <span className="subscription-plan-copy">
                         <strong>{copy.title}</strong>
                         <small>{copy.description}</small>
-                        {price.upgrade_offer && <small>{locale === "ar" ? "ترقية من الأسئلة إلى الشيتات لنفس الفترة" : "Upgrade from questions to full study for the same term"}</small>}
+                        {/^dentistry_(pre_midterm|post_midterm|full_year)$|^benghazi_dentistry_(midterm|final)$/.test(plan.code) && !price.upgrade_offer && <small>{locale === "ar" ? "شيتات + أسئلة" : "Sheets + questions"}</small>}
+                        {price.upgrade_offer && <small>{locale === "ar" ? "ترقية إلى شيتات + أسئلة" : "Upgrade to sheets + questions"}</small>}
+                        {price.installments_available && !offerDiscount.applies && <small>{locale === "ar" ? "متاح بالتقسيط" : "Installments available"}</small>}
                       </span>
                       <span className="subscription-plan-price">
                         {offerDiscount.applies ? (
@@ -591,20 +557,14 @@ export default function Subscription({ onPoliciesAccepted }) {
                         ) : priceBadge(price, t) && (
                           <small>{priceBadge(price, t)}</small>
                         )}
-                        {price.upgrade_offer && <small className="subscription-upgrade-math">
-                          {locale === "ar" ? "دفعت " : "Already paid "}
-                          {money(price.upgrade_offer.already_paid_minor, price.currency, price.currency_exponent, locale)}
-                          {" + "}{money(price.amount_minor, price.currency, price.currency_exponent, locale)}
-                          {" = "}{money(price.upgrade_offer.full_price_minor, price.currency, price.currency_exponent, locale)}
-                        </small>}
                       </span>
-                      <span className="subscription-plan-check" aria-hidden="true">✓</span>
                     </label>
                     );
                   })}
                 </div>
               </fieldset>
-              <div className="subscription-step-actions">
+              <div className="subscription-step-actions subscription-plan-actions">
+                {selectedOffer && <div className="subscription-selection-total"><span>{t("subscription.total")}</span><strong><bdi>{money(selectedDiscount.discountedMinor, selectedOffer.price.currency, selectedOffer.price.currency_exponent, locale)}</bdi></strong></div>}
                 <button className="btn btn-primary" type="button" onClick={() => setCheckoutStep(1)} disabled={!selectedOffer}>{t("subscription.continueToDetails")}</button>
               </div>
               </>}
@@ -620,7 +580,12 @@ export default function Subscription({ onPoliciesAccepted }) {
                         ? "هذه ترقية للشيتات، تدفع فرق السعر فقط. لا تتغير مدة اشتراكك الحالية، وتُفتح الشيتات بعد اعتماد الدفع."
                         : "This upgrade adds sheets for the difference only. Your current expiry date stays the same, and full access begins after payment approval."}
                     </p>}
-                    {selectedOffer.version.fixed_period_ends_at && <p>{t("subscription.accessEnd", { date: formatDate(selectedOffer.version.fixed_period_ends_at, { dateStyle: "long" }) })}</p>}
+                    {selectedOffer.price.upgrade_offer && <p className="subscription-upgrade-math">
+                      {locale === "ar" ? "دفعت سابقًا " : "Already paid "}
+                      <bdi>{money(selectedOffer.price.upgrade_offer.already_paid_minor, selectedOffer.price.currency, selectedOffer.price.currency_exponent, locale)}</bdi>
+                      {" + "}<bdi>{money(selectedOffer.price.amount_minor, selectedOffer.price.currency, selectedOffer.price.currency_exponent, locale)}</bdi>
+                      {" = "}<bdi>{money(selectedOffer.price.upgrade_offer.full_price_minor, selectedOffer.price.currency, selectedOffer.price.currency_exponent, locale)}</bdi>
+                    </p>}
                   </div>
                   <div className="subscription-order-price">
                     <span>{installmentMode ? t("subscription.dueNow") : t("subscription.total")}</span>
@@ -633,7 +598,6 @@ export default function Subscription({ onPoliciesAccepted }) {
                     )}
                     {installmentMode && <small>{t("subscription.ofTotal", { total: money(selectedOffer.price.amount_minor, selectedOffer.price.currency, selectedOffer.price.currency_exponent, locale) })}</small>}
                   </div>
-                  <button type="button" className="btn btn-quiet compact subscription-change-plan" disabled={submitting} onClick={() => setCheckoutStep(0)}>{t("subscription.changePlan")}</button>
                 </div>
               {checkoutStep === 1 && <div className="subscription-review-step">
                 {installmentsOffered && (
@@ -678,12 +642,47 @@ export default function Subscription({ onPoliciesAccepted }) {
           )}
         </section>
 
-        <ComingSoonPlans offers={comingSoon} t={t} />
+        <details className="subscription-secondary subscription-code-disclosure">
+          <summary><span>{locale === "ar" ? "عندك رمز خصم أو اشتراك؟" : "Have a discount or subscription code?"}</span>
+            {appliedDiscount && <strong>{appliedDiscount.discount_percent}%</strong>}
+          </summary>
+          <LockinCodeWallet
+            selectedPlanId={effectivePlan}
+            appliedDiscount={appliedDiscount}
+            onDiscountApplied={(preview) => {
+              setAppliedDiscount(preview);
+              setPayInInstallments(false);
+              if (preview.restricted_plan_id && preview.restricted_plan_id !== effectivePlan) {
+                setSelectedPlan(preview.restricted_plan_id);
+                setCodes([""]);
+                setAccepted(false);
+                setError("");
+                setCheckoutStep(0);
+              }
+            }}
+            onDiscountCleared={() => setAppliedDiscount(null)}
+            onFreeRedeemed={(result) => {
+              subscriptionSession.setAuthoritativeSubscription(result.subscription);
+              setAppliedDiscount(null);
+              setCheckoutStep(0);
+              details.reload();
+              myCodes.reload();
+            }}
+            disabled={submitting || pendingManualReview}
+            locale={locale}
+          />
+        </details>
 
-        <RefundRequests payments={payments} onChanged={() => { details.reload(); void subscriptionSession.refresh(); }} />
-        <p className="subscription-terms-footer"><a href="#/terms">{t("subscription.termsFooter")}</a></p>
-
-        <div className="subscription-secondary-sections">
+        <div className="subscription-secondary-sections" hidden={checkoutInProgress}>
+          <ProductionWalletSummary locale={locale} collapsed />
+          {!!comingSoon.length && <details className="subscription-secondary">
+            <summary>{t("subscription.comingSoonPlans")}</summary>
+            <ComingSoonPlans offers={comingSoon} t={t} />
+          </details>}
+          <details className="subscription-secondary subscription-refunds-disclosure">
+            <summary>{locale === "ar" ? "الاسترداد وإنهاء الأقساط" : "Refunds & installment cancellation"}</summary>
+            <RefundRequests payments={payments} onChanged={() => { details.reload(); void subscriptionSession.refresh(); }} />
+          </details>
           <details className="subscription-secondary">
             <summary><span>{t("subscription.recentPayments")}</span><strong>{recentPayments.length}</strong></summary>
             {recentPayments.length ? (
@@ -724,6 +723,7 @@ export default function Subscription({ onPoliciesAccepted }) {
             )}
           </details>
         </div>
+        <p className="subscription-terms-footer"><a href="#/terms">{t("subscription.termsFooter")}</a></p>
       </div>
     </Page>
   );
