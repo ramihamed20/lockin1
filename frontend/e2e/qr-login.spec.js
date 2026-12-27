@@ -195,13 +195,13 @@ test("redesigned sign-in layout matches visual reference, supports RTL, light/da
   await page.goto("/login");
   await waitForStartupReady(page);
 
-  await expect(page.getByRole("heading", { name: "Sign in to Lock-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Log in to Lock-in" })).toBeVisible();
   await expect(page.getByText("Enter your credentials to continue.")).toBeVisible();
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Forgot password?" })).toBeVisible();
   await expect(page.getByLabel("Remember me")).toBeChecked();
-  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log in", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
   await expect(page.getByRole("button", { name: "QR code" })).toBeVisible();
 
@@ -245,7 +245,7 @@ test("complete cross-device QR login across two isolated browser sessions (appro
     await waitForStartupReady(ipadPage);
     await ipadPage.getByRole("button", { name: "QR code" }).click();
 
-    await expect(ipadPage.getByRole("dialog", { name: "Sign in with QR code" })).toBeVisible();
+    await expect(ipadPage.getByRole("dialog", { name: "Log in with QR code" })).toBeVisible();
     const qrFrame = ipadPage.locator(".auth-qr-frame");
     await expect(qrFrame).toHaveAttribute("data-qr-url", /\/qr-login#t=/);
     const qrUrl = await qrFrame.getAttribute("data-qr-url");
@@ -266,8 +266,8 @@ test("complete cross-device QR login across two isolated browser sessions (appro
     await expect(iphonePage.getByRole("heading", { name: "Device signed in" })).toBeVisible();
 
     // 5. iPad automatically completes sign-in and leaves the login screen
-    await expect(ipadPage.getByRole("dialog", { name: "Sign in with QR code" })).toBeHidden({ timeout: 6000 });
-    await expect(ipadPage.getByRole("heading", { name: "Sign in to Lock-in" })).toBeHidden({ timeout: 6000 });
+    await expect(ipadPage.getByRole("dialog", { name: "Log in with QR code" })).toBeHidden({ timeout: 6000 });
+    await expect(ipadPage.getByRole("heading", { name: "Log in to Lock-in" })).toBeHidden({ timeout: 6000 });
 
     // 6. Verify denial + regenerate flow on a fresh unauthenticated context
     const deniedContext = await browser.newContext({ viewport: { width: 820, height: 1180 } });

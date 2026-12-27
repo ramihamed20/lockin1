@@ -184,7 +184,7 @@ def test_remember_me_two_independent_device_sessions_stay_isolated() -> None:
 
 
 @pytest.mark.postgres
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 def test_concurrent_password_reset_grant_consumption_allows_only_one() -> None:
     if connection.vendor != "postgresql":
         pytest.skip("PostgreSQL row-locking concurrency test")
