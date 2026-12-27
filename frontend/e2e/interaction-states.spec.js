@@ -503,6 +503,7 @@ test.describe("touch", () => {
       };
       requestAnimationFrame(sample);
     });
+    if (await drawer.locator(".drawer-more-trigger").getAttribute("aria-expanded") === "false") await drawer.locator(".drawer-more-trigger").tap();
     await drawer.getByRole("link", { name: "Questions" }).tap();
     await expect(page).toHaveURL(/#\/questions$/);
     await expect.poll(() => page.evaluate(() => window.__questionRevealTrace.visible)).toBe(true);
@@ -541,6 +542,7 @@ test.describe("touch", () => {
       });
       observer.observe(document.querySelector(".app-shell"), { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-current"] });
     });
+    if (await drawer.locator(".drawer-more-trigger").getAttribute("aria-expanded") === "false") await drawer.locator(".drawer-more-trigger").tap();
     await drawer.getByRole("link", { name: "Materials" }).tap();
     await expect(page).toHaveURL(/#\/materials$/);
     await expect.poll(() => page.evaluate(() => window.__drawerRouteHandoff?.visibility)).toBe("visible");
@@ -558,6 +560,7 @@ test.describe("touch", () => {
     const drawer = page.locator("#mobile-drawer");
     await expect(drawer).toHaveClass(/open/);
     await expect(drawer.getByRole("link", { name: "Search" })).toHaveCount(0);
+    if (await drawer.locator(".drawer-more-trigger").getAttribute("aria-expanded") === "false") await drawer.locator(".drawer-more-trigger").tap();
     await drawer.getByRole("link", { name: "Materials" }).tap();
     await expect(page).toHaveURL(/#\/materials$/);
     await expect(drawer).not.toHaveClass(/open/);

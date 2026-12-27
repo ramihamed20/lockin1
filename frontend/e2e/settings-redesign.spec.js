@@ -115,6 +115,16 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       await waitForStartupReady(page);
       const connected = page.locator("#settings-connected-accounts");
       await expect(connected.locator(".settings-provider-card")).toHaveCount(4);
+      await expect(connected.locator('[data-provider="google"] .settings-method-status')).toHaveAttribute("data-tone", "active");
+      await expect(connected.locator('[data-provider="telegram"] .settings-method-status')).toHaveAttribute("data-tone", "ready");
+      await expect(connected.locator('[data-provider="passkeys"] .settings-method-status')).toHaveAttribute("data-tone", "active");
+      await expect(connected.locator('[data-provider="email"] .settings-method-status')).toHaveAttribute("data-tone", "active");
+      const buttonShapes = await connected.locator(".btn").evaluateAll(buttons => buttons.map(button => ({
+        radius: parseFloat(getComputedStyle(button).borderTopLeftRadius),
+        height: button.getBoundingClientRect().height
+      })));
+      expect(buttonShapes.every(shape => shape.radius <= 12 && shape.height >= 44)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const email = page.locator("#settings-email");
       await connected.getByRole("button", { name: config.locale === "ar" ? "تغيير البريد الإلكتروني" : "Change email" }).click();
       await expect(email.locator('input[type="email"]')).toBeVisible();

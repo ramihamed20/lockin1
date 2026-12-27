@@ -75,6 +75,7 @@ TELEGRAM_NOTIFICATION_TOPICS: tuple[str, ...] = (
 )
 
 _STATE_SALT = "lockin.accounts.oauth-state"
+_TELEGRAM_STATE_RE = re.compile(r"[A-Za-z0-9_-]{43}")
 _PENDING_SIGNUP_SALT = "lockin.accounts.oauth-pending-signup"
 _MAX_PROVIDER_RESPONSE_BYTES = 65_536
 _E164_RE = re.compile(r"^\+[1-9]\d{6,14}$")
@@ -260,6 +261,12 @@ def _flow_digest(value: str) -> str:
     ).hexdigest()
 
 
+def _telegram_state_nonce(state: str) -> str:
+    # Derive a separate nonce without embedding it in the provider-facing state.
+    digest = salted_hmac("lockin.accounts.telegram-state-nonce", state, algorithm="sha256").digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
 def _token_replay_digest(provider: str, token_key: str) -> str:
     return salted_hmac(
         "lockin.accounts.oauth-token-replay",
@@ -373,7 +380,13 @@ def begin_oauth_flow(
 ) -> str:
     config = provider_config(provider)
     state_secret = secrets.token_urlsafe(32)
-    nonce = secrets.token_urlsafe(32)
+    if provider == SocialIdentity.Provider.TELEGRAM and purpose:
+        raise OAuthConfigurationError("This Telegram sign-in purpose is not supported.")
+    nonce = (
+        _telegram_state_nonce(state_secret)
+        if provider == SocialIdentity.Provider.TELEGRAM
+        else secrets.token_urlsafe(32)
+    )
     code_verifier = generate_pkce_verifier() if config.require_pkce else ""
     lifetime = int(getattr(settings, "OAUTH_FLOW_TTL_SECONDS", 600))
     flow = OAuthFlow.objects.create(
@@ -393,16 +406,20 @@ def begin_oauth_flow(
         policy_version=settings.ACCOUNT_POLICY_VERSION if policy_accepted else "",
         expires_at=timezone.now() + timedelta(seconds=lifetime),
     )
-    state = signing.dumps(
-        {
-            "flow_id": str(flow.id),
-            "state_secret": state_secret,
-            "nonce": nonce,
-            "purpose": purpose,
-            "intent": intent,
-        },
-        salt=_STATE_SALT,
-        compress=True,
+    state = (
+        state_secret
+        if provider == SocialIdentity.Provider.TELEGRAM
+        else signing.dumps(
+            {
+                "flow_id": str(flow.id),
+                "state_secret": state_secret,
+                "nonce": nonce,
+                "purpose": purpose,
+                "intent": intent,
+            },
+            salt=_STATE_SALT,
+            compress=True,
+        )
     )
     if provider == SocialIdentity.Provider.GOOGLE:
         query = urlencode(
@@ -457,6 +474,13 @@ def is_deletion_oauth_state(state: str) -> bool:
 
 
 def is_link_oauth_state(state: str) -> bool:
+    if _TELEGRAM_STATE_RE.fullmatch(state):
+        return OAuthFlow.objects.filter(
+            provider=SocialIdentity.Provider.TELEGRAM,
+            state_digest=_flow_digest(state),
+            intent=OAuthFlow.Intent.LINK,
+            expires_at__gt=timezone.now(),
+        ).exists()
     try:
         payload = signing.loads(state, salt=_STATE_SALT)
     except signing.BadSignature:
@@ -468,22 +492,39 @@ def is_link_oauth_state(state: str) -> bool:
 def consume_oauth_flow(
     *, provider: str, state: str, browser_binding: str, purpose: str = ""
 ) -> tuple[OAuthFlow, str]:
-    try:
-        payload = signing.loads(
-            state,
-            salt=_STATE_SALT,
-            max_age=int(getattr(settings, "OAUTH_FLOW_TTL_SECONDS", 600)),
-        )
-        if payload.get("purpose", "") != purpose:
+    if provider == SocialIdentity.Provider.TELEGRAM and _TELEGRAM_STATE_RE.fullmatch(state):
+        if purpose:
             raise OAuthFlowError("The sign-in request is invalid or expired.")
-        flow_id = payload["flow_id"]
-        state_secret = payload["state_secret"]
-        nonce = payload["nonce"]
-        if not all(isinstance(value, str) and value for value in (flow_id, state_secret, nonce)):
-            raise OAuthFlowError("The sign-in request is invalid or expired.")
-        flow = OAuthFlow.objects.select_for_update().get(id=flow_id, provider=provider)
-    except (KeyError, TypeError, signing.BadSignature, OAuthFlow.DoesNotExist) as error:
-        raise OAuthFlowError("The sign-in request is invalid or expired.") from error
+        state_secret = state
+        nonce = _telegram_state_nonce(state)
+        try:
+            flow = OAuthFlow.objects.select_for_update().get(
+                provider=provider,
+                state_digest=_flow_digest(state),
+                expires_at__gt=timezone.now(),
+                used_at__isnull=True,
+            )
+        except OAuthFlow.DoesNotExist as error:
+            raise OAuthFlowError("The sign-in request is invalid or expired.") from error
+    else:
+        try:
+            payload = signing.loads(
+                state,
+                salt=_STATE_SALT,
+                max_age=int(getattr(settings, "OAUTH_FLOW_TTL_SECONDS", 600)),
+            )
+            if payload.get("purpose", "") != purpose:
+                raise OAuthFlowError("The sign-in request is invalid or expired.")
+            flow_id = payload["flow_id"]
+            state_secret = payload["state_secret"]
+            nonce = payload["nonce"]
+            if not all(
+                isinstance(value, str) and value for value in (flow_id, state_secret, nonce)
+            ):
+                raise OAuthFlowError("The sign-in request is invalid or expired.")
+            flow = OAuthFlow.objects.select_for_update().get(id=flow_id, provider=provider)
+        except (KeyError, TypeError, signing.BadSignature, OAuthFlow.DoesNotExist) as error:
+            raise OAuthFlowError("The sign-in request is invalid or expired.") from error
     if not flow.is_usable:
         raise OAuthFlowError("The sign-in request is invalid or expired.")
     if not secrets.compare_digest(flow.state_digest, _flow_digest(state_secret)):

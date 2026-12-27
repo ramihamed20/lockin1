@@ -1,6 +1,8 @@
 import base64
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -10,6 +12,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.db import close_old_connections
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.middleware import SESSION_STARTED_AT
@@ -30,9 +33,11 @@ from apps.accounts.oauth import (
     OAuthIdentityAlreadyLinked,
     OAuthProviderError,
     ProviderProfile,
+    consume_oauth_flow,
     exchange_oauth_code,
     link_social_identity,
     normalize_e164_phone,
+    oauth_browser_cookie_name,
     oauth_frontend_redirect,
     oauth_pending_signup_cookie_name,
     pkce_s256_challenge,
@@ -153,7 +158,8 @@ def test_telegram_start_enforces_pkce_s256_and_minimal_scopes(settings: Any) -> 
     client, csrf = csrf_client()
 
     state, query = _start_telegram(client=client, csrf=csrf, request_phone=False)
-    assert state
+    assert re.fullmatch(r"[A-Za-z0-9_-]{43}", state)
+    assert state != query["nonce"][0]
     assert query["response_type"] == ["code"]
     assert query["code_challenge_method"] == ["S256"]
     assert query["scope"] == ["openid profile"]
@@ -165,9 +171,44 @@ def test_telegram_start_enforces_pkce_s256_and_minimal_scopes(settings: Any) -> 
     assert query["code_challenge"] == [pkce_s256_challenge(flow.code_verifier)]
 
     # Optional phone scope only when explicitly requested.
-    _, phone_query = _start_telegram(client=client, csrf=csrf, request_phone=True)
+    phone_state, phone_query = _start_telegram(client=client, csrf=csrf, request_phone=True)
+    assert phone_state != state
+    assert len(phone_state) == 43
     assert phone_query["scope"] == ["openid profile phone"]
     assert "telegram:bot_access" not in phone_query["scope"][0]
+
+
+def test_compact_telegram_state_is_bound_to_browser_provider_and_expiry(settings: Any) -> None:
+    configure_telegram(settings)
+    client, csrf = csrf_client()
+    state, query = _start_telegram(client=client, csrf=csrf)
+    binding = client.cookies[oauth_browser_cookie_name()].value
+    flow = OAuthFlow.objects.get(provider=SocialIdentity.Provider.TELEGRAM)
+
+    for provider, candidate, browser in (
+        ("telegram", state, "different-browser"),
+        ("google", state, binding),
+        ("telegram", state[:-1] + ("A" if state[-1] != "A" else "B"), binding),
+    ):
+        with pytest.raises(OAuthFlowError):
+            consume_oauth_flow(provider=provider, state=candidate, browser_binding=browser)
+    flow.refresh_from_db()
+    assert flow.used_at is None
+
+    flow.expires_at = timezone.now() - timedelta(seconds=1)
+    flow.save(update_fields=("expires_at",))
+    with pytest.raises(OAuthFlowError):
+        consume_oauth_flow(provider="telegram", state=state, browser_binding=binding)
+    flow.refresh_from_db()
+    assert flow.used_at is None
+
+    state, query = _start_telegram(client=client, csrf=csrf)
+    binding = client.cookies[oauth_browser_cookie_name()].value
+    consumed, nonce = consume_oauth_flow(provider="telegram", state=state, browser_binding=binding)
+    assert nonce == query["nonce"][0]
+    assert consumed.used_at is not None
+    with pytest.raises(OAuthFlowError):
+        consume_oauth_flow(provider="telegram", state=state, browser_binding=binding)
 
 
 def test_telegram_token_exchange_and_jwt_security_validation(settings: Any) -> None:

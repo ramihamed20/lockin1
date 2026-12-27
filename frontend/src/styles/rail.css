@@ -169,29 +169,7 @@
   .app-shell--rail .drawer-scroll::-webkit-scrollbar { width: 6px; }
   .app-shell--rail .drawer-scroll::-webkit-scrollbar-button { display: none; }
   .app-shell--rail .drawer-scroll::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--muted) 35%, transparent); }
-  .app-shell--rail .drawer-navigation { display: grid; gap: 18px; padding-block-start: 14px; }
-  .app-shell--rail .drawer-nav-group { display: grid; gap: 4px; }
-  .app-shell--rail .drawer-nav-group .nav-section-label {
-    margin: 0 10px 2px;
-    color: var(--soft);
-    font-size: 0.75rem;
-    font-weight: 650;
-    text-transform: none;
-  }
-  .app-shell--rail .drawer-nav-items { display: grid; gap: 2px; }
-  .app-shell--rail .drawer-navigation .nav-btn {
-    position: relative;
-    min-height: 44px;
-    gap: 12px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 10px;
-    box-shadow: none;
-    font-size: 0.9375rem;
-  }
-  .app-shell--rail .drawer-navigation .nav-btn > svg { width: 20px; flex: 0 0 20px; }
-  .app-shell--rail .drawer-navigation .nav-btn > span:not(.drawer-active-dot) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .app-shell--rail .drawer-navigation .nav-coming-soon-label { display: inline; margin-inline-start: auto; font-size: 0.6875rem; }
+
 }
 /* The rail carries only the primary destinations (lib/constants.js), so every
    rail layout has room for a name under each icon: it reads without hovering

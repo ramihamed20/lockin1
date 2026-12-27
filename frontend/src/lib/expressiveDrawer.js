@@ -18,9 +18,9 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
     const width = drawer.offsetWidth;
     if (!width) return undefined;
     let closed = sign * (width + 8);
-    // Keep the approved opening physics. Give closure a gentler time scale
-    // while preserving the same expressive spring mass and damping ratio.
-    const configFor = nextOpen => expressiveSpring(APPROVED_MOTION, nextOpen ? APPROVED_MOTION.duration : 470);
+    // Retain the existing spring/gesture handoff, using the compact drawer's
+    // shorter time scale for both directions.
+    const configFor = () => expressiveSpring(APPROVED_MOTION, 240);
     let closing = !open;
     let offscreen = !open;
     let lastVisibility = "";
@@ -52,7 +52,7 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
         lastShade = shade;
       }
     };
-    const spring = createSpringChannel(open ? 0 : closed, { ...expressiveClock, config: configFor(open), onUpdate: write });
+    const spring = createSpringChannel(open ? 0 : closed, { ...expressiveClock, config: configFor(), onUpdate: write });
     drawer.dataset.motion6Drawer = "";
     backdrop.dataset.motion6Drawer = "";
     write(spring.getState().value);
@@ -146,7 +146,7 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
       spring.jump(state.value * ratio, state.velocity * ratio);
       if (state.moving || wasPlaying) {
         const nextOpen = wasPlaying ? activeDirection : state.target === 0;
-        const config = configFor(nextOpen);
+        const config = configFor();
         const rebased = spring.getState();
         spring.setTarget(nextOpen ? 0 : closed, { config });
         startPlayback(rebased, config, nextOpen);
@@ -169,7 +169,7 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
         closing = !nextOpen;
         if (nextOpen) offscreen = false;
         const state = spring.getState();
-        const config = configFor(nextOpen);
+        const config = configFor();
         spring.setTarget(nextOpen ? 0 : closed, { config });
         startPlayback(state, config, nextOpen);
       },
@@ -183,7 +183,7 @@ export function useExpressiveDrawer(drawerRef, backdropRef, open, route) {
         stopPlayback();
         closing = dismiss;
         offscreen = false;
-        const config = configFor(!dismiss);
+        const config = configFor();
         const velocity = sign * Math.max(-1200, Math.min(1200, speed));
         const state = { ...spring.getState(), velocity };
         spring.setTarget(dismiss ? closed : 0, { config, velocity });

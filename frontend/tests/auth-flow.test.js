@@ -118,10 +118,13 @@ test("the Google button states the consent it sends, on login and on create-acco
   // The create-account form still submits the checkbox it collects.
   assert.match(source, /authApi\.register\(\{[^}]*acceptPolicies: (?:form|signupFormState)\.acceptPolicies/);
 
-  // Unavailable Google OAuth is hidden cleanly rather than shown as a
-  // permanent disabled button with warning text.
-  assert.match(source, /const showGoogle = providers\.google === true;/);
+  // Only immutable staging builds preview an unavailable Google provider.
+  assert.ok(source.includes('const STAGING_GOOGLE_PREVIEW = /^staging-[0-9a-f]{40}$/.test(import.meta.env.VITE_APP_VERSION || "");'));
+  assert.match(source, /const googleAvailable = providers\.google === true;/);
+  assert.match(source, /const showGoogle = googleAvailable \|\| STAGING_GOOGLE_PREVIEW;/);
   assert.match(source, /\{showGoogle && \(/);
+  assert.match(source, /onClick=\{\(\) => beginSocial\("google"\)\}\s+disabled=\{busy \|\| !googleAvailable\}/);
+  assert.match(beginSocial, /if \(provider === "google" && providers\.google !== true\) return;/);
 
   // The email-and-password form keeps its own explicit acceptance checkbox.
   assert.match(source, /className="auth-v2-check auth-v2-policy"[\s\S]*?checked=\{form\.acceptPolicies\}/);
