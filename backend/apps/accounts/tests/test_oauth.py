@@ -120,7 +120,7 @@ def test_oauth_start_requires_csrf_and_reports_configuration(settings: Any) -> N
 
     assert rejected.status_code == 403
     payload = status_response.json()
-    assert payload["providers"] == {"google": True, "apple": False}
+    assert payload["providers"] == {"google": True, "apple": False, "telegram": False}
     assert payload["passkeys"] is True
     assert payload["google_client_id"] == settings.GOOGLE_OAUTH_CLIENT_ID
 
@@ -681,7 +681,7 @@ def test_google_is_the_only_available_provider_for_both_screens(settings: Any) -
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["providers"] == {"google": True, "apple": False}
+    assert payload["providers"] == {"google": True, "apple": False, "telegram": False}
     assert payload["passkeys"] is True
     assert payload["google_client_id"] == settings.GOOGLE_OAUTH_CLIENT_ID
 

@@ -19,8 +19,15 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.exceptions import APIException, AuthenticationFailed, NotFound, ValidationError
+from rest_framework.exceptions import (
+    APIException,
+    AuthenticationFailed,
+    NotFound,
+    PermissionDenied,
+    ValidationError,
+)
 from rest_framework.generics import ListAPIView
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -44,6 +51,7 @@ from .email_templates import (
 from .models import (
     AccountDeletionRequest,
     AccountSession,
+    OAuthFlow,
     OneTimeToken,
     SocialIdentity,
     User,
@@ -52,22 +60,35 @@ from .models import (
 from .oauth import (
     DELETION_OAUTH_PURPOSE,
     OAUTH_BROWSER_COOKIE_PATH,
+    LastAuthMethodError,
     OAuthAccountLinkError,
     OAuthConfigurationError,
+    OAuthEmailVerificationRequired,
     OAuthFlowError,
     OAuthGoogleManagedEmailRequired,
+    OAuthIdentityAlreadyLinked,
     OAuthProviderError,
     OAuthRegistrationUnavailable,
     OAuthSignupRequired,
+    RecentAuthenticationRequired,
     begin_oauth_flow,
     complete_oauth_callback,
+    complete_telegram_pending_signup,
     consume_oauth_flow,
+    count_usable_auth_methods,
     exchange_oauth_code,
     is_deletion_oauth_state,
+    is_link_oauth_state,
+    is_recently_authenticated,
+    load_pending_signup,
+    mask_phone_number,
     new_oauth_browser_binding,
     oauth_browser_cookie_name,
     oauth_frontend_redirect,
+    oauth_pending_signup_cookie_name,
     oauth_provider_status,
+    require_recent_authentication,
+    unlink_social_identity,
     verify_google_onetap_credential,
 )
 from .passkeys import (
@@ -85,10 +106,12 @@ from .selectors import dashboard_summary
 from .serializers import (
     AccountDeletionPasswordSerializer,
     AccountSessionSerializer,
+    ConnectedAccountsResponseSerializer,
     EmailChangeRequestSerializer,
     EmailSerializer,
     GoogleOneTapSerializer,
     LoginSerializer,
+    OAuthStartResponseSerializer,
     OAuthStartSerializer,
     PasskeyLoginOptionsSerializer,
     PasskeyLoginVerifySerializer,
@@ -100,6 +123,11 @@ from .serializers import (
     ProfileUpdateSerializer,
     RegistrationSerializer,
     RoleUpdateSerializer,
+    TelegramCompleteSignupResponseSerializer,
+    TelegramCompleteSignupSerializer,
+    TelegramLinkStartSerializer,
+    TelegramPendingSignupResponseSerializer,
+    TelegramUnlinkSerializer,
     TokenSerializer,
     UserPasskeySerializer,
     UserSerializer,
@@ -988,6 +1016,7 @@ def _oauth_redirect_response(
 class OAuthStartView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(request=OAuthStartSerializer, responses=OAuthStartResponseSerializer)
     def post(self, request: Request, provider: str) -> Response:
         if provider not in SocialIdentity.Provider.values:
             raise RequestRejected(
@@ -1011,6 +1040,7 @@ class OAuthStartView(APIView):
                 remember_me=bool(data["remember_me"]),
                 policy_accepted=bool(data["accept_policies"]),
                 browser_binding=browser_binding,
+                request_phone=bool(data.get("request_phone", False)),
             )
         except OAuthConfigurationError as error:
             raise OAuthUnavailable() from error
@@ -1071,6 +1101,7 @@ def _oauth_callback_redirect(
     provider_error_value = source.get("error", "")
     provider_error = provider_error_value if isinstance(provider_error_value, str) else ""
     has_browser_cookie = bool(request.COOKIES.get(oauth_browser_cookie_name(), ""))
+    path_override = "/settings" if state and is_link_oauth_state(state) else ""
     if not state:
         auth_logger.warning(
             "OAuth callback missing state",
@@ -1107,7 +1138,12 @@ def _oauth_callback_redirect(
                 },
             )
             return _oauth_redirect_response(
-                oauth_frontend_redirect(provider=provider, outcome="error", error="flow_invalid"),
+                oauth_frontend_redirect(
+                    provider=provider,
+                    outcome="error",
+                    error="flow_invalid",
+                    path_override=path_override,
+                ),
                 provider=provider,
             )
         outcome = "cancelled" if provider_error == "access_denied" else "error"
@@ -1116,6 +1152,7 @@ def _oauth_callback_redirect(
                 provider=provider,
                 outcome=outcome,
                 error="" if outcome == "cancelled" else "provider_error",
+                path_override=path_override,
             ),
             provider=provider,
         )
@@ -1132,13 +1169,18 @@ def _oauth_callback_redirect(
             },
         )
         return _oauth_redirect_response(
-            oauth_frontend_redirect(provider=provider, outcome="error", error="provider_error"),
+            oauth_frontend_redirect(
+                provider=provider,
+                outcome="error",
+                error="provider_error",
+                path_override=path_override,
+            ),
             provider=provider,
         )
     apple_user_value = source.get("user", "")
     apple_user_payload = apple_user_value if isinstance(apple_user_value, str) else ""
     try:
-        complete_oauth_callback(
+        result = complete_oauth_callback(
             request=request,
             provider=provider,
             state=state,
@@ -1154,6 +1196,12 @@ def _oauth_callback_redirect(
     except OAuthGoogleManagedEmailRequired as error:
         error_code = "google_managed_email_required"
         reason_type = type(error).__name__
+    except OAuthIdentityAlreadyLinked as error:
+        error_code = "identity_already_linked"
+        reason_type = type(error).__name__
+    except OAuthEmailVerificationRequired as error:
+        error_code = "email_verification_required"
+        reason_type = type(error).__name__
     except OAuthAccountLinkError as error:
         error_code = "account_link_required"
         reason_type = type(error).__name__
@@ -1167,6 +1215,29 @@ def _oauth_callback_redirect(
         error_code = "provider_error"
         reason_type = type(error).__name__
     else:
+        if result.outcome == "signup_pending" and result.pending_cookie_value:
+            response = _oauth_redirect_response(
+                oauth_frontend_redirect(provider=provider, outcome="signup_pending"),
+                provider=provider,
+            )
+            production_cookie = not settings.DEBUG
+            response.set_cookie(
+                oauth_pending_signup_cookie_name(),
+                result.pending_cookie_value,
+                max_age=int(settings.OAUTH_FLOW_TTL_SECONDS),
+                httponly=True,
+                secure=production_cookie,
+                samesite="Lax",
+                path=OAUTH_BROWSER_COOKIE_PATH,
+            )
+            return response
+        if result.outcome == "linked":
+            return _oauth_redirect_response(
+                oauth_frontend_redirect(
+                    provider=provider, outcome="linked", path_override="/settings"
+                ),
+                provider=provider,
+            )
         return _oauth_redirect_response(
             oauth_frontend_redirect(provider=provider, outcome="success"),
             provider=provider,
@@ -1182,7 +1253,12 @@ def _oauth_callback_redirect(
         },
     )
     return _oauth_redirect_response(
-        oauth_frontend_redirect(provider=provider, outcome="error", error=error_code),
+        oauth_frontend_redirect(
+            provider=provider,
+            outcome="error",
+            error=error_code,
+            path_override=path_override,
+        ),
         provider=provider,
     )
 
@@ -1206,6 +1282,259 @@ def apple_oauth_callback(request: HttpRequest) -> HttpResponseRedirect:
         provider=SocialIdentity.Provider.APPLE,
         payload=request.POST,
     )
+
+
+@require_GET
+def telegram_oauth_callback(request: HttpRequest) -> HttpResponseRedirect:
+    """Telegram OIDC Authorization Code Flow callback with PKCE S256."""
+
+    return _oauth_callback_redirect(
+        request=request,
+        provider=SocialIdentity.Provider.TELEGRAM,
+        payload=request.GET,
+    )
+
+
+class TelegramPendingSignupView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(responses=TelegramPendingSignupResponseSerializer)
+    def get(self, request: Request) -> Response:
+        cookie_value = request.COOKIES.get(oauth_pending_signup_cookie_name(), "")
+        try:
+            pending = load_pending_signup(
+                provider=SocialIdentity.Provider.TELEGRAM,
+                cookie_value=cookie_value,
+            )
+        except OAuthFlowError as error:
+            raise RequestRejected(str(error), code="pending_signup_expired") from error
+        response = Response(
+            {
+                "pending": True,
+                "provider": pending.provider,
+                "display_name": pending.provider_display_name,
+                "username": pending.provider_username,
+                "has_verified_phone": bool(pending.phone_number and pending.phone_verified),
+                "phone_masked": (
+                    mask_phone_number(pending.phone_number)
+                    if pending.phone_number and pending.phone_verified
+                    else ""
+                ),
+                "preferred_language": pending.preferred_language,
+                "expires_at": pending.expires_at,
+            }
+        )
+        _mark_no_store(response)
+        return response
+
+
+class TelegramCompleteSignupView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        request=TelegramCompleteSignupSerializer,
+        responses=TelegramCompleteSignupResponseSerializer,
+    )
+    def post(self, request: Request) -> Response:
+        serializer = TelegramCompleteSignupSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        email = str(data["email"])
+        _enforce_sensitive_request_limit(request=request, scope="register", identifier=email)
+        cookie_value = request.COOKIES.get(oauth_pending_signup_cookie_name(), "")
+        try:
+            user, token = complete_telegram_pending_signup(
+                cookie_value=cookie_value,
+                email=email,
+                full_name=str(data["full_name"]),
+                username=str(data["username"]),
+                cohort=data["cohort"],
+                preferred_language=str(data["preferred_language"]),
+                policy_accepted=bool(data["accept_policies"]),
+            )
+        except OAuthFlowError as error:
+            raise RequestRejected(str(error), code="pending_signup_expired") from error
+        except OAuthRegistrationUnavailable as error:
+            raise RegistrationUnavailable() from error
+        except OAuthSignupRequired as error:
+            raise RequestRejected(str(error), code="signup_required") from error
+        except OAuthIdentityAlreadyLinked as error:
+            raise RequestRejected(str(error), code="identity_already_linked") from error
+        except OAuthAccountLinkError as error:
+            raise RequestRejected(str(error), code="account_link_required") from error
+
+        try:
+            _send_verification_code_email(user=user, code=token.raw_token)
+        except (smtplib.SMTPException, OSError, DatabaseError) as error:
+            _report_synchronous_email_failure("telegram_register", error)
+        delivery_state = account_email_delivery_state()
+        response = Response(
+            {
+                "status": "verification_required",
+                "email": user.email,
+                "email_delivery": delivery_state,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+        _mark_no_store(response)
+        response.delete_cookie(
+            oauth_pending_signup_cookie_name(),
+            path=OAUTH_BROWSER_COOKIE_PATH,
+            samesite="Lax",
+        )
+        return response
+
+
+class ConnectedAccountsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses=ConnectedAccountsResponseSerializer)
+    def get(self, request: Request) -> Response:
+        user = _user(request)
+        providers_status = oauth_provider_status()
+        identities = {
+            identity.provider: identity for identity in SocialIdentity.objects.filter(user=user)
+        }
+        google_identity = identities.get(SocialIdentity.Provider.GOOGLE)
+        telegram_identity = identities.get(SocialIdentity.Provider.TELEGRAM)
+        usable_methods = count_usable_auth_methods(user)
+        passkey_count = UserPasskey.objects.filter(user=user).count()
+        max_age = int(getattr(settings, "ACCOUNT_RECENT_AUTH_MAX_AGE_SECONDS", 900))
+        response = Response(
+            {
+                "email": {
+                    "address": user.email,
+                    "verified": user.is_email_verified,
+                    "has_password": user.has_usable_password(),
+                },
+                "passkeys": {
+                    "count": passkey_count,
+                },
+                "providers": {
+                    "google": {
+                        "configured": providers_status.get("google", False),
+                        "linked": google_identity is not None,
+                        "linked_at": google_identity.created_at if google_identity else None,
+                        "last_used_at": google_identity.last_used_at if google_identity else None,
+                        "email": google_identity.provider_email if google_identity else "",
+                        "can_unlink": False,
+                    },
+                    "telegram": {
+                        "configured": providers_status.get("telegram", False),
+                        "linked": telegram_identity is not None,
+                        "linked_at": telegram_identity.created_at if telegram_identity else None,
+                        "last_used_at": (
+                            telegram_identity.last_used_at if telegram_identity else None
+                        ),
+                        "display_name": (
+                            telegram_identity.provider_display_name if telegram_identity else ""
+                        ),
+                        "username": (
+                            telegram_identity.provider_username if telegram_identity else ""
+                        ),
+                        "phone_verified": bool(user.phone_number and user.phone_verified_at),
+                        "phone_masked": (
+                            mask_phone_number(user.phone_number)
+                            if user.phone_number and user.phone_verified_at
+                            else ""
+                        ),
+                        "phone_source": user.phone_source,
+                        "can_unlink": telegram_identity is not None and usable_methods > 1,
+                    },
+                },
+                "recent_auth": {
+                    "verified": is_recently_authenticated(_http_request(request)),
+                    "max_age_seconds": max_age,
+                },
+                "usable_auth_method_count": usable_methods,
+            }
+        )
+        _mark_no_store(response)
+        return response
+
+
+class TelegramLinkStartView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=TelegramLinkStartSerializer, responses=OAuthStartResponseSerializer)
+    def post(self, request: Request) -> Response:
+        user = _user(request)
+        serializer = TelegramLinkStartSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        _enforce_sensitive_request_limit(
+            request=request,
+            scope="oauth_start",
+            identifier=f"telegram_link:{user.id}",
+        )
+        try:
+            require_recent_authentication(
+                request=_http_request(request),
+                user=user,
+                current_password=str(data.get("current_password") or ""),
+            )
+        except RecentAuthenticationRequired as error:
+            raise PermissionDenied(str(error), code="recent_auth_required") from error
+        try:
+            browser_binding = new_oauth_browser_binding()
+            authorization_url = begin_oauth_flow(
+                provider=SocialIdentity.Provider.TELEGRAM,
+                intent=OAuthFlow.Intent.LINK,
+                user=user,
+                preferred_language=str(data.get("preferred_language") or user.preferred_language),
+                remember_me=True,
+                policy_accepted=True,
+                browser_binding=browser_binding,
+                request_phone=bool(data.get("request_phone", False)),
+            )
+        except OAuthConfigurationError as error:
+            raise OAuthUnavailable() from error
+        response = Response({"authorization_url": authorization_url})
+        _mark_no_store(response)
+        production_cookie = not settings.DEBUG
+        response.set_cookie(
+            oauth_browser_cookie_name(),
+            browser_binding,
+            max_age=int(settings.OAUTH_FLOW_TTL_SECONDS),
+            httponly=True,
+            secure=production_cookie,
+            samesite="Lax",
+            path=OAUTH_BROWSER_COOKIE_PATH,
+        )
+        return response
+
+
+class TelegramUnlinkView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(request=TelegramUnlinkSerializer, responses={204: None})
+    def delete(self, request: Request) -> Response:
+        user = _user(request)
+        serializer = TelegramUnlinkSerializer(data=request.data or {})
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        _enforce_sensitive_request_limit(
+            request=request,
+            scope="oauth_start",
+            identifier=f"telegram_unlink:{user.id}",
+        )
+        try:
+            require_recent_authentication(
+                request=_http_request(request),
+                user=user,
+                current_password=str(data.get("current_password") or ""),
+            )
+        except RecentAuthenticationRequired as error:
+            raise PermissionDenied(str(error), code="recent_auth_required") from error
+        try:
+            unlink_social_identity(user=user, provider=SocialIdentity.Provider.TELEGRAM)
+        except LastAuthMethodError as error:
+            raise RequestRejected(str(error), code="last_auth_method") from error
+        except OAuthAccountLinkError as error:
+            raise NotFound(str(error)) from error
+        response = Response(status=status.HTTP_204_NO_CONTENT)
+        _mark_no_store(response)
+        return response
 
 
 class LogoutView(APIView):

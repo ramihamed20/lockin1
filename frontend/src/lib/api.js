@@ -55,6 +55,8 @@ export const authApi = {
   listCohorts: () => takeEarly("cohorts", () => accountsApi.listCohorts()),
   oauthProviders: () => takeEarly("providers", () => accountsApi.oauthProviders()),
   startOAuth: (provider, payload) => accountsApi.startOAuth(provider, payload),
+  getTelegramPendingSignup: () => accountsApi.getTelegramPendingSignup(),
+  completeTelegramSignup: (payload) => accountsApi.completeTelegramSignup(payload),
   updateProfile: (payload) => accountsApi.updateProfile(payload),
   completeWelcome: (preferences) => accountsApi.completeWelcome(preferences),
 

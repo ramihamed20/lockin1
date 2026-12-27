@@ -190,6 +190,103 @@ class OAuthStartSerializer(StrictSerializer):
     # defaulted: a client that never states a position must not be read as
     # having consented, and must not be read as having declined in silence.
     accept_policies = serializers.BooleanField()
+    request_phone = serializers.BooleanField(required=False, default=False)
+
+
+class OAuthStartResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    authorization_url = serializers.URLField()
+
+
+class OAuthProviderStatusResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    providers = serializers.DictField(child=serializers.BooleanField())
+    google_client_id = serializers.CharField(allow_blank=True)
+    passkeys = serializers.BooleanField()
+
+
+class TelegramPendingSignupResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    pending = serializers.BooleanField()
+    provider = serializers.CharField()
+    display_name = serializers.CharField(allow_blank=True)
+    username = serializers.CharField(allow_blank=True)
+    has_verified_phone = serializers.BooleanField()
+    phone_masked = serializers.CharField(allow_blank=True)
+    preferred_language = serializers.ChoiceField(choices=User.Language.choices)
+    expires_at = serializers.DateTimeField()
+
+
+class TelegramCompleteSignupSerializer(StrictSerializer):
+    email = serializers.EmailField(max_length=254)
+    full_name = serializers.CharField(min_length=2, max_length=150, trim_whitespace=True)
+    username = serializers.CharField(min_length=3, max_length=30, trim_whitespace=True)
+    cohort_id = serializers.PrimaryKeyRelatedField(
+        queryset=selectable_cohorts(),
+        source="cohort",
+    )
+    preferred_language = serializers.ChoiceField(choices=User.Language.choices, default="en")
+    accept_policies = serializers.BooleanField(write_only=True)
+
+    def validate_email(self, value: str) -> str:
+        return normalize_email(value)
+
+    def validate_username(self, value: str) -> str:
+        return validate_username(value)
+
+    def validate_accept_policies(self, value: bool) -> bool:
+        if value is not True:
+            raise serializers.ValidationError("Policy acceptance is required.")
+        return value
+
+
+class TelegramCompleteSignupResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    status = serializers.CharField()
+    email = serializers.EmailField()
+    email_delivery = serializers.CharField(allow_blank=True)
+
+
+class TelegramLinkStartSerializer(StrictSerializer):
+    preferred_language = serializers.ChoiceField(choices=User.Language.choices, default="en")
+    request_phone = serializers.BooleanField(required=False, default=False)
+    current_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        default="",
+        allow_blank=True,
+        trim_whitespace=False,
+        max_length=1024,
+    )
+
+
+class TelegramUnlinkSerializer(StrictSerializer):
+    current_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        default="",
+        allow_blank=True,
+        trim_whitespace=False,
+        max_length=1024,
+    )
+
+
+class ConnectedProviderDetailSerializer(serializers.Serializer[dict[str, Any]]):
+    configured = serializers.BooleanField()
+    linked = serializers.BooleanField()
+    linked_at = serializers.DateTimeField(allow_null=True)
+    last_used_at = serializers.DateTimeField(allow_null=True)
+    display_name = serializers.CharField(allow_blank=True, required=False)
+    username = serializers.CharField(allow_blank=True, required=False)
+    email = serializers.CharField(allow_blank=True, required=False)
+    phone_verified = serializers.BooleanField(required=False)
+    phone_masked = serializers.CharField(allow_blank=True, required=False)
+    phone_source = serializers.CharField(allow_blank=True, required=False)
+    can_unlink = serializers.BooleanField(required=False)
+
+
+class ConnectedAccountsResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    email = serializers.DictField()
+    passkeys = serializers.DictField()
+    providers = serializers.DictField(child=ConnectedProviderDetailSerializer())
+    recent_auth = serializers.DictField()
+    usable_auth_method_count = serializers.IntegerField()
 
 
 class GoogleOneTapSerializer(StrictSerializer):

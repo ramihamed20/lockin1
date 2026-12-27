@@ -13,6 +13,7 @@ import { authModeFromPath, getPasskeyCredential, isConditionalMediationAvailable
 import "./auth.css";
 
 const QrLoginModal = lazy(() => import("./QrLoginModal.jsx"));
+const TelegramPendingSignupForm = lazy(() => import("./TelegramPendingSignupForm.jsx"));
 
 const SIGNUP_STEP_COUNT = 2;
 // The study-path screen is its own history entry, so the browser's Back (and
@@ -76,6 +77,18 @@ function GoogleIcon() {
       <path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.62-2.36l-3.24-2.54c-.9.6-2.05.96-3.38.96-2.6 0-4.81-1.76-5.6-4.12H3.05v2.62A10 10 0 0 0 12 22Z" />
       <path fill="#FBBC05" d="M6.4 13.94A6 6 0 0 1 6.08 12c0-.67.12-1.33.32-1.94V7.44H3.05A10 10 0 0 0 2 12c0 1.64.39 3.2 1.05 4.56l3.35-2.62Z" />
       <path fill="#EA4335" d="M12 5.94c1.47 0 2.79.5 3.82 1.5l2.87-2.87A9.62 9.62 0 0 0 12 2a10 10 0 0 0-8.95 5.44l3.35 2.62c.79-2.36 3-4.12 5.6-4.12Z" />
+    </svg>
+  );
+}
+
+function TelegramIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19">
+      <circle cx="12" cy="12" r="10" fill="#229ED9" />
+      <path
+        fill="#FFFFFF"
+        d="M16.92 7.56c.15-.63-.21-.88-.73-.69L6.57 10.6c-.65.26-.64.63-.11.79l2.46.77 5.71-3.6c.27-.16.51-.07.31.11l-4.63 4.18-.18 2.52c.26 0 .38-.12.52-.26l1.25-1.22 2.6 1.92c.48.26.82.13.94-.44l1.48-7.01Z"
+      />
     </svg>
   );
 }
@@ -577,8 +590,10 @@ function oauthMessageKey(outcome, code) {
   const keys = {
     account_link_required: "auth.oauthAccountLink",
     configuration: "auth.oauthConfiguration",
+    email_verification_required: "auth.oauthEmailVerificationRequired",
     flow_invalid: "auth.oauthFlow",
     google_managed_email_required: "auth.oauthGoogleManagedEmail",
+    identity_already_linked: "auth.oauthIdentityAlreadyLinked",
     rate_limited: "auth.oauthRateLimited",
     registration_unavailable: "auth.oauthRegistration",
     signup_required: "auth.oauthSignupRequired",
@@ -629,7 +644,8 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const [cohortLoading, setCohortLoading] = useState(true);
   const [cohortError, setCohortError] = useState(false);
   const [cohortRetry, setCohortRetry] = useState(0);
-  const [providers, setProviders] = useState({ google: null, apple: false, googleClientId: "", passkeys: true });
+  const [providers, setProviders] = useState({ google: null, apple: false, telegram: false, googleClientId: "", passkeys: true });
+  const [telegramPending, setTelegramPending] = useState(null);
   const [errorState, setErrorState] = useState(null);
   const [messageState, setMessageState] = useState(null);
   const [verificationPending, setVerificationPending] = useState(false);
@@ -831,7 +847,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
 
   useEffect(() => {
     let active = true;
-    authApi.oauthProviders().then((status) => { if (active) setProviders(status); }).catch(() => { if (active) setProviders({ google: false, apple: false, googleClientId: "", passkeys: true }); });
+    authApi.oauthProviders().then((status) => { if (active) setProviders(status); }).catch(() => { if (active) setProviders({ google: false, apple: false, telegram: false, googleClientId: "", passkeys: true }); });
     return () => { active = false; };
   }, []);
 
@@ -867,7 +883,24 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     const params = new URLSearchParams(window.location.search);
     const outcome = params.get("oauth");
     if (!outcome) return;
+    const provider = params.get("provider") || "";
     const code = params.get("oauth_error") || "";
+    if (outcome === "signup_pending" && provider === "telegram" && !completionUser) {
+      let active = true;
+      authApi.getTelegramPendingSignup()
+        .then((pending) => {
+          if (!active) return;
+          setTelegramPending(pending);
+          setErrorState(null);
+          setMessageState(null);
+        })
+        .catch(() => {
+          if (!active) return;
+          setErrorState({ kind: "key", key: "auth.telegramPendingExpired", code: "pending_signup_expired" });
+        });
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.hash}`);
+      return () => { active = false; };
+    }
     if (outcome === "cancelled") setMessageState({ key: oauthMessageKey(outcome, "") });
     if (outcome === "error") setErrorState({ kind: "key", key: oauthMessageKey(outcome, code), code: code || "provider_error" });
     // The provider button carries the policy acceptance, so this outcome now
@@ -876,6 +909,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     // see the policies and state the acceptance in full, so send them there.
     if (outcome === "error" && code === "signup_required" && !completionUser) setMode("signup");
     window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.hash}`);
+    return undefined;
   }, [completionUser]);
 
   useEffect(() => { document.title = `${heading[0]} — Lock-in`; }, [heading]);
@@ -1340,10 +1374,12 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const busy = loading || Boolean(socialLoading) || passkeyLoading;
   const signedUp = verificationPending && (mode === "signup" || mode === "login");
   const resettingWithCode = mode === "forgot" && resetStage !== "email";
-  // Never display a nonfunctional Google button when OAuth is unconfigured.
+  // Never display a nonfunctional provider button when OAuth is unconfigured.
   const showGoogle = providers.google === true;
-  const showAltMethods = !signedUp && !resettingWithCode && (
-    mode === "login" || (mode === "signup" && signupStep === 1 && showGoogle)
+  const showTelegram = providers.telegram === true;
+  const showSocialProvider = showGoogle || showTelegram;
+  const showAltMethods = !signedUp && !resettingWithCode && !telegramPending && (
+    mode === "login" || (mode === "signup" && signupStep === 1 && showSocialProvider)
   );
   const signupForm = mode === "signup" && !signedUp;
   const studyPathVisible = mode === "complete" && !requiresUsername && requiresCohort;
@@ -1557,7 +1593,40 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               />
             )}
 
-            {!signedUp && !resettingWithCode && (
+            {telegramPending && !signedUp && (
+              <>
+                <div className="auth-v2-header">
+                  <h1 id="auth-v2-title" dir="auto">{t("auth.telegramSignupTitle")}</h1>
+                  <p>{t("auth.telegramSignupSubtitle")}</p>
+                </div>
+                <Suspense fallback={null}>
+                  <TelegramPendingSignupForm
+                    pending={telegramPending}
+                    cohorts={cohorts}
+                    cohortLoading={cohortLoading}
+                    cohortError={cohortError}
+                    onRetryCohorts={() => setCohortRetry((current) => current + 1)}
+                    locale={locale}
+                    t={t}
+                    onCompleted={(email, nextDelivery) => {
+                      setTelegramPending(null);
+                      setMode("signup");
+                      setVerificationEmail(email);
+                      setDeliveryState(nextDelivery);
+                      setVerificationPending(true);
+                      setMessageState({ key: "auth.accountCreated" });
+                    }}
+                    onCancel={() => {
+                      setTelegramPending(null);
+                      setErrorState(null);
+                      setMessageState(null);
+                    }}
+                  />
+                </Suspense>
+              </>
+            )}
+
+            {!signedUp && !resettingWithCode && !telegramPending && (
             <form className="auth-v2-form" onSubmit={handleSubmit} noValidate>
               {mode === "complete" && requiresUsername && (
                 <div className="auth-v2-field auth-v2-username-step">
@@ -1690,6 +1759,19 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                       <span>{socialLoading === "google" ? t("auth.working") : t("auth.continueGoogle")}</span>
                     </button>
                   )}
+                  {showTelegram && (
+                    <button
+                      type="button"
+                      className="auth-v2-social-button auth-v2-telegram-button"
+                      onClick={() => beginSocial("telegram")}
+                      disabled={busy}
+                      aria-busy={socialLoading === "telegram" || undefined}
+                      aria-describedby="auth-social-consent"
+                    >
+                      <TelegramIcon />
+                      <span>{socialLoading === "telegram" ? t("auth.working") : t("auth.continueTelegram")}</span>
+                    </button>
+                  )}
                   {mode === "login" && (
                     <div className="auth-v2-alt-row">
                       {passkeyAvailable && (
@@ -1715,9 +1797,9 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
                       </button>
                     </div>
                   )}
-                  {showGoogle && (
+                  {showSocialProvider && (
                     <p className="auth-v2-social-consent" id="auth-social-consent">
-                      {t("auth.socialConsentPrefix")} <Link to="/terms" {...POLICY_LINK_PROPS}>{t("auth.terms")}</Link> {t("auth.and")} <Link to="/privacy" {...POLICY_LINK_PROPS}>{t("auth.privacy")}</Link>{t("auth.socialConsentSuffix")}
+                      {t(showTelegram ? "auth.socialConsentMultiPrefix" : "auth.socialConsentPrefix")} <Link to="/terms" {...POLICY_LINK_PROPS}>{t("auth.terms")}</Link> {t("auth.and")} <Link to="/privacy" {...POLICY_LINK_PROPS}>{t("auth.privacy")}</Link>{t("auth.socialConsentSuffix")}
                     </p>
                   )}
                 </div>
