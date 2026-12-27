@@ -1449,7 +1449,7 @@ label.ui-row.offline-v2-choice { cursor: pointer; }
 .settings-inline-reauth input { inline-size: 100%; min-inline-size: 0; min-block-size: 46px; font-size: 16px; }
 #settings-security .settings-action-group { border: 1px solid var(--separator); border-radius: var(--radius-md); }
 #settings-security .settings-action-trigger { min-block-size: 64px; }
-.settings-v2 :is(.btn, .icon-btn, .settings-square-action, .settings-owned-tile, .settings-v2-back, .study-alert-days button) {
+.settings-v2 :is(.btn, .icon-btn, .settings-square-action, .settings-owned-tile, .settings-v2-back) {
   border-radius: var(--radius-sm);
 }
 @media (max-width: 599px) {
@@ -1480,7 +1480,46 @@ label.ui-row.offline-v2-choice { cursor: pointer; }
   border-inline-start: 4px solid var(--accent);
 }
 #settings-owned-themes { padding: 16px; min-inline-size: 0; }
-.settings-v2 .settings-v2-detail-head { gap: 10px; }
+.settings-v2 .settings-v2-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.settings-v2 .settings-v2-detail-head h2 { font-size: 1.25rem; }
+body:has(.settings-v2) .topbar-lang-chip { display: none; }
+.settings-v2-nav .settings-v2-icon {
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent-text);
+}
+.settings-v2-nav .ui-row[data-current] .settings-v2-icon {
+  background: var(--accent);
+  color: var(--surface);
+}
+.settings-v2 :is(.ui-row-body small, .settings-provider-card > small, .settings-owned-empty, .settings-inline-check, .settings-provider-address) {
+  color: color-mix(in srgb, var(--text) 78%, var(--surface));
+  font-size: max(14px, var(--text-sm));
+  line-height: 1.55;
+}
+.settings-v2 .settings-provider-card { padding: 14px; gap: 10px; }
+.settings-v2 .settings-provider-card--social > .btn { min-inline-size: 76px; }
+.settings-v2 .settings-credential-actions .btn { gap: 6px; padding-inline: 6px; }
+.settings-v2 .settings-owned-empty {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.settings-v2 #settings-owned-themes .settings-tile-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+}
+.settings-v2 #settings-owned-themes .btn { min-block-size: 44px; white-space: normal; }
+.settings-v2 .ui-switch:not([aria-checked="true"]) .ui-switch-track {
+  background: color-mix(in srgb, var(--text) 38%, var(--surface));
+}
 .settings-v2 .settings-v2-back,
 .settings-v2 .settings-credential-actions .btn,
 .settings-v2 .btn-outline {
