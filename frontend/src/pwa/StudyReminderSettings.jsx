@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { motivationApi } from "../api/motivation.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { useI18n } from "../components/I18nProvider.jsx";
-import { ErrorPanel } from "../components/ui/index.jsx";
+import { ErrorPanel, Switch } from "../components/ui/index.jsx";
 import { reminderDefaults, reminderRequest, reminderValidation } from "./studyReminder.js";
 import "./StudyReminderSettings.css";
 
@@ -47,11 +47,10 @@ export default function StudyReminderSettings({ userId }) {
       <fieldset disabled={busy} className="study-alert-fields">
         <legend className="sr-only">{t("reminder.title")}</legend>
         {options.map(([key, label]) => (
-          <label key={key} className="study-alert-toggle">
+          <div key={key} className="study-alert-toggle">
             <span>{label}</span>
-            <input type="checkbox" checked={Boolean(draft.enabled && draft[key])}
-              onChange={event => {
-                const checked = event.target.checked;
+            <Switch label={label} checked={Boolean(draft.enabled && draft[key])}
+              onCheckedChange={checked => {
                 setDraft(current => ({
                   ...current,
                   review_enabled: current.enabled && current.review_enabled,
@@ -62,7 +61,7 @@ export default function StudyReminderSettings({ userId }) {
                 setMessage("");
                 setError("");
               }} />
-          </label>
+          </div>
         ))}
         {saved?.paused_until && Date.parse(saved.paused_until) > Date.now() && <small>{ar ? "الحفظ ينهي الإيقاف المؤقت." : "Saving ends the current pause."}</small>}
         {legacy && <small>{ar ? "حفظ الاختيارات يوقف التذكير اليومي السابق." : "Saving turns off your previous daily reminder."}</small>}
