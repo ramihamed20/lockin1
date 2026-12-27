@@ -270,8 +270,9 @@ def erase_personal_data(*, request_id: UUID, actor: User) -> AccountDeletionRequ
             )
     AccountEmailDelivery.objects.filter(token__user=user).delete()
     SocialIdentity.objects.filter(user=user).delete()
-    from .models import QrLoginChallenge, UserPasskey, WebAuthnChallenge
+    from .models import OAuthFlow, QrLoginChallenge, UserPasskey, WebAuthnChallenge
 
+    OAuthFlow.objects.filter(user=user).delete()
     QrLoginChallenge.objects.filter(approved_user=user).delete()
     UserPasskey.objects.filter(user=user).delete()
     WebAuthnChallenge.objects.filter(user=user).delete()
@@ -279,6 +280,9 @@ def erase_personal_data(*, request_id: UUID, actor: User) -> AccountDeletionRequ
     OneTimeToken.objects.filter(user=user, account_deletion_request__isnull=True).delete()
     OneTimeToken.objects.filter(user=user).update(payload={})
     user.profile_image = None
+    user.phone_number = ""
+    user.phone_verified_at = None
+    user.phone_source = ""
     user.email = f"deleted-{uuid4().hex}@deleted.invalid"
     user.username = None
     user.full_name = ""

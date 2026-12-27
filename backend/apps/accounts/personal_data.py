@@ -78,6 +78,7 @@ NON_PERSONAL_USER_MODEL_CLASSIFICATIONS: dict[str, str] = {
     "accounts.AccountDeletionRequest": "retained_security_audit",
     "accounts.AccountSecurityEvent": "retained_security_audit",
     "accounts.AccountSession": "erased_on_begin_deletion",
+    "accounts.OAuthFlow": "erased_explicitly",
     "accounts.OneTimeToken": "scrubbed_on_erasure",
     "accounts.QrLoginChallenge": "erased_explicitly",
     "accounts.SocialIdentity": "erased_explicitly",
