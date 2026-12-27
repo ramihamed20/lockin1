@@ -6,8 +6,9 @@ from datetime import date
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from platform_core.api.serializers import StrictSerializer
 from rest_framework import serializers
+
+from platform_core.api.serializers import StrictSerializer
 
 from .models import StudyPlanProfile
 from .v3_models import PlanScopeExclusion, StudyPlan

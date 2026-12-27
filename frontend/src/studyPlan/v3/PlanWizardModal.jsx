@@ -96,7 +96,7 @@ export default function PlanWizardModal({ materials = [], examPeriods = [], avai
       setAcceptShortfall(false);
       try {
         const result = await studyPlanV3Api.previewFeasibility({
-          ...(goal === "exam_period" ? { exam_period_id: body.exam_period_id } : { target_date: body.target_date }),
+          ...(goal === "exam_period" ? { exam_period_id: examId } : { target_date: target }),
           edition: body.edition,
           availability: body.availability,
           scopes: body.scopes,
