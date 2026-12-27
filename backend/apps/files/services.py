@@ -319,8 +319,10 @@ def _workspace_video_duration(upload: UploadedFile, content_type: str) -> int:
     return duration_ms
 
 
-@transaction.atomic
 def create_managed_file(*, owner: User, upload: UploadedFile, kind: str) -> ManagedFile:
+    # Keep validation (SHA-256, PDF/video probing) and object-storage PUT outside
+    # an explicit DB transaction so slow/large uploads never hold a PostgreSQL
+    # connection open or trip idle_in_transaction_session_timeout.
     validated = validate_upload(upload=upload, kind=kind)
     return store_validated_upload(owner=owner, upload=upload, validated=validated)
 

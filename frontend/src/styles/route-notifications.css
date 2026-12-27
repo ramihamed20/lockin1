@@ -102,3 +102,10 @@ html.ix-hover .notifications-v2 .notification-feed-item:hover { background: colo
 /* Numeric unread badge, kept clear of the bell's hit target. */
 
 }
+
+@supports (content-visibility: auto) {
+  .notifications-inbox-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 88px;
+  }
+}

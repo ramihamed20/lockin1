@@ -214,11 +214,11 @@ class ManagedFileDeliveryView(APIView):
             and managed_file.scan_status != ManagedFile.ScanStatus.CLEAN
         ):
             raise NotFound("File not found.")
-        # Lo-Fi clips loop for a whole study session. A file's bytes never change
-        # under its id, so the browser may keep it: one download, then every
-        # loop and every later visit is served locally. ``private`` keeps
-        # Cloudflare and any other shared cache from storing it.
+        # Lo-Fi clips loop for a whole study session and are immutable under
+        # their id. ``private`` keeps Cloudflare and any shared proxy from
+        # storing them; all other private files remain ``private, no-store``.
         cacheable = managed_file.kind == ManagedFile.Kind.WORKSPACE_MEDIA
+        cache_control = WORKSPACE_MEDIA_CACHE_CONTROL if cacheable else "private, no-store"
         resumable_pdf = managed_file.content_type == "application/pdf"
         etag: str | None
         if cacheable:
@@ -232,7 +232,7 @@ class ManagedFileDeliveryView(APIView):
         if cacheable and etag is not None and etag in request.headers.get("If-None-Match", ""):
             not_modified = HttpResponse(status=status.HTTP_304_NOT_MODIFIED)
             not_modified["ETag"] = etag
-            not_modified["Cache-Control"] = WORKSPACE_MEDIA_CACHE_CONTROL
+            not_modified["Cache-Control"] = cache_control
             return not_modified
 
         if_range_header = request.headers.get("If-Range", "").strip()
@@ -257,9 +257,7 @@ class ManagedFileDeliveryView(APIView):
                 if etag is not None:
                     accel_response["ETag"] = etag
                 accel_response["X-Content-Type-Options"] = "nosniff"
-                accel_response["Cache-Control"] = (
-                    WORKSPACE_MEDIA_CACHE_CONTROL if cacheable else "private, no-store"
-                )
+                accel_response["Cache-Control"] = cache_control
                 content_disposition = content_disposition_header(
                     as_attachment=is_download,
                     filename=managed_file.original_name,
@@ -323,10 +321,7 @@ class ManagedFileDeliveryView(APIView):
         if etag is not None:
             response["ETag"] = etag
         response["X-Content-Type-Options"] = "nosniff"
-        if cacheable:
-            response["Cache-Control"] = WORKSPACE_MEDIA_CACHE_CONTROL
-        else:
-            response["Cache-Control"] = "private, no-store"
+        response["Cache-Control"] = cache_control
         content_disposition = content_disposition_header(
             as_attachment=is_download,
             filename=managed_file.original_name,

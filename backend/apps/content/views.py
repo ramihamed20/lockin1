@@ -545,7 +545,18 @@ class CatalogMaterialListView(APIView):
             }
         written_counts = published_question_counts({sheet_id for _, sheet_id in eligible_written})
         full_access = has_full_study_access(user)
-        free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(branches)
+        ordered_sheets_by_subject: dict[UUID, list[UUID]] = {
+            subject.id: list(
+                dict.fromkeys(
+                    doc.version.learning_object_id
+                    for doc in documents_by_subject.get(subject.id, [])
+                )
+            )
+            for subject in branches
+        }
+        free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(
+            branches, ordered_sheets_by_subject=ordered_sheets_by_subject
+        )
         results = []
         for subject in branches:
             documents = documents_by_subject.get(subject.id, [])

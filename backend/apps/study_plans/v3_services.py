@@ -84,6 +84,50 @@ _POOL_TIER_PRIORITY: dict[str, int] = {
 }
 
 
+_V3_CONFIG_CACHE_EPOCH = 0
+_USER_V3_RULE_ATTR = "_lockin_v3_rollout_rule_cache"
+_USER_V3_PUBLISHED_CFG_ATTR = "_lockin_v3_published_cfg_cache"
+
+
+def bump_v3_config_cache_epoch(*_args: object, **_kwargs: object) -> None:
+    """Invalidate request-scoped Study Plan V3 rollout/config caches."""
+    global _V3_CONFIG_CACHE_EPOCH
+    _V3_CONFIG_CACHE_EPOCH += 1
+
+
+def _cached_rollout_rule_for_user(user: User) -> CohortRolloutRule | None:
+    if user.cohort_id is None:
+        return None
+    cache_key = (_V3_CONFIG_CACHE_EPOCH, user.cohort_id)
+    cached = user.__dict__.get(_USER_V3_RULE_ATTR)
+    if cached is not None and cached[0] == cache_key:
+        rule_val: CohortRolloutRule | None = cached[1]
+        return rule_val
+    rule = (
+        CohortRolloutRule.objects.select_related("config_version")
+        .filter(cohort_id=user.cohort_id)
+        .first()
+    )
+    user.__dict__[_USER_V3_RULE_ATTR] = (cache_key, rule)
+    return rule
+
+
+def _cached_published_planner_version(user: User | None) -> PlannerConfigVersion | None:
+    if user is not None:
+        cached = user.__dict__.get(_USER_V3_PUBLISHED_CFG_ATTR)
+        if cached is not None and cached[0] == _V3_CONFIG_CACHE_EPOCH:
+            version_val: PlannerConfigVersion | None = cached[1]
+            return version_val
+    version = (
+        PlannerConfigVersion.objects.filter(status=PlannerConfigVersion.Status.PUBLISHED)
+        .order_by("-version_number")
+        .first()
+    )
+    if user is not None:
+        user.__dict__[_USER_V3_PUBLISHED_CFG_ATTR] = (_V3_CONFIG_CACHE_EPOCH, version)
+    return version
+
+
 def is_v3_enabled_for_user(user: User) -> tuple[bool, CohortRolloutRule | None]:
     """Return `(enabled, rollout_rule)` for Study Plan 3.0 universal/cohort gating.
 
@@ -94,15 +138,9 @@ def is_v3_enabled_for_user(user: User) -> tuple[bool, CohortRolloutRule | None]:
     """
     if not getattr(user, "is_authenticated", False):
         return False, None
-    rule: CohortRolloutRule | None = None
-    if user.cohort_id is not None:
-        rule = (
-            CohortRolloutRule.objects.select_related("config_version")
-            .filter(cohort_id=user.cohort_id)
-            .first()
-        )
-        if rule is not None:
-            return rule.enabled and not rule.shadow_mode, rule
+    rule = _cached_rollout_rule_for_user(user)
+    if rule is not None:
+        return rule.enabled and not rule.shadow_mode, rule
     pilot_users = [str(uid) for uid in getattr(settings, "STUDY_PLAN_V3_USER_IDS", [])]
     if pilot_users and str(user.pk) in pilot_users:
         return True, rule
@@ -111,12 +149,8 @@ def is_v3_enabled_for_user(user: User) -> tuple[bool, CohortRolloutRule | None]:
     ):
         return True, rule
     if not pilot_users:
-        published_cfg = (
-            PlannerConfigVersion.objects.filter(status=PlannerConfigVersion.Status.PUBLISHED)
-            .order_by("-version_number")
-            .values_list("config", flat=True)
-            .first()
-        )
+        published_version = _cached_published_planner_version(user)
+        published_cfg = published_version.config if published_version is not None else None
         if isinstance(published_cfg, dict) and bool(
             published_cfg.get("universal_premium_rollout", False)
         ):
@@ -140,19 +174,11 @@ def active_planner_config(
     """Resolve effective planner configuration (cohort pinned > latest published > defaults)."""
     version: PlannerConfigVersion | None = None
     if user is not None and user.cohort_id is not None:
-        rule = (
-            CohortRolloutRule.objects.select_related("config_version")
-            .filter(cohort_id=user.cohort_id)
-            .first()
-        )
+        rule = _cached_rollout_rule_for_user(user)
         if rule is not None and rule.config_version is not None:
             version = rule.config_version
     if version is None:
-        version = (
-            PlannerConfigVersion.objects.filter(status=PlannerConfigVersion.Status.PUBLISHED)
-            .order_by("-version_number")
-            .first()
-        )
+        version = _cached_published_planner_version(user)
     defaults = default_planner_config()
     effective = _deep_merge(defaults, dict(version.config or {})) if version else defaults
     # Provider identity is deployment-controlled, not a historical cohort config override.

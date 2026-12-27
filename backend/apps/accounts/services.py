@@ -995,7 +995,7 @@ def establish_account_session(
     current = _lock_current_identity(user)
     if not current.is_email_verified:
         raise AccountStateError("The account changed. Sign in again before continuing.")
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
     remember = bool(remember_me)
     idle_seconds, _ = session_windows(remember=remember)
     now = time.time()
@@ -1024,6 +1024,10 @@ def establish_account_session(
 def touch_account_session(*, request: HttpRequest, user: User) -> None:
     session_key = request.session.session_key
     if session_key is None:
+        return
+    slid_at = request.session.get(SESSION_SLID_AT)
+    interval = int(getattr(settings, "ACCOUNT_SESSION_SLIDE_INTERVAL_SECONDS", 300))
+    if isinstance(slid_at, int | float) and (time.time() - slid_at) < interval:
         return
     AccountSession.objects.filter(session_key=session_key, user=user).update(
         last_seen_at=timezone.now(), expires_at=_session_expires_at(request)

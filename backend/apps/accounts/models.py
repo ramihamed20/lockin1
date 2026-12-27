@@ -220,7 +220,10 @@ class AccountSession(models.Model):
 
     class Meta:
         ordering = ("-last_seen_at",)
-        indexes = [models.Index(fields=("user", "expires_at"))]
+        indexes = [
+            models.Index(fields=("user", "expires_at")),
+            models.Index(fields=("last_seen_at", "expires_at"), name="acc_session_seen_exp_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.device_label} session for {self.user_id}"
@@ -282,6 +285,9 @@ class AccountSecurityEvent(models.Model):
 
     class Meta:
         ordering = ("-created_at",)
+        indexes = [
+            models.Index(fields=("user", "-created_at"), name="acc_sec_event_user_time_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.event_type} for {self.user_id}"

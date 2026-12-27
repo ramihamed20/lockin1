@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Copy, History, Plus, RefreshCw, Send, Wallet, X } from "lucide-react";
 import { walletApi, walletLiveEnabled } from "../api/wallet.js";
@@ -7,9 +7,11 @@ import { useI18n } from "../components/I18nProvider.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { Skeleton, SkeletonButton, SkeletonText } from "../components/ui/index.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
+import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
 import { normalizeWalletDigits, walletAmount, walletMillimes } from "./walletMoney.js";
-import WalletTopupSuccess from "./WalletTopupSuccess.jsx";
 import "./wallet-pilot.css";
+
+const WalletTopupSuccess = lazyWithRecovery(() => import("./WalletTopupSuccess.jsx"));
 
 const langs = {
   ar: {
@@ -407,11 +409,15 @@ export default function WalletPilot() {
         </ul>}
       </section>
     </>}
-    {celebrations[0] && <WalletTopupSuccess key={celebrations[0].id} {...celebrations[0]} ar={ar} direction={direction}
-      onContinue={() => {
-        setCelebrations(queue => queue.slice(1));
-        if (fromCheckout && celebrations.length === 1) navigate("/subscription", { state: checkoutState });
-      }} />}
+    {celebrations[0] && (
+      <Suspense fallback={null}>
+        <WalletTopupSuccess key={celebrations[0].id} {...celebrations[0]} ar={ar} direction={direction}
+          onContinue={() => {
+            setCelebrations(queue => queue.slice(1));
+            if (fromCheckout && celebrations.length === 1) navigate("/subscription", { state: checkoutState });
+          }} />
+      </Suspense>
+    )}
     <ConfirmDialog open={review} title={t.confirm} message={walletAmount(amountMinor, ar) + " · " + recipient} confirmLabel={t.confirm}
       cancelLabel={t.cancel} busy={busy} onCancel={closeReview} confirmVariant="primary"
       onConfirm={() => void run({ action: "send_credit", recipient_code: recipient, amount_millimes: String(amountMinor) })} />
