@@ -1519,6 +1519,17 @@ a.streak-card:hover:where(html.ix-hover *) {
 }
 .drawer-unread { margin-inline-start: auto; padding: 2px 5px; color: var(--accent-text); background: var(--accent-soft); border-radius: 5px; font-size: var(--text-xs); }
 :root .app-shell .mobile-drawer .drawer-unread + .drawer-nav-chevron { margin-inline-start: 0; }
+:root .app-shell .drawer-study {
+  flex: 1 0 auto;
+  grid-template-rows: 1fr auto;
+}
+:root .app-shell .drawer-main-group .drawer-nav-items { grid-auto-rows: 1fr; }
+:root .app-shell .drawer-more-trigger .drawer-unread + .drawer-more-chevron { margin-inline-start: 0; }
+:root .app-shell #drawer-more-items:not([hidden]) {
+  display: grid;
+  padding: 8px 0;
+  gap: 10px;
+}
 /* Keep workspace and overflow links in a single list. */
 :root .app-shell .drawer-main-group .drawer-nav-items {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1526,33 +1537,36 @@ a.streak-card:hover:where(html.ix-hover *) {
 }
 :root .app-shell .mobile-drawer .drawer-main-group .nav-btn {
   min-width: 0;
-  min-height: 78px;
+  min-height: 88px;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 12px 14px;
+  text-align: center;
+  gap: 10px;
+  padding: 10px 6px;
+  border: 1px solid var(--separator);
   border-radius: 17px;
   background: var(--surface-2);
   font-size: var(--text-base);
   font-weight: var(--weight-semibold);
   line-height: 1.35;
 }
-:root .app-shell .mobile-drawer .drawer-main-group .nav-btn > svg:first-child { color: var(--accent-text); }
+:root .app-shell .mobile-drawer .drawer-main-group .nav-btn > svg:first-child {
+  box-sizing: border-box;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  padding: 9px;
+  border-radius: 14px;
+  color: var(--accent-text);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+}
+:root .app-shell .drawer-main-group .nav-btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
 :root .app-shell .mobile-drawer .drawer-main-group .drawer-nav-chevron,
 :root .app-shell .mobile-drawer .drawer-main-group .nav-btn[aria-current="page"]::before { display: none; }
 :root .app-shell .mobile-drawer .drawer-main-group .nav-btn[aria-current="page"] {
   background: color-mix(in srgb, var(--accent) 13%, var(--bg));
   box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-:root .app-shell .drawer-main-group .drawer-unread {
-  position: absolute;
-  inset-block-start: 10px;
-  inset-inline-end: 12px;
-  padding: 3px 8px;
-  border-radius: 20px;
-  background: var(--accent-text);
-  color: var(--bg);
 }
 :root .app-shell .mobile-drawer .drawer-more-trigger {
   border-radius: 14px;
