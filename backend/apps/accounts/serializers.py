@@ -454,7 +454,12 @@ class ProfileAvatarUploadSerializer(StrictSerializer):
 
 class PasswordChangeSerializer(StrictSerializer):
     current_password = serializers.CharField(
-        write_only=True, trim_whitespace=False, max_length=1024
+        write_only=True,
+        trim_whitespace=False,
+        max_length=1024,
+        required=False,
+        allow_blank=True,
+        default="",
     )
     new_password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=1024)
     new_password_confirm = serializers.CharField(
@@ -463,7 +468,14 @@ class PasswordChangeSerializer(StrictSerializer):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         user = self.context.get("user")
-        if not isinstance(user, User) or not user.check_password(str(attrs["current_password"])):
+        if not isinstance(user, User) or not (
+            user.check_password(str(attrs["current_password"]))
+            or (
+                not user.has_usable_password()
+                and self.context.get("allow_passwordless") is True
+                and not attrs["current_password"]
+            )
+        ):
             raise serializers.ValidationError(
                 {"current_password": ["The current password is incorrect."]}
             )
@@ -483,12 +495,24 @@ class PasswordChangeSerializer(StrictSerializer):
 class EmailChangeRequestSerializer(StrictSerializer):
     new_email = serializers.EmailField(max_length=254)
     current_password = serializers.CharField(
-        write_only=True, trim_whitespace=False, max_length=1024
+        write_only=True,
+        trim_whitespace=False,
+        max_length=1024,
+        required=False,
+        allow_blank=True,
+        default="",
     )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         user = self.context.get("user")
-        if not isinstance(user, User) or not user.check_password(str(attrs["current_password"])):
+        if not isinstance(user, User) or not (
+            user.check_password(str(attrs["current_password"]))
+            or (
+                not user.has_usable_password()
+                and self.context.get("allow_passwordless") is True
+                and not attrs["current_password"]
+            )
+        ):
             raise serializers.ValidationError(
                 {"current_password": ["The current password is incorrect."]}
             )

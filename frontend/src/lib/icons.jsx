@@ -94,11 +94,17 @@ import {
   VolumeX,
   FolderOpen,
   Upload,
-  Check
+  Check,
+  QrCode,
+  Fingerprint,
+  Mail
 } from "lucide-react";
 
 const icons = {
   devices: Laptop,
+  "qr-code": QrCode,
+  fingerprint: Fingerprint,
+  mail: Mail,
   grip: GripVertical,
   "chevron-up": ChevronUp,
   "chevron-down": ChevronDown,

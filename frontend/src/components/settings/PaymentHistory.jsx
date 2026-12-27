@@ -14,7 +14,7 @@ export default function PaymentHistory({ userId }) {
   // Do not tie history to catalogue, invoice or refund service availability.
   const state = useAsyncData(signal => billingApi.paymentHistory(page, signal), [userId, page]);
   return <div className="ui-group-block settings-v2-block settings-payments" id="settings-payment-history">
-    <div className="settings-v2-group-head"><h3 className="ui-group-title">{t("settings.payment.title")}</h3>
+    <div className="settings-v2-group-head"><h3 className="ui-group-title" id="settings-payment-history-heading" tabIndex={-1}>{t("settings.payment.title")}</h3>
       {state.data && <span className="ui-group-title">{t("settings.payment.count", { count: state.data.count })}</span>}
     </div>
     {state.loading && <p className="ui-group-footer" role="status">{t("common.loading")}</p>}

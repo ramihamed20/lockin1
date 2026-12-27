@@ -1,291 +1,178 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { accountsApi } from "../../api/accounts.js";
 import { isApiError } from "../../api/client.js";
+import { Icon } from "../../lib/icons.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 
-function formatLinkDate(iso, locale) {
-  if (!iso) return "";
-  try {
-    return new Intl.DateTimeFormat(locale === "ar" ? "ar-LY" : "en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric"
-    }).format(new Date(iso));
-  } catch {
-    return "";
-  }
+function GoogleIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19">
+      <path fill="#4285F4" d="M21.6 12.23c0-.71-.06-1.4-.18-2.07H12v3.92h5.38a4.6 4.6 0 0 1-2 3.02v2.54h3.24c1.9-1.75 2.98-4.33 2.98-7.41Z" />
+      <path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.62-2.36l-3.24-2.54c-.9.6-2.05.96-3.38.96-2.6 0-4.81-1.76-5.6-4.12H3.05v2.62A10 10 0 0 0 12 22Z" />
+      <path fill="#FBBC05" d="M6.4 13.94A6 6 0 0 1 6.08 12c0-.67.12-1.33.32-1.94V7.44H3.05A10 10 0 0 0 2 12c0 1.64.39 3.2 1.05 4.56l3.35-2.62Z" />
+      <path fill="#EA4335" d="M12 5.94c1.47 0 2.79.5 3.82 1.5l2.87-2.87A9.62 9.62 0 0 0 12 2a10 10 0 0 0-8.95 5.44l3.35 2.62c.79-2.36 3-4.12 5.6-4.12Z" />
+    </svg>
+  );
+}
+
+function TelegramIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19">
+      <circle cx="12" cy="12" r="10" fill="#229ED9" />
+      <path
+        fill="#FFFFFF"
+        d="M16.92 7.56c.15-.63-.21-.88-.73-.69L6.57 10.6c-.65.26-.64.63-.11.79l2.46.77 5.71-3.6c.27-.16.51-.07.31.11l-4.63 4.18-.18 2.52c.26 0 .38-.12.52-.26l1.25-1.22 2.6 1.92c.48.26.82.13.94-.44l1.48-7.01Z"
+      />
+    </svg>
+  );
 }
 
 export function ConnectedAccountsCard({
-  telegramLinkOutcome = "",
-  telegramLinkError = "",
-  onOpenDevices = null
+  telegramLinkOutcome = "", telegramLinkError = "", googleLinkOutcome = "", googleLinkError = "",
+  onOpenDevices, onOpenEmail, onOpenPassword, onMethodsLoaded, refreshKey = 0
 }) {
   const { locale, t } = useI18n();
+  const ar = locale === "ar";
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busyAction, setBusyAction] = useState("");
   const [requestPhone, setRequestPhone] = useState(false);
-  const [reauthAction, setReauthAction] = useState("");
+  const [reauthAction, setReauthAction] = useState(null);
   const [currentPassword, setCurrentPassword] = useState("");
-  const [confirmUnlink, setConfirmUnlink] = useState(false);
-  const [statusMessage, setStatusMessage] = useState(() => {
-    if (telegramLinkOutcome === "linked") {
-      return { kind: "success", text: t("settings.telegramLinkSuccess") };
-    }
-    if (telegramLinkOutcome === "cancelled") {
-      return { kind: "info", text: t("settings.telegramLinkCancelled") };
-    }
-    if (telegramLinkOutcome === "error") {
-      const text = telegramLinkError === "identity_already_linked"
-        ? t("settings.telegramLinkAlreadyUsed")
-        : t("settings.telegramLinkError");
-      return { kind: "error", text };
-    }
-    return null;
-  });
+  const [confirmUnlink, setConfirmUnlink] = useState("");
+  const [status, setStatus] = useState(null);
+  const version = useRef(0);
+  const inFlight = useRef(false);
 
   const loadAccounts = useCallback(async () => {
-    setLoading(true);
+    const current = ++version.current;
+    setLoading(true); setLoadFailed(false);
     try {
       const payload = await accountsApi.getConnectedAccounts();
+      if (current !== version.current) return;
+      if (!payload?.email || !payload?.providers) throw new Error("Incomplete connected accounts");
       setData(payload);
+      onMethodsLoaded?.(payload.email.has_password);
     } catch {
-      setData(null);
+      if (current === version.current) { setData(null); setLoadFailed(true); }
     } finally {
-      setLoading(false);
+      if (current === version.current) setLoading(false);
     }
-  }, []);
+  }, [onMethodsLoaded]);
 
   useEffect(() => {
     void loadAccounts();
-  }, [loadAccounts]);
+    return () => { version.current += 1; };
+  }, [loadAccounts, refreshKey]);
 
-  async function handleStartLink(passwordOverride = "") {
-    if (busyAction) return;
-    setBusyAction("link");
-    setStatusMessage(null);
-    try {
-      const authorizationUrl = await accountsApi.startTelegramLink({
-        preferredLanguage: locale,
-        requestPhone,
-        currentPassword: passwordOverride
-      });
-      window.location.assign(authorizationUrl);
-    } catch (error) {
-      if (isApiError(error) && error.code === "recent_auth_required") {
-        setReauthAction("link");
-        setStatusMessage({ kind: "error", text: t("settings.telegramRecentAuthRequired") });
-      } else {
-        setStatusMessage({ kind: "error", text: t("settings.telegramLinkError") });
-      }
-      setBusyAction("");
-    }
+  const providerLabel = provider => provider === "google" ? "Google" : "Telegram";
+  function describe(message) {
+    if (!message) return "";
+    const name = providerLabel(message.provider);
+    if (message.type === "linked") return ar ? `تم ربط ${name}.` : `${name} connected.`;
+    if (message.type === "unlinked") return ar ? `تم فصل ${name}.` : `${name} disconnected.`;
+    if (message.type === "cancelled") return ar ? "تم إلغاء الربط." : "Linking cancelled.";
+    if (message.type === "recent_auth_required") return t("settings.telegramRecentAuthRequired");
+    if (message.type === "last_auth_method") return ar ? "أضف طريقة دخول أخرى قبل الفصل." : "Add another sign-in method before disconnecting.";
+    if (message.type === "identity_already_linked") return ar ? "هذا الحساب مرتبط بحساب Lock-in آخر." : "This account is connected to another Lock-in account.";
+    return ar ? `تعذر تحديث ربط ${name}. حاول مجددًا.` : `Could not update ${name}. Try again.`;
   }
+  const initial = googleLinkOutcome ? { provider: "google", type: googleLinkError || googleLinkOutcome }
+    : telegramLinkOutcome ? { provider: "telegram", type: telegramLinkError || telegramLinkOutcome } : null;
+  const visibleStatus = status || initial;
 
-  async function handleUnlink(passwordOverride = "") {
-    if (busyAction) return;
-    setBusyAction("unlink");
-    setStatusMessage(null);
+  async function perform(provider, action, password = "") {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusyAction(`${provider}-${action}`);
+    setStatus(null);
     try {
-      await accountsApi.unlinkTelegram({ currentPassword: passwordOverride });
-      setConfirmUnlink(false);
-      setReauthAction("");
-      setCurrentPassword("");
-      setStatusMessage({ kind: "success", text: t("settings.telegramUnlinkSuccess") });
+      if (action === "link") {
+        const options = { preferredLanguage: locale, requestPhone, currentPassword: password };
+        const url = provider === "telegram"
+          ? await accountsApi.startTelegramLink(options)
+          : await accountsApi.startConnectedAccountLink(provider, options);
+        setCurrentPassword("");
+        window.location.assign(url);
+        return;
+      }
+      if (provider === "telegram") await accountsApi.unlinkTelegram({ currentPassword: password });
+      else await accountsApi.unlinkConnectedAccount(provider, { currentPassword: password });
+      setConfirmUnlink(""); setReauthAction(null); setCurrentPassword("");
+      setStatus({ provider, type: "unlinked" });
       await loadAccounts();
     } catch (error) {
-      if (isApiError(error) && error.code === "recent_auth_required") {
-        setReauthAction("unlink");
-        setStatusMessage({ kind: "error", text: t("settings.telegramRecentAuthRequired") });
-      } else if (isApiError(error) && error.code === "last_auth_method") {
-        setStatusMessage({ kind: "error", text: t("settings.telegramLastMethodHint") });
-      } else {
-        setStatusMessage({ kind: "error", text: t("settings.telegramLinkError") });
-      }
+      const code = isApiError(error) ? error.code : "error";
+      if (code === "recent_auth_required") setReauthAction({ provider, action });
+      else setReauthAction(null);
+      setStatus({ provider, type: code });
+      setCurrentPassword("");
     } finally {
+      inFlight.current = false;
       setBusyAction("");
     }
   }
 
-  function submitReauth(event) {
-    event.preventDefault();
-    if (!currentPassword.trim()) return;
-    if (reauthAction === "link") {
-      void handleStartLink(currentPassword);
-    } else if (reauthAction === "unlink") {
-      void handleUnlink(currentPassword);
-    }
-  }
-
-  const email = data?.email;
-  const google = data?.providers?.google;
-  const telegram = data?.providers?.telegram;
-  const passkeysCount = Number(data?.passkeys?.count || 0);
-  const telegramIdentityLabel = telegram?.username
-    ? `@${telegram.username}`
-    : (telegram?.display_name || "");
-
-  return (
-    <div className="ui-group-block settings-v2-block" id="settings-connected-accounts">
-      <h3 className="ui-group-title" id="settings-connected-accounts-heading">
-        {t("settings.connectedAccounts")}
-      </h3>
-      <p className="ui-group-footer">{t("settings.connectedAccountsDesc")}</p>
-
-      {statusMessage && (
-        <p
-          className={`form-alert ${statusMessage.kind === "error" ? "error" : "info"}`}
-          role={statusMessage.kind === "error" ? "alert" : "status"}
-          dir="auto"
-        >
-          {statusMessage.text}
-        </p>
-      )}
-
-      <div className="ui-group">
-        {/* Email & Password */}
-        <div className="ui-row">
-          <span className="ui-row-body">
-            <strong>{t("settings.connectedEmail")}</strong>
-            <small dir="ltr">{email?.address || "—"}</small>
-          </span>
-          <span className="ui-row-value">
-            {loading
-              ? "…"
-              : (email?.has_password ? t("settings.connectedPasswordSet") : t("settings.connectedNoPassword"))}
-          </span>
-        </div>
-
-        {/* Google */}
-        <div className="ui-row">
-          <span className="ui-row-body">
-            <strong>{t("settings.connectedGoogle")}</strong>
-            {google?.linked && (
-              <small>
-                {google.email ? <span dir="ltr">{google.email}</span> : null}
-                {google.linked_at
-                  ? `${google.email ? " · " : ""}${t("settings.connectedLinkedOn", { date: formatLinkDate(google.linked_at, locale) })}`
-                  : ""}
-              </small>
-            )}
-          </span>
-          <span className="ui-row-value">
-            {loading ? "…" : (google?.linked ? t("settings.connectedLinked") : t("settings.connectedNotLinked"))}
-          </span>
-        </div>
-
-        {/* Telegram */}
-        <div className="ui-row">
-          <span className="ui-row-body">
-            <strong>{t("settings.connectedTelegram")}</strong>
-            {telegram?.linked ? (
-              <small>
-                {telegramIdentityLabel ? <span dir="ltr">{telegramIdentityLabel}</span> : null}
-                {telegram.linked_at
-                  ? `${telegramIdentityLabel ? " · " : ""}${t("settings.connectedLinkedOn", { date: formatLinkDate(telegram.linked_at, locale) })}`
-                  : ""}
-                {telegram.phone_verified && telegram.phone_masked
-                  ? ` · ${telegram.phone_masked}`
-                  : ""}
-              </small>
-            ) : (
-              telegram?.configured ? (
-                <label className="settings-inline-check">
-                  <input
-                    type="checkbox"
-                    checked={requestPhone}
-                    onChange={(event) => setRequestPhone(event.target.checked)}
-                    disabled={Boolean(busyAction)}
-                  />
-                  <span>{t("settings.telegramSharePhone")}</span>
-                </label>
-              ) : (
-                <small>{t("auth.telegramUnavailable")}</small>
-              )
-            )}
-          </span>
-
-          <span className="ui-row-value">
-            {loading ? "…" : telegram?.linked ? (
-              telegram.can_unlink ? (
-                confirmUnlink ? (
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    disabled={Boolean(busyAction)}
-                    onClick={() => void handleUnlink()}
-                  >
-                    {busyAction === "unlink" ? t("settings.telegramUnlinking") : t("settings.confirmAction")}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    disabled={Boolean(busyAction)}
-                    onClick={() => setConfirmUnlink(true)}
-                  >
-                    {t("settings.telegramUnlinkAction")}
-                  </button>
-                )
-              ) : (
-                <span>{t("settings.connectedLinked")}</span>
-              )
-            ) : telegram?.configured ? (
-              <button
-                type="button"
-                className="btn-primary btn-sm"
-                disabled={Boolean(busyAction)}
-                aria-busy={busyAction === "link" || undefined}
-                onClick={() => void handleStartLink()}
-              >
-                {busyAction === "link" ? t("settings.telegramLinking") : t("settings.telegramLinkAction")}
-              </button>
-            ) : (
-              <span>{t("settings.connectedNotLinked")}</span>
-            )}
-          </span>
-        </div>
-
-        {/* Passkeys */}
-        <div className="ui-row">
-          <span className="ui-row-body">
-            <strong>{t("settings.connectedPasskeys")}</strong>
-            <small>{t("settings.connectedPasskeysCount", { count: passkeysCount })}</small>
-          </span>
-          {onOpenDevices ? (
-            <button type="button" className="btn-secondary btn-sm" onClick={onOpenDevices}>
-              {t("settings.devices")}
-            </button>
-          ) : (
-            <span className="ui-row-value">{passkeysCount}</span>
-          )}
+  const row = provider => {
+    const info = data?.providers?.[provider];
+    const name = providerLabel(provider);
+    const label = provider === "google" ? info?.email : info?.username ? `@${info.username}` : info?.display_name;
+    const shortAction = info?.linked ? (ar ? "فصل" : "Unlink") : (ar ? "ربط" : "Link");
+    return <article className="settings-provider-card" key={provider}>
+      <div className="settings-provider-title">
+        <span className={`settings-provider-icon settings-provider-icon--${provider}`} aria-hidden="true">{provider === "google" ? <GoogleIcon /> : <TelegramIcon />}</span>
+        <div><strong>{name}</strong>
+          <small>{info?.linked ? t("settings.connectedLinked") : info?.configured ? t("settings.connectedNotLinked") : ar ? "غير متاح" : "Unavailable"}</small>
         </div>
       </div>
+      {label && <small className="settings-provider-address" dir="auto">{label}</small>}
+      {provider === "telegram" && info?.linked && info.phone_verified && info.phone_masked && <small dir="ltr">{info.phone_masked}</small>}
+      {/* Phone sharing stays optional and is never selected by default. */}
+      {provider === "telegram" && info?.configured && !info.linked &&
+        <label className="settings-inline-check"><input type="checkbox" checked={requestPhone} onChange={event => setRequestPhone(event.target.checked)} disabled={Boolean(busyAction)} /><span>{t("settings.telegramSharePhone")}</span></label>}
+      {confirmUnlink === provider ? <div className="settings-provider-confirm">
+        <small>{ar ? `فصل ${name} عن حسابك؟` : `Disconnect ${name}?`}</small>
+        <div className="settings-tile-actions">
+          <button type="button" className="btn btn-outline compact" disabled={Boolean(busyAction)} onClick={() => setConfirmUnlink("")}>{ar ? "إلغاء" : "Cancel"}</button>
+          <button type="button" className="btn btn-danger compact" disabled={Boolean(busyAction)} onClick={() => void perform(provider, "unlink")}>{t("settings.confirmAction")}</button>
+        </div>
+      </div> : <button type="button" className={`btn ${info?.linked ? "btn-outline" : "btn-primary"} compact`}
+        aria-label={`${shortAction} ${name}`} disabled={Boolean(busyAction) || (info?.linked ? !info.can_unlink : !info?.configured)}
+        onClick={() => { setReauthAction(null); setCurrentPassword(""); if (info?.linked) setConfirmUnlink(provider); else void perform(provider, "link"); }}>
+        {busyAction.startsWith(provider + "-") ? t("common.loading") : shortAction}
+      </button>}
+      {info?.linked && !info.can_unlink && <small>{ar ? "أضف وسيلة دخول أخرى أولًا." : "Add another sign-in method first."}</small>}
+    </article>;
+  };
 
-      {telegram?.linked && !telegram.can_unlink && (
-        <p className="ui-group-footer">{t("settings.telegramLastMethodHint")}</p>
-      )}
-
-      {confirmUnlink && (
-        <p className="ui-group-footer" role="status">{t("settings.telegramUnlinkConfirm")}</p>
-      )}
-
-      {reauthAction && email?.has_password && (
-        <form className="settings-inline-reauth" onSubmit={submitReauth}>
-          <input
-            type="password"
-            value={currentPassword}
-            onChange={(event) => setCurrentPassword(event.target.value)}
-            placeholder={t("settings.confirmPasswordPlaceholder")}
-            autoComplete="current-password"
-            disabled={Boolean(busyAction)}
-          />
-          <button type="submit" className="btn-primary btn-sm" disabled={Boolean(busyAction) || !currentPassword}>
-            {t("settings.confirmAction")}
-          </button>
-        </form>
-      )}
-    </div>
-  );
+  return <div className="ui-group-block settings-v2-block settings-connected" id="settings-connected-accounts">
+    <h3 className="ui-group-title" id="settings-connected-accounts-heading" tabIndex={-1}>{t("settings.connectedAccounts")}</h3>
+    {loading && <p role="status">{t("common.loading")}</p>}
+    {loadFailed && <div className="settings-provider-card" role="alert"><p>{ar ? "تعذر تحميل طرق الدخول." : "Could not load sign-in methods."}</p><button type="button" className="btn btn-outline compact" onClick={() => void loadAccounts()}>{ar ? "أعد المحاولة" : "Retry"}</button></div>}
+    {visibleStatus && <p className="form-alert" role={["linked", "unlinked", "cancelled"].includes(visibleStatus.type) ? "status" : "alert"}>{describe(visibleStatus)}</p>}
+    {data && !loadFailed && <>
+      <div className="settings-provider-grid">
+        <article className="settings-provider-card">
+          <div className="settings-provider-title"><span className="settings-provider-icon"><Icon name="mail" size={21} /></span><div><strong>{t("settings.connectedEmail")}</strong><small>{data.email.has_password ? t("settings.connectedPasswordSet") : t("settings.connectedNoPassword")}</small></div></div>
+          <small className="settings-provider-address" dir="ltr">{data.email.address}</small>
+          <button type="button" className="btn btn-outline compact" onClick={onOpenEmail}>{t("settings.changeEmail")}</button>
+          <button type="button" className="btn btn-outline compact" onClick={onOpenPassword}>{data.email.has_password ? t("settings.changePassword") : ar ? "إضافة كلمة مرور" : "Set password"}</button>
+        </article>
+        {row("google")}
+        {row("telegram")}
+        <article className="settings-provider-card">
+          <div className="settings-provider-title"><span className="settings-provider-icon"><Icon name="fingerprint" size={21} /></span><div><strong>{t("settings.connectedPasskeys")}</strong><small>{t("settings.connectedPasskeysCount", { count: Number(data.passkeys?.count || 0) })}</small></div></div>
+          <button type="button" className="btn btn-outline compact" onClick={onOpenDevices}>{ar ? "إدارة" : "Manage"}</button>
+        </article>
+      </div>
+      {reauthAction && data.email.has_password && <form className="settings-inline-reauth" onSubmit={event => { event.preventDefault(); if (currentPassword) void perform(reauthAction.provider, reauthAction.action, currentPassword); }}>
+        <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} autoComplete="current-password" disabled={Boolean(busyAction)} required /></label>
+        <div className="settings-tile-actions">
+          <button type="button" className="btn btn-outline compact" disabled={Boolean(busyAction)} onClick={() => { setReauthAction(null); setCurrentPassword(""); setConfirmUnlink(""); }}>{ar ? "إلغاء" : "Cancel"}</button>
+          <button type="submit" className="btn btn-primary compact" disabled={Boolean(busyAction) || !currentPassword}>{t("settings.confirmAction")}</button>
+        </div>
+      </form>}
+    </>}
+  </div>;
 }

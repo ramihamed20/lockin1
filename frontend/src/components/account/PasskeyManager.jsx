@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPasskeyCredential, isPasskeySupported, passkeysApi } from "../../lib/webauthn.js";
+import { Icon } from "../../lib/icons.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 
 export function PasskeyManager() {
@@ -11,23 +12,26 @@ export function PasskeyManager() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [confirming, setConfirming] = useState(null);
+  const live = useRef(0);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const version = ++live.current;
+    setLoading(true); setError("");
     try {
       const items = await passkeysApi.listPasskeys();
-      setPasskeys(items);
+      if (version === live.current) setPasskeys(items);
     } catch {
-      setPasskeys([]);
+      if (version === live.current) setError("load_failed");
     } finally {
-      setLoading(false);
+      if (version === live.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (supported) void load();
-    else setLoading(false);
-  }, [load, supported]);
+    void load();
+    return () => { live.current += 1; };
+  }, [load]);
 
   async function addPasskey() {
     if (busy || !supported) return;
@@ -41,11 +45,11 @@ export function PasskeyManager() {
         challengeId: challenge.challenge_id,
         credential
       });
-      setNotice(isAr ? "تمت إضافة مفتاح المرور بنجاح." : "Passkey added successfully.");
+      setNotice("added");
       await load();
     } catch (err) {
       if (err?.name !== "AbortError" && err?.name !== "NotAllowedError") {
-        setError(err?.message || (isAr ? "تعذرت إضافة مفتاح المرور." : "Could not add passkey."));
+        setError("add_failed");
       }
     } finally {
       setBusy(false);
@@ -59,48 +63,53 @@ export function PasskeyManager() {
     setNotice("");
     try {
       await passkeysApi.deletePasskey(id);
-      setNotice(isAr ? "تم حذف مفتاح المرور." : "Passkey removed.");
+      setConfirming(null);
+      setNotice("removed");
       await load();
     } catch (err) {
-      setError(err?.message || (isAr ? "تعذر حذف مفتاح المرور." : "Could not remove passkey."));
+      setConfirming(null);
+      setError(err?.code === "passkey_last_method" ? "last_method" : "remove_failed");
     } finally {
       setBusy(false);
     }
   }
 
-  if (!supported) return null;
 
+
+  const messages = {
+    load_failed: isAr ? "تعذر تحميل مفاتيح المرور." : "Could not load passkeys.",
+    add_failed: isAr ? "تعذرت إضافة مفتاح المرور." : "Could not add passkey.",
+    remove_failed: isAr ? "تعذر حذف مفتاح المرور." : "Could not remove passkey.",
+    last_method: isAr ? "أضف طريقة دخول أخرى أولاً." : "Add another sign-in method first.",
+    added: isAr ? "تمت إضافة مفتاح المرور." : "Passkey added.",
+    removed: isAr ? "تم حذف مفتاح المرور." : "Passkey removed."
+  };
   return (
-    <section className="settings-passkeys" aria-label={isAr ? "مفاتيح المرور" : "Passkeys"}>
-      <div className="settings-passkeys-header">
-        <div>
-          <h3>{isAr ? "مفاتيح المرور (Face ID / البصمة)" : "Passkeys (Face ID / Fingerprint)"}</h3>
-          <p className="muted">
-            {isAr
-              ? "سجّل الدخول بسرعة وأمان باستخدام بصمتك أو الوجه بدون كتابة كلمة المرور."
-              : "Sign in faster and more securely with Face ID, Touch ID, or device biometrics."}
-          </p>
-        </div>
-        <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void addPasskey()}>
-          {busy ? (isAr ? "جارٍ الإعداد…" : "Setting up…") : (isAr ? "إضافة مفتاح مرور" : "Add passkey")}
+    <>
+      <section className="settings-device-action" id="settings-passkeys" aria-label={isAr ? "مفاتيح المرور" : "Passkeys"}>
+        <button className="settings-square-action" id="settings-passkeys-heading" type="button" disabled={busy || !supported} onClick={() => void addPasskey()}>
+          <Icon name="fingerprint" size={26} />
+          <strong>{busy ? (isAr ? "جارٍ المعالجة…" : "Working…") : (isAr ? "إضافة مفتاح مرور" : "Add passkey")}</strong>
         </button>
-      </div>
-      {error && <p className="form-alert error" role="alert">{error}</p>}
-      {notice && <p className="form-alert success" role="status">{notice}</p>}
-      {!loading && passkeys.length > 0 && (
-        <ul className="settings-passkeys-list">
-          {passkeys.map((item) => (
-            <li key={item.id}>
-              <span>
-                <strong>{item.device_label || (isAr ? "مفتاح مرور" : "Passkey")}</strong>
-              </span>
-              <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void remove(item.id)}>
-                {isAr ? "حذف" : "Remove"}
-              </button>
+        {!supported && <small>{isAr ? "الإضافة غير متاحة على هذا الجهاز." : "Adding is unavailable on this device."}</small>}
+      </section>
+      {(error || notice || loading || passkeys.length > 0) && <div className="settings-passkey-details">
+        {error && <p className="form-alert error" role="alert">{messages[error]}</p>}
+        {notice && <p className="form-alert success" role="status">{messages[notice]}</p>}
+        {loading && <small role="status">{isAr ? "جارٍ التحميل…" : "Loading…"}</small>}
+        {!loading && passkeys.length > 0 && <ul className="ui-group settings-passkeys-list">
+          {passkeys.map(item => (
+            <li className="ui-row" key={item.id}>
+              <Icon name="fingerprint" size={20} />
+              <span className="ui-row-body"><strong dir="auto">{item.device_label || (isAr ? "مفتاح مرور" : "Passkey")}</strong></span>
+              {confirming === item.id ? <>
+                <button className="btn btn-outline compact" type="button" disabled={busy} onClick={() => setConfirming(null)}>{isAr ? "إلغاء" : "Cancel"}</button>
+                <button className="btn btn-danger compact" type="button" disabled={busy} onClick={() => void remove(item.id)}>{isAr ? "تأكيد" : "Confirm"}</button>
+              </> : <button className="btn btn-outline compact" type="button" disabled={busy} onClick={() => setConfirming(item.id)}>{isAr ? "حذف" : "Remove"}</button>}
             </li>
           ))}
-        </ul>
-      )}
-    </section>
+        </ul>}
+      </div>}
+    </>
   );
 }

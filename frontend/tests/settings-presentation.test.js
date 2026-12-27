@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { sessionDeviceType } from "../src/lib/devicePresentation.js";
 import { paymentDisplayStatus, formatPaymentAmount } from "../src/lib/paymentPresentation.js";
-import { SETTINGS_SECTIONS, resolveSettingsSection, searchSettingsSections } from "../src/lib/settingsNavigation.js";
+import { SETTINGS_SECTIONS, resolveSettingsSection, searchSettingsSections, searchSettingsTargets } from "../src/lib/settingsNavigation.js";
 import { settingsMessages } from "../src/lib/settingsMessages.js";
 import { billingApi } from "../src/api/billing.js";
 
@@ -64,4 +64,23 @@ test("payment history requests one server page and does not follow returned URLs
     assert.deepEqual(page, { count: 11, results: [{ id: "mine" }], hasNext: true, hasPrevious: false });
     assert.deepEqual(requests, ["/api/v1/payments?page=1&page_size=10"]);
   } finally { globalThis.fetch = original; }
+});
+
+test("settings search targets real groups in either language and hides server options for students", () => {
+  const t = key => settingsMessages.en[key] || key;
+  for (const [query, section, focus] of [
+    ["payment history", "billing", "payment-history"],
+    ["قوقل", "security", "connected-accounts"],
+    ["كلمة مرور", "security", "password"],
+    ["scan", "devices", "qr"],
+    ["مملوكة", "appearance", "owned-themes"],
+    ["تذكير", "notifications", "reminder"]
+  ]) {
+    const result = searchSettingsTargets(SETTINGS_SECTIONS, query, t).find(item => item.id === section && item.focus === focus);
+    assert.ok(result, query);
+    assert.deepEqual(resolveSettingsSection(result.id, "", result.focus), { section, anchor: "settings-" + focus });
+  }
+  assert.ok(!searchSettingsTargets(SETTINGS_SECTIONS, "server notifications", t).some(item => item.focus === "notification-preferences"));
+  assert.ok(searchSettingsTargets(SETTINGS_SECTIONS, "server notifications", t, { isAdmin: true }).some(item => item.focus === "notification-preferences"));
+  assert.deepEqual(resolveSettingsSection("appearance", "", "password"), { section: "appearance", anchor: "" });
 });

@@ -35,6 +35,7 @@ from webauthn.helpers.structs import (
 )
 
 from .models import AccountSecurityEvent, User, UserPasskey, WebAuthnChallenge
+from .oauth import count_usable_auth_methods
 from .services import AccountStateError, establish_account_session
 
 
@@ -317,13 +318,12 @@ def finish_passkey_authentication(
 
 @transaction.atomic
 def remove_passkey(*, user: User, passkey_id: str) -> None:
+    user = User.objects.select_for_update().get(id=user.id)
     try:
         passkey = UserPasskey.objects.select_for_update().get(id=passkey_id, user=user)
     except (UserPasskey.DoesNotExist, ValueError) as error:
         raise PasskeyError("Passkey not found.", code="passkey_not_found") from error
-    other_passkeys = UserPasskey.objects.filter(user=user).exclude(id=passkey.id).exists()
-    has_social = user.social_identities.exists()
-    if not user.has_usable_password() and not has_social and not other_passkeys:
+    if count_usable_auth_methods(user, excluding_passkey_id=str(passkey.id)) == 0:
         raise PasskeyError(
             "Add a password or another sign-in method before removing your last passkey.",
             code="passkey_last_method",

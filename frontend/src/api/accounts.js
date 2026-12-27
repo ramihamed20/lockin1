@@ -180,31 +180,32 @@ export const accountsApi = {
     return request("/account/connected-accounts");
   },
 
-  async startTelegramLink({ preferredLanguage = "en", requestPhone = false, currentPassword = "" } = {}) {
-    const body = {
-      preferred_language: preferredLanguage,
-      request_phone: Boolean(requestPhone)
-    };
-    if (currentPassword) body.current_password = currentPassword;
-    const payload = await request("/account/connected-accounts/telegram/link/start", {
-      method: "POST",
-      body
-    });
+  async startConnectedAccountLink(provider, { preferredLanguage = "en", requestPhone = false, currentPassword = "" } = {}) {
+    if (!["google", "telegram"].includes(provider)) throw new ApiError(400, null, "Unsupported provider.", "unsupported_provider");
+    const body = { preferred_language: preferredLanguage, current_password: currentPassword, ...(provider === "telegram" ? { request_phone: Boolean(requestPhone) } : {}) };
+    const payload = await request(`/account/connected-accounts/${provider}/link/start`, { method: "POST", body });
     const authorizationUrl = payload && typeof payload === "object"
-      ? /** @type {{authorization_url?: unknown}} */ (payload).authorization_url
-      : null;
-    if (typeof authorizationUrl !== "string" || !isTrustedOAuthAuthorizationUrl("telegram", authorizationUrl)) {
+      ? /** @type {{authorization_url?: unknown}} */ (payload).authorization_url : null;
+    if (typeof authorizationUrl !== "string" || !isTrustedOAuthAuthorizationUrl(provider, authorizationUrl)) {
       throw new ApiError(500, payload, "The sign-in redirect was invalid.", "invalid_oauth_redirect");
     }
     return authorizationUrl;
   },
 
-  async unlinkTelegram({ currentPassword = "" } = {}) {
-    const body = currentPassword ? { current_password: currentPassword } : {};
-    return request("/account/connected-accounts/telegram", {
+  startTelegramLink(options = {}) {
+    return accountsApi.startConnectedAccountLink("telegram", options);
+  },
+
+  async unlinkConnectedAccount(provider, { currentPassword = "" } = {}) {
+    if (!["google", "telegram"].includes(provider)) throw new ApiError(400, null, "Unsupported provider.", "unsupported_provider");
+    return request(`/account/connected-accounts/${provider}`, {
       method: "DELETE",
-      body
+      body: currentPassword ? { current_password: currentPassword } : {}
     });
+  },
+
+  unlinkTelegram(options = {}) {
+    return accountsApi.unlinkConnectedAccount("telegram", options);
   },
 
   async verifyEmailCode({ email, code }) {

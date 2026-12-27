@@ -15,22 +15,22 @@ import { clearStoreThemeOverrides, writeAccountThemeCache } from "../lib/themes/
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";
 import { useSubscriptionSession } from "../lib/SubscriptionSessionContext.jsx";
-import { appIconOptions, characterOptions, themeOptions } from "../lib/constants.js";
+import { appIconOptions, themeOptions } from "../lib/constants.js";
 import { assetPath, normalizeThemeSettings } from "../lib/utils.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { useContentReveal } from "../hooks/useContentReveal.js";
 import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../components/account/AccountFormErrors.jsx";
 import { normalizeAuthError } from "../lib/authValidation.js";
+import { hasProductRole } from "../lib/authz.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import PaymentHistory from "../components/settings/PaymentHistory.jsx";
-import { SETTINGS_SECTIONS, resolveSettingsSection, searchSettingsSections } from "../lib/settingsNavigation.js";
+import { SETTINGS_SECTIONS, resolveSettingsSection, searchSettingsTargets } from "../lib/settingsNavigation.js";
 import { LinkDeviceCard } from "../components/account/LinkDeviceCard.jsx";
 import { PasskeyManager } from "../components/account/PasskeyManager.jsx";
 import { SessionList } from "../components/account/SessionList.jsx";
 import { SubscriptionStatus } from "../components/subscription/SubscriptionStatus.jsx";
 import { UserAvatar } from "../components/shared/UserAvatar.jsx";
 import { Page, ErrorPanel, RadioGroup, RadioOption, Switch } from "../components/ui/index.jsx";
-import { ResponsiveThemePreview } from "../components/shared/ResponsiveThemePreview.jsx";
 import OfflineSettings from "../offline/OfflineSettings.jsx";
 import StudyReminderSettings from "../pwa/StudyReminderSettings.jsx";
 import DevicePushSettings from "../pwa/DevicePushSettings.jsx";
@@ -65,6 +65,7 @@ export default function Settings({
   onSignedOut
 }) {
   const { t } = useI18n();
+  const isAdmin = hasProductRole(user, "administrator");
   const location = useLocation();
   const navigate = useNavigate();
   const savingRef = useRef(false);
@@ -74,6 +75,11 @@ export default function Settings({
   const [saving, setSaving] = useState("");
   const [error, setError] = useState("");
   const [sessionsRefreshKey, setSessionsRefreshKey] = useState(0);
+  const [connectedRefreshKey, setConnectedRefreshKey] = useState(0);
+  const [methodState, setMethodState] = useState(null);
+  const onMethodsLoaded = useCallback(hasPassword => setMethodState({ userId: user?.id, hasPassword: hasPassword !== false }), [user?.id]);
+  const hasPassword = methodState?.userId !== user?.id || methodState?.hasPassword !== false;
+
   const { status: updateStatus } = usePwaUpdates();
   const searchParameters = new URLSearchParams(location.search);
   const requestedSection = searchParameters.get("section") || "";
@@ -117,10 +123,9 @@ export default function Settings({
   // or to the group a deep link names, so the change is announced.
   useEffect(() => {
     if (!resolved.section) return undefined;
-    const focus = new URLSearchParams(location.search).get("focus");
-    const focusTarget = focus === "username" || focus === "password" ? `settings-${focus}` : resolved.anchor;
+    const focusTarget = resolved.anchor;
     const target = focusTarget ? document.getElementById(focusTarget) : null;
-    const heading = document.getElementById(`${focusTarget || `settings-${resolved.section}`}-heading`) || document.getElementById(`settings-${resolved.section}-heading`);
+    const heading = document.getElementById(`${focusTarget || `settings-${resolved.section}`}-heading`) || target || document.getElementById(`settings-${resolved.section}-heading`);
     const frame = window.requestAnimationFrame(() => {
       if (target) {
         target.scrollIntoView({
@@ -128,12 +133,14 @@ export default function Settings({
           block: "start"
         });
       }
+      if (heading && !heading.matches("button, input, select, a[href], [tabindex]")) heading.setAttribute("tabindex", "-1");
+      if (focusTarget && heading?.getAttribute("aria-expanded") === "false" && heading.matches("button:not(:disabled)")) heading.click();
       heading?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [location.search, resolved.anchor, resolved.section]);
+  }, [location.key, location.search, resolved.anchor, resolved.section]);
 
-  function openSection(section) {
+  function openSection(section, focus = "") {
     if (view === "root" && window.matchMedia("(max-width: 1099px)").matches) {
       listScrollRef.current = {
         mainTop: document.getElementById("main-content")?.scrollTop || 0,
@@ -141,9 +148,14 @@ export default function Settings({
       };
     }
     const search = new URLSearchParams(location.search);
+    search.delete("google_link");
+    search.delete("google_link_error");
+    search.delete("telegram_link");
+    search.delete("telegram_link_error");
     search.set("section", section);
-    search.delete("focus");
-    navigate({ pathname: "/settings", search: `?${search.toString()}` }, { state: { fromSettingsList: true } });
+    if (focus) search.set("focus", focus);
+    else search.delete("focus");
+    navigate({ pathname: "/settings", search: `?${search.toString()}` }, { replace: view === "detail" && activeSection === section, state: { fromSettingsList: view === "root" || location.state?.fromSettingsList === true } });
   }
 
   function backToList() {
@@ -199,7 +211,7 @@ export default function Settings({
       ? t("settings.updates.availableShort")
       : BUILD_INFO.version
   };
-  const visibleSections = searchSettingsSections(SECTIONS.filter(section => section.id !== "subjects" || canAddSubjects(user)), query, t);
+  const visibleSections = searchSettingsTargets(SECTIONS.filter(section => section.id !== "subjects" || canAddSubjects(user)), query, t, { isAdmin });
   const sectionTitle = t(SECTIONS.find((entry) => entry.id === activeSection)?.labelKey || "settings.pageTitle");
 
   return (
@@ -218,20 +230,20 @@ export default function Settings({
           {["account", "preferences", "help"].map(group => visibleSections.some(section => section.group === group) && <div className="ui-group-block settings-nav-group" key={group}>
           <ul className="ui-group" aria-label={t(`settings.group.${group}`)}>
             {visibleSections.filter(section => section.group === group).map((section) => {
-              const current = activeSection === section.id;
-              return <li key={section.id}>
+              const current = activeSection === section.id && (!section.focus || focusedAction === section.focus);
+              return <li key={section.id + (section.focus || "")}>
                 <button
                   type="button"
                   className="ui-row"
-                  aria-label={t(section.labelKey)}
+                  aria-label={section.label || t(section.labelKey)}
                   aria-controls="settings-v2-detail"
                   aria-current={current ? "location" : undefined}
                   data-current={current ? "" : undefined}
-                  onClick={() => openSection(section.id)}
+                  onClick={() => openSection(section.id, section.focus)}
                 >
                   <span className={`ui-row-icon settings-v2-icon settings-v2-icon--${section.id}`}><Icon name={section.icon} size={17} /></span>
-                  <span className="ui-row-body"><span>{t(section.labelKey)}</span></span>
-                  {sectionValues[section.id] && <span className="ui-row-value" aria-hidden="true" dir="auto">{sectionValues[section.id]}</span>}
+                  <span className="ui-row-body"><span>{section.label || t(section.labelKey)}</span>{section.focus && <small>{t(section.labelKey)}</small>}</span>
+                  {!section.focus && sectionValues[section.id] && <span className="ui-row-value" aria-hidden="true" dir="auto">{sectionValues[section.id]}</span>}
                   <Icon className="ui-row-chevron" name="chevron-right" size={17} />
                 </button>
               </li>;
@@ -270,18 +282,26 @@ export default function Settings({
 
           {activeSection === "security" && <section className="settings-v2-section" id="settings-security" aria-labelledby="settings-security-heading">
             <ConnectedAccountsCard
-              key={user?.id}
+              key={`connected-${user?.id}`}
               telegramLinkOutcome={searchParameters.get("telegram_link") || ""}
               telegramLinkError={searchParameters.get("telegram_link_error") || ""}
-              onOpenDevices={() => openSection("devices")}
+              googleLinkOutcome={searchParameters.get("google_link") || ""}
+              googleLinkError={searchParameters.get("google_link_error") || ""}
+              onOpenDevices={() => openSection("devices", "passkeys")}
+              onOpenEmail={() => openSection("security", "email")}
+              onOpenPassword={() => openSection("security", "password")}
+              onMethodsLoaded={onMethodsLoaded}
+              refreshKey={connectedRefreshKey}
             />
-            <PasswordCard key={user?.id} id="settings-password" headingId="settings-password-heading" initialOpen={focusedAction === "password"} />
-            <EmailChangeSettings key={user?.id} email={user?.email} initialOpen={focusedAction === "email"} />
+            <PasswordCard key={`password-${user?.id}`} id="settings-password" headingId="settings-password-heading" initialOpen={focusedAction === "password"} hasPassword={hasPassword} onChanged={() => { onMethodsLoaded(true); setConnectedRefreshKey(value => value + 1); }} />
+            <EmailChangeSettings key={`email-${user?.id}`} email={user?.email} initialOpen={focusedAction === "email"} hasPassword={hasPassword} />
           </section>}
 
           {activeSection === "devices" && <section className="settings-v2-section" id="settings-devices" aria-labelledby="settings-devices-heading">
-            <LinkDeviceCard onDeviceLinked={() => setSessionsRefreshKey((k) => k + 1)} />
-            <PasskeyManager />
+            <div className="settings-device-actions">
+              <LinkDeviceCard onDeviceLinked={() => setSessionsRefreshKey((k) => k + 1)} />
+              <PasskeyManager />
+            </div>
             <SessionList key={user?.id} refreshKey={sessionsRefreshKey} onCurrentSessionRevoked={onSignedOut} />
           </section>}
 
@@ -291,7 +311,7 @@ export default function Settings({
           </section>}
 
           {activeSection === "privacy" && <section className="settings-v2-section" id="settings-privacy" aria-labelledby="settings-privacy-heading">
-            <AccountDeletionCard key={user?.id} confirmationToken={deletionToken} onConfirmationHandled={handleDeletionConfirmation} googleOutcome={searchParameters.get("google_deletion") || ""} />
+            <AccountDeletionCard key={user?.id} initialOpen={focusedAction === "deletion"} confirmationToken={deletionToken} onConfirmationHandled={handleDeletionConfirmation} googleOutcome={searchParameters.get("google_deletion") || ""} />
             <div className="ui-group-block settings-v2-block"><h3 className="ui-group-title">{t("settings.privacyPolicies")}</h3><div className="ui-group">
               {[["/privacy", "settings.privacyPolicy"], ["/terms", "settings.termsPolicy"], ["/refunds", "settings.refundPolicy"]].map(([to, key]) => <Link className="ui-row" to={to} key={to}><span className="ui-row-body">{t(key)}</span><Icon name="chevron-right" className="ui-row-chevron" size={17} /></Link>)}
             </div></div>
@@ -310,9 +330,8 @@ export default function Settings({
                         value={option.id}
                         disabled={settings.autoTheme || Boolean(saving)}
                       >
-                        <span className="settings-v2-choice-art"><img src={assetPath(option.preview)} alt={t("settings.themePreviewNamed", { name: option.label })} width="640" height="640" loading="lazy" decoding="async" /></span>
+                        <span className={`settings-v2-choice-art settings-theme-swatch settings-theme-swatch--${option.id}`} aria-hidden="true"><Icon name={option.id === "night" ? "moon" : "sun"} size={28} /></span>
                         <span className="settings-v2-choice-label" lang="en" dir="ltr">{option.label}</span>
-                        <small><span dir="ltr">{option.time}</span></small>
                       </RadioOption>
                     );
                   })}
@@ -320,7 +339,7 @@ export default function Settings({
               </div>
               <div className="ui-group">
                 <div className="ui-row">
-                  <span className="ui-row-body"><label htmlFor="settings-auto-theme">{t("settings.autoTheme")}</label><small>{t("settings.autoThemeDescription")}</small></span>
+                  <span className="ui-row-body"><label htmlFor="settings-auto-theme">{t("settings.autoTheme")}</label></span>
                   <Switch id="settings-auto-theme" disabled={Boolean(saving)} checked={settings.autoTheme} busy={saving === "auto"} onCheckedChange={(next) => saveSettings({ ...settings, autoTheme: next }, "auto")} />
                 </div>
               </div>
@@ -336,28 +355,6 @@ export default function Settings({
             )}
 
             <LanguageCard onUserUpdate={onUserUpdate} />
-
-            <div className="ui-group-block settings-v2-block" id="settings-character">
-              <h3 className="ui-group-title" id="settings-character-heading" tabIndex={-1}>{t("settings.studyCharacter")}</h3>
-              <div className="ui-group settings-v2-pad">
-                {/* One character is in use, so this is a single choice. */}
-                <RadioGroup className="settings-v2-choices settings-v2-choices--characters" label={t("settings.studyCharacter")} value={settings.character} onChange={(next) => saveSettings({ ...settings, character: next }, `character-${next}`)}>
-                  {characterOptions.map((option) => {
-                    return (
-                      <RadioOption
-                        className="settings-v2-choice"
-                        disabled={Boolean(saving)}
-                        key={option.id}
-                        value={option.id}
-                      >
-                        <span className="settings-v2-choice-art"><ResponsiveThemePreview character={option.id} theme={activeTheme} alt={t("settings.previewNamed", { name: t(`settings.character.${option.id}`) })} sizes="(max-width: 639px) 42vw, 180px" /></span>
-                        <span className="settings-v2-choice-label">{t(`settings.character.${option.id}`)}</span>
-                      </RadioOption>
-                    );
-                  })}
-                </RadioGroup>
-              </div>
-            </div>
 
             <div className="ui-group-block settings-v2-block" id="settings-app-icon">
               <h3 className="ui-group-title" id="settings-app-icon-heading" tabIndex={-1}>{t("settings.appIcon")}</h3>
@@ -385,9 +382,9 @@ export default function Settings({
           {activeSection === "notifications" && <section className="settings-v2-section" id="settings-notifications" aria-labelledby="settings-notifications-heading">
             <DevicePushSettings key={`push-${user?.id}`} userId={user?.id} />
             <StudyReminderSettings key={user?.id} userId={user?.id} />
-            <SettingsAction id="settings-notification-preferences" title={t("settings.serverNotifications")} icon="bell">
+            {isAdmin && <SettingsAction id="settings-notification-preferences" title={t("settings.serverNotifications")} icon="bell" initialOpen={focusedAction === "notification-preferences"}>
               <NotificationPreferences userId={user?.id} />
-            </SettingsAction>
+            </SettingsAction>}
           </section>}
 
           {activeSection === "offline" && user?.id && <OfflineSettings userId={user.id} />}
@@ -432,14 +429,15 @@ function AccountSummary({ user }) {
 function AccountSubscriptionGroup() {
   const { t } = useI18n();
   const { subscription } = useSubscriptionSession();
-  return <div className="ui-group-block settings-v2-block">
-    <h3 className="ui-group-title">{t("subscription.title")}</h3>
+  return <div className="ui-group-block settings-v2-block settings-subscription" id="settings-subscription">
+    <h3 className="ui-group-title" id="settings-subscription-heading" tabIndex={-1}>{t("subscription.title")}</h3>
     <div className="ui-group">
       <Link className="ui-row" to="/subscription">
         <span className="ui-row-icon"><Icon name="coins" size={17} /></span>
         <span className="ui-row-body">
           <strong dir="auto">{subscription?.plan_title || subscription?.plan?.title || t(subscription ? "settings.currentSubscription" : "subscription.noPlan")}</strong>
-          <SubscriptionStatus subscription={subscription} compact />
+          {subscription && <SubscriptionStatus subscription={subscription} compact />}
+          <small>{t("settings.payment.manage")}</small>
         </span>
         <Icon className="ui-row-chevron" name="chevron-right" size={17} />
       </Link>
@@ -506,8 +504,8 @@ function UsernameCard({ user, onUserUpdate, initialOpen }) {
   );
 }
 
-function PasswordCard({ id, headingId, initialOpen }) {
-  const { t } = useI18n();
+function PasswordCard({ id, headingId, initialOpen, hasPassword = true, onChanged }) {
+  const { t, locale } = useI18n();
   const [form, setForm] = useState({ currentPassword: "", password: "", passwordConfirm: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -526,18 +524,19 @@ function PasswordCard({ id, headingId, initialOpen }) {
       await accountsApi.changePassword(form.currentPassword, form.password, form.passwordConfirm);
       setForm({ currentPassword: "", password: "", passwordConfirm: "" });
       setMessage(t("settings.passwordUpdated"));
+      onChanged?.();
     } catch (requestError) {
-      setError(normalizeAuthError(requestError, { t, mode: "password_change" }));
+      setError(requestError?.code === "recent_auth_required" ? { message: t("settings.telegramRecentAuthRequired") } : normalizeAuthError(requestError, { t, mode: "password_change" }));
     } finally {
       setSaving(false);
     }
   }
 
-  return <SettingsAction id={id} headingId={headingId} title={t("settings.changePassword")} icon="lock" initialOpen={initialOpen} busy={saving} onClose={() => { setForm({ currentPassword: "", password: "", passwordConfirm: "" }); setError(null); setMessage(""); }}>
+  return <SettingsAction id={id} headingId={headingId} title={hasPassword ? t("settings.changePassword") : locale === "ar" ? "إضافة كلمة مرور" : "Set password"} icon="lock" initialOpen={initialOpen} busy={saving} onClose={() => { setForm({ currentPassword: "", password: "", passwordConfirm: "" }); setError(null); setMessage(""); }}>
     <form className="ui-group settings-v2-form" onSubmit={submit}>
-      <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" autoComplete="current-password" value={form.currentPassword} onChange={(event) => setForm((current) => ({ ...current, currentPassword: event.target.value }))} required {...fieldErrorAttributes(error, "current_password", "settings-current-password-error")} /><AccountFieldErrors error={error} field="current_password" id="settings-current-password-error" /></label>
-      <label className="field"><span>{t("settings.newPassword")}</span><input type="password" autoComplete="new-password" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} required {...fieldErrorAttributes(error, "new_password", "settings-new-password-error")} /><AccountFieldErrors error={error} field="new_password" id="settings-new-password-error" /></label>
-      <label className="field"><span>{t("settings.confirmNewPassword")}</span><input type="password" autoComplete="new-password" value={form.passwordConfirm} onChange={(event) => setForm((current) => ({ ...current, passwordConfirm: event.target.value }))} required {...fieldErrorAttributes(error, "new_password_confirm", "settings-confirm-password-error")} /><AccountFieldErrors error={error} field="new_password_confirm" id="settings-confirm-password-error" /></label>
+      {hasPassword && <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" autoComplete="current-password" value={form.currentPassword} onChange={(event) => setForm((current) => ({ ...current, currentPassword: event.target.value }))} required {...fieldErrorAttributes(error, "current_password", "settings-current-password-error")} /><AccountFieldErrors error={error} field="current_password" id="settings-current-password-error" /></label>}
+      <label className="field"><span>{t("settings.newPassword")}</span><input type="password" dir="ltr" minLength={8} autoComplete="new-password" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} required {...fieldErrorAttributes(error, "new_password", "settings-new-password-error")} /><AccountFieldErrors error={error} field="new_password" id="settings-new-password-error" /></label>
+      <label className="field"><span>{t("settings.confirmNewPassword")}</span><input type="password" dir="ltr" minLength={8} autoComplete="new-password" value={form.passwordConfirm} onChange={(event) => setForm((current) => ({ ...current, passwordConfirm: event.target.value }))} required {...fieldErrorAttributes(error, "new_password_confirm", "settings-confirm-password-error")} /><AccountFieldErrors error={error} field="new_password_confirm" id="settings-confirm-password-error" /></label>
       <AccountFormAlert error={error} />
       <div className="settings-v2-form-actions">
         <span role="status">{message}</span>
@@ -570,7 +569,7 @@ const accountDeletionApi = {
     request("/account/deletion", { method: "DELETE", body: { current_password: currentPassword } })
 };
 
-function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleOutcome }) {
+function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleOutcome, initialOpen }) {
   const { t, locale } = useI18n();
   const [googleAvailable, setGoogleAvailable] = useState(false);
   const [state, setState] = useState({ loading: true, status: "not_requested", request: null });
@@ -578,7 +577,8 @@ function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleO
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState("");
-  const [open, setOpen] = useState(Boolean(confirmationToken || googleOutcome));
+  const [open, setOpen] = useState(Boolean(confirmationToken || googleOutcome || initialOpen));
+  useEffect(() => { if (initialOpen) setOpen(true); }, [initialOpen]);
 
   useEffect(() => {
     let active = true;
@@ -657,7 +657,7 @@ function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleO
   // waits behind one deliberate tap instead of sitting open on the page.
   const expanded = open || isOpen || Boolean(error);
 
-  return <div className="ui-group-block settings-v2-block account-deletion-card" id="settings-deletion">
+  return <div className="ui-group-block settings-v2-block account-deletion-card settings-modern-deletion" id="settings-deletion">
     <h3 className="ui-group-title" id="settings-deletion-heading" tabIndex={-1}>{t("settings.dataRights")}</h3>
     <AccountDataExport />
     <div className="ui-group">
@@ -671,7 +671,7 @@ function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleO
         <p className="settings-v2-note">{t("settings.deletionNotice")}</p>
         {state.request?.processing_note && <p className="form-notice" role="status">{state.request.processing_note}</p>}
         {state.status === "confirmed" && !state.request?.policy_version && <p className="form-notice" role="alert">{t("settings.deletionPolicyPending")}</p>}
-        <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} disabled={busy || state.loading || state.status === "processing" || state.status === "completed"} /></label>
+        <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} disabled={busy || state.loading || state.status === "processing" || state.status === "completed"} /></label>
         {/* The status load keeps its raw error (its effect must not re-run on a
             language change -- it may spend a single-use link), so it is put
             into words here. */}
