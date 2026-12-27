@@ -107,7 +107,8 @@ const concepts = new Map([
   ["calendar", "plan"], ["bookmark", "saved"], ["activity", "progress"],
   ["home", "home"], ["user", "profile"], ["bell", "alerts"],
   ["shopping-bag", "store"], ["coins", "wallet"], ["award", "achievement"],
-  ["lock", "locked"]
+  ["settings", "settings"], ["analytics", "analysis"], ["notebook", "summary"],
+  ["trophy", "rank"], ["messages", "discussion"], ["lock", "locked"]
 ]);
 
 const icons = {

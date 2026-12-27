@@ -55,6 +55,124 @@ function Core({ cx, cy, r }) {
 }
 
 const LOCKIN_ICONS = {
+  settings: (
+    <>
+      <path d="M3 6h5m5 0h8M3 12h11m5 0h2M3 18h3m5 0h10" />
+      <path d="M13 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM11 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z" />
+      <Core cx={16.5} cy={12} r={2.6} />
+    </>
+  ),
+  summary: (
+    <>
+      <path d="M7 3h10a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" />
+      <path d="M9 8h6m-6 4h6m-6 4h2" />
+      <Core cx={15.5} cy={16} r={1.4} />
+    </>
+  ),
+  paper: (
+    <>
+      <path d="M5 6a3 3 0 0 1 3-3h6l5 5v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Z" />
+      <path d="M13 3v4a2 2 0 0 0 2 2h4" />
+      <Core cx={10} cy={15} r={2} />
+    </>
+  ),
+  analysis: (
+    <>
+      <path d="M10 3a9 9 0 1 0 11 11H10Z" />
+      <path d="M14 3a9 9 0 0 1 7 7h-7Z" />
+      <Core cx={7.5} cy={15.8} r={1.5} />
+    </>
+  ),
+  subscription: (
+    <>
+      <path d="M3 8l5 3 4-5 4 5 5-3-2 10H5Z" />
+      <path d="M6 21h12" />
+      <Core cx={12} cy={13.5} r={1.6} />
+    </>
+  ),
+  memory: (
+    <>
+      <path d="M4 9a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3Z" />
+      <path d="M8 3h8M8 14h1m6 0h1" />
+      <Core cx={12} cy={14} r={1.7} />
+    </>
+  ),
+  operations: (
+    <>
+      <path d="M3 5q0-2 2-2h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2ZM14 5q0-2 2-2h3q2 0 2 2v3q0 2-2 2h-3q-2 0-2-2ZM3 16q0-2 2-2h3q2 0 2 2v3q0 2-2 2H5q-2 0-2-2Z" />
+      <Core cx={17.5} cy={17.5} r={3.5} />
+    </>
+  ),
+  timer: (
+    <>
+      <path d="M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z" />
+      <path d="M10 2h4m-2 0v3m0 8 3-4" />
+      <Core cx={12} cy={13} r={1.9} />
+    </>
+  ),
+  discussion: (
+    <>
+      <path d="M8 4h8a5 5 0 0 1 5 5v5a5 5 0 0 1-5 5h-3l-5 2v-2a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5Z" />
+      <path d="M8 10h5m-5 4h3" />
+      <Core cx={16} cy={10} r={1.4} />
+    </>
+  ),
+  subject: (
+    <>
+      <path d="M3 6q4-2 9 1 5-3 9-1v13q-4-2-9 1-5-3-9-1Z" />
+      <path d="M12 7v13" />
+      <Core cx={16.5} cy={11} r={1.7} />
+    </>
+  ),
+  group: (
+    <>
+      <path d="M4 20v-2a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v2" />
+      <path d="M15 4a4 4 0 0 1 0 7m3 3q3 1 3 5" />
+      <Core cx={10} cy={7} r={3.7} />
+    </>
+  ),
+  search: (
+    <>
+      <path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z" />
+      <path d="M16 16l5 5" />
+      <Core cx={10.5} cy={10.5} r={2} />
+    </>
+  ),
+  assessment: (
+    <>
+      <path d="M8 5H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3h-1" />
+      <path d="M8 5q0-2 2-2h4q2 0 2 2t-2 2h-4Q8 7 8 5Zm0 8 3 3 5-5" />
+      <Core cx={12} cy={5} r={1.2} />
+    </>
+  ),
+  result: (
+    <>
+      <path d="M3 12a9 9 0 1 0 9-9" />
+      <path d="M8 12l3 3 5-6" />
+      <Core cx={6} cy={5} r={2} />
+    </>
+  ),
+  moderation: (
+    <>
+      <path d="M12 3l8 3v5q0 7-8 10-8-3-8-10V6Z" />
+      <path d="M12 8v3" />
+      <Core cx={12} cy={15} r={1.4} />
+    </>
+  ),
+  creator: (
+    <>
+      <path d="M4 11l3 9 9-3 5-10-4-4Z" />
+      <path d="M7 20l5-7M14 5l5 5" />
+      <Core cx={12} cy={12} r={2} />
+    </>
+  ),
+  missing: (
+    <>
+      <path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+      <path d="M12 7v5" />
+      <Core cx={12} cy={16} r={1.4} />
+    </>
+  ),
   home: (
     <>
       <path d="M3.5 10.5q0-1.5 1.3-2.5l5.6-4.3q1.6-1.2 3.2 0L19.2 8q1.3 1 1.3 2.5V18a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3Z" />
@@ -220,6 +338,7 @@ export const LockinIcon = memo(function LockinIcon({
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
+      data-lockin-icon={name}
       viewBox="0 0 24 24"
       width={size}
       height={size}

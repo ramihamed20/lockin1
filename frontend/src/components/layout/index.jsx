@@ -16,6 +16,7 @@ import { subscribeViewport } from "../../lib/viewport.js";
 import { useScrollOverflow } from "../../hooks/useScrollOverflow.js";
 import { useSidebarDensity } from "../../hooks/useSidebarDensity.js";
 import { useI18n } from "../I18nProvider.jsx";
+import { pageIcons } from "../../lib/pageIcons.js";
 import { routeMetadata } from "../../lib/routeMetadata.js";
 import { formatDate, formatNumber } from "../../lib/i18n.js";
 import { recentActivityDays } from "../../lib/progressCalendar.js";
@@ -188,18 +189,12 @@ function drawerRoleLabel(user, t) {
   return t("shell.student");
 }
 
-const studyIcons = new Map([
-  ["/materials", "study"],
-  ["/questions", "questions"],
-  ["/review", "review"],
-  ["/study-plan", "plan"],
-  ["/bookmarks", "saved"],
-  ["/progress", "progress"]
-]);
+const studyPaths = ["/materials", "/questions", "/review", "/study-plan", "/bookmarks", "/progress"];
 
 function StudyNavIcon({ item, size }) {
-  const name = studyIcons.get(item.path);
-  return name ? <LockinIcon name={name} size={size} /> : <Icon name={item.icon} size={size} />;
+  if (isStudioRoute(item.path)) return <Icon name={item.icon} size={size} />;
+  const name = pageIcons[routeMetadata(item.path).key];
+  return name && name !== "missing" ? <LockinIcon name={name} size={size} /> : <Icon name={item.icon} size={size} />;
 }
 
 function DrawerNavGroup({ label = "", items, pathname, tabIndex, onNavigate, className = "", unread = 0 }) {
@@ -247,7 +242,6 @@ function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, o
       </nav>
     );
   }
-  const studyPaths = Array.from(studyIcons.keys());
   const plannedItems = navItems.filter(item => isFeatureComingSoon(getFeatureForNavigationPath(item.path)));
   const available = navItems.filter(item => !plannedItems.includes(item));
   const mainItems = studyPaths.map(path => available.find(item => item.path === path)).filter(Boolean);
@@ -319,7 +313,7 @@ export function StreakCard({ user, compact = false, drawer = false }) {
     const display = days === null ? count : t("profile.daysValue", { count: days });
     return (
       <div className="streak-card drawer-streak-card" role="group" aria-label={t("streak.title")} aria-busy={state.loading || undefined}>
-        <div className="drawer-streak-heading"><Icon name="flame" size={22} /><strong>{t("streak.title")}</strong><span className="drawer-streak-count">{display}</span></div>
+        <div className="drawer-streak-heading"><Icon name="flame" size={22} /><strong>{t("streak.title")}</strong><b className="drawer-streak-count">{display}</b></div>
         <div className="drawer-streak-days" aria-label={period ? undefined : t(state.loading ? "streak.loading" : "streak.unavailable")}>
           {period ? period.map(day => (
             <span key={day.key} className="drawer-streak-day" data-active={day.active === true ? "true" : day.active === false ? "false" : "unknown"} role="img" aria-label={`${formatDate(day.key, { month: "short", day: "numeric", timeZone: "UTC" }, locale)}: ${t(day.active === true ? "progress.stateActivity" : day.active === false ? "progress.stateNone" : "streak.unavailable")}`} />
@@ -459,13 +453,12 @@ export function HubTabs({ pathname }) {
   // entering. Warm only the sibling the student intends to open.
   if (!hub) return null;
   const activeIndex = Math.max(0, hub.sections.findIndex(section => section.path === pathname));
-  const materialIcons = ["book-open", "file", "notebook"];
   return (
     <nav className={`hub-tabs${isMaterialsHub ? " hub-tabs--materials" : ""}`} ref={isMaterialsHub ? undefined : navRef} aria-label={t("hub.sections")} style={isMaterialsHub ? cssVars({ "--hub-active-index": activeIndex }) : undefined}>
       {isMaterialsHub && <span className="hub-materials-indicator" aria-hidden="true" />}
-      {hub.sections.map((section, index) => {
+      {hub.sections.map(section => {
         const current = section.path === pathname;
-        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isMaterialsHub ? "hub-segment" : undefined} {...(!current ? navigationWarmHandlers(section.path) : {})}>{isMaterialsHub && <Icon name={materialIcons[index]} size={17} aria-hidden="true" />}<span>{t(section.labelKey)}</span></Link>;
+        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isMaterialsHub ? "hub-segment" : undefined} {...(!current ? navigationWarmHandlers(section.path) : {})}><StudyNavIcon item={section} size={18} /><span>{t(section.labelKey)}</span></Link>;
       })}
     </nav>
   );
@@ -905,12 +898,12 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
       </button>
       {studioArea ? (
         <div className="page-title">
-          <strong>{studioArea[1]}</strong>
+          <strong><Icon name={studioArea[3]} size={20} />{studioArea[1]}</strong>
           <p>Creator Studio</p>
         </div>
       ) : isDashboardRoute ? null : (
         <div className="page-title">
-          <strong>{currentRoute.shellLabel}</strong>
+          <strong><LockinIcon name={pageIcons[currentRoute.key]} size={21} />{currentRoute.shellLabel}</strong>
         </div>
       )}
       <GlobalSearch onOpenChange={setGlobalSearchOpen} operationsSession={operationsSession} />

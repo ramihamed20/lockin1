@@ -118,16 +118,16 @@ test("Account is absent from navigation menus while Profile remains available", 
       await expect(drawer.locator(".drawer-profile")).toHaveCount(0);
       await expect(drawer.locator("a[href='#/profile']")).toHaveCount(0);
       await expect(drawer.getByText("student@example.test")).toHaveCount(0);
-      // What the drawer is for still works, and nothing was left behind: the
-      // streak precedes navigation, with no orphan gap.
+      // Settings lives in More. The streak follows the navigation.
       await expect(drawer.getByRole("navigation", { name: "Mobile navigation destinations" })).toBeVisible();
+      await drawer.locator(".drawer-more-trigger").click();
       await expect(drawer.getByRole("link", { name: "Settings" })).toBeVisible();
       await expect(drawer.getByRole("button", { name: "Log out" })).toBeVisible();
       const gap = await drawer.evaluate((element) => {
         const scroll = element.querySelector(".drawer-scroll");
         const nav = scroll.querySelector(".drawer-navigation");
         const streak = scroll.querySelector(".drawer-streak-card");
-        return Math.round(nav.getBoundingClientRect().top - streak.getBoundingClientRect().bottom);
+        return Math.round(streak.getBoundingClientRect().top - nav.getBoundingClientRect().bottom);
       });
       expect(gap).toBeLessThanOrEqual(24);
       await page.getByRole("button", { name: "Close navigation" }).click();
@@ -297,17 +297,28 @@ for (const [name, viewport, locale] of [
     const links = drawer.locator(".drawer-main-group a");
     await expect(links).toHaveCount(6);
     const paths = await links.evaluateAll(items => items.map(item => item.getAttribute("href")));
-    expect(["#/wallet", "#/subscription"]).toContain(paths[0]);
-    expect(paths.slice(1)).toEqual(["#/analysis", "#/ranked", "#/notifications", "#/achievements", "#/settings"]);
-    await expect(links.last()).toHaveAttribute("aria-current", "page");
+    expect(paths).toEqual(["#/materials", "#/questions", "#/review", "#/study-plan", "#/bookmarks", "#/progress"]);
+    expect(await links.evaluateAll(items => items.map(item => item.querySelector("svg").dataset.lockinIcon)))
+      .toEqual(["study", "questions", "review", "plan", "saved", "progress"]);
+    const more = drawer.locator(".drawer-more-trigger");
+    await expect(more).toHaveAttribute("data-current", "true");
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    await more.click();
+    const extra = drawer.locator("#drawer-more-items");
+    await expect(extra.locator('a[href="#/settings"]')).toHaveAttribute("aria-current", "page");
+    await expect(extra.locator('a[href="#/wallet"], a[href="#/subscription"]')).toHaveCount(1);
+    for (const path of ["analysis", "ranked", "notifications", "achievements"]) {
+      await expect(extra.locator(`a[href="#/${path}"]`)).toBeVisible();
+    }
     await expect(drawer.locator(".drawer-streak-day")).toHaveCount(7);
     await expect.poll(() => drawer.locator(".drawer-streak-day").evaluateAll(items => items.map(item => item.dataset.active))).toEqual(["true", "false", "false", "false", "true", "false", "true"]);
+    expect(await drawer.locator(".drawer-streak-count").evaluate(node => node.scrollHeight <= node.clientHeight)).toBe(true);
     if (locale === "en") await expect(drawer.locator(".drawer-streak-count")).toHaveText("1 day");
     await expect(drawer.locator(".drawer-planned-group [aria-disabled=true]")).toHaveCount(2);
     await expect(drawer.locator(".drawer-planned-group a")).toHaveCount(0);
     const bounds = await drawer.boundingBox();
-    expect(bounds.width).toBeLessThanOrEqual(381);
-    expect(Math.abs(bounds.width - Math.min(viewport.width * .86, 380))).toBeLessThan(2);
+    expect(bounds.width).toBeLessThanOrEqual(384);
+    expect(Math.abs(bounds.width - Math.min(viewport.width * .9, 384))).toBeLessThan(2);
     const heights = await links.evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -328,6 +339,7 @@ for (const [name, viewport, locale] of [
     await expect(page.locator("html")).toHaveAttribute("data-theme", "night");
     await expect(trigger).toHaveCount(1);
     await trigger.click();
+    await more.click();
     await drawer.locator('a[href="#/ranked"]').click();
     await expect(page).toHaveURL(/#\/ranked$/);
     await expect(drawer).toBeHidden();

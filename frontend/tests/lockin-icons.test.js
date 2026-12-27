@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { pageIcons } from "../src/lib/pageIcons.js";
 
 const source = readFileSync(new URL("../src/lib/lockinIcons.jsx", import.meta.url), "utf8");
 const registry = source.split("const LOCKIN_ICONS = {")[1].split("\n};")[0];
@@ -106,4 +107,13 @@ test("Lucide is still the vocabulary for functional controls", () => {
   assert.match(iconLib, /from "lucide-react"/);
   // Flame stays mapped: it is what a streak uses.
   assert.match(iconLib, /flame: Flame/);
+});
+
+test("each page has a distinct registered glyph", () => {
+  const names = new Set(icons().map(icon => icon.name));
+  const destinations = Object.values(pageIcons);
+  assert.equal(new Set(destinations).size, destinations.length);
+  for (const [key, name] of Object.entries(pageIcons)) {
+    assert.ok(names.has(name), key + " references an unknown icon " + name);
+  }
 });

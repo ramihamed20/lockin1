@@ -10,6 +10,7 @@ import OfflineIndicator from "../offline/OfflineIndicator.jsx";
 import { progressApi } from "../api/progress.js";
 import { reviewApi } from "../api/review.js";
 import { studyPlanV3Api } from "../api/studyPlanV3.js";
+import { LockinIcon } from "../lib/lockinIcons.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { getRecentOpenedCatalogSheets } from "../lib/materialCatalog.js";
 import { recentStudyEntries } from "../lib/recentStudy.js";
@@ -55,7 +56,7 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
     <div className="dashboard dashboard--refresh">
       <OfflineIndicator userId={user?.id} inline />
       <div className="study-heading">
-        <h1>{locale === "ar" ? "دراستي اليوم" : "Study today"}</h1>
+        <h1><Icon name="home" size={25} />{locale === "ar" ? "دراستي اليوم" : "Study today"}</h1>
         {recent[0] && <Link to="/materials">{t("dashboard.browseMaterials")} <Icon name="chevron-right" className="dashboard-forward" size={16} /></Link>}
       </div>
       <div className="study-overview">
@@ -154,7 +155,7 @@ function HomeSummaryPair({
               <b dir="ltr">{formatNumber(percent)}%</b>
             </span>
           ) : (
-            <span className="home-summary-icon" aria-hidden="true"><Icon name="calendar" size={18} /></span>
+            <span className="home-summary-icon" aria-hidden="true"><LockinIcon name="plan" size={20} /></span>
           )}
           <span className="home-summary-copy">
             <strong>{t("nav.studyPlan")}</strong>
@@ -172,7 +173,7 @@ function HomeSummaryPair({
           aria-busy={reviewRefreshing}
         >
           <span className="home-summary-left">
-            <span className="home-summary-icon is-warn" aria-hidden="true"><Icon name="target" size={18} /></span>
+            <span className="home-summary-icon is-warn" aria-hidden="true"><LockinIcon name="review" size={20} /></span>
             <span className="home-summary-copy">
               <strong>{t("nav.review")}</strong>
               <small>{reviewSubtitle}</small>
@@ -195,7 +196,7 @@ function HomeSummaryPair({
           to={dueCount > 0 ? "/review/daily" : "/review"}
         >
           <span className="home-summary-left">
-            <span className={`home-summary-icon${dueCount > 0 ? " is-warn" : ""}`} aria-hidden="true"><Icon name="target" size={18} /></span>
+            <span className={`home-summary-icon${dueCount > 0 ? " is-warn" : ""}`} aria-hidden="true"><LockinIcon name="review" size={20} /></span>
             <span className="home-summary-copy">
               <strong>{t("nav.review")}</strong>
               <small>{reviewSubtitle}</small>

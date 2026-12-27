@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
 import { LockinIcon } from "../../lib/lockinIcons.jsx";
 import { usePageTitle } from "../../hooks/usePageTitle.js";
+import { pageIcons } from "../../lib/pageIcons.js";
 import { routeMetadata } from "../../lib/routeMetadata.js";
 import { translate } from "../../lib/i18n.js";
 import { useI18n } from "../I18nProvider.jsx";
@@ -38,7 +39,7 @@ export function Page({ title, subtitle = "", children, showHeading = false, head
     <PageIdentityContext.Provider value={true}>
       <PageHeadingContext.Provider value={Boolean(showHeading || headingHandled)}>
         <div className={width ? `page page--${width}` : "page"} ref={motionRegion.ref} data-motion-route={motionRegion.active || undefined} data-route-fallback={routeFallback || undefined}>
-          {showHeading && <header className="section-heading"><h1 dir="auto">{resolvedTitle}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</header>}
+          {showHeading && <header className="section-heading"><h1 dir="auto"><LockinIcon name={pageIcons[metadata.key]} size={24} />{resolvedTitle}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</header>}
           {!showHeading && !headingHandled && <h1 className="visually-hidden" dir="auto">{resolvedTitle}</h1>}
           {children}
         </div>
