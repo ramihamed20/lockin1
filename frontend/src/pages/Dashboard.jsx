@@ -80,13 +80,6 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
           onRetryReview={bank.reload}
         />
       </div>
-      {todayTasks.length > 0 && (
-        <section className="daily-completion">
-          <strong id="daily-label">{locale === "ar" ? "إنجاز اليوم" : "Today's progress"}</strong>
-          <span dir="ltr">{formatNumber(todayTasks.length - remainingTasks)} / {formatNumber(todayTasks.length)}</span>
-          <progress aria-labelledby="daily-label" value={todayTasks.length - remainingTasks} max={todayTasks.length} />
-        </section>
-      )}
       <ContextualIntelligenceStrip surface="home" limit={1} compact />
       {RESCUE_ENABLED && user?.id && <RescueEntry key={user.id} userId={user.id} />}
 
@@ -117,15 +110,17 @@ function HomeSummaryPair({
   const { t } = useI18n();
   const isAr = locale === "ar";
 
+  const completed = totalTasks - remainingTasks;
+  const percent = totalTasks > 0 ? Math.round(100 * completed / totalTasks) : 0;
   let planSubtitle;
   if (planLoading) {
     planSubtitle = t("common.loading");
-  } else if (remainingTasks > 0) {
+  } else if (totalTasks > 0) {
+    const count = formatNumber(completed);
+    const total = formatNumber(totalTasks);
     planSubtitle = isAr
-      ? `متبقي ${formatNumber(remainingTasks)} مهام اليوم`
-      : `${formatNumber(remainingTasks)} ${remainingTasks === 1 ? "task" : "tasks"} remaining today`;
-  } else if (hasActivePlans && totalTasks > 0) {
-    planSubtitle = isAr ? "أكملت مهام اليوم" : "All today's tasks complete";
+      ? `أنجزت ${count} من ${total} اليوم`
+      : `${count} of ${total} done today`;
   } else if (hasActivePlans) {
     planSubtitle = isAr ? "خطتك اليومية جاهزة" : "Your daily plan is ready";
   } else {
@@ -154,7 +149,13 @@ function HomeSummaryPair({
     >
       <Link className="home-summary-link" data-testid="dashboard-plan-link" to="/study-plan">
         <span className="home-summary-left">
-          <span className="home-summary-icon" aria-hidden="true"><Icon name="calendar" size={18} /></span>
+          {!planLoading && totalTasks > 0 ? (
+            <span className="daily-ring" style={{ "--pct": `${percent}%` }}>
+              <b dir="ltr">{formatNumber(percent)}%</b>
+            </span>
+          ) : (
+            <span className="home-summary-icon" aria-hidden="true"><Icon name="calendar" size={18} /></span>
+          )}
           <span className="home-summary-copy">
             <strong>{t("nav.studyPlan")}</strong>
             <small>{planSubtitle}</small>
