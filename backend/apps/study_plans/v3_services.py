@@ -1270,6 +1270,10 @@ def restore_task(user: User, pool_item_id: UUID) -> dict[str, Any]:
 def defer_task(user: User, target_id: UUID, *, until_date: date) -> dict[str, Any]:
     User.objects.select_for_update().get(pk=user.pk)
     pool_item, item = _resolve_pool_and_item(user, target_id)
+    if item is not None and item.status not in _OPEN_ITEM_STATUSES:
+        raise ValidationError({"detail": "Only unfinished tasks can be deferred."})
+    if pool_item is not None and pool_item.state not in _ACTIVE_POOL_STATES:
+        raise ValidationError({"detail": "Only active tasks can be deferred."})
     today = plan_today(profile_for(user))
     if until_date < today:
         raise ValidationError({"until_date": "Defer date must be today or later."})
@@ -1735,6 +1739,7 @@ def commit_plan_revision(
     algorithm_version: str = "v3.0",
     preserve_pool_ids: set[UUID] | None = None,
     unavailable_days: set[date] | None = None,
+    schedule_health: dict[str, Any] | None = None,
 ) -> PlanRevision:
     """Atomically commit a new future schedule while preserving completed/past/locked work."""
     User.objects.select_for_update().get(pk=user.pk)
@@ -1773,6 +1778,7 @@ def commit_plan_revision(
             "superseded_count": len(future_open),
             "created_count": len(scheduled_specs),
             "previous_snapshot": previous_snapshot,
+            **({"schedule_health": schedule_health} if schedule_health is not None else {}),
         },
         future_snapshot=[],
         config_version=config_version,
@@ -2177,6 +2183,11 @@ def v3_today_payload(user: User) -> dict[str, Any]:
             ),
             "rescue_active": any(
                 p.rescue_active and p.status in _ACTIVE_PLAN_STATUSES for p in plans
+            ),
+            "schedule_health": (
+                latest_rev.diff_summary.get("schedule_health")
+                if latest_rev is not None and any(p.status in _ACTIVE_PLAN_STATUSES for p in plans)
+                else None
             ),
         },
         "latest_revision": (

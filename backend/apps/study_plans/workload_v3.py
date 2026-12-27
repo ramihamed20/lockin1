@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
+from math import ceil
 from typing import Any
 from uuid import UUID
 
@@ -43,6 +44,7 @@ from .learning_snapshot import (
     student_exam_schedules,
 )
 from .models import StudySheetDifficulty
+from .scheduler_v3 import build_horizon_capacities
 from .services import plan_today, profile_for
 from .v3_models import (
     SheetDifficultyProfile,
@@ -260,38 +262,6 @@ def resolve_sheet_difficulty_map(sheet_ids: list[UUID]) -> dict[UUID, str]:
     return result
 
 
-def _count_study_days(
-    *,
-    start: date,
-    end: date,
-    weekdays: set[int],
-    daily_minutes: int,
-    weekly_minutes: dict[str, int],
-    date_minutes: dict[str, int],
-    exam_capacity_pct: dict[date, int],
-) -> tuple[int, int]:
-    """Return `(active_days, total_available_minutes)` over `[start, end]` inclusive."""
-    total_days = max(1, (end - start).days + 1)
-    active_days = 0
-    total_minutes = 0
-    for offset in range(total_days):
-        day = start + timedelta(days=offset)
-        iso = day.isoformat()
-        if day.weekday() not in weekdays:
-            cap = 0
-        elif iso in date_minutes:
-            cap = int(date_minutes[iso])
-        elif str(day.weekday()) in weekly_minutes:
-            cap = int(weekly_minutes[str(day.weekday())])
-        else:
-            cap = daily_minutes
-        cap = round(cap * exam_capacity_pct.get(day, 100) / 100)
-        if cap > 0:
-            active_days += 1
-            total_minutes += cap
-    return active_days, total_minutes
-
-
 def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, Any]:
     """Estimate workload from the published activities available to the student."""
     cfg, _ = active_planner_config(user)
@@ -301,9 +271,23 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     u_prac = learning.u_practice if learning is not None else 1.0
     u_conf = learning.u_confidence if learning is not None else 0.15
 
+    # Use the wizard's unsaved draft, without persisting preferences.
+    # Legacy callers can continue to submit daily_minutes at the top level.
+    draft = data.get("availability") or {}
+    for field in (
+        "daily_minutes",
+        "weekdays",
+        "weekly_minutes",
+        "date_minutes",
+        "timezone",
+        "post_exam_study_enabled",
+        "post_exam_capacity_pct",
+    ):
+        if field in draft:
+            setattr(profile, field, draft[field])
     today = plan_today(profile)
     target_date: date | None = data.get("target_date")
-    daily_m = int(data.get("daily_minutes") or profile.daily_minutes)
+    daily_m = int(draft.get("daily_minutes", data.get("daily_minutes") or profile.daily_minutes))
     edition = str(data.get("edition") or UNIVERSITY)
     include_companion = bool(data.get("include_companion", False))
     scopes_input: list[dict[str, Any]] = list(data.get("scopes") or [])
@@ -370,6 +354,8 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
             preview_reviews=ArraySubquery(due_reviews),
         )
     )
+    if set(scopes) - {subject.pk for subject in selected_subjects}:
+        raise ValidationError({"scopes": "Choose subjects available to your account."})
     subject_deadlines = {
         subject.pk: min(
             target_date,
@@ -495,7 +481,10 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
             u_practice=u_prac,
             config=cfg,
         )
-        comp_read += est.reading_minutes
+        # Match the scheduler's whole-page minimum rather than advertising
+        # fractional study minutes that cannot become persisted tasks.
+        read_minutes = target.pages * max(5, ceil(est.reading_minutes / target.pages))
+        comp_read += read_minutes
         practice = sum(
             max(5, minutes)
             for kind, minutes in (
@@ -523,9 +512,7 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
         comp_active += active
         companion = 5 if sheet.published_version_id in companion_versions else 0
         comp_companion += companion
-        minutes_by_deadline[sheet_deadlines[sheet.pk]] += (
-            est.reading_minutes + practice + active + companion
-        )
+        minutes_by_deadline[sheet_deadlines[sheet.pk]] += read_minutes + practice + active
 
     comp_written = 0
     comp_exam = 0
@@ -561,34 +548,41 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
     total_required = sum(minutes_by_deadline.values())
     low_m, high_m, conf_label = estimate_range_from_confidence(total_required, u_conf)
 
-    weekdays_set = set(int(w) for w in profile.weekdays)
+    # Materialize the same calendar rules used by the real scheduler once.
+    # Prefix totals make each subject deadline check O(1), even across a full year.
+    calendar = build_horizon_capacities(
+        start=today,
+        end=min(target_date, today + timedelta(days=365)),
+        weekdays=list(profile.weekdays),
+        daily_minutes=daily_m,
+        weekly_minutes=profile.weekly_minutes or {},
+        date_minutes=profile.date_minutes or {},
+    )
+    prefix_minutes = [0]
+    prefix_days = [0]
+    for day in calendar:
+        effective = round(day.minutes * exam_capacity_pct.get(day.day, 100) / 100)
+        prefix_minutes.append(prefix_minutes[-1] + effective)
+        prefix_days.append(prefix_days[-1] + int(effective > 0))
 
     def capacity_through(end: date) -> tuple[int, int]:
-        if end < today:
-            return 0, 0
-        return _count_study_days(
-            start=today,
-            end=min(end, today + timedelta(days=365)),
-            weekdays=weekdays_set,
-            daily_minutes=daily_m,
-            weekly_minutes=profile.weekly_minutes or {},
-            date_minutes=profile.date_minutes or {},
-            exam_capacity_pct=exam_capacity_pct,
-        )
+        idx = max(0, min(len(calendar), (end - today).days + 1))
+        return prefix_days[idx], prefix_minutes[idx]
 
     active_days, available_minutes = capacity_through(target_date)
     ratio = available_minutes / total_required if total_required else 1.0
     due_minutes = 0
+    shortfall = max(0, total_required - available_minutes)
+    suggested = ceil(total_required / max(1, active_days))
     for deadline, required in sorted(minutes_by_deadline.items()):
         due_minutes += required
         if due_minutes:
-            ratio = min(ratio, capacity_through(deadline)[1] / due_minutes)
+            days_to_deadline, capacity = capacity_through(deadline)
+            ratio = min(ratio, capacity / due_minutes)
+            shortfall = max(shortfall, due_minutes - capacity)
+            suggested = max(suggested, ceil(due_minutes / max(1, days_to_deadline)))
     ratio = round(ratio, 3)
-    rescue_enter = float(cfg.get("rescue_enter_feasibility", 0.90))
-    recommended_daily = min(
-        DAILY_WARNING_MINUTES,
-        max(15, round(total_required / max(1, active_days))),
-    )
+    recommended_daily = min(DAILY_WARNING_MINUTES, max(15, suggested))
     return {
         "edition": edition,
         "target_date": target_date,
@@ -615,7 +609,9 @@ def preview_plan_feasibility(*, user: User, data: dict[str, Any]) -> dict[str, A
             "u_confidence": u_conf,
         },
         "feasibility_ratio": ratio,
-        "rescue_recommended": ratio < rescue_enter,
+        "rescue_recommended": shortfall > 0,
+        "estimated_shortfall_minutes": shortfall,
+        "estimate_only": True,
         # Never auto-suggest > 8 hours (480m/day).
         "suggested_daily_minutes": recommended_daily,
         "warning_over_8h": daily_m > DAILY_WARNING_MINUTES,

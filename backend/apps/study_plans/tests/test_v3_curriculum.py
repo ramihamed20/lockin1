@@ -1052,3 +1052,99 @@ def test_task_dismiss_defer_and_restore_queue_automatic_replan(curriculum):
     assert restored.status_code == 200, restored.json()
     plan.refresh_from_db()
     assert plan.next_replan_at < original_due
+
+
+def test_feasibility_uses_unsaved_wizard_availability_without_mutating_profile(curriculum):
+    user = curriculum["user"]
+    _enable_v3_for_user(user)
+    profile = setup_catalog_plan(curriculum, pages=8)
+    today = plan_today(profile)
+    client = authenticated_client(user)
+    response = client.post(
+        f"{BASE}/plans/preview-feasibility",
+        {
+            "target_date": str(today + timedelta(days=2)),
+            "scopes": [{"catalog_subject_id": str(curriculum["subject"].pk)}],
+            "availability": {
+                "daily_minutes": 120,
+                "weekdays": list(range(7)),
+                "weekly_minutes": {},
+                "date_minutes": {str(today): 0, str(today + timedelta(days=1)): 0},
+            },
+        },
+        format="json",
+    )
+    assert response.status_code == 200, response.json()
+    assert response.json()["available_minutes"] == 120
+    assert response.json()["days_available"] == 1
+    old_daily, old_revision, old_dates = (
+        profile.daily_minutes,
+        profile.revision,
+        profile.date_minutes,
+    )
+    profile.refresh_from_db()
+    assert (profile.daily_minutes, profile.revision, profile.date_minutes) == (
+        old_daily,
+        old_revision,
+        old_dates,
+    )
+
+
+def test_completed_task_and_pool_cannot_be_deferred(curriculum):
+    user = curriculum["user"]
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=4))
+    client = authenticated_client(user)
+    created = client.post(
+        f"{BASE}/plans",
+        {
+            "target_date": str(today + timedelta(days=7)),
+            "scopes": [{"catalog_subject_id": str(curriculum["subject"].pk)}],
+        },
+        format="json",
+    )
+    assert created.status_code == 201, created.json()
+    task = StudyPlanItem.objects.filter(user=user, status="planned").first()
+    assert task is not None
+    pool = task.pool_item
+    task.status = StudyPlanItem.Status.COMPLETED
+    task.save(update_fields=["status"])
+    for task_id in (task.pk, pool.pk):
+        if task_id == pool.pk:
+            pool.state = TaskPoolItem.State.COMPLETED
+            pool.save(update_fields=["state"])
+        receipt = client.post(
+            f"{BASE}/tasks/{task_id}/defer",
+            {"until_date": str(today + timedelta(days=2))},
+            format="json",
+        )
+        assert receipt.status_code == 400, receipt.json()
+    task.refresh_from_db()
+    pool.refresh_from_db()
+    assert task.status == StudyPlanItem.Status.COMPLETED
+    assert pool.state == TaskPoolItem.State.COMPLETED
+    assert pool.deferred_until is None
+
+
+def test_rescue_reports_required_minutes_not_scheduled(curriculum):
+    user = curriculum["user"]
+    _enable_v3_for_user(user)
+    today = plan_today(setup_catalog_plan(curriculum, pages=12))
+    client = authenticated_client(user)
+    response = client.post(
+        f"{BASE}/plans",
+        {
+            "target_date": str(today),
+            "scopes": [{"catalog_subject_id": str(curriculum["subject"].pk)}],
+            "availability": {"daily_minutes": 10, "weekdays": list(range(7))},
+        },
+        format="json",
+    )
+    assert response.status_code == 201, response.json()
+    assert response.json()["rescue_active"]
+    data = client.get(f"{BASE}/today").json()
+    assert data["summary"]["rescue_active"]
+    health = data["summary"]["schedule_health"]
+    assert health["unscheduled_required_count"] > 0
+    assert health["unscheduled_required_minutes"] > 0
+    assert health["scheduled_required_minutes"] <= 10

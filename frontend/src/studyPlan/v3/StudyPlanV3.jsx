@@ -533,6 +533,13 @@ export default function StudyPlanV3({
             <div>
               <strong>{tr("rescueTitle")}</strong>
               <p className="sp3-reason" style={{ marginTop: 4 }}>{tr("rescueBody")}</p>
+              {Number(summary.schedule_health?.unscheduled_required_minutes) > 0 && (
+                <p className="sp3-reason">
+                  {locale === "ar" ? "مهام أساسية لم تُجدول بعد:" : "Required work not yet scheduled:"}
+                  {" "}{new Intl.NumberFormat(locale).format(summary.schedule_health.unscheduled_required_minutes)}
+                  {" "}{locale === "ar" ? "دقيقة" : "min"}
+                </p>
+              )}
             </div>
             <button type="button" className="btn btn-soft compact" onClick={() => selectTab("settings")}>
               {tr("rescueAdjustBtn")}

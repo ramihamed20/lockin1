@@ -6,9 +6,8 @@ from datetime import date
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from rest_framework import serializers
-
 from platform_core.api.serializers import StrictSerializer
+from rest_framework import serializers
 
 from .models import StudyPlanProfile
 from .v3_models import PlanScopeExclusion, StudyPlan
@@ -195,6 +194,7 @@ class V3RevisionRollbackSerializer(StrictSerializer):
 
 
 class V3FeasibilityPreviewSerializer(StrictSerializer):
+    availability = V3AvailabilityWriteSerializer(required=False)
     mode = serializers.ChoiceField(
         choices=StudyPlan.Mode.choices, required=False, default=StudyPlan.Mode.NORMAL
     )
