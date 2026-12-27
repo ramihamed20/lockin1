@@ -397,7 +397,7 @@ export default function Subscription({ onPoliciesAccepted }) {
     return (
       <Page title={t("subscription.title")} headingHandled>
         <div className="subscription-premium subscription-v2 subscription-rebuilt" dir={direction}>
-          <h1>{t("subscription.title")}</h1>
+          <h1 className="visually-hidden">{t("subscription.title")}</h1>
           <section className="subscription-current-summary subscription-free-summary">
             <h2>{heading}</h2><p>{body}</p>
           </section>
@@ -467,7 +467,7 @@ export default function Subscription({ onPoliciesAccepted }) {
   return (
     <Page title={t("subscription.title")} headingHandled>
       <div className="subscription-premium subscription-v2 subscription-rebuilt" dir={direction}>
-        <h1>{t("subscription.title")}</h1>
+        <h1 className="visually-hidden">{t("subscription.title")}</h1>
         <header className="subscription-premium-header" hidden={checkoutInProgress}>
           <div className="subscription-current-summary">
             <span>{t("subscription.currentPlan")}</span>

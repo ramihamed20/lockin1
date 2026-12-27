@@ -1326,12 +1326,6 @@
     max-inline-size: 760px;
     min-inline-size: 0;
   }
-  .subscription-rebuilt > h1 {
-    margin: 0;
-    font-size: var(--title-large);
-    line-height: 1.2;
-    font-weight: var(--weight-bold);
-  }
   .subscription-rebuilt .subscription-current-summary {
     padding: 14px 16px;
     gap: 5px 10px;
@@ -1513,7 +1507,6 @@
   }
   .subscription-rebuilt .subscription-terms-footer { margin: 0; }
   @media (max-width: 639px) {
-    .subscription-rebuilt > h1 { font-size: var(--title-large-phone); }
     .subscription-rebuilt .subscription-plan-options .subscription-plan-grid label { gap: 8px; padding: 10px; }
     .subscription-rebuilt .subscription-plan-price { max-inline-size: 94px; }
     .subscription-rebuilt .subscription-stepper button { flex-direction: row; justify-content: center; }

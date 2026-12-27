@@ -218,8 +218,10 @@ test("compact subscription opens with available plans and keeps optional tasks c
   await page.addInitScript(() => localStorage.setItem("lock-in.locale", "ar"));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/subscription");
-  await expect(page.locator(".subscription-rebuilt > h1")).toBeVisible();
   await expect(page.locator(".subscription-plan-grid label")).toHaveCount(2);
+  const title = page.getByRole("main").getByRole("heading", { level: 1 });
+  await expect(title).toHaveCount(1);
+  expect((await title.boundingBox()).height).toBeLessThanOrEqual(2);
   const codeDisclosure = page.locator(".subscription-code-disclosure");
   const refundDisclosure = page.locator(".subscription-refunds-disclosure");
   await expect(codeDisclosure).not.toHaveAttribute("open", "");
