@@ -233,30 +233,31 @@ function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, o
       </nav>
     );
   }
-  const commerce = navItems.find(item => item.path === "/wallet" || item.path === "/subscription");
-  const mainItems = [
-    commerce,
-    navItems.find(item => item.path === "/analysis"),
-    navItems.find(item => item.path === "/ranked"),
-    { path: "/notifications", labelKey: "nav.notifications", icon: "bell" },
-    { path: "/achievements", labelKey: "nav.achievements", icon: "award" },
-    { path: "/settings", labelKey: "nav.settings", icon: "settings" }
-  ].filter(Boolean);
+  const studyPaths = ["/materials", "/questions", "/review", "/study-plan", "/bookmarks", "/progress"];
   const plannedItems = navItems.filter(item => isFeatureComingSoon(getFeatureForNavigationPath(item.path)));
-  const additionalItems = navItems.filter(item => !mainItems.some(main => main.path === item.path) && !plannedItems.includes(item));
+  const available = navItems.filter(item => !plannedItems.includes(item));
+  const mainItems = studyPaths.map(path => available.find(item => item.path === path)).filter(Boolean);
+  const additionalItems = [
+    { path: "/notifications", labelKey: "nav.notifications", icon: "bell" },
+    { path: "/settings", labelKey: "nav.settings", icon: "settings" },
+    { path: "/achievements", labelKey: "nav.achievements", icon: "award" },
+    ...available.filter(item => !studyPaths.includes(item.path))
+  ];
   const workspaceItems = roleNavigationItems(user, operationsSession);
   const moreCurrent = additionalItems.some(item => isNavigationItemActive(pathname, item.path, { hubs: false }));
 
   return (
-    <nav className="drawer-navigation" aria-label={t("shell.mobileDestinations")}>
-      <DrawerNavGroup className="drawer-main-group" items={mainItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} unread={unread} />
-      {plannedItems.length > 0 && <DrawerNavGroup className="drawer-planned-group" label={t("shell.planned")} items={plannedItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
+    <nav className="drawer-navigation drawer-study" aria-label={t("shell.mobileDestinations")}>
+      <DrawerNavGroup className="drawer-main-group" items={mainItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
       <div className="drawer-more">
         <button className="nav-btn drawer-more-trigger" type="button" tabIndex={tabIndex} aria-expanded={moreOpen} aria-controls="drawer-more-items" data-current={moreCurrent || undefined} onClick={() => setMoreOpen(open => !open)}>
-          <Icon name="menu" size={21} /><span>{t("common.more")}</span><Icon name="chevron-down" size={16} className="drawer-more-chevron" />
+          <Icon name="menu" size={21} /><span>{t("common.more")}</span>
+          {!moreOpen && unread > 0 && <small className="drawer-unread" aria-label={t("notifications.unreadCount", { count: unread })}>{unread > 99 ? "99+" : unread}</small>}
+          <Icon name="chevron-down" size={16} className="drawer-more-chevron" />
         </button>
         <div id="drawer-more-items" hidden={!moreOpen}>
-          <DrawerNavGroup items={additionalItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
+          <DrawerNavGroup items={additionalItems} unread={unread} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
+          {plannedItems.length > 0 && <DrawerNavGroup className="drawer-planned-group" label={t("shell.planned")} items={plannedItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
         </div>
       </div>
       {workspaceItems.length > 0 && <DrawerNavGroup label={t("common.workspace")} items={workspaceItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
