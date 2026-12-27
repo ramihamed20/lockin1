@@ -1378,7 +1378,10 @@ a.streak-card:hover:where(html.ix-hover *) {
 /* Navigation drawer — shared by phone, tablet rail and Studio. */
 :root .app-shell .mobile-drawer {
   --drawer-duration: 240ms;
-  width: min(86vw, 380px);
+  width: min(90vw, 384px);
+  border-start-end-radius: 26px;
+  border-end-end-radius: 26px;
+  overflow: hidden;
   height: var(--app-viewport-height, 100dvh);
   max-height: 100dvh;
   background: var(--bg);
@@ -1410,7 +1413,7 @@ a.streak-card:hover:where(html.ix-hover *) {
 :root .app-shell .mobile-drawer .brand-mark { width: 37px; height: 37px; border-radius: var(--radius-sm); background: transparent; box-shadow: none; }
 :root .app-shell .mobile-drawer .brand-mark .brand-logo-img { padding: 3px; }
 :root .app-shell .mobile-drawer .brand strong { font-size: 1.25rem; font-weight: var(--weight-bold); }
-:root .app-shell .drawer-close { width: 44px; height: 44px; margin: 0; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); }
+:root .app-shell .drawer-close { width: 44px; height: 44px; margin: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--text); }
 :root .app-shell .drawer-scroll {
   display: flex;
   flex-direction: column;
@@ -1429,22 +1432,24 @@ a.streak-card:hover:where(html.ix-hover *) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: 14px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px;
   margin: 0;
   border: 0;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface-2));
+  border-radius: 19px;
+  background:
+    radial-gradient(circle at 84% -42%, transparent 34%, #ffffff12 34.5% 42%, transparent 42.5% 50%, #ffffff0d 50.5% 58%, transparent 58.5%),
+    linear-gradient(115deg, #192342, color-mix(in srgb, var(--accent) 40%, #16213e));
   box-shadow: none;
 }
-.drawer-streak-heading { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--text); }
-.drawer-streak-heading > svg { flex: 0 0 22px; color: var(--accent-text); }
+.drawer-streak-heading { display: flex; align-items: center; gap: 9px; min-width: 0; color: white; }
+.drawer-streak-heading > svg { flex: 0 0 22px; color: #ffbc62; }
 .drawer-streak-heading strong { min-width: 0; font-size: var(--text-base); font-weight: var(--weight-semibold); }
-.drawer-streak-count { margin-inline-start: auto; color: var(--accent-text); font-size: var(--text-md); font-weight: var(--weight-bold); text-align: end; white-space: nowrap; }
+.drawer-streak-count { margin-inline-start: auto; color: white; font-size: var(--text-md); font-weight: var(--weight-bold); text-align: end; white-space: nowrap; }
 .drawer-streak-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
-.drawer-streak-day { display: block; height: 12px; border-radius: 4px; background: color-mix(in srgb, var(--accent) 12%, var(--surface-3)); }
-.drawer-streak-day[data-active="true"] { background: var(--accent); }
-.drawer-streak-day[data-active="unknown"] { background: transparent; border: 1px dashed var(--border); }
+.drawer-streak-day { display: block; height: 6px; border-radius: 6px; background: #ffffff38; }
+.drawer-streak-day[data-active="true"] { background: #ffc475; }
+.drawer-streak-day[data-active="unknown"] { background: transparent; border: 1px dashed #ffffff80; }
 :root .app-shell .drawer-navigation { display: grid; gap: 12px; padding: 0; }
 :root .app-shell .drawer-nav-group { display: grid; gap: 6px; min-width: 0; }
 :root .app-shell .drawer-nav-items { display: grid; gap: 2px; min-width: 0; }
@@ -1514,6 +1519,48 @@ a.streak-card:hover:where(html.ix-hover *) {
 }
 .drawer-unread { margin-inline-start: auto; padding: 2px 5px; color: var(--accent-text); background: var(--accent-soft); border-radius: 5px; font-size: var(--text-xs); }
 :root .app-shell .mobile-drawer .drawer-unread + .drawer-nav-chevron { margin-inline-start: 0; }
+/* Keep workspace and overflow links in a single list. */
+:root .app-shell .drawer-main-group .drawer-nav-items {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+:root .app-shell .mobile-drawer .drawer-main-group .nav-btn {
+  min-width: 0;
+  min-height: 78px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 17px;
+  background: var(--surface-2);
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+  line-height: 1.35;
+}
+:root .app-shell .mobile-drawer .drawer-main-group .nav-btn > svg:first-child { color: var(--accent-text); }
+:root .app-shell .mobile-drawer .drawer-main-group .drawer-nav-chevron,
+:root .app-shell .mobile-drawer .drawer-main-group .nav-btn[aria-current="page"]::before { display: none; }
+:root .app-shell .mobile-drawer .drawer-main-group .nav-btn[aria-current="page"] {
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+:root .app-shell .drawer-main-group .drawer-unread {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 12px;
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: var(--accent-text);
+  color: var(--bg);
+}
+:root .app-shell .mobile-drawer .drawer-more-trigger {
+  border-radius: 14px;
+  border: 1px solid var(--separator);
+}
+:root .app-shell .mobile-drawer .drawer-main-group .nav-btn:active {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+}
 .drawer-planned-group, .drawer-theme-selector, .drawer-footer { border-block-start: 1px solid var(--separator); padding-block-start: 12px; }
 .drawer-more-trigger[aria-expanded="true"] .drawer-more-chevron { transform: rotate(180deg); }
 .drawer-more-trigger[data-current="true"] > svg:first-child { color: var(--accent-text); }
@@ -1523,7 +1570,7 @@ a.streak-card:hover:where(html.ix-hover *) {
 :root .app-shell .drawer-theme-options button {
   display: grid;
   min-width: 0;
-  min-height: 58px;
+  min-height: 52px;
   place-items: center;
   align-content: center;
   padding: 6px 2px;
@@ -1543,7 +1590,7 @@ a.streak-card:hover:where(html.ix-hover *) {
   background: color-mix(in srgb, var(--accent) 9%, var(--bg));
   color: var(--accent-text);
 }
-:root .app-shell .drawer-theme-options button span { inline-size: 9px; block-size: 9px; border-radius: 50%; box-shadow: none; background: var(--theme-dot, var(--accent)); }
+:root .app-shell .drawer-theme-options button span { inline-size: 22px; block-size: 10px; border-radius: 8px; box-shadow: none; background: var(--theme-dot, var(--accent)); }
 .drawer-theme-options button[data-theme-option="dawn"] { --theme-dot: var(--theme-accent-dawn); }
 .drawer-theme-options button[data-theme-option="day"] { --theme-dot: var(--theme-accent-day); }
 .drawer-theme-options button[data-theme-option="sunset"] { --theme-dot: var(--theme-accent-sunset); }
