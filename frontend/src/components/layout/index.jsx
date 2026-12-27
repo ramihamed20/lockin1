@@ -1128,17 +1128,37 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   useEffect(() => {
     if (!drawerOpen) return undefined;
     const releaseScrollLock = acquireBodyScrollLock();
-    const focusTimer = window.setTimeout(() => drawerCloseRef.current?.focus({ preventScroll: true }), 0);
+    // The modal can become non-inert before its motion layer is visible.
+    // A single timer can attempt focus while visibility is still hidden,
+    // particularly when the spring is rebased for RTL. Retry only until focus
+    // enters the dialog, and cancel the pending frame when it closes.
+    let focusFrame = 0;
+    const focusDeadline = performance.now() + 2000;
+    const focusDrawer = () => {
+      focusFrame = 0;
+      const drawer = drawerRef.current;
+      const button = drawerCloseRef.current;
+      if (!drawer || !button || drawer.contains(document.activeElement)) return;
+      if (window.getComputedStyle(button).visibility === "visible" && !button.closest("[inert]")) {
+        button.focus({ preventScroll: true });
+        if (drawer.contains(document.activeElement)) return;
+      }
+      if (performance.now() < focusDeadline) focusFrame = window.requestAnimationFrame(focusDrawer);
+    };
+    focusFrame = window.requestAnimationFrame(focusDrawer);
     const handleKeyDown = (event) => {
       if (event.key === "Escape") closeDrawer();
       if (event.key === "Tab") {
         const focusable = Array.from(
           drawerRef.current?.querySelectorAll("a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])") || []
-        ).filter(element => element.tabIndex >= 0 && !element.closest("[hidden]") && element.getClientRects().length > 0);
+        ).filter(element => element.tabIndex >= 0 && !element.closest("[hidden], [inert]") && element.getClientRects().length > 0 && window.getComputedStyle(element).visibility === "visible");
         if (!focusable.length) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
+        if (!drawerRef.current?.contains(document.activeElement)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey && document.activeElement === first) {
           event.preventDefault();
           last.focus();
         } else if (!event.shiftKey && document.activeElement === last) {
@@ -1151,7 +1171,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     return () => {
       const trigger = drawerTriggerRef.current;
       const shouldRestoreFocus = restoreDrawerFocusRef.current;
-      window.clearTimeout(focusTimer);
+      window.cancelAnimationFrame(focusFrame);
       releaseScrollLock();
       document.removeEventListener("keydown", handleKeyDown);
       drawerGestureRef.current = null;

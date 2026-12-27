@@ -333,3 +333,32 @@ for (const [name, viewport, locale] of [
     await expect(drawer).toBeHidden();
   });
 }
+
+// Keep the first focus target temporarily hidden, as it can be while the
+// drawer's motion layer commits its RTL geometry. The production modal must
+// acquire focus once the close control becomes visible, without test-side focus.
+test("RTL drawer acquires keyboard focus when its close control becomes visible", async ({ page }) => {
+  await mockStudent(page, 0, "ar");
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#/settings");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const trigger = page.locator(".mobile-menu:visible");
+  await expect(trigger).toBeVisible();
+  const delayedVisibility = await page.addStyleTag({ content: "#mobile-drawer.open .drawer-close { visibility: hidden !important; }" });
+  await trigger.click();
+  const drawer = page.locator("#mobile-drawer");
+  const close = drawer.locator(".drawer-close");
+  await expect(drawer).toBeVisible();
+  await expect(close).toBeHidden();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await delayedVisibility.evaluate(element => element.remove());
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(drawer.locator(".drawer-logout")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
