@@ -1462,3 +1462,42 @@ label.ui-row.offline-v2-choice { cursor: pointer; }
   .settings-credential-actions { grid-template-columns: 1fr; }
   .settings-provider-card--passkeys > .btn { padding-inline: 10px; }
 }
+
+.settings-v2 {
+  --settings-line: color-mix(in srgb, var(--text) 24%, var(--surface));
+}
+.settings-v2 :is(.ui-group, .settings-search, .settings-provider-card, #settings-owned-themes, .settings-device-card) {
+  border: 1px solid var(--settings-line);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+}
+.settings-v2 .settings-nav-group li + li,
+.settings-v2 .ui-group > .ui-row + .ui-row {
+  border-block-start: 1px solid var(--settings-line);
+}
+.settings-v2 .settings-v2-nav .ui-row[data-current] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border-inline-start: 4px solid var(--accent);
+}
+#settings-owned-themes { padding: 16px; min-inline-size: 0; }
+.settings-v2 .settings-v2-detail-head { gap: 10px; }
+.settings-v2 .settings-v2-back,
+.settings-v2 .settings-credential-actions .btn,
+.settings-v2 .btn-outline {
+  border: 1px solid var(--settings-line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+  min-block-size: 44px;
+}
+.settings-v2 .settings-v2-back { margin: 0; padding-inline: 12px; gap: 6px; }
+.settings-v2 .settings-device-details > .btn,
+.settings-v2 .ui-row.is-danger {
+  min-block-size: 46px;
+  inline-size: 100%;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, #dc2626 8%, var(--surface));
+  color: var(--danger, #ba2531);
+  font-weight: 650;
+}
