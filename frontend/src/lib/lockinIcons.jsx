@@ -55,18 +55,51 @@ function Core({ cx, cy, r }) {
 }
 
 const LOCKIN_ICONS = {
+  home: (
+    <>
+      <path d="M3.5 10.5q0-1.5 1.3-2.5l5.6-4.3q1.6-1.2 3.2 0L19.2 8q1.3 1 1.3 2.5V18a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3Z" />
+      <Core cx={12} cy={14} r={2.4} />
+    </>
+  ),
+  alerts: (
+    <>
+      <path d="M6 10a6 6 0 0 1 12 0q0 3 2 5a1.5 1.5 0 0 1-1 2.5H5A1.5 1.5 0 0 1 4 15q2-2 2-5Z" />
+      <Core cx={12} cy={20} r={1.8} />
+    </>
+  ),
+  profile: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M5.7 18.2a7 7 0 0 1 12.6 0" />
+      <Core cx={12} cy={9} r={3} />
+    </>
+  ),
+  store: (
+    <>
+      <path d="M5 7.5h14l1.4 10a3 3 0 0 1-3 3.5H6.6a3 3 0 0 1-3-3.5Z" />
+      <path d="M8.5 9V6.5a3.5 3.5 0 0 1 7 0V9" />
+      <Core cx={12} cy={14.3} r={2} />
+    </>
+  ),
+  wallet: (
+    <>
+      <rect x="3" y="6" width="18" height="14" rx="3" />
+      <path d="M4 7 15 3q2-.6 2 2v1M21 10h-5a3 3 0 0 0 0 6h5" />
+      <Core cx={16.5} cy={13} r={1.25} />
+    </>
+  ),
   questions: (
     <>
-      <path d="M10 22v-2H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3h-4l-4 2Z" />
+      <path d="M7 3h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-4l-5 2.5V19H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4Z" />
       <path d="M9.3 9a2.8 2.8 0 1 1 4.4 2.3Q12 12.2 12 13" />
-      <Core cx={12} cy={16.4} r={1.25} />
+      <Core cx={12} cy={15.9} r={1.25} />
     </>
   ),
   review: (
     <>
-      <path d="M4 9a8.4 8.4 0 1 1 0 6M4 4v5h5" />
-      <path d="m10 13 2 2 4.5-5" />
-      <Core cx={4} cy={15} r={1.8} />
+      <path d="M4 8a8.8 8.8 0 1 1 0 8M4 3.5V8h4.5" />
+      <path d="m8.8 12 2.4 2.4 4.6-5" />
+      <Core cx={4} cy={16} r={1.8} />
     </>
   ),
   plan: (
@@ -106,9 +139,9 @@ const LOCKIN_ICONS = {
   // A climbing line whose last point has arrived and become solid.
   progress: (
     <>
-      <path d="M4.5 16.5 9.5 11.5l3.5 3.5 5-5" />
+      <path d="M3.5 15 9 9l4 3.5 6-7" />
       <path d="M4.5 20.2h15" />
-      <Core cx={18.9} cy={9.4} r={2.2} />
+      <Core cx={19} cy={5.5} r={2.2} />
     </>
   ),
 
