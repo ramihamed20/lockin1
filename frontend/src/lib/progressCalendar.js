@@ -31,3 +31,19 @@ export function activityCalendar(calendar, lastQualifiedOn, t, formatDate) {
   }));
   return { cells, weekdays, activeDays, elapsedDays, consistencyRate: elapsedDays ? Math.round(activeDays * 100 / elapsedDays) : 0 };
 }
+
+/** Last seven server-local dates, including today. Missing evidence is unknown. */
+export function recentActivityDays(calendar) {
+  if (!calendar || !/^\d{4}-\d{2}-\d{2}$/.test(calendar.today || "") ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(calendar.start || "") || !Array.isArray(calendar.qualified_days)) return null;
+  const today = dateFromKey(calendar.today);
+  const start = dateFromKey(calendar.start);
+  if (!Number.isFinite(today.getTime()) || !Number.isFinite(start.getTime()) || dateKey(today) !== calendar.today || dateKey(start) !== calendar.start) return null;
+  const qualified = new Set(calendar.qualified_days);
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today);
+    date.setUTCDate(date.getUTCDate() - (6 - index));
+    const key = dateKey(date);
+    return { key, active: key < calendar.start ? null : qualified.has(key) };
+  });
+}

@@ -17,7 +17,9 @@ import { useScrollOverflow } from "../../hooks/useScrollOverflow.js";
 import { useSidebarDensity } from "../../hooks/useSidebarDensity.js";
 import { useI18n } from "../I18nProvider.jsx";
 import { routeMetadata } from "../../lib/routeMetadata.js";
-import { formatNumber, greetingKey } from "../../lib/i18n.js";
+import { formatDate, formatNumber, greetingKey } from "../../lib/i18n.js";
+import { recentActivityDays } from "../../lib/progressCalendar.js";
+import { useNotificationInbox } from "../notifications/NotificationInboxProvider.jsx";
 import { NavItem, RadioGroup, RadioOption, Skeleton, SkeletonText } from "../ui/index.jsx";
 import { UserAvatar } from "../shared/UserAvatar.jsx";
 import { NotificationBell } from "../notifications/NotificationBell.jsx";
@@ -156,10 +158,7 @@ export function DrawerThemeSelector({ activeTheme, onThemeChange, tabIndex }) {
   const { t } = useI18n();
   return (
     <section className="drawer-theme-selector" aria-label={t("common.appearance")}>
-      <div>
-        <p className="nav-section-label">{t("common.appearance")}</p>
-        <strong>{themeOptions.find((item) => item.id === activeTheme)?.label || "Theme"}</strong>
-      </div>
+      <p className="nav-section-label">{t("common.appearance")}</p>
       {/* One appearance is in use at a time, so this is a radio group. It used
           to be a row of independent toggles, which announced every theme as a
           pressed button and let two of them look chosen at once. */}
@@ -169,6 +168,7 @@ export function DrawerThemeSelector({ activeTheme, onThemeChange, tabIndex }) {
             key={option.id}
             value={option.id}
             className={activeTheme === option.id ? "active" : ""}
+            data-theme-option={option.id}
             aria-label={`Use ${option.label} theme`}
             tabIndex={tabIndex === -1 ? -1 : undefined}
           >
@@ -188,78 +188,86 @@ function drawerRoleLabel(user, t) {
   return t("shell.student");
 }
 
-function DrawerNavGroup({ label, items, pathname, tabIndex, onNavigate, children = null }) {
-  const { t } = useI18n();
+function DrawerNavGroup({ label, items, pathname, tabIndex, onNavigate, className = "", unread = 0 }) {
+  const { t, locale } = useI18n();
   const generatedId = useId();
   const labelId = `mobile-drawer-${generatedId.replace(/:/g, "")}`;
   return (
-    <section className="drawer-nav-group" aria-labelledby={labelId}>
-      <h3 className="nav-section-label" id={labelId}>{label}</h3>
+    <section className={`drawer-nav-group ${className}`.trim()} aria-labelledby={label ? labelId : undefined}>
+      {label && <h3 className="nav-section-label" id={labelId}>{label}</h3>}
       <div className="drawer-nav-items">
         {items.map((item) => {
-          // The drawer lists hub sections as entries of their own, so each
-          // entry matches only its own path here.
           const active = isNavigationItemActive(pathname, item.path, { hubs: false });
           const feature = getFeatureForNavigationPath(item.path);
           const comingSoon = isFeatureComingSoon(feature);
-          return (
-            <NavItem key={item.path} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} to={item.path} current={active} tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, item.path)} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
-              {comingSoon ? <LockinIcon name="coming-soon" size={19} /> : <Icon name={item.icon} size={19} />}
+          if (comingSoon) return (
+            <div key={item.path} className="nav-btn nav-btn--coming-soon" role="link" aria-disabled="true" data-feature-id={feature?.id} data-feature-status={feature.status}>
+              <Icon name={item.icon} size={21} />
               <span>{t(item.labelKey || item.label)}</span>
-              {comingSoon && <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>}
+              <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>
+            </div>
+          );
+          return (
+            <NavItem key={item.path} className={`nav-btn ${active ? "active" : ""}`.trim()} to={item.path} current={active} tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, item.path)} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id}>
+              <Icon name={item.icon} size={21} />
+              <span>{t(item.labelKey || item.label)}</span>
+              {item.path === "/notifications" && unread > 0 && <small className="drawer-unread" aria-label={t("notifications.unreadCount", { count: formatNumber(unread, {}, locale) })}>{unread > 99 ? `${formatNumber(99, {}, locale)}+` : formatNumber(unread, {}, locale)}</small>}
+              <Icon name="chevron-right" size={16} className="drawer-nav-chevron" aria-hidden="true" />
             </NavItem>
           );
         })}
-        {children}
       </div>
     </section>
   );
 }
 
-function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, onNavigate, onLogout, studio = false }) {
+function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, onNavigate, studio = false }) {
   const { t } = useI18n();
+  // Read the already-shared notification snapshot, without watching/loading a second feed.
+  const { unread } = useNotificationInbox("all", false);
+  const [moreOpen, setMoreOpen] = useState(false);
   if (studio) {
     return (
       <nav className="drawer-navigation" aria-label={t("shell.mobileDestinations")}>
         <StudioNavList operationsSession={operationsSession} tabIndex={tabIndex} onNavigate={onNavigate} className="drawer-nav-items" />
-        <button className="nav-btn drawer-logout" type="button" tabIndex={tabIndex} onClick={onLogout}>
-          <Icon name="logout" size={19} />
-          <span>{t("common.logout")}</span>
-        </button>
       </nav>
     );
   }
-  const primaryItems = navItems.filter((item) => item.primary);
-  const secondaryItems = navItems.filter((item) => !item.primary);
-  // Scheduled features sit together at the end rather than between pages a
-  // student can actually open.
-  const plannedItems = secondaryItems.filter((item) => isFeatureComingSoon(getFeatureForNavigationPath(item.path)));
-  const exploreItems = [
-    ...secondaryItems.filter((item) => !plannedItems.includes(item)),
-    { path: "/notifications", label: "Notifications", labelKey: "nav.notifications", icon: "bell" },
-    { path: "/achievements", label: "Achievements", labelKey: "nav.achievements", icon: "award" },
-    { path: "/settings", label: "Settings", labelKey: "nav.settings", icon: "settings" }
-  ];
+  const commerce = navItems.find(item => item.path === "/wallet" || item.path === "/subscription");
+  const mainItems = [
+    commerce,
+    navItems.find(item => item.path === "/analysis"),
+    navItems.find(item => item.path === "/ranked"),
+    { path: "/notifications", labelKey: "nav.notifications", icon: "bell" },
+    { path: "/achievements", labelKey: "nav.achievements", icon: "award" },
+    { path: "/settings", labelKey: "nav.settings", icon: "settings" }
+  ].filter(Boolean);
+  const plannedItems = navItems.filter(item => isFeatureComingSoon(getFeatureForNavigationPath(item.path)));
+  const additionalItems = navItems.filter(item => !mainItems.some(main => main.path === item.path) && !plannedItems.includes(item));
   const workspaceItems = roleNavigationItems(user, operationsSession);
+  const moreCurrent = additionalItems.some(item => isNavigationItemActive(pathname, item.path, { hubs: false }));
 
   return (
     <nav className="drawer-navigation" aria-label={t("shell.mobileDestinations")}>
-      <DrawerNavGroup label={t("common.primary")} items={primaryItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
+      <DrawerNavGroup className="drawer-main-group" items={mainItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} unread={unread} />
+      {plannedItems.length > 0 && <DrawerNavGroup className="drawer-planned-group" label={t("shell.planned")} items={plannedItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
+      <div className="drawer-more">
+        <button className="nav-btn drawer-more-trigger" type="button" tabIndex={tabIndex} aria-expanded={moreOpen} aria-controls="drawer-more-items" data-current={moreCurrent || undefined} onClick={() => setMoreOpen(open => !open)}>
+          <Icon name="menu" size={21} /><span>{t("common.more")}</span><Icon name="chevron-down" size={16} className="drawer-more-chevron" />
+        </button>
+        <div id="drawer-more-items" hidden={!moreOpen}>
+          <DrawerNavGroup items={additionalItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
+        </div>
+      </div>
       {workspaceItems.length > 0 && <DrawerNavGroup label={t("common.workspace")} items={workspaceItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
-      <DrawerNavGroup label={t("common.explore")} items={exploreItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
-      {plannedItems.length > 0 && <DrawerNavGroup label={t("shell.planned")} items={plannedItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
-      <button className="nav-btn drawer-logout" type="button" tabIndex={tabIndex} onClick={onLogout}>
-        <Icon name="logout" size={19} />
-        <span>{t("common.logout")}</span>
-      </button>
     </nav>
   );
 }
 
 // --- StreakCard ---
 
-export function StreakCard({ user, compact = false }) {
-  const { t } = useI18n();
+export function StreakCard({ user, compact = false, drawer = false }) {
+  const { t, locale } = useI18n();
   const [state, setState] = useState({ loading: true, error: "", data: null });
   const userRef = useRef(user);
   userRef.current = user;
@@ -287,6 +295,24 @@ export function StreakCard({ user, compact = false }) {
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, []);
+
+  if (drawer) {
+    const raw = state.data?.current_days;
+    const days = Number.isInteger(raw) && raw >= 0 ? raw : null;
+    const period = recentActivityDays(state.data?.calendar);
+    const count = days === null ? "—" : formatNumber(days, {}, locale);
+    const display = days === null ? count : t("profile.daysValue", { count: days });
+    return (
+      <div className="streak-card drawer-streak-card" role="group" aria-label={t("streak.title")} aria-busy={state.loading || undefined}>
+        <div className="drawer-streak-heading"><Icon name="flame" size={22} /><strong>{t("streak.title")}</strong><span className="drawer-streak-count">{display}</span></div>
+        <div className="drawer-streak-days" aria-label={period ? undefined : t(state.loading ? "streak.loading" : "streak.unavailable")}>
+          {period ? period.map(day => (
+            <span key={day.key} className="drawer-streak-day" data-active={day.active === true ? "true" : day.active === false ? "false" : "unknown"} role="img" aria-label={`${formatDate(day.key, { month: "short", day: "numeric", timeZone: "UTC" }, locale)}: ${t(day.active === true ? "progress.stateActivity" : day.active === false ? "progress.stateNone" : "streak.unavailable")}`} />
+          )) : Array.from({ length: 7 }, (_, index) => <span key={index} className="drawer-streak-day" data-active="unknown" aria-hidden="true" />)}
+        </div>
+      </div>
+    );
+  }
 
   if (compact) {
     const days = state.data ? Number(state.data.current_days) || 0 : null;
@@ -1108,7 +1134,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
       if (event.key === "Tab") {
         const focusable = Array.from(
           drawerRef.current?.querySelectorAll("a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])") || []
-        );
+        ).filter(element => element.tabIndex >= 0 && !element.closest("[hidden]") && element.getClientRects().length > 0);
         if (!focusable.length) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
@@ -1198,12 +1224,14 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             </button>
           </div>
           <div className="drawer-scroll" ref={drawerScrollRef}>
-            <MobileDrawerNavigation studio={studio} user={user} operationsSession={operationsSession} pathname={location.pathname} tabIndex={drawerTabIndex} onNavigate={navigateFromDrawer} onLogout={() => { closeDrawer({ restoreFocus: false }); onLogout(); }} />
+            {!studio && <StreakCard key={user?.id} user={user} drawer />}
+            <MobileDrawerNavigation studio={studio} user={user} operationsSession={operationsSession} pathname={location.pathname} tabIndex={drawerTabIndex} onNavigate={navigateFromDrawer} />
             <DrawerThemeSelector activeTheme={theme} onThemeChange={onThemeChange} tabIndex={drawerTabIndex} />
-            {/* The same streak the sidebar shows, in the place the phone keeps
-                its navigation. It is the identical component, so it reads the
-                same here as it does on a tablet or a laptop. */}
-            {!studio && <StreakCard user={user} />}
+            <div className="drawer-footer">
+              <button className="nav-btn drawer-logout" type="button" tabIndex={drawerTabIndex} onClick={() => { closeDrawer({ restoreFocus: false }); onLogout(); }}>
+                <Icon name="logout" size={21} /><span>{t("common.logout")}</span>
+              </button>
+            </div>
           </div>
         </aside>
       </div>

@@ -1,3 +1,16 @@
+## 27 December 2026 — Drawer activity calendar
+
+Reviewed the exact changes to the watched calendar helper and its tests. The
+existing progress calendar calculation is unchanged; the new drawer helper
+selects the seven dates ending on the server's today and marks recorded days
+from the server's qualified-day list. Missing or uncovered dates remain
+unknown; duplicate and future records do not produce phantom activity. This
+preserves the published progress claim in both languages: recorded activity,
+not a guarantee of grades or ranking. The existing progress tests and new
+drawer calendar tests passed (53 targeted frontend tests total). The previous
+normalized LF digests matched before refreshing the two watched files.
+Browser execution and physical-device verification remain required.
+
 ## 27 December 2026 — Staging Google layout preview
 
 Reviewed the exact AuthPage diff against the verified 0.1.7 source. The disabled

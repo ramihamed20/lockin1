@@ -3,13 +3,13 @@ import { fulfillAccessContract } from "./fixtures/productionApi.js";
 
 /** Small navigation affordances that were missing rather than broken. */
 
-async function mockStudent(page, materialCount = 0) {
+async function mockStudent(page, materialCount = 0, locale = "en") {
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     // The gated routes need the access contract answered before they render.
     if (await fulfillAccessContract(route, pathname)) return;
     if (pathname === "/api/v1/auth/session") {
-      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ user: { id: "nav", email: "nav@example.test", full_name: "Nav Student", preferred_language: "en", status: "active", is_email_verified: true, roles: ["student"], date_joined: "2026-01-01T00:00:00Z" } }) });
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ user: { id: "nav", email: "nav@example.test", full_name: "Nav Student", preferred_language: locale, status: "active", is_email_verified: true, roles: ["student"], date_joined: "2026-01-01T00:00:00Z" } }) });
       return;
     }
     if (pathname === "/api/v1/operations/session") {
@@ -119,14 +119,15 @@ test("Account is absent from navigation menus while Profile remains available", 
       await expect(drawer.locator("a[href='#/profile']")).toHaveCount(0);
       await expect(drawer.getByText("student@example.test")).toHaveCount(0);
       // What the drawer is for still works, and nothing was left behind: the
-      // navigation is the first thing in the scroll area, with no orphan gap.
+      // streak precedes navigation, with no orphan gap.
       await expect(drawer.getByRole("navigation", { name: "Mobile navigation destinations" })).toBeVisible();
       await expect(drawer.getByRole("link", { name: "Settings" })).toBeVisible();
       await expect(drawer.getByRole("button", { name: "Log out" })).toBeVisible();
       const gap = await drawer.evaluate((element) => {
         const scroll = element.querySelector(".drawer-scroll");
         const nav = scroll.querySelector(".drawer-navigation");
-        return Math.round(nav.getBoundingClientRect().top - scroll.getBoundingClientRect().top);
+        const streak = scroll.querySelector(".drawer-streak-card");
+        return Math.round(nav.getBoundingClientRect().top - streak.getBoundingClientRect().bottom);
       });
       expect(gap).toBeLessThanOrEqual(24);
       await page.getByRole("button", { name: "Close navigation" }).click();
@@ -200,6 +201,7 @@ for (const entry of ["sidebar", "bottom", "drawer"]) {
     for (let visit = 1; visit <= 2; visit += 1) {
       if (entry === "drawer") await page.getByRole("button", { name: "Open navigation" }).click();
       const nav = page.locator(entry === "sidebar" ? ".sidebar" : entry === "bottom" ? ".bottom-nav" : "#mobile-drawer");
+      if (entry === "drawer" && await nav.locator(".drawer-more-trigger").getAttribute("aria-expanded") === "false") await nav.locator(".drawer-more-trigger").click();
       await nav.locator("a[href='#/materials']").click();
       await expect(page.locator(".catalog-sheet-directory[aria-labelledby=cohort-materials-heading]")).toBeVisible();
       await expect.poll(() => page.evaluate(() => window.__materialsEntrances.length)).toBe(visit);
@@ -265,3 +267,66 @@ test("long materials directory animates visible cards and opens the drawer befor
     await expect(page.locator(".mobile-drawer")).toBeHidden();
   }
 });
+
+for (const [name, viewport, locale] of [
+  ["iphone", { width: 390, height: 844 }, "en"],
+  ["android-rtl", { width: 360, height: 640 }, "ar"],
+  ["short-phone", { width: 320, height: 430 }, "en"],
+  ["ipad", { width: 768, height: 1024 }, "en"],
+  ["desktop", { width: 1440, height: 900 }, "en"],
+]) {
+  test(`rebuilt drawer preserves live calendar, routes and appearance on ${name}`, async ({ page }, testInfo) => {
+    await mockStudent(page, 0, locale);
+    await page.route("**/api/v1/progression/streak", route => route.fulfill({ json: {
+      current_days: 1,
+      longest_days: 5,
+      calendar: { start: "2026-12-01", today: "2026-12-27", qualified_days: ["2026-12-21", "2026-12-25", "2026-12-27"] },
+    } }));
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#/settings");
+    const drawer = page.locator("#mobile-drawer");
+    const rail = page.locator(".sidebar .rail-expand");
+    const trigger = await rail.isVisible() ? rail : page.locator(".mobile-menu");
+    await trigger.click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator(".drawer-close")).toBeFocused();
+    await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+    const links = drawer.locator(".drawer-main-group a");
+    await expect(links).toHaveCount(6);
+    const paths = await links.evaluateAll(items => items.map(item => item.getAttribute("href")));
+    expect(["#/wallet", "#/subscription"]).toContain(paths[0]);
+    expect(paths.slice(1)).toEqual(["#/analysis", "#/ranked", "#/notifications", "#/achievements", "#/settings"]);
+    await expect(links.last()).toHaveAttribute("aria-current", "page");
+    await expect(drawer.locator(".drawer-streak-day")).toHaveCount(7);
+    await expect.poll(() => drawer.locator(".drawer-streak-day").evaluateAll(items => items.map(item => item.dataset.active))).toEqual(["true", "false", "false", "false", "true", "false", "true"]);
+    if (locale === "en") await expect(drawer.locator(".drawer-streak-count")).toHaveText("1 day");
+    await expect(drawer.locator(".drawer-planned-group [aria-disabled=true]")).toHaveCount(2);
+    await expect(drawer.locator(".drawer-planned-group a")).toHaveCount(0);
+    const bounds = await drawer.boundingBox();
+    expect(bounds.width).toBeLessThanOrEqual(381);
+    expect(Math.abs(bounds.width - Math.min(viewport.width * .86, 380))).toBeLessThan(2);
+    const heights = await links.evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    const themes = drawer.locator(".drawer-theme-options button");
+    await expect(themes).toHaveCount(4);
+    for (const theme of ["dawn", "day", "sunset", "night"]) {
+      const choice = drawer.locator(`[data-theme-option="${theme}"]`);
+      await choice.click();
+      await expect(choice).toHaveAttribute("aria-checked", "true");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      if (name === "iphone") await page.screenshot({ path: testInfo.outputPath(`drawer-${theme}.png`) });
+    }
+    await drawer.locator(".drawer-logout").scrollIntoViewIfNeeded();
+    await expect(drawer.locator(".drawer-logout")).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "night");
+    await trigger.click();
+    await drawer.locator('a[href="#/ranked"]').click();
+    await expect(page).toHaveURL(/#\/ranked$/);
+    await expect(drawer).toBeHidden();
+  });
+}
