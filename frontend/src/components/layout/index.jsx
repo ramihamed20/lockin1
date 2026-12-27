@@ -99,7 +99,7 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
               {/* The refined rail has no room for words, so a coming-soon entry keeps
                   its own icon (four identical placeholders were indistinguishable)
                   and carries a small marker instead. */}
-              {comingSoon && !rail ? <LockinIcon name="coming-soon" size={19} /> : <Icon name={item.icon} size={19} />}
+              {comingSoon && !rail ? <LockinIcon name="coming-soon" size={19} /> : <StudyNavIcon item={item} size={20} />}
               {comingSoon && rail && <i className="nav-soon-dot" aria-hidden="true" />}
               <span>{t(item.labelKey || item.label)}</span>
               {comingSoon && <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>}
