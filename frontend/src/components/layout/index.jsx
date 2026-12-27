@@ -17,7 +17,7 @@ import { useScrollOverflow } from "../../hooks/useScrollOverflow.js";
 import { useSidebarDensity } from "../../hooks/useSidebarDensity.js";
 import { useI18n } from "../I18nProvider.jsx";
 import { routeMetadata } from "../../lib/routeMetadata.js";
-import { formatDate, formatNumber, greetingKey } from "../../lib/i18n.js";
+import { formatDate, formatNumber } from "../../lib/i18n.js";
 import { recentActivityDays } from "../../lib/progressCalendar.js";
 import { useNotificationInbox } from "../notifications/NotificationInboxProvider.jsx";
 import { NavItem, RadioGroup, RadioOption, Skeleton, SkeletonText } from "../ui/index.jsx";
@@ -547,7 +547,6 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
   const isDashboardRoute = location.pathname === "/" || location.pathname === "/dashboard";
   const studioArea = STUDIO_AREAS.find(([key]) => key === studioAreaFromPath(location.pathname));
   const currentRoute = routeMetadata(location.pathname, t);
-  const localizedGreeting = t(greetingKey());
   const profileMenuOpen = profileMenuState !== "closed";
 
   const updateProfileMenuPosition = useCallback(() => {
@@ -885,7 +884,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
 
   return (
     <>
-    <header className={`topbar ${isStoreRoute ? "store-topbar" : ""}`} ref={topbarRef}>
+    <header className={`topbar ${isDashboardRoute ? "study-bar" : ""} ${isStoreRoute ? "store-topbar" : ""}`} ref={topbarRef}>
       <button className="icon-btn mobile-menu" ref={menuButtonRef} onClick={onMenu} aria-label={t("shell.openNavigation")} aria-expanded={menuOpen} aria-controls="mobile-drawer">
         <Icon name="menu" />
       </button>
@@ -894,16 +893,13 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
           <strong>{studioArea[1]}</strong>
           <p>Creator Studio</p>
         </div>
-      ) : isDashboardRoute ? (
-        <div className="page-title">
-          <strong>{localizedGreeting}</strong>
-        </div>
-      ) : (
+      ) : isDashboardRoute ? null : (
         <div className="page-title">
           <strong>{currentRoute.shellLabel}</strong>
         </div>
       )}
       <GlobalSearch onOpenChange={setGlobalSearchOpen} operationsSession={operationsSession} />
+      {!isDashboardRoute && <>
       <div className="topbar-theme-dots" role="radiogroup" aria-label={t("common.appearance")}>
         {themeOptions.map((option) => (
           <button
@@ -930,6 +926,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
       <button className="icon-btn topbar-theme-toggle" onClick={() => onThemeChange(theme === "night" ? "day" : "night")} aria-label={t("shell.toggleTheme")}>
         <Icon name={theme === "night" ? "sun" : "moon"} />
       </button>
+      </>}
       {isStoreRoute && storeCommerceEnabled && <>
         <div className="store-balance" aria-label={`${formatNumber(lockBalance, {}, locale)} LOCK`}>
           <Icon name="coins" size={18} />

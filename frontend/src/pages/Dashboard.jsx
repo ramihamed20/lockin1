@@ -33,7 +33,7 @@ import { sheetCoverTone, sheetReadingPosition } from "../lib/sheetPresentation.j
  * Detailed XP, levels, streaks, and analytics live on /progress.
  */
 export default function Dashboard({ user, themeSettings, activeTheme }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: "progress:recent" });
   const bank = useAsyncData(signal => reviewApi.getBank(user?.id || "", { signal }), [user?.id], { cacheKey: "review:bank" });
   const todayPlan = useAsyncData(
@@ -54,35 +54,40 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
   return <Page title="Dashboard" showHeading={false}>
     <div className="dashboard dashboard--refresh">
       <OfflineIndicator userId={user?.id} inline />
-      <ContinueCard
-        sheetEntry={recent[0] || null}
-        materials={materials}
-        character={themeSettings.character}
-        theme={activeTheme}
-        loading={recentStudy.loading && !recentStudy.data}
-      />
-      {RESCUE_ENABLED && user?.id && <RescueEntry key={user.id} userId={user.id} />}
+      <div className="study-heading">
+        <h1>{locale === "ar" ? "دراستي اليوم" : "Study today"}</h1>
+        {recent[0] && <Link to="/materials">{t("dashboard.browseMaterials")} <Icon name="chevron-right" className="dashboard-forward" size={16} /></Link>}
+      </div>
+      <div className="study-overview">
+        <ContinueCard
+          sheetEntry={recent[0] || null}
+          materials={materials}
+          character={themeSettings.character}
+          theme={activeTheme}
+          loading={recentStudy.loading && !recentStudy.data}
+        />
 
-      <HomeSummaryPair
-        locale={locale}
-        hasActivePlans={hasActivePlans}
-        remainingTasks={remainingTasks}
-        totalTasks={todayTasks.length}
-        planLoading={todayPlan.loading && !todayPlan.data}
-        dueCount={dueCount}
-        reviewLoading={bank.loading && !bank.data}
-        reviewError={Boolean(bank.error)}
-        reviewRefreshing={bank.loading}
-        onRetryReview={bank.reload}
-      />
+        <HomeSummaryPair
+          locale={locale}
+          hasActivePlans={hasActivePlans}
+          remainingTasks={remainingTasks}
+          totalTasks={todayTasks.length}
+          planLoading={todayPlan.loading && !todayPlan.data}
+          dueCount={dueCount}
+          reviewLoading={bank.loading && !bank.data}
+          reviewError={Boolean(bank.error)}
+          reviewRefreshing={bank.loading}
+          onRetryReview={bank.reload}
+        />
+      </div>
+      <ContextualIntelligenceStrip surface="home" limit={1} compact />
+      {RESCUE_ENABLED && user?.id && <RescueEntry key={user.id} userId={user.id} />}
 
       {materials.length > 0 && (
         <RecentSubjectsSection materials={materials} recentEntries={recent} locale={locale} />
       )}
 
       {otherRecent.length > 0 && <RecentContent sheetEntries={otherRecent} />}
-
-      <ContextualIntelligenceStrip surface="home" limit={1} compact />
 
       {/* The timetable loads independently; a delayed summary must not hide it. */}
       <div data-p2-stagger><MyGroupCard /></div>
@@ -105,15 +110,17 @@ function HomeSummaryPair({
   const { t } = useI18n();
   const isAr = locale === "ar";
 
+  const completed = totalTasks - remainingTasks;
+  const percent = totalTasks > 0 ? Math.round(100 * completed / totalTasks) : 0;
   let planSubtitle;
   if (planLoading) {
     planSubtitle = t("common.loading");
-  } else if (remainingTasks > 0) {
+  } else if (totalTasks > 0) {
+    const count = formatNumber(completed);
+    const total = formatNumber(totalTasks);
     planSubtitle = isAr
-      ? `متبقي ${formatNumber(remainingTasks)} مهام اليوم`
-      : `${formatNumber(remainingTasks)} ${remainingTasks === 1 ? "task" : "tasks"} remaining today`;
-  } else if (hasActivePlans && totalTasks > 0) {
-    planSubtitle = isAr ? "أكملت مهام اليوم" : "All today's tasks complete";
+      ? `أنجزت ${count} من ${total} اليوم`
+      : `${count} of ${total} done today`;
   } else if (hasActivePlans) {
     planSubtitle = isAr ? "خطتك اليومية جاهزة" : "Your daily plan is ready";
   } else {
@@ -142,7 +149,13 @@ function HomeSummaryPair({
     >
       <Link className="home-summary-link" data-testid="dashboard-plan-link" to="/study-plan">
         <span className="home-summary-left">
-          <span className="home-summary-icon" aria-hidden="true"><Icon name="calendar" size={18} /></span>
+          {!planLoading && totalTasks > 0 ? (
+            <span className="daily-ring" style={{ "--pct": `${percent}%` }}>
+              <b dir="ltr">{formatNumber(percent)}%</b>
+            </span>
+          ) : (
+            <span className="home-summary-icon" aria-hidden="true"><Icon name="calendar" size={18} /></span>
+          )}
           <span className="home-summary-copy">
             <strong>{t("nav.studyPlan")}</strong>
             <small>{planSubtitle}</small>
@@ -232,7 +245,7 @@ function RecentSubjectsSection({ materials, recentEntries, locale }) {
             <Link key={mat.slug || mat.id || mat.title} className="home-subject-card" to={href} data-tone={tone}>
               <div className="home-subject-top">
                 <span className="home-subject-badge" aria-hidden="true">
-                  <Icon name="book-open" size={17} />
+                  <SubjectBanner material={mat} variant="cover" />
                 </span>
                 {total > 0 && <span className="home-subject-pct">{formatNumber(pct)}%</span>}
               </div>
