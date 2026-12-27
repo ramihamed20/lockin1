@@ -431,3 +431,72 @@
   .study-overview { grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr); }
   .study-overview .home-summary-pair { grid-template-columns: 1fr; }
 }
+
+.dashboard .study-overview .continue-card.continue-card--sheet {
+  padding: 16px;
+  gap: 10px 16px;
+  grid-template-columns: 130px minmax(0, 1fr);
+}
+.dashboard .study-overview .continue-card--sheet .continue-sheet-cover {
+  min-height: 0;
+}
+.dashboard .study-overview .continue-sheet-content { min-width: 0; }
+.dashboard .study-overview .continue-sheet-content h2 { overflow-wrap: anywhere; }
+.dashboard .study-overview .continue-sheet-content .progress-meta { margin-block: 6px 12px; }
+.daily-completion {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.daily-completion span { color: var(--accent-text); font-weight: 600; }
+.daily-completion progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 7px;
+  border: none;
+  border-radius: 8px;
+  overflow: hidden;
+  accent-color: var(--accent-text);
+  background: var(--surface-3);
+}
+.daily-completion progress::-webkit-progress-bar { background: var(--surface-3); }
+.daily-completion progress::-webkit-progress-value { background: var(--accent-text); }
+.dashboard .home-subject-badge { width: 64px; height: 34px; }
+.dashboard .home-subject-badge svg { width: 100%; height: 100%; }
+@media (max-width: 639px) {
+  .dashboard.dashboard--refresh { gap: 14px; }
+  .dashboard .study-overview .continue-card.continue-card--sheet {
+    grid-template-columns: 76px minmax(0, 1fr);
+    padding: 14px;
+    gap: 5px 12px;
+  }
+  .dashboard .study-overview .continue-sheet-cover { height: 106px; align-self: center; }
+  .dashboard .study-overview .continue-sheet-cover > span { display: none; }
+  .dashboard .study-overview .continue-sheet-cover svg { grid-row: 2; }
+  .dashboard .study-overview .continue-sheet-cover strong { font-size: 26px; margin: 0; }
+  .dashboard .study-overview .continue-sheet-content h2 { font-size: 18px; }
+  .dashboard .study-overview .continue-sheet-content .progress-meta { margin: 0; }
+  .dashboard .study-overview .continue-sheet-progress { margin-block: 7px; }
+  .dashboard .study-overview .continue-sheet-content > .btn { margin: 0; }
+  .study-overview .home-summary-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .study-overview .home-summary-link { padding: 12px; align-items: flex-start; gap: 4px; }
+  .study-overview .home-summary-left { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .study-overview .home-summary-chevron { margin-top: 8px; }
+  .study-overview .home-summary-copy small { white-space: normal; overflow-wrap: anywhere; }
+  .dashboard .home-subjects-grid:has(> :nth-child(2)) {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding: 4px;
+    scrollbar-width: thin;
+  }
+  .dashboard .home-subject-card {
+    flex: 0 0 max(65%, 212px);
+    scroll-snap-align: start;
+  }
+}

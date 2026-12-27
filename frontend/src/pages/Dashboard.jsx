@@ -80,6 +80,14 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
           onRetryReview={bank.reload}
         />
       </div>
+      {todayTasks.length > 0 && (
+        <section className="daily-completion">
+          <strong id="daily-label">{locale === "ar" ? "إنجاز اليوم" : "Today's progress"}</strong>
+          <span dir="ltr">{formatNumber(todayTasks.length - remainingTasks)} / {formatNumber(todayTasks.length)}</span>
+          <progress aria-labelledby="daily-label" value={todayTasks.length - remainingTasks} max={todayTasks.length} />
+        </section>
+      )}
+      <ContextualIntelligenceStrip surface="home" limit={1} compact />
       {RESCUE_ENABLED && user?.id && <RescueEntry key={user.id} userId={user.id} />}
 
       {materials.length > 0 && (
@@ -87,8 +95,6 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
       )}
 
       {otherRecent.length > 0 && <RecentContent sheetEntries={otherRecent} />}
-
-      <ContextualIntelligenceStrip surface="home" limit={1} compact />
 
       {/* The timetable loads independently; a delayed summary must not hide it. */}
       <div data-p2-stagger><MyGroupCard /></div>
@@ -238,7 +244,7 @@ function RecentSubjectsSection({ materials, recentEntries, locale }) {
             <Link key={mat.slug || mat.id || mat.title} className="home-subject-card" to={href} data-tone={tone}>
               <div className="home-subject-top">
                 <span className="home-subject-badge" aria-hidden="true">
-                  <Icon name="book-open" size={17} />
+                  <SubjectBanner material={mat} variant="cover" />
                 </span>
                 {total > 0 && <span className="home-subject-pct">{formatNumber(pct)}%</span>}
               </div>
