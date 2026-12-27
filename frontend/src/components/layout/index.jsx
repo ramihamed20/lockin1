@@ -99,7 +99,7 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
               {/* The refined rail has no room for words, so a coming-soon entry keeps
                   its own icon (four identical placeholders were indistinguishable)
                   and carries a small marker instead. */}
-              {comingSoon && !rail ? <LockinIcon name="coming-soon" size={19} /> : <Icon name={item.icon} size={19} />}
+              {comingSoon && !rail ? <LockinIcon name="coming-soon" size={19} /> : <StudyNavIcon item={item} size={20} />}
               {comingSoon && rail && <i className="nav-soon-dot" aria-hidden="true" />}
               <span>{t(item.labelKey || item.label)}</span>
               {comingSoon && <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>}
@@ -188,6 +188,20 @@ function drawerRoleLabel(user, t) {
   return t("shell.student");
 }
 
+const studyIcons = new Map([
+  ["/materials", "study"],
+  ["/questions", "questions"],
+  ["/review", "review"],
+  ["/study-plan", "plan"],
+  ["/bookmarks", "saved"],
+  ["/progress", "progress"]
+]);
+
+function StudyNavIcon({ item, size }) {
+  const name = studyIcons.get(item.path);
+  return name ? <LockinIcon name={name} size={size} /> : <Icon name={item.icon} size={size} />;
+}
+
 function DrawerNavGroup({ label = "", items, pathname, tabIndex, onNavigate, className = "", unread = 0 }) {
   const { t, locale } = useI18n();
   const generatedId = useId();
@@ -202,14 +216,14 @@ function DrawerNavGroup({ label = "", items, pathname, tabIndex, onNavigate, cla
           const comingSoon = isFeatureComingSoon(feature);
           if (comingSoon) return (
             <div key={item.path} className="nav-btn nav-btn--coming-soon" role="link" aria-disabled="true" data-feature-id={feature?.id} data-feature-status={feature.status}>
-              <Icon name={item.icon} size={21} />
+              <StudyNavIcon item={item} size={21} />
               <span>{t(item.labelKey || item.label)}</span>
               <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>
             </div>
           );
           return (
             <NavItem key={item.path} className={`nav-btn ${active ? "active" : ""}`.trim()} to={item.path} current={active} tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, item.path)} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id}>
-              <Icon name={item.icon} size={21} />
+              <StudyNavIcon item={item} size={21} />
               <span>{t(item.labelKey || item.label)}</span>
               {item.path === "/notifications" && unread > 0 && <small className="drawer-unread" aria-label={t("notifications.unreadCount", { count: formatNumber(unread, {}, locale) })}>{unread > 99 ? `${formatNumber(99, {}, locale)}+` : formatNumber(unread, {}, locale)}</small>}
               <Icon name="chevron-right" size={16} className="drawer-nav-chevron" aria-hidden="true" />
@@ -233,30 +247,31 @@ function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, o
       </nav>
     );
   }
-  const commerce = navItems.find(item => item.path === "/wallet" || item.path === "/subscription");
-  const mainItems = [
-    commerce,
-    navItems.find(item => item.path === "/analysis"),
-    navItems.find(item => item.path === "/ranked"),
-    { path: "/notifications", labelKey: "nav.notifications", icon: "bell" },
-    { path: "/achievements", labelKey: "nav.achievements", icon: "award" },
-    { path: "/settings", labelKey: "nav.settings", icon: "settings" }
-  ].filter(Boolean);
+  const studyPaths = Array.from(studyIcons.keys());
   const plannedItems = navItems.filter(item => isFeatureComingSoon(getFeatureForNavigationPath(item.path)));
-  const additionalItems = navItems.filter(item => !mainItems.some(main => main.path === item.path) && !plannedItems.includes(item));
+  const available = navItems.filter(item => !plannedItems.includes(item));
+  const mainItems = studyPaths.map(path => available.find(item => item.path === path)).filter(Boolean);
+  const additionalItems = [
+    { path: "/notifications", labelKey: "nav.notifications", icon: "bell" },
+    { path: "/settings", labelKey: "nav.settings", icon: "settings" },
+    { path: "/achievements", labelKey: "nav.achievements", icon: "award" },
+    ...available.filter(item => !studyPaths.includes(item.path))
+  ];
   const workspaceItems = roleNavigationItems(user, operationsSession);
   const moreCurrent = additionalItems.some(item => isNavigationItemActive(pathname, item.path, { hubs: false }));
 
   return (
-    <nav className="drawer-navigation" aria-label={t("shell.mobileDestinations")}>
-      <DrawerNavGroup className="drawer-main-group" items={mainItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} unread={unread} />
-      {plannedItems.length > 0 && <DrawerNavGroup className="drawer-planned-group" label={t("shell.planned")} items={plannedItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
+    <nav className="drawer-navigation drawer-study" aria-label={t("shell.mobileDestinations")}>
+      <DrawerNavGroup className="drawer-main-group" items={mainItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
       <div className="drawer-more">
         <button className="nav-btn drawer-more-trigger" type="button" tabIndex={tabIndex} aria-expanded={moreOpen} aria-controls="drawer-more-items" data-current={moreCurrent || undefined} onClick={() => setMoreOpen(open => !open)}>
-          <Icon name="menu" size={21} /><span>{t("common.more")}</span><Icon name="chevron-down" size={16} className="drawer-more-chevron" />
+          <Icon name="menu" size={21} /><span>{t("common.more")}</span>
+          {!moreOpen && unread > 0 && <small className="drawer-unread" aria-label={t("notifications.unreadCount", { count: unread })}>{unread > 99 ? "99+" : unread}</small>}
+          <Icon name="chevron-down" size={16} className="drawer-more-chevron" />
         </button>
         <div id="drawer-more-items" hidden={!moreOpen}>
-          <DrawerNavGroup items={additionalItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
+          <DrawerNavGroup items={additionalItems} unread={unread} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
+          {plannedItems.length > 0 && <DrawerNavGroup className="drawer-planned-group" label={t("shell.planned")} items={plannedItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
         </div>
       </div>
       {workspaceItems.length > 0 && <DrawerNavGroup label={t("common.workspace")} items={workspaceItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
@@ -414,7 +429,7 @@ export function BottomNav({ onMore, menuOpen, inert = false, studio = false, ope
         const active = isNavigationItemActive(location.pathname, item.path);
         return (
           <NavItem key={item.path} to={item.path} current={active} className={active ? "active" : ""} {...navigationWarmHandlers(item.path)}>
-            <Icon name={item.icon} size={20} />
+            <StudyNavIcon item={item} size={20} />
             <span>{t(item.labelKey || item.label)}</span>
           </NavItem>
         );
@@ -1241,8 +1256,8 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             </button>
           </div>
           <div className="drawer-scroll" ref={drawerScrollRef}>
-            {!studio && <StreakCard key={user?.id} user={user} drawer />}
             <MobileDrawerNavigation studio={studio} user={user} operationsSession={operationsSession} pathname={location.pathname} tabIndex={drawerTabIndex} onNavigate={navigateFromDrawer} />
+            {!studio && <StreakCard key={user?.id} user={user} drawer />}
             <DrawerThemeSelector activeTheme={theme} onThemeChange={onThemeChange} tabIndex={drawerTabIndex} />
             <div className="drawer-footer">
               <button className="nav-btn drawer-logout" type="button" tabIndex={drawerTabIndex} onClick={() => { closeDrawer({ restoreFocus: false }); onLogout(); }}>
