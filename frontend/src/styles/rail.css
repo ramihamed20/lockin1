@@ -383,6 +383,61 @@
   }
 }
 
+/* Dashboard top bar: loaded eagerly with the shell so the search pill stays a
+   bar from the first painted frame (including lazy-route loading) instead of
+   flashing as a magnifying-glass icon until dashboard.css arrives. */
+.topbar.study-bar {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.5vw, 14px);
+}
+.topbar.study-bar .global-search-desktop-input,
+.topbar.study-bar .global-search-mobile-trigger {
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: none;
+  width: auto;
+  height: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: 15px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.topbar.study-bar .global-search-mobile-trigger {
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: start;
+  gap: 9px;
+  padding-inline: 12px;
+}
+.topbar.study-bar .global-search-mobile-trigger::after {
+  content: attr(aria-label);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar.study-bar .global-search-desktop-input:focus-within {
+  outline: 2px solid var(--accent-text);
+}
+@media (min-width: 900px), (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .app-shell--rail .topbar.study-bar .global-search-desktop-input {
+    position: static;
+    top: auto;
+    inset-inline-start: auto;
+    translate: none;
+    flex: 1 1 0%;
+    width: auto;
+    max-width: 560px;
+  }
+  .app-shell--rail .topbar.study-bar .global-search + * {
+    margin-inline-start: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-shell--rail .sidebar * { animation: none; scroll-behavior: auto; }
   .hub-tab, .topbar-theme-dot { transition: none; }

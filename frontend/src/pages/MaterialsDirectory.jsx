@@ -13,8 +13,8 @@ import { Icon } from "../lib/icons.jsx";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { LoadingPanel, EmptyState, ErrorPanel, Page } from "../components/ui/index.jsx";
 import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
-import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
-import { sheetCoverTone } from "../lib/sheetPresentation.js";
+import { SubjectCardArt } from "../components/learning/SubjectCardArt.jsx";
+import { subjectCardStyle } from "../lib/subjectCards.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
 
@@ -154,22 +154,33 @@ function AcademicYearCard({ year, ar }) {
 const CatalogMaterialCard = memo(
   /** @param {{ material: any }} props */
   function CatalogMaterialCard({ material }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const to = `/materials/catalog/${material.slug}`;
-  const count = t("materials.sheetCount", { count: material.sheets?.length ?? material.sheetCount ?? 0 });
+  const total = Number(material.sheets?.length ?? material.sheetCount ?? material.sheet_count ?? 0);
+  const done = Number(material.completedSheets ?? material.completed_sheets ?? 0);
+  const pct = Number.isFinite(material.progressPercent)
+    ? Math.round(material.progressPercent)
+    : (total > 0 ? Math.round((done / total) * 100) : 0);
+  const count = t("materials.sheetCount", { count: total });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
+  const pctLabel = new Intl.NumberFormat(locale === "ar" ? "ar" : "en").format(pct);
   return (
-    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to}>
-      <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
-        <SubjectBanner material={material} />
-      </span>
+    <Link
+      className="sheet-card catalog-sheet-card sheet-library-card subject-library-card--colorful"
+      to={to}
+      style={subjectCardStyle(material)}
+    >
       <span className="sheet-library-body">
         <strong className="sheet-library-title" dir="auto">{material.title}</strong>
-        <span className="sheet-library-footer">
-          <span className="sheet-library-detail"><Icon name="layers" size={16} aria-hidden="true" /><span dir="auto">{meta}</span></span>
-          <span className="sheet-library-open" aria-hidden="true"><span>{t("materials.openMaterial")}</span><Icon name="chevron-right" size={17} /></span>
+        <span className="sheet-library-detail" dir="auto">{meta}</span>
+      </span>
+      <span className="subject-library-progress">
+        <span className="subject-library-pct" dir="ltr">{pctLabel}%</span>
+        <span className="subject-library-bar" aria-hidden="true">
+          <span style={{ width: `${Math.min(100, Math.max(pct > 0 ? 10 : 6, pct))}%` }} />
         </span>
       </span>
+      <SubjectCardArt material={material} className="subject-library-art" />
     </Link>
   );
 });

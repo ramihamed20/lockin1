@@ -4,6 +4,7 @@ import { Icon } from "../../lib/icons.jsx";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { myGroupApi } from "../../api/myGroup.js";
 import { GroupBadge } from "./MyGroupControls.jsx";
+import { SubjectCardArt } from "../learning/SubjectCardArt.jsx";
 
 /**
  * The compact dashboard entry to the personal timetable. It loads on its own so
@@ -17,10 +18,20 @@ export function MyGroupCard() {
   if (remote.loading && !data) {
     // The card's own shape, so nothing moves when the groups arrive.
     return (
-      <article className="panel mg-card mg-card--loading" aria-busy="true" aria-label={t("myGroup.title")}>
-        <span className="skeleton mg-skeleton-icon" aria-hidden="true" />
-        <span className="mg-card-text" aria-hidden="true"><span className="skeleton mg-skeleton-line" /><span className="skeleton mg-skeleton-line is-short" /></span>
-        <span className="mg-skeleton-badges" aria-hidden="true"><span className="skeleton mg-skeleton-pill" /><span className="skeleton mg-skeleton-pill" /></span>
+      <article className="panel mg-card mg-card--loading skeleton-dash-group" aria-busy="true" aria-label={t("myGroup.title")}>
+        <div className="skeleton-dash-group-head" aria-hidden="true">
+          <span className="skeleton skeleton-dash-group-icon" />
+          <div className="skeleton-dash-group-text">
+            <span className="skeleton skeleton-dash-card-title" />
+            <span className="skeleton skeleton-dash-card-sub" />
+          </div>
+        </div>
+        <div className="skeleton-dash-group-pills" aria-hidden="true">
+          <span className="skeleton skeleton-dash-pill" />
+          <span className="skeleton skeleton-dash-pill" />
+        </div>
+        <span className="skeleton skeleton-dash-cta is-sm" aria-hidden="true" />
+        <span className="skeleton skeleton-dash-art" aria-hidden="true" />
       </article>
     );
   }
@@ -41,20 +52,21 @@ export function MyGroupCard() {
   if (!data.configured) {
     // Never a forced interruption: an invitation, and the flow on My Group.
     return (
-      <article className="panel mg-card mg-card--invite">
+      <article className="panel mg-card mg-card--invite mg-card--colorful">
         <span className="mg-card-icon" aria-hidden="true"><Icon name="calendar" size={18} /></span>
         <span className="mg-card-text">
           <h2 className="mg-title">{t("myGroup.title")}</h2>
           <p className="mg-muted">{t("myGroup.setupCardText")}</p>
         </span>
         <Link className="btn btn-primary compact mg-customize" to="/my-group">{t("myGroup.setUp")}</Link>
+        <SubjectCardArt artKey="my-group" className="mg-card-art" />
       </article>
     );
   }
 
   const { theory_group: theoryGroup, default_practical_group: practicalGroup } = data.preferences;
   return (
-    <article className="panel mg-card">
+    <article className="panel mg-card mg-card--colorful">
       <Link className="mg-card-main" to="/my-group" aria-label={`${t("myGroup.title")} — ${t("myGroup.openTimetable")}`}>
         <span className="mg-card-icon" aria-hidden="true"><Icon name="calendar" size={18} /></span>
         <span className="mg-card-text">
@@ -69,6 +81,7 @@ export function MyGroupCard() {
       {data.options?.per_subject_overrides
         ? <Link className="btn btn-soft compact mg-customize" to="/my-group?customize=1">{t("myGroup.customize")}</Link>
         : <Link className="btn btn-soft compact mg-customize" to="/my-group?change=1">{t("myGroup.changeGroup")}</Link>}
+      <SubjectCardArt artKey="my-group" className="mg-card-art" />
     </article>
   );
 }

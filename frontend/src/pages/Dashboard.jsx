@@ -1,7 +1,7 @@
 import "../styles/route-dashboard.css";
 import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import "./dashboard.css";
-import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
+import { SubjectCardArt } from "../components/learning/SubjectCardArt.jsx";
 import { Link } from "react-router-dom";
 import RescueEntry from "../rescue/RescueEntry.jsx";
 import { RESCUE_ENABLED } from "../rescue/model.js";
@@ -12,42 +12,51 @@ import { reviewApi } from "../api/review.js";
 import { studyPlanV3Api } from "../api/studyPlanV3.js";
 import plannerArt from "../assets/study-cards/plan.svg";
 import reviewArt from "../assets/study-cards/review.svg";
+import sheetArt from "../assets/study-cards/sheet.svg";
 import { Icon } from "../lib/icons.jsx";
 import { getRecentOpenedCatalogSheets } from "../lib/materialCatalog.js";
 import { recentStudyEntries } from "../lib/recentStudy.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
-import { Page, Skeleton, SkeletonButton, SkeletonText } from "../components/ui/index.jsx";
+import { Page, Skeleton } from "../components/ui/index.jsx";
 import { ResponsiveThemePreview } from "../components/shared/ResponsiveThemePreview.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { formatNumber } from "../lib/i18n.js";
 import { MyGroupCard } from "../components/myGroup/MyGroupCard.jsx";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { sheetCoverTone, sheetReadingPosition } from "../lib/sheetPresentation.js";
+import { subjectCardStyle } from "../lib/subjectCards.js";
 
 /**
  * Lock-in Visual Refresh Home:
  * Calm, focused landing page that preserves Lock-in's multi-page separation:
  * 1) Compact Resume Last Sheet (or New Student welcome)
  * 2) Illustrated study plan and review shortcuts
- * 3) Up to 3 Recent Subjects
- * 4) Compact Recent Sheets list
- * 5) Quiet on-demand Starmo/Starsea intelligence strip
+ * 3) Recent Subjects colorful 3D cards
+ * 4) Recent Mistakes colorful card section
+ * 5) Compact Recent Sheets list & My Group colorful card
+ * 6) Quiet on-demand Starmo/Starsea intelligence strip
  * Detailed XP, levels, streaks, and analytics live on /progress.
  */
 export default function Dashboard({ user, themeSettings, activeTheme }) {
-  const { locale, t } = useI18n();
+  const { locale } = useI18n();
   const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: "progress:recent" });
   const bank = useAsyncData(signal => reviewApi.getBank(user?.id || "", { signal }), [user?.id], { cacheKey: "review:bank" });
+  const reviewQueue = useAsyncData(
+    signal => reviewApi.getQueue(user?.id || "", { signal }).catch(() => null),
+    [user?.id],
+    { cacheKey: "review:queue" }
+  );
   const todayPlan = useAsyncData(
     signal => studyPlanV3Api.getToday({ signal, user }).catch(() => null),
     [user?.id],
     { cacheKey: "studyPlanV3:today" }
   );
-  const { materials } = useCatalogMaterials(user, { summary: true });
+  const { materials, loading: materialsLoading } = useCatalogMaterials(user, { summary: true });
 
   const recent = recentStudyEntries(recentStudy.data?.results, getRecentOpenedCatalogSheets(user?.id));
   const otherRecent = recent.slice(1, 4);
   const dueCount = Number.isInteger(bank.data?.due_count) ? bank.data.due_count : (Number.isInteger(bank.data?.active_count) ? bank.data.active_count : 0);
+  const recentMistakes = Array.isArray(reviewQueue.data?.results) ? reviewQueue.data.results.slice(0, 3) : [];
 
   const todayTasks = Array.isArray(todayPlan.data?.today_tasks) ? todayPlan.data.today_tasks : [];
   const remainingTasks = todayTasks.filter(task => task.status !== "completed" && task.status !== "done").length;
@@ -81,9 +90,20 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
       <ContextualIntelligenceStrip surface="home" limit={1} compact />
       {RESCUE_ENABLED && user?.id && <RescueEntry key={user.id} userId={user.id} />}
 
-      {materials.length > 0 && (
-        <RecentSubjectsSection materials={materials} recentEntries={recent} locale={locale} />
+      {(materials.length > 0 || materialsLoading) && (
+        <RecentSubjectsSection
+          materials={materials}
+          recentEntries={recent}
+          loading={materialsLoading && materials.length === 0}
+          locale={locale}
+        />
       )}
+
+      <RecentMistakesSection
+        mistakes={recentMistakes}
+        loading={reviewQueue.loading && !reviewQueue.data}
+        locale={locale}
+      />
 
       {otherRecent.length > 0 && <RecentContent sheetEntries={otherRecent} />}
 
@@ -145,20 +165,27 @@ function HomeSummaryPair({
       aria-label={isAr ? "ملخص اليوم" : "Today at a glance"}
       aria-busy={planLoading || reviewLoading}
     >
-      <Link className="home-summary-link" data-testid="dashboard-plan-link" to="/study-plan">
-        <img src={plannerArt} alt="" width="190" height="142" />
+      <Link className="home-summary-link home-summary-link--plan" data-testid="dashboard-plan-link" aria-busy={planLoading} to="/study-plan">
         <span className="home-summary-copy">
           <strong>{t("nav.studyPlan")}</strong>
-          <small>{planSubtitle}</small>
+          {planLoading ? <Skeleton className="home-summary-skeleton-line" /> : <small>{planSubtitle}</small>}
         </span>
-        {!planLoading && totalTasks > 0 && <span className="daily-ring" style={{ "--pct": `${percent}%` }}>
-          <b dir="ltr">{formatNumber(percent)}%</b>
-        </span>}
+        {!planLoading && totalTasks > 0 && (
+          <span className="home-summary-progress">
+            <span className="daily-ring" style={{ "--pct": `${percent}%` }}>
+              <b dir="ltr">{formatNumber(percent)}%</b>
+            </span>
+            <span className="home-summary-bar" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, Math.max(8, percent))}%` }} />
+            </span>
+          </span>
+        )}
+        <img className="home-summary-art" src={plannerArt} alt="" width="140" height="120" />
       </Link>
 
       {reviewError ? (
         <div
-          className="home-summary-link"
+          className="home-summary-link home-summary-link--review home-summary-link--error"
           data-testid="dashboard-review-summary"
           role="status"
           aria-busy={reviewRefreshing}
@@ -178,23 +205,31 @@ function HomeSummaryPair({
         </div>
       ) : (
         <Link
-          className={`home-summary-link${dueCount > 0 ? " is-due" : ""}`}
+          className={`home-summary-link home-summary-link--review${dueCount > 0 ? " is-due" : ""}`}
           data-testid="dashboard-review-link"
           aria-busy={reviewLoading}
           to={dueCount > 0 ? "/review/daily" : "/review"}
         >
-          <img src={reviewArt} alt="" width="190" height="142" />
           <span className="home-summary-copy">
             <strong>{t("nav.review")}</strong>
-            <small>{reviewSubtitle}</small>
+            {reviewLoading ? <Skeleton className="home-summary-skeleton-line" /> : <small>{reviewSubtitle}</small>}
           </span>
+          {!reviewLoading && dueCount > 0 && (
+            <span className="home-summary-progress">
+              <span className="home-summary-pill" dir="ltr">{formatNumber(dueCount)}</span>
+              <span className="home-summary-bar" aria-hidden="true">
+                <span style={{ width: "68%" }} />
+              </span>
+            </span>
+          )}
+          <img className="home-summary-art" src={reviewArt} alt="" width="140" height="120" />
         </Link>
       )}
     </section>
   );
 }
 
-function RecentSubjectsSection({ materials, recentEntries, locale }) {
+function RecentSubjectsSection({ materials, recentEntries, loading = false, locale }) {
   const isAr = locale === "ar";
   const recentOrder = new Map();
   recentEntries.forEach((entry, index) => {
@@ -207,47 +242,130 @@ function RecentSubjectsSection({ materials, recentEntries, locale }) {
     const bIdx = recentOrder.has(b.slug) ? recentOrder.get(b.slug) : 999;
     return aIdx - bIdx;
   });
-  const topThree = sorted.slice(0, 3);
+  const visibleSubjects = sorted.slice(0, 4);
 
   return (
-    <section className="home-recent-subjects" aria-label={isAr ? "المواد الأخيرة" : "Recent Subjects"}>
+    <section className="home-recent-subjects" aria-label={isAr ? "المواد الأخيرة" : "Recent Subjects"} aria-busy={loading}>
       <div className="home-section-head">
         <h2>{isAr ? "المواد الأخيرة" : "Recent Subjects"}</h2>
+        <Link className="home-section-more" to="/materials">
+          <span>{isAr ? "كل المواد" : "All subjects"}</span>
+          <Icon className="dashboard-forward" name="chevron-right" size={15} aria-hidden="true" />
+        </Link>
       </div>
       <div className="home-subjects-grid">
-        {topThree.map((mat) => {
-          const tone = sheetCoverTone(mat);
-          const total = Number(mat.sheetCount ?? mat.sheet_count ?? mat.sheets?.length ?? 0);
-          const done = Number(mat.completedSheets ?? mat.completed_sheets ?? 0);
-          const pct = Number.isFinite(mat.progressPercent)
-            ? Math.round(mat.progressPercent)
-            : (total > 0 ? Math.round((done / total) * 100) : 0);
-          const href = mat.slug ? `/materials/catalog/${encodeURIComponent(mat.slug)}` : "/materials";
-          return (
-            <Link key={mat.slug || mat.id || mat.title} className="home-subject-card" to={href} data-tone={tone}>
-              <div className="home-subject-top">
-                <span className="home-subject-badge" aria-hidden="true">
-                  <SubjectBanner material={mat} variant="cover" />
-                </span>
-                {total > 0 && <span className="home-subject-pct">{formatNumber(pct)}%</span>}
-              </div>
-              <div className="home-subject-copy">
-                <strong dir="auto">{mat.title}</strong>
-                {total > 0 && (
-                  <small>
-                    {isAr
-                      ? `${formatNumber(done)} من ${formatNumber(total)} شيت`
-                      : `${formatNumber(done)} of ${formatNumber(total)} sheets`}
-                  </small>
-                )}
-              </div>
-              <div className="home-subject-bar" aria-hidden="true">
-                <span style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
-              </div>
-            </Link>
-          );
-        })}
+        {loading ? (
+          Array.from({ length: 4 }, (_, index) => (
+            <article key={index} className="skeleton-card skeleton-dash-subject" aria-hidden="true">
+              <Skeleton className="skeleton-dash-card-title" />
+              <Skeleton className="skeleton-dash-meter is-short" />
+              <Skeleton className="skeleton-dash-art skeleton-dash-art--sm" />
+            </article>
+          ))
+        ) : (
+          visibleSubjects.map((mat) => {
+            const total = Number(mat.sheetCount ?? mat.sheet_count ?? mat.sheets?.length ?? 0);
+            const done = Number(mat.completedSheets ?? mat.completed_sheets ?? 0);
+            const pct = Number.isFinite(mat.progressPercent)
+              ? Math.round(mat.progressPercent)
+              : (total > 0 ? Math.round((done / total) * 100) : 0);
+            const href = mat.slug ? `/materials/catalog/${encodeURIComponent(mat.slug)}` : "/materials";
+            return (
+              <Link
+                key={mat.slug || mat.id || mat.title}
+                className="home-subject-card home-subject-card--colorful"
+                to={href}
+                style={subjectCardStyle(mat)}
+              >
+                <div className="home-subject-copy">
+                  <strong dir="auto">{mat.title}</strong>
+                  {total > 0 && (
+                    <small>
+                      {isAr
+                        ? `${formatNumber(done)} من ${formatNumber(total)} شيت`
+                        : `${formatNumber(done)} of ${formatNumber(total)} sheets`}
+                    </small>
+                  )}
+                </div>
+                <div className="home-subject-progress">
+                  <span className="home-subject-pct" dir="ltr">{formatNumber(pct)}%</span>
+                  <div className="home-subject-bar" aria-hidden="true">
+                    <span style={{ width: `${Math.min(100, Math.max(pct > 0 ? 10 : 6, pct))}%` }} />
+                  </div>
+                </div>
+                <SubjectCardArt material={mat} className="home-subject-art" />
+              </Link>
+            );
+          })
+        )}
       </div>
+    </section>
+  );
+}
+
+function RecentMistakesSection({ mistakes = [], loading = false, locale }) {
+  const { t } = useI18n();
+  const isAr = locale === "ar";
+
+  return (
+    <section className="home-recent-mistakes" aria-label={t("review.recentMistakes")} aria-busy={loading}>
+      <div className="home-section-head">
+        <h2>{t("review.recentMistakes")}</h2>
+        <Link className="home-section-more" to="/review">
+          <span>{isAr ? "مركز المراجعة" : "Review center"}</span>
+          <Icon className="dashboard-forward" name="chevron-right" size={15} aria-hidden="true" />
+        </Link>
+      </div>
+      {loading ? (
+        <article className="skeleton-card skeleton-dash-mistake" aria-hidden="true">
+          <div className="skeleton-dash-hero-copy">
+            <Skeleton className="skeleton-dash-pill" />
+            <Skeleton className="skeleton-dash-hero-title is-medium" />
+            <Skeleton className="skeleton-dash-cta is-sm" />
+          </div>
+          <Skeleton className="skeleton-dash-art" />
+        </article>
+      ) : mistakes.length > 0 ? (
+        <div className="home-mistakes-grid">
+          {mistakes.map((item) => {
+            const target = item.subject_key ? `/review/bank/${encodeURIComponent(item.subject_key)}` : "/review";
+            const subjectLabel = item.subject_label || t("review.otherSubject");
+            return (
+              <Link
+                key={item.id}
+                className="home-mistake-card"
+                to={target}
+              >
+                <div className="home-mistake-copy">
+                  <span className="home-mistake-tag" dir="auto">{subjectLabel}</span>
+                  <strong dir="auto">{item.prompt}</strong>
+                  {item.mistake_count > 1 && (
+                    <small>{t("review.missedTimes", { count: item.mistake_count })}</small>
+                  )}
+                </div>
+                <span className="home-mistake-action" aria-hidden="true">
+                  <span>{isAr ? "راجع الآن" : "Review now"}</span>
+                  <Icon className="dashboard-forward" name="chevron-right" size={15} />
+                </span>
+                <SubjectCardArt artKey="mistakes" className="home-mistake-art" />
+              </Link>
+            );
+          })}
+        </div>
+      ) : (
+        <Link className="home-mistake-card home-mistake-card--empty" to="/review">
+          <div className="home-mistake-copy">
+            <span className="home-mistake-tag">{isAr ? "بنك الأخطاء" : "Mistake Bank"}</span>
+            <strong>{isAr ? "لا توجد أخطاء حديثة" : "No recent mistakes"}</strong>
+            <small>{isAr ? "أخطاؤك في الأسئلة ستظهر هنا لمراجعتها بسرعة" : "Questions you miss will appear here for quick recall"}</small>
+          </div>
+          <span className="home-mistake-action" aria-hidden="true">
+            <span>{isAr ? "افتح المراجعة" : "Open review"}</span>
+            <Icon className="dashboard-forward" name="chevron-right" size={15} />
+          </span>
+          <SubjectCardArt artKey="mistakes" className="home-mistake-art" />
+        </Link>
+      )}
     </section>
   );
 }
@@ -261,33 +379,60 @@ function ContinueCard({ sheetEntry, materials = [], character = "none", theme, l
   if (loading) return <section className="continue-section has-sheet" aria-busy="true">
     <span className="visually-hidden" role="status">{t("common.loading")}</span>
     <article className="panel continue-card continue-card--sheet continue-card--loading">
-      <div className="continue-sheet-cover" aria-hidden="true"><Skeleton className="skeleton-continue-cover" /></div>
-      <div className="continue-sheet-content" aria-hidden="true">
-        <Skeleton className="skeleton-continue-eyebrow" />
-        <SkeletonText lines={2} />
-        <Skeleton className="skeleton-continue-meter" />
-        <SkeletonButton />
+      <div className="skeleton-dash-hero-copy" aria-hidden="true">
+        <Skeleton className="skeleton-dash-pill" />
+        <Skeleton className="skeleton-dash-hero-title" />
+        <Skeleton className="skeleton-dash-hero-sub" />
+        <Skeleton className="skeleton-dash-meter" />
+        <Skeleton className="skeleton-dash-cta" />
       </div>
+      <Skeleton className="skeleton-dash-art skeleton-dash-art--lg" />
     </article>
   </section>;
 
   return (
     <section className={`continue-section${sheet ? " has-sheet" : ""}`} aria-label={t("dashboard.pickUp")}>
       <article className={`panel continue-card${sheet ? " continue-card--sheet" : ""}`}>
-        {sheet && <div className="continue-sheet-cover" data-tone={sheetCoverTone(material)} aria-hidden="true"><SubjectBanner material={material} variant="cover" /><span dir="auto">{material?.title}</span>{sheet.number ? <strong dir="ltr">{String(sheet.number).padStart(2, "0")}</strong> : null}</div>}
-        <div className="continue-sheet-content">
-          {sheet && <p className="continue-sheet-eyebrow">{t("dashboard.lastOpened")}</p>}
-          <h2 dir="auto">{sheet ? sheet.title : <Link className="start-study" to="/materials">{t("dashboard.startStudying")} <Icon name="chevron-right" size={18} /></Link>}</h2>
-          {sheet && material && <>
-            <p className="progress-meta"><bdi dir={direction}>{material.title}</bdi></p>
-            {position && <div className="continue-sheet-progress">
-              <div className="continue-sheet-progress-labels"><span>{t("dashboard.readingPage", { page: position.page, total: position.total })}</span><span dir="ltr">{position.percent}%</span></div>
-              <div className="continue-sheet-meter" role="progressbar" aria-label={t("dashboard.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={position.percent} aria-valuetext={t("dashboard.readingPage", { page: position.page, total: position.total })}><span style={{ width: `${position.percent}%` }} /></div>
-            </div>}
-            <Link className="btn btn-primary" to={sheetEntry.path}>{t("dashboard.resumeSheet")}<Icon className="dashboard-forward" name="chevron-right" size={18} aria-hidden="true" /></Link>
-          </>}
-        </div>
-        {!sheet && character !== "none" && <div className="dashboard-art"><DashboardHero character={character} theme={theme} /></div>}
+        {sheet ? (
+          <>
+            <div className="continue-sheet-content">
+              <div className="continue-sheet-badges">
+                <p className="continue-sheet-eyebrow">{t("dashboard.lastOpened")}</p>
+                {sheet.number ? <span className="continue-sheet-num" dir="ltr">{String(sheet.number).padStart(2, "0")}</span> : null}
+              </div>
+              <h2 dir="auto">{sheet.title}</h2>
+              {material && (
+                <p className="progress-meta">
+                  <bdi dir={direction}>{material.title}</bdi>
+                </p>
+              )}
+              {position && (
+                <div className="continue-sheet-progress">
+                  <span className="continue-sheet-pct" dir="ltr">{position.percent}%</span>
+                  <div className="continue-sheet-meter" role="progressbar" aria-label={t("dashboard.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={position.percent} aria-valuetext={t("dashboard.readingPage", { page: position.page, total: position.total })}>
+                    <span style={{ width: `${Math.max(8, position.percent)}%` }} />
+                  </div>
+                </div>
+              )}
+              <Link className="btn btn-primary continue-sheet-cta" to={sheetEntry.path}>
+                <span>{t("dashboard.resumeSheet")}</span>
+                <Icon className="dashboard-forward" name="chevron-right" size={17} aria-hidden="true" />
+              </Link>
+            </div>
+            <img className="continue-sheet-art" src={sheetArt} alt="" width="140" height="120" aria-hidden="true" />
+          </>
+        ) : (
+          <>
+            <div className="continue-sheet-content">
+              <h2 dir="auto">
+                <Link className="start-study" to="/materials">
+                  {t("dashboard.startStudying")} <Icon className="dashboard-forward" name="chevron-right" size={18} />
+                </Link>
+              </h2>
+            </div>
+            {!sheet && character !== "none" && <div className="dashboard-art"><DashboardHero character={character} theme={theme} /></div>}
+          </>
+        )}
       </article>
     </section>
   );

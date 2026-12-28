@@ -1,29 +1,66 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 142" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 120" fill="none">
   <defs>
-    <linearGradient id="card" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#ffe3d9"/></linearGradient>
-    <linearGradient id="pink" x2=".5" y2="1"><stop stop-color="#ff9aab"/><stop offset="1" stop-color="#e24483"/></linearGradient>
-    <linearGradient id="lilac" x2=".5" y2="1"><stop stop-color="#d8b2ff"/><stop offset="1" stop-color="#7951ee"/></linearGradient>
-    <linearGradient id="bolt" x2=".2" y2="1"><stop stop-color="#ffe96a"/><stop offset="1" stop-color="#ff9800"/></linearGradient>
+    <radialGradient id="r-sh" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#4d082d" stop-opacity=".46"/>
+      <stop offset="100%" stop-color="#4d082d" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Back 3D purple clay card -->
+    <linearGradient id="r-back" x1="16" y1="18" x2="88" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a78bfa"/>
+      <stop offset="55%" stop-color="#6d4aff"/>
+      <stop offset="100%" stop-color="#4525b8"/>
+    </linearGradient>
+    <!-- Front glossy white-peach clay card -->
+    <linearGradient id="r-front" x1="42" y1="16" x2="118" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="58%" stop-color="#fff0f6"/>
+      <stop offset="100%" stop-color="#f7c8dc"/>
+    </linearGradient>
+    <linearGradient id="r-edge" x1="42" y1="22" x2="120" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d483a7"/>
+      <stop offset="100%" stop-color="#8c2d5c"/>
+    </linearGradient>
+    <!-- 3D Glossy Golden Bolt -->
+    <radialGradient id="r-bolt" cx="35%" cy="22%" r="78%">
+      <stop offset="0%" stop-color="#fff4ad"/>
+      <stop offset="45%" stop-color="#ffc933"/>
+      <stop offset="88%" stop-color="#ea7f00"/>
+      <stop offset="100%" stop-color="#b85000"/>
+    </radialGradient>
+    <!-- 3D Glossy Violet Ring Arrow -->
+    <radialGradient id="r-orb" cx="32%" cy="28%" r="72%">
+      <stop offset="0%" stop-color="#c4b5fd"/>
+      <stop offset="45%" stop-color="#7c5cff"/>
+      <stop offset="100%" stop-color="#4324ba"/>
+    </radialGradient>
   </defs>
-  <ellipse cx="99" cy="126" rx="65" ry="7" fill="#b02a58" opacity=".16"/>
-  <g transform="rotate(-23 80 80)">
-    <rect x="33" y="25" width="81" height="94" rx="15" fill="#6335b9"/>
-    <rect x="33" y="21" width="81" height="94" rx="15" fill="url(#lilac)" stroke="#f4dbff" stroke-width="1.5"/>
-    <path d="M44 40h11" stroke="white" opacity=".7" stroke-width="5" stroke-linecap="round"/>
+
+  <ellipse cx="72" cy="108" rx="48" ry="10" fill="url(#r-sh)"/>
+
+  <!-- Back tilted 3D purple card -->
+  <g transform="rotate(-18 52 62)">
+    <rect x="20" y="22" width="66" height="78" rx="19" fill="#3a1c9e"/>
+    <rect x="18" y="18" width="66" height="78" rx="19" fill="url(#r-back)"/>
+    <path d="M28 28C38 23.5 52 23 68 25" stroke="#ffffff" stroke-opacity=".38" stroke-width="3" stroke-linecap="round"/>
   </g>
-  <g transform="rotate(-4 90 74)">
-    <rect x="54" y="16" width="83" height="102" rx="14" fill="#cb396a"/>
-    <rect x="54" y="12" width="83" height="102" rx="14" fill="url(#pink)" stroke="#ffc3bc" stroke-width="1.5"/>
-    <path d="M66 26h17" stroke="#fff" stroke-width="5" opacity=".7" stroke-linecap="round"/>
+
+  <!-- Front tilted 3D sculpted white flashcard -->
+  <g transform="rotate(10 82 60)">
+    <rect x="46" y="22" width="70" height="82" rx="20" fill="url(#r-edge)"/>
+    <rect x="43" y="18" width="70" height="82" rx="20" fill="url(#r-front)"/>
+    <rect x="44" y="19" width="68" height="80" rx="19" stroke="#ffffff" stroke-opacity=".9" stroke-width="1.5"/>
+
+    <!-- Sculpted 3D Golden Lightning Bolt -->
+    <path d="M84 34 L64 62 H77 L72 86 L95 55 H81 Z" fill="#b85000" opacity=".24" transform="translate(2 3.5)"/>
+    <path d="M84 34 L64 62 H77 L72 86 L95 55 H81 Z" fill="url(#r-bolt)" stroke="#fff7cc" stroke-opacity=".55" stroke-width="1.2" stroke-linejoin="round"/>
   </g>
-  <g transform="rotate(14 114 78)">
-    <rect x="72" y="25" width="84" height="100" rx="15" fill="#e6806f"/>
-    <rect x="72" y="21" width="84" height="100" rx="15" fill="url(#card)" stroke="white" stroke-width="2"/>
-    <path d="M88 35h13m26 73h13" stroke="#ff9991" stroke-width="5" stroke-linecap="round"/>
-    <path id="flash" d="M117 41q6-5 6 2l-4 21h13q6 0 2 5l-25 31q-6 5-6-2l5-22H95q-6 0-2-5Z" fill="#ff7831"/>
-    <path d="M117 37q6-5 6 2l-4 21h13q6 0 2 5l-25 31q-6 5-6-2l5-22H95q-6 0-2-5Z" fill="url(#bolt)" stroke="#ffd267" stroke-width="1.5"/>
+
+  <!-- Floating 3D glossy violet recall orb -->
+  <g transform="translate(42 84)">
+    <circle cx="0" cy="4" r="20" fill="#3d0b2c" opacity=".30"/>
+    <circle cx="0" cy="0" r="20" fill="url(#r-orb)"/>
+    <ellipse cx="-6" cy="-7.5" rx="7" ry="4" transform="rotate(-28 -6 -7.5)" fill="#ffffff" opacity=".42"/>
+    <path d="M-7 -2 A7.5 7.5 0 1 1 6.2 4.2" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M-11 -4 L-7 0.5 L-2.5 -4.2" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
-  <path d="M64 112a22 22 0 1 1 2-25" stroke="#752fa2" stroke-width="10" stroke-linecap="round"/>
-  <path d="M64 109a22 22 0 1 1 2-25m1-15 1 17-17-1" stroke="url(#lilac)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M163 9q1 12 13 14-12 2-13 14-2-12-14-14 12-2 14-14M32 13q1 7 8 8-7 1-8 9-1-8-8-9 7-1 8-8" fill="#fff"/>
 </svg>

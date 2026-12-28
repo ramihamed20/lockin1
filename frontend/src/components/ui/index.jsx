@@ -124,13 +124,81 @@ function CardGridSkeleton({ count = 6, card = "standard" }) {
 }
 
 function DashboardSkeleton() {
-  // Same order as the screen it stands in for: Continue, the state row (Level
-  // twice as wide), then the latest mistakes, so nothing reflows on arrival.
-  const rows = Array.from({ length: 3 }, (_, index) => <div className="skeleton-list-row" key={index}><SkeletonAvatar /><SkeletonText lines={2} /></div>);
+  // Mirrors the current Dashboard silhouette so nothing reflows on arrival:
+  // Last Opened Sheet hero + Study Plan/Review pair, 2x2 Recent Subjects,
+  // Recent Mistakes card, and My Group card.
   return <div className="skeleton-page skeleton-page--dashboard">
-    <SkeletonCard className="skeleton-continue-card"><SkeletonText lines={2} /><SkeletonButton /></SkeletonCard>
-    <section className="skeleton-dashboard-stats">{Array.from({ length: 5 }, (_, index) => <SkeletonCard key={index} className={index === 0 ? "skeleton-stat is-wide" : "skeleton-stat"}><Skeleton className="skeleton-stat-value" /><Skeleton className="skeleton-stat-label" /></SkeletonCard>)}</section>
-    <SkeletonCard className="skeleton-list-card"><SkeletonText lines={1} />{rows}</SkeletonCard>
+    <div className="skeleton-dash-overview">
+      <SkeletonCard className="skeleton-continue-card skeleton-dash-hero">
+        <div className="skeleton-dash-hero-copy">
+          <Skeleton className="skeleton-dash-pill" />
+          <Skeleton className="skeleton-dash-hero-title" />
+          <Skeleton className="skeleton-dash-hero-sub" />
+          <Skeleton className="skeleton-dash-meter" />
+          <Skeleton className="skeleton-dash-cta" />
+        </div>
+        <Skeleton className="skeleton-dash-art skeleton-dash-art--lg" />
+      </SkeletonCard>
+      <div className="skeleton-dash-pair">
+        {Array.from({ length: 2 }, (_, index) => (
+          <SkeletonCard key={index} className="skeleton-dash-shortcut">
+            <div className="skeleton-dash-shortcut-copy">
+              <Skeleton className="skeleton-dash-card-title" />
+              <Skeleton className="skeleton-dash-card-sub" />
+              <Skeleton className="skeleton-dash-card-sub is-short" />
+            </div>
+            <Skeleton className="skeleton-dash-art" />
+          </SkeletonCard>
+        ))}
+      </div>
+    </div>
+
+    <section className="skeleton-dash-section">
+      <div className="skeleton-dash-section-head">
+        <Skeleton className="skeleton-section-heading" />
+        <Skeleton className="skeleton-dash-more" />
+      </div>
+      <div className="skeleton-dash-subjects">
+        {Array.from({ length: 4 }, (_, index) => (
+          <SkeletonCard key={index} className="skeleton-dash-subject">
+            <Skeleton className="skeleton-dash-card-title" />
+            <Skeleton className="skeleton-dash-meter is-short" />
+            <Skeleton className="skeleton-dash-art skeleton-dash-art--sm" />
+          </SkeletonCard>
+        ))}
+      </div>
+    </section>
+
+    <section className="skeleton-dash-section">
+      <div className="skeleton-dash-section-head">
+        <Skeleton className="skeleton-section-heading" />
+        <Skeleton className="skeleton-dash-more" />
+      </div>
+      <SkeletonCard className="skeleton-dash-mistake">
+        <div className="skeleton-dash-hero-copy">
+          <Skeleton className="skeleton-dash-pill" />
+          <Skeleton className="skeleton-dash-hero-title is-medium" />
+          <Skeleton className="skeleton-dash-cta is-sm" />
+        </div>
+        <Skeleton className="skeleton-dash-art" />
+      </SkeletonCard>
+    </section>
+
+    <SkeletonCard className="skeleton-dash-group">
+      <div className="skeleton-dash-group-head">
+        <Skeleton className="skeleton-dash-group-icon" />
+        <div className="skeleton-dash-group-text">
+          <Skeleton className="skeleton-dash-card-title" />
+          <Skeleton className="skeleton-dash-card-sub" />
+        </div>
+      </div>
+      <div className="skeleton-dash-group-pills">
+        <Skeleton className="skeleton-dash-pill" />
+        <Skeleton className="skeleton-dash-pill" />
+      </div>
+      <Skeleton className="skeleton-dash-cta is-sm" />
+      <Skeleton className="skeleton-dash-art" />
+    </SkeletonCard>
   </div>;
 }
 
