@@ -58,7 +58,7 @@
   --auth-field-gap: 7px;
   --auth-stack-gap: 16px;
   --auth-ease: cubic-bezier(0.2, 0, 0, 1);
-  --auth-duration: 160ms;
+  --auth-duration: 220ms;
   --auth-gutter: 20px;
 
   min-height: 100vh;
@@ -69,7 +69,9 @@
   color-scheme: dark;
   overflow-x: clip;
   color: var(--auth-ink);
-  background: var(--auth-base);
+  background:
+    radial-gradient(ellipse 72% 60% at 50% 0%, color-mix(in srgb, var(--auth-gold) 8%, transparent), transparent),
+    var(--auth-base);
   padding:
     max(14px, env(safe-area-inset-top))
     max(var(--auth-gutter), env(safe-area-inset-right))
@@ -234,6 +236,7 @@
   padding: 32px 30px 28px;
   border: 1px solid var(--auth-border);
   border-radius: var(--auth-card-radius);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 8%), inset 0 1px rgb(255 255 255 / 3%);
   background: var(--auth-surface);
   transition: background-color var(--auth-duration) var(--auth-ease), border-color var(--auth-duration) var(--auth-ease);
 }
@@ -272,9 +275,19 @@
   height: 3px;
   border-radius: 999px;
   background: var(--auth-border-strong);
-  transition: background-color 220ms var(--auth-ease);
+  overflow: hidden;
 }
-.auth-v2-progress-track span.is-reached { background: var(--auth-gold); }
+.auth-v2-progress-track span::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--auth-gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 480ms var(--auth-ease);
+}
+.auth-v2[dir="rtl"] .auth-v2-progress-track span::before { transform-origin: right; }
+.auth-v2-progress-track span.is-reached::before { transform: scaleX(1); }
 
 /* --- Form Fields ----------------------------------------------------------- */
 .auth-v2-form { display: grid; gap: var(--auth-stack-gap); }
@@ -831,7 +844,7 @@
   caret-color: transparent;
   background: transparent;
 }
-.auth-v2-code-status { margin: 0; color: var(--auth-muted); font-size: 13px; }
+.auth-v2-code-status { min-block-size: 1lh; margin: 0; color: var(--auth-muted); font-size: 13px; }
 .auth-v2-code .form-alert,
 .auth-v2-code .form-hint { width: 100%; text-align: start; }
 .auth-v2-sent-address {
@@ -880,7 +893,7 @@
   stroke-width: 2.5;
   stroke-dasharray: 152;
   stroke-dashoffset: 152;
-  animation: auth-v2-check-draw 300ms var(--auth-ease) forwards;
+  animation: auth-v2-check-draw 400ms var(--auth-ease) forwards;
 }
 .auth-v2-check-path {
   stroke: var(--auth-success);
@@ -889,10 +902,103 @@
   stroke-linejoin: round;
   stroke-dasharray: 42;
   stroke-dashoffset: 42;
-  animation: auth-v2-check-draw 240ms var(--auth-ease) 160ms forwards;
+  animation: auth-v2-check-draw 320ms var(--auth-ease) 220ms forwards;
 }
 .auth-v2-verified-label { margin: 0; color: var(--auth-ink); font-size: 15px; font-weight: 600; }
 @keyframes auth-v2-check-draw { to { stroke-dashoffset: 0; } }
+
+/* The signed-in route loads underneath this short confirmation. */
+.auth-v2.auth-v2-arrival {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  animation: auth-arrival 1080ms var(--auth-ease) both;
+}
+.auth-v2-verified-stage .auth-v2-check-svg {
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--auth-success) 9%, transparent);
+  box-shadow: 0 0 0 9px color-mix(in srgb, var(--auth-success) 5%, transparent);
+}
+.auth-v2-otp-slot.is-filled {
+  background: color-mix(in srgb, var(--auth-gold) 6%, var(--auth-control));
+}
+.auth-v2-otp-shell:has(input[aria-busy="true"]) .auth-v2-otp-slot {
+  border-color: var(--auth-gold);
+  box-shadow: none;
+}
+@keyframes auth-arrival {
+  0%, 69% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes auth-enter {
+  from { opacity: 0; translate: 0 12px; }
+}
+@keyframes auth-step {
+  from { opacity: 0; translate: var(--step-offset) 0; }
+}
+@keyframes auth-digit {
+  from { scale: .92; }
+  55% { scale: 1.035; }
+}
+@keyframes auth-halo {
+  from { opacity: .8; scale: .85; }
+  to { opacity: 0; scale: 1.65; }
+}
+@keyframes auth-fade {
+  from { opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-lockin-motion="reduced"]) .auth-v2 {
+    --step-offset: 18px;
+    &[dir="rtl"] { --step-offset: -18px; }
+    & [data-motion="back"] { --step-offset: -18px; }
+    &[dir="rtl"] [data-motion="back"] { --step-offset: 18px; }
+
+    & .auth-v2-topbar, & .auth-v2-card, & .auth-qr-backdrop {
+      animation: auth-fade 420ms var(--auth-ease);
+    }
+    & .auth-v2-heading, & .auth-v2-progress, & .auth-v2-code,
+    & .auth-v2-verified-stage, & .auth-qr-dialog {
+      animation: auth-enter 440ms var(--auth-ease);
+    }
+    & .auth-v2-heading[data-motion], & .auth-v2-step[data-motion] {
+      animation: auth-step 450ms var(--auth-ease) backwards;
+    }
+    & .auth-v2-step[data-motion] { animation-delay: 55ms; }
+    & .auth-v2-form > .auth-v2-field, & .auth-v2-step:not([data-motion]),
+    & .auth-v2-login-options, & .auth-v2-form > .auth-v2-primary, & .auth-v2-actions,
+    & .auth-v2-code-form, & .auth-v2-sent-actions, & .auth-v2-divider,
+    & .auth-v2-alt-methods, & .auth-v2-switch, & .auth-v2-verified-label {
+      animation: auth-enter 430ms var(--auth-ease) 65ms backwards;
+    }
+    & .auth-v2-form > .auth-v2-field:nth-child(2), & .auth-v2-sent-actions,
+    & .auth-v2-login-options, & .auth-v2-actions { animation-delay: 115ms; }
+    & .auth-v2-form > .auth-v2-primary, & .auth-v2-divider { animation-delay: 145ms; }
+    & .auth-v2-alt-methods { animation-delay: 160ms; }
+    & .auth-v2-switch, & .auth-v2-verified-label { animation-delay: 210ms; }
+    & .auth-v2-otp-slot.is-filled { animation: auth-digit 270ms var(--auth-ease); }
+    & .auth-v2-verified-stage { position: relative; }
+    & .auth-v2-verified-stage::before {
+      content: "";
+      position: absolute;
+      top: 28px;
+      inset-inline: 0;
+      margin-inline: auto;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 1px solid var(--auth-success);
+      animation: auth-halo 580ms ease-out 330ms both;
+    }
+  }
+  /* Start the entrance as the startup logo fades, not behind it. */
+  :root:has(#startup-intro:not([data-exit])) .auth-v2[data-mode] :is(
+    .auth-v2-topbar, .auth-v2-card, .auth-v2-heading, .auth-v2-field,
+    .auth-v2-login-options, .auth-v2-primary, .auth-v2-step, .auth-v2-divider, .auth-v2-alt-methods, .auth-v2-switch
+  ) { animation-play-state: paused; }
+}
 
 /* --- QR Login Modal / Mobile Bottom Sheet ---------------------------------- */
 .auth-qr-backdrop {
@@ -1080,6 +1186,7 @@
     padding: 0;
     border: 0;
     border-radius: 0;
+    box-shadow: none;
     background: transparent;
   }
   .auth-v2-heading { margin-bottom: 22px; }
@@ -1119,6 +1226,7 @@
   .auth-qr-backdrop *, .auth-qr-backdrop *::before, .auth-qr-backdrop *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }

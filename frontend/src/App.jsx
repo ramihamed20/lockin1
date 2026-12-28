@@ -1,3 +1,4 @@
+import { SuccessCheckStage } from "./components/auth/SuccessCheckStage.jsx";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { authApi, isApiError, onUnauthorized } from "./lib/api.js";
@@ -102,6 +103,13 @@ function App() {
   // The HttpOnly cookie is still checked in the background before any server
   // mutation is allowed; a missing/ended session clears this snapshot.
   const [user, setUser] = useState(readSessionUserSnapshot);
+  const [showArrival, setShowArrival] = useState(false);
+  useEffect(() => {
+    if (!showArrival) return;
+    // Safety net if animations are disabled or interrupted.
+    const timeout = window.setTimeout(() => setShowArrival(false), 1500);
+    return () => window.clearTimeout(timeout);
+  }, [showArrival]);
   const [verifiedNavigationId, setVerifiedNavigationId] = useState("");
   const userRef = useRef(user);
   userRef.current = user;
@@ -674,6 +682,10 @@ function App() {
 
   function applyAuthedUser(nextUser, { newSession = false } = {}) {
     setSessionNotice("");
+    if (!nextUser.onboardingRequired && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+      && document.documentElement.dataset.lockinMotion !== "reduced") {
+      setShowArrival(true);
+    }
     if (newSession) {
       void import("./lib/subscriptionSession.js").then(({ clearSubscriptionSnapshots }) => clearSubscriptionSnapshots()).catch(() => undefined);
     }
@@ -866,32 +878,44 @@ function App() {
   }
 
   return (
-    <Suspense fallback={<StartupPending />}>
-      <AuthenticatedApp
-        user={user}
-        setUser={setUser}
-        verifiedNavigationId={verifiedNavigationId}
-        operationsSession={operationsSession}
-        operationsSessionPending={operationsSessionPending}
-        themeSettings={themeSettings}
-        activeTheme={activeTheme}
-        activeStoreTheme={activeStoreTheme}
-        setActiveStoreTheme={setActiveStoreTheme}
-        updateThemeSettings={updateThemeSettings}
-        setManualTheme={setManualTheme}
-        storeCartCount={storeCartCount}
-        setStoreCartCount={setStoreCartCount}
-        lockBalance={lockBalance}
-        setLockBalance={setLockBalance}
-        inFocusWorkspace={inFocusWorkspace}
-        inLockInMode={inLockInMode}
-        sessionNotice={sessionNotice}
-        setSessionNotice={setSessionNotice}
-        requestLogout={requestLogout}
-        clearAuthenticatedUi={clearAuthenticatedUi}
-        logoutConfirmDialog={logoutConfirmDialog}
-      />
-    </Suspense>
+    <>
+      <Suspense fallback={<StartupPending />}>
+        <AuthenticatedApp
+          user={user}
+          setUser={setUser}
+          verifiedNavigationId={verifiedNavigationId}
+          operationsSession={operationsSession}
+          operationsSessionPending={operationsSessionPending}
+          themeSettings={themeSettings}
+          activeTheme={activeTheme}
+          activeStoreTheme={activeStoreTheme}
+          setActiveStoreTheme={setActiveStoreTheme}
+          updateThemeSettings={updateThemeSettings}
+          setManualTheme={setManualTheme}
+          storeCartCount={storeCartCount}
+          setStoreCartCount={setStoreCartCount}
+          lockBalance={lockBalance}
+          setLockBalance={setLockBalance}
+          inFocusWorkspace={inFocusWorkspace}
+          inLockInMode={inLockInMode}
+          sessionNotice={sessionNotice}
+          setSessionNotice={setSessionNotice}
+          requestLogout={requestLogout}
+          clearAuthenticatedUi={clearAuthenticatedUi}
+          logoutConfirmDialog={logoutConfirmDialog}
+        />
+      </Suspense>
+      {showArrival && (
+        <div
+          className="auth-v2 auth-v2-arrival"
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) setShowArrival(false);
+          }}
+        >
+          <SuccessCheckStage label={t("auth.qr.signedIn")} />
+        </div>
+      )}
+    </>
   );
 }
 

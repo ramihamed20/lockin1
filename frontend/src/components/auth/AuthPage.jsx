@@ -10,6 +10,7 @@ import { useI18n } from "../I18nProvider.jsx";
 import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../account/AccountFormErrors.jsx";
 import { fieldsForSignupStep, firstInvalidField, focusAuthField, MIN_PASSWORD_LENGTH, normalizeAuthError, signupStepForField, validateAuthForm } from "../../lib/authValidation.js";
 import { authModeFromPath, getPasskeyCredential, isConditionalMediationAvailable, isPasskeySupported, normalizeOtpDigits, rememberPostAuthRoute, passkeysApi } from "../../lib/webauthn.js";
+import { SuccessCheckStage } from "./SuccessCheckStage.jsx";
 import "./auth.css";
 
 const QrLoginModal = lazy(() => import("./QrLoginModal.jsx"));
@@ -184,7 +185,7 @@ function useResendCooldown(initialSeconds = RESEND_COOLDOWN_SECONDS) {
   return [wait, restart];
 }
 
-function OtpCodeInput({ id, inputRef, label, value, onChange, error, errorId, hintId = "" }) {
+function OtpCodeInput({ checking, id, inputRef, label, value, onChange, error, errorId, hintId = "" }) {
   const [focused, setFocused] = useState(false);
   const activeIndex = Math.min(value.length, VERIFICATION_CODE_LENGTH - 1);
   const invalid = Boolean(error?.fields?.code?.length);
@@ -214,6 +215,8 @@ function OtpCodeInput({ id, inputRef, label, value, onChange, error, errorId, hi
           ref={inputRef}
           id={id}
           name="one-time-code"
+          readOnly={checking}
+          aria-busy={checking}
           className="auth-v2-code-input auth-v2-otp-native"
           type="text"
           dir="ltr"
@@ -307,20 +310,21 @@ function VerificationCodeStep({ email, error, message, busy, loading, deliveryDe
         noValidate
       >
         <OtpCodeInput
+          checking={checking}
           id="auth-code"
           inputRef={field}
           label={t("auth.codeLabel")}
           value={code}
           onChange={change}
-          error={error}
+          error={code ? null : error}
           errorId="auth-code-error"
           hintId="auth-code-hint"
         />
         <p id="auth-code-hint" className="auth-v2-field-hint">{t("auth.codeHint")}</p>
         <p className="auth-v2-field-hint auth-v2-code-spam">{t("auth.codeSpamHint")}</p>
-        <AccountFieldErrors error={error} field="code" id="auth-code-error" />
+        <AccountFieldErrors error={code ? null : error} field="code" id="auth-code-error" />
         <AccountFormAlert error={error?.fields?.code ? null : error} message={message} />
-        {working && <p className="auth-v2-code-status" role="status">{t("auth.codeChecking")}</p>}
+        <p className="auth-v2-code-status" role="status">{working && t("auth.codeChecking")}</p>
       </form>
 
       <div className="auth-v2-sent-actions">
@@ -339,22 +343,10 @@ function prefersReducedMotion() {
   return typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 }
 
-function SuccessCheckStage({ label }) {
-  return (
-    <div className="auth-v2-verified-stage" role="status" aria-live="polite">
-      <svg className="auth-v2-check-svg" viewBox="0 0 52 52" width="52" height="52" aria-hidden="true">
-        <circle className="auth-v2-check-ring" cx="26" cy="26" r="24" fill="none" />
-        <path className="auth-v2-check-path" fill="none" d="M15 27.2l7.2 7.2L37.5 19" />
-      </svg>
-      <p className="auth-v2-verified-label">{label}</p>
-    </div>
-  );
-}
-
 /**
  * Step 2 of Password Recovery: standalone 6-digit OTP verification.
  * Verifies on the server, receives an HttpOnly single-use reset grant cookie,
- * plays a brief checkmark confirmation (650ms), then advances to Step 3.
+ * plays a brief checkmark confirmation (850ms), then advances to Step 3.
  */
 function PasswordResetCodeStep({ email, error, busy, loading, deliveryDelayed, t, onCodeVerified, onFailed, onResend, onUseAnotherEmail }) {
   const [code, setCode] = useState("");
@@ -383,7 +375,7 @@ function PasswordResetCodeStep({ email, error, busy, loading, deliveryDelayed, t
       await passkeysApi.verifyPasswordResetCode({ email, code: value });
       if (!mounted.current) return;
       setVerified(true);
-      const delay = prefersReducedMotion() ? 0 : 650;
+      const delay = prefersReducedMotion() ? 0 : 850;
       if (delay === 0) {
         onCodeVerified();
       } else {
@@ -435,18 +427,19 @@ function PasswordResetCodeStep({ email, error, busy, loading, deliveryDelayed, t
         noValidate
       >
         <OtpCodeInput
+          checking={checking}
           id="auth-reset-code"
           inputRef={codeField}
           label={t("auth.codeLabel")}
           value={code}
           onChange={handleCodeChange}
-          error={error}
+          error={code ? null : error}
           errorId="auth-reset-code-error"
           hintId="auth-reset-code-hint"
         />
-        <AccountFieldErrors error={error} field="code" id="auth-reset-code-error" />
+        <AccountFieldErrors error={code ? null : error} field="code" id="auth-reset-code-error" />
         <AccountFormAlert error={error?.fields?.code ? null : error} message="" />
-        {working && <p className="auth-v2-code-status" role="status">{t("auth.codeChecking")}</p>}
+        <p className="auth-v2-code-status" role="status">{working && t("auth.codeChecking")}</p>
       </form>
 
       <div className="auth-v2-sent-actions">
@@ -504,7 +497,7 @@ function PasswordResetNewPasswordStep({ email, error, busy, t, onResetComplete, 
       });
       if (!mounted.current) return;
       setSucceeded(true);
-      const delay = prefersReducedMotion() ? 0 : 650;
+      const delay = prefersReducedMotion() ? 0 : 850;
       if (delay === 0) {
         onResetComplete(result.user);
       } else {

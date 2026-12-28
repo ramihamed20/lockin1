@@ -595,6 +595,10 @@ test("the code screen is filled the way a phone fills one, and verifies itself",
   // and the sixth digit submits it without anyone pressing anything.
   await field.fill("123 456");
   await expect.poll(() => captured.verifications).toEqual([{ email: "new@example.test", code: "123456" }]);
+  const arrival = page.locator(".auth-v2-arrival");
+  await expect(arrival).toHaveText("Signed in!");
+  await expect(arrival).toHaveCount(0);
+  await expect(page.locator("#auth-code")).toHaveCount(0);
 });
 
 test("a wrong code is reported on the field and the box is cleared to retype", async ({ page }) => {
@@ -609,6 +613,9 @@ test("a wrong code is reported on the field and the box is cleared to retype", a
   // Cleared and focused: the next attempt is typed, not edited.
   await expect(page.locator("#auth-code")).toHaveValue("");
   await expect(page.locator("#auth-code")).toBeFocused();
+  await expect(page.locator(".auth-v2-arrival")).toHaveCount(0);
+  await page.locator("#auth-code").fill("1");
+  await expect(page.locator("#auth-code-error")).toHaveCount(0);
 });
 
 test("the resend button waits out its minute before it can be pressed", async ({ page }) => {
@@ -1633,6 +1640,18 @@ test("a rejected sign-in marks the password, keeps the typing, and offers verifi
   await page.getByRole("button", { name: "Send me a code" }).click();
   await expect.poll(() => captured.resends).toBe(1);
   await expect(page.getByRole("heading", { name: "Enter your code" })).toBeVisible();
+});
+
+test("reduced motion skips the sign-in animation", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockAuth(page);
+  await page.goto("/#/");
+  await waitForStartupReady(page);
+  await page.locator("#auth-email").fill("student@example.test");
+  await page.locator("#auth-password").fill("Lock-in-test-pass-2026");
+  await page.locator(".auth-v2-primary").click();
+  await expect(page.locator("#auth-email")).toHaveCount(0);
+  await expect(page.locator(".auth-v2-arrival")).toHaveCount(0);
 });
 
 test("one sign-in at a time, however many times the button is pressed", async ({ page }) => {
