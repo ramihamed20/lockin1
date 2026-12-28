@@ -80,7 +80,7 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
   const { t } = useI18n();
   const scrollRef = useScrollOverflow();
   // The rail carries the primary destinations and a few standalone pages; hub
-  // sections are tabs on their page and everything else is one tap away in More.
+  // sections are tabs on their page and everything else is in the scrollable drawer.
   const visibleItems = [...navItems.filter((item) => item.primary), ...(rail ? railExtraItems : []), ...roleNavigationItems(user, operationsSession)];
   const activeKey = visibleItems.find((item) => isNavigationItemActive(location.pathname, item.path))?.path || "";
   useGlide(scrollRef, "[aria-current='page']", activeKey);
@@ -234,7 +234,6 @@ function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, o
   const { t } = useI18n();
   // Read the already-shared notification snapshot, without watching/loading a second feed.
   const { unread } = useNotificationInbox("all", false);
-  const [moreOpen, setMoreOpen] = useState(false);
   if (studio) {
     return (
       <nav className="drawer-navigation" aria-label={t("shell.mobileDestinations")}>
@@ -252,22 +251,12 @@ function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, o
     ...available.filter(item => !studyPaths.includes(item.path))
   ];
   const workspaceItems = roleNavigationItems(user, operationsSession);
-  const moreCurrent = additionalItems.some(item => isNavigationItemActive(pathname, item.path, { hubs: false }));
 
   return (
     <nav className="drawer-navigation drawer-study" aria-label={t("shell.mobileDestinations")}>
       <DrawerNavGroup className="drawer-main-group" items={mainItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
-      <div className="drawer-more">
-        <button className="nav-btn drawer-more-trigger" type="button" tabIndex={tabIndex} aria-expanded={moreOpen} aria-controls="drawer-more-items" data-current={moreCurrent || undefined} onClick={() => setMoreOpen(open => !open)}>
-          <Icon name="menu" size={21} /><span>{t("common.more")}</span>
-          {!moreOpen && unread > 0 && <small className="drawer-unread" aria-label={t("notifications.unreadCount", { count: unread })}>{unread > 99 ? "99+" : unread}</small>}
-          <Icon name="chevron-down" size={16} className="drawer-more-chevron" />
-        </button>
-        <div id="drawer-more-items" hidden={!moreOpen}>
-          <DrawerNavGroup items={additionalItems} unread={unread} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
-          {plannedItems.length > 0 && <DrawerNavGroup className="drawer-planned-group" label={t("shell.planned")} items={plannedItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
-        </div>
-      </div>
+      <DrawerNavGroup items={additionalItems} unread={unread} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
+      {plannedItems.length > 0 && <DrawerNavGroup className="drawer-planned-group" label={t("shell.planned")} items={plannedItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
       {workspaceItems.length > 0 && <DrawerNavGroup label={t("common.workspace")} items={workspaceItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
     </nav>
   );

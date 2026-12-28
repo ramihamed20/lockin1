@@ -254,6 +254,7 @@ function StandardSkeleton({ variant }) {
   if (variant === "admin-list") return <div className="skeleton-page"><SkeletonCard className="skeleton-list-card">{Array.from({ length: 5 }, (_, index) => <div className="skeleton-list-row" key={index}><SkeletonAvatar /><SkeletonText lines={2} /><SkeletonButton /></div>)}</SkeletonCard></div>;
   if (variant === "admin-form") return <div className="skeleton-page"><SkeletonCard><SkeletonText lines={2} />{Array.from({ length: 4 }, (_, index) => <div className="skeleton-list-row" key={index}><SkeletonText lines={2} /><SkeletonButton /></div>)}</SkeletonCard></div>;
   if (variant === "admin-overview") return <AdminOverviewSkeleton />;
+  if (variant === "wallet") return <SettingsSkeleton variant="wallet" />;
   if (variant === "settings") return <SettingsSkeleton />;
   if (variant === "list") return <GroupedListSkeleton />;
   if (variant === "review") return <ReviewSkeleton />;
@@ -287,6 +288,7 @@ function loadingVariant(pathname) {
   if (/^\/materials\/catalog\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "sheet";
   if (/^\/questions\/categories\/[^/]+\/subjects\/[^/]+$/.test(pathname)) return "card-list";
   if (/^\/questions\/categories\/[^/]+$/.test(pathname)) return "material-list";
+  if (pathname === "/wallet") return "wallet";
   if (pathname === "/settings") return "settings";
   if (pathname === "/review/bank") return "list";
   if (/^\/review(?:\/|$)/.test(pathname)) return "review";
@@ -304,11 +306,12 @@ export function LoadingPanel({ variant = "auto", routePending = false }) {
   const { t } = useI18n();
   const metadata = routeMetadata(location.pathname, t);
   const resolvedVariant = variant === "auto" ? loadingVariant(location.pathname.replace(/\/+$/, "") || "/") : variant;
+  const delayed = routePending && !["wallet", "settings"].includes(resolvedVariant);
   const panel = (
     <section data-p2-route-unit={routePending || undefined} className={`loading-panel loading-panel--${resolvedVariant}`} aria-label={t("common.loading")} aria-busy="true" data-skeleton-system="cupertino">
-      {!routePending && <span className="visually-hidden" role="status">{t("common.loading")}</span>}
+      {!delayed && <span className="visually-hidden" role="status">{t("common.loading")}</span>}
       {!hasPageIdentity && <h1 className="visually-hidden">{metadata.h1}</h1>}
-      {routePending ? <DelayedRouteSkeleton key={startedAt} startedAt={startedAt} variant={resolvedVariant} label={t("common.loading")} /> : <StandardSkeleton variant={resolvedVariant} />}
+      {delayed ? <DelayedRouteSkeleton key={startedAt} startedAt={startedAt} variant={resolvedVariant} label={t("common.loading")} /> : <StandardSkeleton variant={resolvedVariant} />}
     </section>
   );
   if (!routePending) return panel;

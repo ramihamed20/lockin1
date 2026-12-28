@@ -120,7 +120,6 @@ for (const viewport of LANDSCAPE_PHONES) {
     await page.locator(".mobile-menu").click();
     const drawer = page.locator(".mobile-drawer");
     await expect(drawer).toHaveClass(/open/);
-    await drawer.locator(".drawer-more-trigger").click();
     await expect(drawer.getByRole("link", { name: "Progress" })).toBeVisible();
     await expect(drawer.getByRole("link", { name: "Store" })).toBeVisible();
   });

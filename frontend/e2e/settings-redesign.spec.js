@@ -406,3 +406,29 @@ test("credential links retain text contrast in all built-in themes and a direct 
     expect(contrast, theme).toBeGreaterThanOrEqual(4.5);
   }
 });
+
+test("opening billing from the mobile list keeps a fast response from flashing", async ({ page }) => {
+  await server(page, "en");
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/#/settings");
+  await waitForStartupReady(page);
+  const detail = page.locator(".settings-v2-detail");
+  await detail.evaluate(node => {
+    const observer = new MutationObserver(() => {
+      const loader = node.querySelector('[data-layout="billing"]');
+      if (loader && !node.dataset.start) {
+        node.dataset.start = performance.now();
+        node.dataset.opacity = getComputedStyle(loader.parentElement).opacity;
+      }
+      if (!loader && node.dataset.start) {
+        node.dataset.duration = performance.now() - Number(node.dataset.start);
+        observer.disconnect();
+      }
+    });
+    observer.observe(node, { childList: true, subtree: true });
+  });
+  await page.locator(".settings-v2-nav .settings-v2-icon--billing").first().click();
+  await expect(page.locator("#settings-billing")).toBeVisible();
+  await expect(detail).toHaveAttribute("data-opacity", "1");
+  expect(Number(await detail.getAttribute("data-duration"))).toBeGreaterThanOrEqual(280);
+});

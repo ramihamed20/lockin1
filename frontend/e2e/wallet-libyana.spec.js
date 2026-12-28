@@ -145,3 +145,19 @@ test("compact wallet plan choice shows the server price and opens payment at pho
   await expect(page.getByRole("heading", { name: "Payment complete" })).toBeVisible();
   expect(state.submissions[0]).toMatchObject({ action: "purchase", amount_millimes: "5000" });
 });
+
+test("wallet keeps its balance placeholder until the summary arrives", async ({ page }) => {
+  await mockWallet(page, "en");
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/v1/wallet-pilot", async route => {
+    await gate;
+    await route.fallback();
+  });
+  await page.goto("/#/wallet");
+  await expect(page.locator(".loading-panel--wallet .sk-balance")).toBeVisible();
+  await expect(page.locator(".wallet-student")).toHaveCount(0);
+  release();
+  await expect(page.locator(".wallet-student .wallet-hero")).toBeVisible();
+  await expect(page.locator(".loading-panel--wallet")).toHaveCount(0);
+});

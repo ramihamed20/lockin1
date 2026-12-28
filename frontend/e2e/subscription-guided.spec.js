@@ -102,7 +102,6 @@ for (const viewport of VIEWPORTS) {
     const compact = viewport.width < 640;
     if (compact) await page.getByRole("button", { name: "More" }).click();
     const nav = compact ? page.locator("#mobile-drawer") : page.getByRole("navigation", { name: "Primary" });
-    if (compact) await nav.locator(".drawer-more-trigger").click();
     const store = nav.getByRole("link", { name: "Store", exact: true });
     const plans = nav.getByRole("link", { name: "Plans", exact: true });
     await expect(plans).toBeVisible();
@@ -113,8 +112,7 @@ for (const viewport of VIEWPORTS) {
     // Portrait rails intentionally distribute spare height between entries.
     // Plans must be the very next destination after Store at every width.
     const destinations = await nav.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")));
-    if (compact) expect(destinations[0]).toBe("#/subscription");
-    else expect(destinations.indexOf("#/subscription")).toBe(destinations.indexOf("#/store") + 1);
+    expect(destinations.indexOf("#/subscription")).toBe(destinations.indexOf("#/store") + 1);
     await plans.click();
 
     const steps = page.getByRole("list", { name: "Subscription steps" });

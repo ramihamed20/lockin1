@@ -1,5 +1,6 @@
 import { createContext, Suspense, useEffect, useContext, useLayoutEffect, useRef, useState } from "react";
 import { LoadingPanel } from "../ui/index.jsx";
+import { useSkeletonVisibility } from "../../hooks/useSkeletonVisibility.js";
 
 const PendingContext = createContext(null);
 
@@ -22,9 +23,10 @@ function PendingModule() {
 
 export default function SettingsPanel({ children, section, anchor, navigationKey }) {
   const [pending, setPending] = useState(0);
+  const loading = useSkeletonVisibility(pending > 0);
   const previousAnchor = useRef("");
   useEffect(() => {
-    if (pending || !section) return;
+    if (loading || !section) return;
     const isDialog = value => value === "settings-password" || value === "settings-email";
     const restoreTrigger = !anchor && isDialog(previousAnchor.current);
     previousAnchor.current = anchor;
@@ -47,11 +49,11 @@ export default function SettingsPanel({ children, section, anchor, navigationKey
       heading.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [pending, section, anchor, navigationKey]);
+  }, [loading, section, anchor, navigationKey]);
 
   return <PendingContext.Provider value={setPending}>
-    {pending > 0 && <LoadingPanel variant="settings" />}
-    <div className="settings-panel-content" hidden={pending > 0}>
+    {loading && <LoadingPanel variant="settings" />}
+    <div className="settings-panel-content" hidden={loading}>
       <Suspense fallback={<PendingModule />}>{children}</Suspense>
     </div>
   </PendingContext.Provider>;
