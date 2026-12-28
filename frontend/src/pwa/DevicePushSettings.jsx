@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "../components/settings/SettingsPanel.jsx";
 import { useEffect, useRef, useState } from "react";
 import { Switch } from "../components/ui/index.jsx";
 import { Icon } from "../lib/icons.jsx";
@@ -7,6 +8,7 @@ import { pushState, pushSupport, enableDevicePush, disableDevicePush } from "./d
 export default function DevicePushSettings({ userId }) {
   const { t } = useI18n();
   const [state, setState] = useState({ loading: true, enabled: false, config: null });
+  useSettingsLoading(state.loading);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const live = useRef("");

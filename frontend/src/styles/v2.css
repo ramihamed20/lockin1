@@ -211,32 +211,21 @@
   color: var(--accent-text);
 }
 
-/* The page's own title is only printed on the list; an open section is
-   titled by its own name with the way back above it. */
-@media (max-width: 1099px) {
-  .settings-v2[data-view="detail"] > .settings-v2-detail {
-    animation: settings-v2-push var(--motion-panel-duration) var(--motion-enter-ease) backwards;
+/* One entrance after both the module and its initial reads are ready.
+   Never retain a transform around fixed-position dialogs. */
+.settings-panel-content { min-inline-size: 0; }
+.settings-panel-content[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .settings-panel-content:not([hidden]) {
+    animation: settings-v2-push 280ms cubic-bezier(.2,.8,.2,1) backwards;
+  }
+  .credential-dialog[open] {
+    animation: settings-v2-push 180ms ease-out backwards;
   }
 }
-
-.settings-v2-section {
-  animation: settings-v2-push 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-/* Entrance animations here fill backwards, never both: a finished `both`
-   fill keeps an identity transform, which makes the panel the containing
-   block for position:fixed. The Offline "remove downloads" confirmation in
-   this panel was then placed against the scrolled panel, not the screen. */
 @keyframes settings-v2-push {
-  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  from { opacity: 0; transform: translateY(9px); }
   to { opacity: 1; transform: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .settings-v2-section,
-  .settings-v2[data-view="detail"] > .settings-v2-detail {
-    animation: none;
-  }
 }
 
 /* --- Sign-in and registration --------------------------------------------- */

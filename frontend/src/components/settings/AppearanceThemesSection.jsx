@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "./SettingsPanel.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { storeApi } from "../../api/store.js";
@@ -28,6 +29,8 @@ export default function AppearanceThemesSection({
     return codes.map((code) => STORE_THEMES_BY_CODE[code]).filter(Boolean);
   });
   const [busyCode, setBusyCode] = useState("");
+  const [initializing, setInitializing] = useState(() => Boolean(userId && !readAccountThemeCache(userId)?.ownedThemeCodes));
+  useSettingsLoading(initializing);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -44,7 +47,8 @@ export default function AppearanceThemesSection({
       })
       .catch(() => {
         // Offline or store disabled: fall back cleanly to account-isolated cached owned themes.
-      });
+      })
+      .finally(() => { if (!controller.signal.aborted) setInitializing(false); });
     return () => controller.abort();
   }, [userId]);
 

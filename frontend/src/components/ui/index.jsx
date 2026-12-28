@@ -285,7 +285,7 @@ function loadingVariant(pathname) {
   if (/^\/materials\/catalog\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "sheet";
   if (/^\/questions\/categories\/[^/]+\/subjects\/[^/]+$/.test(pathname)) return "card-list";
   if (/^\/questions\/categories\/[^/]+$/.test(pathname)) return "material-list";
-  if (pathname === "/review/bank") return "list";
+  if (pathname === "/review/bank" || pathname === "/settings") return "list";
   if (/^\/review(?:\/|$)/.test(pathname)) return "review";
   if (/^\/study-plan(?:\/|$)/.test(pathname)) return "study-plan";
   if (/^\/notifications(?:\/|$)/.test(pathname)) return "notifications";

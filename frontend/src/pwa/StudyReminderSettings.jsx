@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "../components/settings/SettingsPanel.jsx";
 import { useEffect, useState } from "react";
 import { motivationApi } from "../api/motivation.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
@@ -11,6 +12,7 @@ export default function StudyReminderSettings({ userId }) {
   const { t, locale } = useI18n();
   const state = useAsyncData(() => motivationApi.studyReminder(), [userId]);
   const [draft, setDraft] = useState(null);
+  useSettingsLoading(state.loading || (Boolean(state.data) && !draft));
   const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");

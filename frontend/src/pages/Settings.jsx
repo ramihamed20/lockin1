@@ -1,5 +1,5 @@
 import "../styles/route-settings.css";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { accountsApi, isTrustedOAuthAuthorizationUrl } from "../api/accounts.js";
 import { ApiError, request } from "../api/client.js";
@@ -12,11 +12,13 @@ import { useSubscriptionSession } from "../lib/SubscriptionSessionContext.jsx";
 import { appIconOptions, themeOptions } from "../lib/constants.js";
 import { assetPath, normalizeThemeSettings } from "../lib/utils.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
-import { useContentReveal } from "../hooks/useContentReveal.js";
+import SettingsPanel, { useSettingsLoading } from "../components/settings/SettingsPanel.jsx";
 import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../components/account/AccountFormErrors.jsx";
 import { normalizeAuthError } from "../lib/authValidation.js";
 import { hasProductRole } from "../lib/authz.js";
 import { useI18n } from "../components/I18nProvider.jsx";
+import EmailChangeSettings from "../components/settings/EmailChangeSettings.jsx";
+import CredentialDialog from "../components/settings/CredentialDialog.jsx";
 import SettingsAction from "../components/settings/SettingsAction.jsx";
 import { SETTINGS_SECTIONS, resolveSettingsSection, searchSettingsTargets } from "../lib/settingsNavigation.js";
 import { UserAvatar } from "../components/shared/UserAvatar.jsx";
@@ -29,7 +31,6 @@ import { usePwaUpdates } from "../pwa/usePwaUpdates.js";
 const CompanionCard = lazyWithRecovery(() => import("../components/profile/CompanionCard.jsx").then((m) => ({ default: m.CompanionCard })));
 const AppearanceThemesSection = lazyWithRecovery(() => import("../components/settings/AppearanceThemesSection.jsx"));
 const LearnFromOthersSettings = lazyWithRecovery(() => import("../components/settings/LearnFromOthersSettings.jsx"));
-const EmailChangeSettings = lazyWithRecovery(() => import("../components/settings/EmailChangeSettings.jsx"));
 const ConnectedAccountsCard = lazyWithRecovery(() => import("../components/settings/ConnectedAccountsCard.jsx").then((m) => ({ default: m.ConnectedAccountsCard })));
 const AccountDataExport = lazyWithRecovery(() => import("../components/settings/AccountDataExport.jsx"));
 const PaymentHistory = lazyWithRecovery(() => import("../components/settings/PaymentHistory.jsx"));
@@ -93,7 +94,6 @@ export default function Settings({
   // list beside the default section. CSS decides which of the two is visible.
   const activeSection = resolved.section || DEFAULT_WIDE_SECTION;
   const view = resolved.section ? "detail" : "root";
-  const detailRef = useContentReveal(view + activeSection);
 
   // Compact settings share one route but have separate list/detail scroll.
   // Restore the list before paint, including native browser Back.
@@ -121,64 +121,6 @@ export default function Settings({
       { replace: true }
     );
   }, [location.search, navigate]);
-
-  // Opening a section (from the list or a deep link) moves focus to its title,
-  // or to the group a deep link names, so the change is announced. Because
-  // non-default panels are lazy-loaded inside <Suspense>, observe the detail
-  // container if a specific deep-link anchor has not mounted yet.
-  useEffect(() => {
-    if (!resolved.section) return undefined;
-    const focusTarget = resolved.anchor;
-    let frame = 0;
-    let observer = null;
-
-    const resolveFocusNodes = () => {
-      const target = focusTarget ? document.getElementById(focusTarget) : null;
-      const heading =
-        document.getElementById(`${focusTarget || `settings-${resolved.section}`}-heading`) ||
-        target ||
-        (!focusTarget ? document.getElementById(`settings-${resolved.section}-heading`) : null);
-      return { target, heading };
-    };
-
-    const applyFocus = ({ target, heading }) => {
-      frame = window.requestAnimationFrame(() => {
-        if (target) {
-          target.scrollIntoView({
-            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-            block: "start"
-          });
-        }
-        if (heading && !heading.matches("button, input, select, a[href], [tabindex]")) heading.setAttribute("tabindex", "-1");
-        if (focusTarget && heading?.getAttribute("aria-expanded") === "false" && heading.matches("button:not(:disabled)")) heading.click();
-        heading?.focus({ preventScroll: true });
-      });
-    };
-
-    const detailContainer = document.getElementById("settings-v2-detail");
-    const initial = resolveFocusNodes();
-    if (initial.heading) {
-      applyFocus(initial);
-    } else if (focusTarget && detailContainer && typeof MutationObserver !== "undefined") {
-      observer = new MutationObserver(() => {
-        const next = resolveFocusNodes();
-        if (next.heading) {
-          observer?.disconnect();
-          observer = null;
-          applyFocus(next);
-        }
-      });
-      observer.observe(detailContainer, { childList: true, subtree: true });
-    } else {
-      const fallbackHeading = document.getElementById(`settings-${resolved.section}-heading`);
-      if (fallbackHeading) applyFocus({ target: null, heading: fallbackHeading });
-    }
-
-    return () => {
-      if (frame) window.cancelAnimationFrame(frame);
-      observer?.disconnect();
-    };
-  }, [location.key, location.search, resolved.anchor, resolved.section]);
 
   function openSection(section, focus = "") {
     if (view === "root" && window.matchMedia("(max-width: 1099px)").matches) {
@@ -270,7 +212,7 @@ export default function Settings({
           {["account", "preferences", "help"].map(group => visibleSections.some(section => section.group === group) && <div className="ui-group-block settings-nav-group" key={group}>
           <ul className="ui-group" aria-label={t(`settings.group.${group}`)}>
             {visibleSections.filter(section => section.group === group).map((section) => {
-              const current = activeSection === section.id && (!section.focus || focusedAction === section.focus);
+              const current = Boolean(resolved.section) && activeSection === section.id && (!section.focus || focusedAction === section.focus);
               return <li key={section.id + (section.focus || "")}>
                 <button
                   type="button"
@@ -293,7 +235,7 @@ export default function Settings({
           <p className="settings-version" dir="ltr">Lockin · {BUILD_INFO.version}</p>
         </nav>
 
-        <div className="settings-v2-detail" id="settings-v2-detail" ref={detailRef}>
+        <div className="settings-v2-detail" id="settings-v2-detail">
           <header className="settings-v2-detail-head">
             <button type="button" className="settings-v2-back" onClick={backToList}>
               <Icon name="chevron-left" size={20} />
@@ -304,6 +246,7 @@ export default function Settings({
 
           {error && <ErrorPanel message={error} />}
 
+          <SettingsPanel key={`${user?.id}:${activeSection}`} section={resolved.section} anchor={resolved.anchor} navigationKey={location.key}>
           {activeSection === "account" && <section className="settings-v2-section" id="settings-account" aria-labelledby="settings-account-heading">
             <AccountSummary user={user} />
             <UsernameCard key={user?.id} user={user} onUserUpdate={onUserUpdate} initialOpen={focusedAction === "username"} />
@@ -316,7 +259,6 @@ export default function Settings({
             </div>
           </section>}
 
-          <Suspense fallback={null}>
           {activeSection === "companion" && <section className="settings-v2-section" id="settings-companion" aria-labelledby="settings-companion-heading">
             <SettingsCompanion key={user?.id} userId={user?.id} />
           </section>}
@@ -329,11 +271,12 @@ export default function Settings({
               googleLinkOutcome={searchParameters.get("google_link") || ""}
               googleLinkError={searchParameters.get("google_link_error") || ""}
               onOpenDevices={() => openSection("devices", "passkeys")}
+              onEdit={action => openSection("security", action)}
               onMethodsLoaded={onMethodsLoaded}
               refreshKey={connectedRefreshKey}
             >
-              <EmailChangeSettings onOpen={() => openSection("security", "email")} key={`email-${user?.id}`} email={user?.email} initialOpen={focusedAction === "email"} hasPassword={hasPassword} />
-              <PasswordCard onOpen={() => openSection("security", "password")} key={`password-${user?.id}`} id="settings-password" headingId="settings-password-heading" initialOpen={focusedAction === "password"} hasPassword={hasPassword} onChanged={() => { onMethodsLoaded(true); setConnectedRefreshKey(value => value + 1); }} />
+              {focusedAction === "email" && <EmailChangeSettings onClose={() => openSection("security")} email={user?.email} hasPassword={hasPassword} />}
+              {focusedAction === "password" && <PasswordCard onClose={() => openSection("security")} hasPassword={hasPassword} onChanged={() => { onMethodsLoaded(true); setConnectedRefreshKey(value => value + 1); }} />}
             </ConnectedAccountsCard>
           </section>}
 
@@ -438,7 +381,7 @@ export default function Settings({
           {activeSection === "updates" && <AppUpdateSettings user={user} />}
 
           {["about", "support"].includes(activeSection) && <PublicKnowledgeSettings section={activeSection} />}
-          </Suspense>
+          </SettingsPanel>
 
           {saving && <p className="save-hint settings-v2-saving" role="status">{t("settings.saving")}</p>}
         </div>
@@ -449,6 +392,7 @@ export default function Settings({
 
 function SettingsCompanion({ userId }) {
   const xp = useAsyncData((signal) => motivationApi.xpSummary({ signal }), [userId], { cacheKey: "progress:xp" });
+  useSettingsLoading(xp.loading);
   return <CompanionCard userId={userId} xp={xp.data} xpAvailable={!xp.loading && !xp.error && Boolean(xp.data)} />;
 }
 
@@ -545,7 +489,7 @@ function UsernameCard({ user, onUserUpdate, initialOpen }) {
   );
 }
 
-function PasswordCard({ onOpen, id, headingId, initialOpen, hasPassword = true, onChanged }) {
+function PasswordCard({ onClose, hasPassword = true, onChanged }) {
   const { t, locale } = useI18n();
   const [form, setForm] = useState({ currentPassword: "", password: "", passwordConfirm: "" });
   const [saving, setSaving] = useState(false);
@@ -573,8 +517,8 @@ function PasswordCard({ onOpen, id, headingId, initialOpen, hasPassword = true, 
     }
   }
 
-  return <SettingsAction onOpen={onOpen} id={id} headingId={headingId} title={hasPassword ? t("settings.changePassword") : locale === "ar" ? "إضافة كلمة مرور" : "Set password"} icon="lock" initialOpen={initialOpen} busy={saving} onClose={() => { setForm({ currentPassword: "", password: "", passwordConfirm: "" }); setError(null); setMessage(""); }}>
-    <form className="ui-group settings-v2-form" onSubmit={submit}>
+  return <CredentialDialog completed={Boolean(message)} id="settings-password" title={hasPassword ? t("settings.changePassword") : locale === "ar" ? "إضافة كلمة مرور" : "Set password"} icon="lock" busy={saving} onClose={onClose}>
+    <form className="credential-form" onSubmit={submit}>
       {hasPassword && <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" autoComplete="current-password" value={form.currentPassword} onChange={(event) => setForm((current) => ({ ...current, currentPassword: event.target.value }))} required {...fieldErrorAttributes(error, "current_password", "settings-current-password-error")} /><AccountFieldErrors error={error} field="current_password" id="settings-current-password-error" /></label>}
       <label className="field"><span>{t("settings.newPassword")}</span><input type="password" dir="ltr" minLength={8} autoComplete="new-password" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} required {...fieldErrorAttributes(error, "new_password", "settings-new-password-error")} /><AccountFieldErrors error={error} field="new_password" id="settings-new-password-error" /></label>
       <label className="field"><span>{t("settings.confirmNewPassword")}</span><input type="password" dir="ltr" minLength={8} autoComplete="new-password" value={form.passwordConfirm} onChange={(event) => setForm((current) => ({ ...current, passwordConfirm: event.target.value }))} required {...fieldErrorAttributes(error, "new_password_confirm", "settings-confirm-password-error")} /><AccountFieldErrors error={error} field="new_password_confirm" id="settings-confirm-password-error" /></label>
@@ -584,7 +528,7 @@ function PasswordCard({ onOpen, id, headingId, initialOpen, hasPassword = true, 
         <button className="btn btn-primary compact" type="submit" aria-busy={saving || undefined} disabled={saving}>{saving ? t("settings.updatingPassword") : t("settings.updatePassword")}</button>
       </div>
     </form>
-  </SettingsAction>;
+  </CredentialDialog>;
 }
 
 const accountDeletionApi = {
@@ -614,6 +558,7 @@ function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleO
   const { t, locale } = useI18n();
   const [googleAvailable, setGoogleAvailable] = useState(false);
   const [state, setState] = useState({ loading: true, status: "not_requested", request: null });
+  useSettingsLoading(state.loading);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);

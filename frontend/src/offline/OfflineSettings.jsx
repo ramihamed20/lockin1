@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "../components/settings/SettingsPanel.jsx";
 import { offlineOperationMessage } from "../lib/userErrors.js";
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../components/I18nProvider.jsx";
@@ -48,6 +49,8 @@ export default function OfflineSettings({ userId }) {
   const { t, locale } = useI18n();
   const [preferences, setPreferences] = useState(/** @type {any} */ (DEFAULT_OFFLINE_PREFERENCES));
   const [manifest, setManifest] = useState(null);
+  const [initializing, setInitializing] = useState(true);
+  useSettingsLoading(initializing);
   const [downloads, setDownloads] = useState({ items: [], count: 0, bytes: 0 });
   const [itemStates, setItemStates] = useState(/** @type {Map<string, string>} */ (new Map()));
   const [lease, setLease] = useState(/** @type {{available: boolean, reason?: string, claims?: {iat: number, exp: number}}} */ ({ available: false }));
@@ -83,7 +86,8 @@ export default function OfflineSettings({ userId }) {
 
   useEffect(() => {
     let active = true;
-    refresh().catch((cause) => { if (active) setError(cause.message); });
+    refresh().catch((cause) => { if (active) setError(cause.message); })
+      .finally(() => { if (active) setInitializing(false); });
     const handleOnline = () => setOnline(!isDefinitelyOffline());
     const handleSync = (event) => {
       if (event.detail?.userId !== userId) return;

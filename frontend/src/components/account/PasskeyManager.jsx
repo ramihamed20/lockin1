@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "../settings/SettingsPanel.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPasskeyCredential, isPasskeySupported, passkeysApi } from "../../lib/webauthn.js";
 import { Icon } from "../../lib/icons.jsx";
@@ -9,6 +10,7 @@ export function PasskeyManager() {
   const supported = isPasskeySupported();
   const [passkeys, setPasskeys] = useState([]);
   const [loading, setLoading] = useState(true);
+  useSettingsLoading(loading);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");

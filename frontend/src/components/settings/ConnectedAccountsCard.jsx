@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "./SettingsPanel.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { accountsApi } from "../../api/accounts.js";
 import { isApiError } from "../../api/client.js";
@@ -29,12 +30,14 @@ function TelegramIcon() {
 
 export function ConnectedAccountsCard({
   telegramLinkOutcome = "", telegramLinkError = "", googleLinkOutcome = "", googleLinkError = "",
-  onOpenDevices, children, onMethodsLoaded, refreshKey = 0
+  onOpenDevices, onEdit, children, onMethodsLoaded, refreshKey = 0
 }) {
   const { locale, t } = useI18n();
   const ar = locale === "ar";
-  const [data, setData] = useState(null);
+  // Undefined only until the first response. Keep an open editor mounted on refresh.
+  const [data, setData] = useState(undefined);
   const [loading, setLoading] = useState(true);
+  useSettingsLoading(loading);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busyAction, setBusyAction] = useState("");
   const [requestPhone, setRequestPhone] = useState(false);
@@ -163,17 +166,20 @@ export function ConnectedAccountsCard({
     {loadFailed && <div className="settings-provider-card" role="alert"><p>{ar ? "تعذر تحميل طرق الدخول." : "Could not load sign-in methods."}</p><button type="button" className="btn btn-outline compact" onClick={() => void loadAccounts()}>{ar ? "أعد المحاولة" : "Retry"}</button></div>}
     {visibleStatus && <p className="form-alert" role={["linked", "unlinked", "cancelled"].includes(visibleStatus.type) ? "status" : "alert"}>{describe(visibleStatus)}</p>}
     <div className="settings-provider-grid">
-        <article className="settings-provider-card settings-provider-card--email" data-provider="email">
-          {data && <><div className="settings-provider-title">
-            <span className="settings-provider-icon"><Icon name="mail" size={23} /></span>
-            <div><strong>{t("settings.connectedEmail")}</strong>
-              <small className="settings-provider-address" dir="ltr">{data.email.address}</small>
+        <div className="credential-actions" data-provider="email">
+          <div className="credential-identity">
+            <Icon name="mail" size={21} />
+            <div>
+              <strong dir="ltr">{data?.email.address || t("settings.connectedEmail")}</strong>
+              {data && methodStatus(data.email.has_password ? t("settings.connectedPasswordSet") : t("settings.connectedNoPassword"), data.email.has_password ? "active" : "ready")}
             </div>
           </div>
-          {methodStatus(data.email.has_password ? t("settings.connectedPasswordSet") : t("settings.connectedNoPassword"), data.email.has_password ? "active" : "ready")}
-          </>}
-          <div className="settings-credential-editors">{children}</div>
-        </article>
+          <div className="credential-links">
+            <button type="button" aria-haspopup="dialog" onClick={() => onEdit("email")}><Icon name="pencil" size={17} />{t("settings.changeEmail")}</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => onEdit("password")}><Icon name="lock" size={17} />{data?.email.has_password === false ? (ar ? "إضافة كلمة مرور" : "Set password") : t("settings.changePassword")}</button>
+          </div>
+          {data !== undefined && children}
+        </div>
         {data && !loadFailed && <>
         {row("google")}
         {row("telegram")}

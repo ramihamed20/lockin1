@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "../settings/SettingsPanel.jsx";
 import { useEffect, useRef, useState } from "react";
 import { accountsApi } from "../../api/accounts.js";
 import { Icon } from "../../lib/icons.jsx";
@@ -11,6 +12,7 @@ export function SessionList({ onCurrentSessionRevoked, refreshKey = 0 }) {
   const { t, locale } = useI18n();
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
+  useSettingsLoading(loading);
   const [error, setError] = useState(null);
   const [pending, setPending] = useState(null);
   const [confirming, setConfirming] = useState(null);

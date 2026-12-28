@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "./SettingsPanel.jsx";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { billingApi } from "../../api/billing.js";
@@ -13,6 +14,7 @@ export default function PaymentHistory({ userId }) {
   const [page, setPage] = useState(1);
   // Do not tie history to catalogue, invoice or refund service availability.
   const state = useAsyncData(signal => billingApi.paymentHistory(page, signal), [userId, page]);
+  useSettingsLoading(state.loading);
   return <div className="ui-group-block settings-v2-block settings-payments" id="settings-payment-history">
     <div className="settings-v2-group-head"><h3 className="ui-group-title" id="settings-payment-history-heading" tabIndex={-1}>{t("settings.payment.title")}</h3>
       {state.data && <span className="ui-group-title">{t("settings.payment.count", { count: state.data.count })}</span>}
