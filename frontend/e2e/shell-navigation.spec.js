@@ -52,6 +52,8 @@ test("the bottom bar marks the dashboard current on both of its routes", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/dashboard");
   await expect(page.locator(".bottom-nav")).toBeVisible();
+  await expect(page.locator(".bottom-nav button")).toHaveCount(0);
+  await expect(page.locator('.bottom-nav a[href="#/progress"]')).toBeVisible();
   await expect(page.locator(".bottom-nav a[aria-current='page']")).toHaveCount(1);
   await expect(page.locator(".bottom-nav a[aria-current='page']")).toContainText("Dashboard");
 });
@@ -64,6 +66,13 @@ test("the sidebar names each destination group once", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/");
   await expect(page.locator(".sidebar")).toBeVisible();
+  await expect(page.locator(".sidebar .rail-expand")).toHaveCount(0);
+  await expect(page.locator(".sidebar .nav-list")).toHaveCSS("overflow-y", "auto");
+  for (const path of ["study-plan", "bookmarks", "achievements", "settings"]) {
+    const link = page.locator('.sidebar a[href="#/' + path + '"]');
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeInViewport();
+  }
   const headings = await page.locator(".sidebar .nav-section-label").allTextContents();
   expect(headings.length).toBeGreaterThan(0);
   expect(new Set(headings).size, `duplicate group headings: ${headings.join(", ")}`).toBe(headings.length);
@@ -286,7 +295,7 @@ for (const [name, viewport, locale] of [
     const drawer = page.locator("#mobile-drawer");
     // Wait for the actual responsive shell: the auth bootstrap can render
     // neither trigger yet, so a synchronous visibility probe races desktop.
-    const trigger = page.locator(".sidebar .rail-expand:visible, .mobile-menu:visible");
+    const trigger = page.locator(".sidebar .streak-mini:visible, .mobile-menu:visible");
     await expect(trigger).toHaveCount(1);
     await trigger.click();
     await expect(drawer).toBeVisible();

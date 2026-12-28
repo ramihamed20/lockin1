@@ -642,9 +642,7 @@
   :root .app-shell--rail .sidebar .nav-btn:hover,
   :root .app-shell--rail .sidebar .nav-btn.active,
   :root .app-shell--rail .sidebar .nav-btn[aria-current="page"],
-  :root .app-shell--rail .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"],
-  :root .app-shell--rail .sidebar .rail-expand,
-  :root .app-shell--rail .sidebar .rail-expand:hover {
+  :root .app-shell--rail .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"] {
     background: transparent !important;
     background-color: transparent !important;
     background-image: none !important;

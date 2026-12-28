@@ -102,7 +102,7 @@ test("the primary mobile navigation is viewport-attached, safe-area-aware, and k
   assert.match(styles, /\.bottom-nav\s*\{[\s\S]*bottom: 0;/);
   assert.doesNotMatch(styles, /\.bottom-nav\s*\{[^}]*bottom: calc\(/);
   assert.match(styles, /padding: 8px 8px calc\(8px \+ var\(--safe-bottom\)\)/);
-  assert.match(responsive, /--mobile-bottom-nav-height: calc\(58px \+ var\(--safe-bottom\)\)/);
+  assert.match(responsive, /--mobile-bottom-nav-height: calc\(67px \+ var\(--safe-bottom\)\)/);
   assert.match(responsive, /\.bottom-nav a,[\s\S]*min-height: 48px;[\s\S]*grid-template-rows: 20px minmax\(0, 1fr\);/);
   assert.match(responsive, /\.bottom-nav a span,[\s\S]*inline-size: 100%;[\s\S]*text-overflow: ellipsis;/);
   assert.match(styles, /\.app-shell\.keyboard-open\s*\{[\s\S]*--mobile-bottom-nav-height: 0px;/);

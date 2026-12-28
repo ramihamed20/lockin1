@@ -30,7 +30,7 @@ test("destination colors remain distinct when changing theme", async ({ page }) 
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto("/#/");
   for (const theme of ["dawn", "sunset", "day", "night"]) {
-    await page.locator(".rail-expand").click();
+    await page.locator(".streak-mini").click();
     await page.locator(`[data-theme-option="${theme}"]`).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await page.keyboard.press("Escape");

@@ -62,10 +62,13 @@
     border-radius: 50%;
     background: var(--muted);
   }
-  .app-shell--rail .rail-expand { width: 44px; height: 44px; }
   /* The streak returns as a small reading at the rail's foot once there is
      room for it (tall layouts below); short rails keep every destination. */
   .app-shell--rail .streak-mini {
+    background: transparent;
+    border: 0;
+    min-height: 44px;
+    cursor: pointer;
     display: none;
     flex: 0 0 auto;
     justify-items: center;
@@ -177,8 +180,6 @@
 @media (min-width: 640px) and (min-height: 560px) {
   .app-shell--rail { --shell-sidebar-width: 88px; grid-template-columns: 88px minmax(0, 1fr); }
   .app-shell--rail .sidebar { padding-inline: 6px; }
-  /* One full-width column, so the brand and the menu button share the icons'
-     centre line; an auto column sat at the row's start, 13px off it. */
   .app-shell--rail .sidebar-brand-row { grid-template-columns: minmax(0, 1fr); width: 100%; gap: 10px; }
   .app-shell--rail .sidebar .nav-list { margin-block-start: 12px; gap: 4px; }
   .app-shell--rail .sidebar .nav-btn {
@@ -187,29 +188,6 @@
     min-height: 56px;
     padding: 7px 4px;
   }
-  /* The menu button opens every other destination, so it is named like one. */
-  .app-shell--rail .rail-expand {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    width: 100%;
-    height: auto;
-    min-height: 52px;
-    padding: 6px 4px;
-    border-radius: var(--radius-md);
-    color: var(--muted);
-  }
-  .app-shell--rail .rail-expand > span {
-    font-size: 0.65625rem;
-    font-weight: var(--weight-medium);
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-  }
-  .app-shell--rail .rail-expand:hover { color: var(--text); }
-  /* Store, Plans and Settings sit under a divider after the primary five. */
-  .app-shell--rail .sidebar .nav-entry[data-group="More"] .nav-section-label { display: block; margin-block: 6px; }
   .app-shell--rail .sidebar .nav-btn > span {
     display: block;
     max-width: 100%;
@@ -227,14 +205,6 @@
   .app-shell--rail .nav-soon-dot { inset-block-start: 6px; inset-inline-end: 18px; }
   .app-shell--rail .streak-mini { display: grid; }
   .rail-tooltip { display: none; }
-}
-/* A tablet held upright has far more height than the destinations need, so
-   they breathe further down the rail instead of leaving its lower half empty.
-   The gap is capped: spread evenly, an iPad put ~100px between neighbours,
-   splitting related destinations (Store, Plans) and lengthening every scan.
-   Landscape keeps them stacked at the top. */
-@media (min-width: 640px) and (min-height: 560px) and (orientation: portrait) {
-  .app-shell--rail .sidebar .nav-list { align-content: start; row-gap: clamp(4px, (100dvh - 640px) / 16, 28px); }
 }
 /* Hub sections: Materials, Review and Progress show their sections as one
    segmented control at the top of the page. Links, each its own route. */

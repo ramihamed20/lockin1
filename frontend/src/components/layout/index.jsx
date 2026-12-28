@@ -80,10 +80,8 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
   const location = useLocation();
   const { t } = useI18n();
   const scrollRef = useScrollOverflow();
-  // The rail carries the primary destinations and a few standalone pages; hub
-  // sections are tabs on their page and everything else is in the scrollable drawer.
   const visibleItems = [...navItems.filter((item) => item.primary), ...(rail ? railExtraItems : []), ...roleNavigationItems(user, operationsSession)];
-  const activeKey = visibleItems.find((item) => isNavigationItemActive(location.pathname, item.path))?.path || "";
+  const activeKey = visibleItems.find((item) => isNavigationItemActive(location.pathname, item.path, { hubs: !rail }))?.path || "";
   useGlide(scrollRef, "[aria-current='page']", activeKey);
   let currentGroup = "";
   return (
@@ -91,21 +89,19 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
       {visibleItems.map((item) => {
         const showGroup = item.group !== currentGroup;
         currentGroup = item.group;
-        const active = isNavigationItemActive(location.pathname, item.path);
+        const active = activeKey === item.path;
         const feature = getFeatureForNavigationPath(item.path);
         const comingSoon = isFeatureComingSoon(feature);
         return (
           <div className="nav-entry" key={item.path} data-group={item.group}>
             {showGroup && <span className="nav-section-label">{t(item.groupKey || `group.${item.group.toLowerCase()}`)}</span>}
-            <NavItem to={item.path} current={active} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} aria-label={comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} title={rail ? undefined : comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={onNavigate} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
-              {/* The refined rail has no room for words, so a coming-soon entry keeps
-                  its own icon (four identical placeholders were indistinguishable)
-                  and carries a small marker instead. */}
-              {comingSoon && !rail ? <LockinIcon name="coming-soon" size={19} /> : <StudyNavIcon item={item} size={20} />}
-              {comingSoon && rail && <i className="nav-soon-dot" aria-hidden="true" />}
+            {comingSoon ? <div role="link" aria-disabled="true" className="nav-btn nav-btn--coming-soon" data-feature-id={feature.id} data-feature-status="coming-soon">
+              <StudyNavIcon item={item} size={20} /><span>{t(item.labelKey || item.label)}</span>
+              <small className="nav-coming-soon-label">{t("features.comingSoon")}</small><i className="nav-soon-dot" aria-hidden="true" />
+            </div> : <NavItem to={item.path} current={active} className={active ? "nav-btn active" : "nav-btn"} aria-label={t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={onNavigate} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id}>
+              <StudyNavIcon item={item} size={20} />
               <span>{t(item.labelKey || item.label)}</span>
-              {comingSoon && <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>}
-            </NavItem>
+            </NavItem>}
           </div>
         );
       })}
@@ -265,7 +261,7 @@ function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, o
 
 // --- StreakCard ---
 
-export function StreakCard({ user, compact = false, drawer = false }) {
+export function StreakCard({ user, compact = false, drawer = false, onShowStreak, expanded }) {
   const { t, locale } = useI18n();
   const [state, setState] = useState({ loading: true, error: "", data: null });
   const userRef = useRef(user);
@@ -316,9 +312,9 @@ export function StreakCard({ user, compact = false, drawer = false }) {
   if (compact) {
     const days = state.data ? Number(state.data.current_days) || 0 : null;
     const style = /** @type {import("react").CSSProperties & { "--streak-tier-color": string }} */ ({ "--streak-tier-color": getStreakTier(days || 0).color });
-    return <div className={`streak-mini${days ? " streak-mini--active" : ""}`} role="group" aria-label={days === null ? t(state.loading ? "streak.loading" : "streak.unavailable") : t("streak.daysLabel", { count: days })} aria-busy={state.loading || undefined} style={style}>
+    return <button type="button" onClick={onShowStreak} aria-controls="mobile-drawer" aria-expanded={expanded} className={`streak-mini${days ? " streak-mini--active" : ""}`} aria-label={days === null ? t(state.loading ? "streak.loading" : "streak.unavailable") : t("streak.daysLabel", { count: days })} aria-busy={state.loading || undefined} style={style}>
       <Icon name="flame" size={18} /><strong aria-hidden="true">{days === null ? "—" : formatNumber(days)}</strong>
-    </div>;
+    </button>;
   }
 
   if (state.loading) {
@@ -351,8 +347,7 @@ function FreezeRow() {
 
 // --- Sidebar ---
 
-export function Sidebar({ user, operationsSession, studio = false, inert = false, onExpand, expanded = false }) {
-  const { t } = useI18n();
+export function Sidebar({ user, operationsSession, studio = false, inert = false, onShowStreak }) {
   const densityRef = useSidebarDensity();
   // Every normal route uses the icon rail; Creator Studio keeps its labelled
   // sidebar. Below the tablet boundary the sidebar is not shown at all.
@@ -383,10 +378,9 @@ export function Sidebar({ user, operationsSession, studio = false, inert = false
       <div className="sidebar-brand-row">
         <Brand />
         {studio && <span className="studio-badge">Studio</span>}
-        {rail && <button className="icon-btn rail-expand" type="button" onClick={onExpand} aria-label={t("shell.expandNavigation")} aria-expanded={expanded} aria-controls="mobile-drawer"><Icon name="menu" size={20} /><span aria-hidden="true">{t("common.more")}</span></button>}
       </div>
       {studio ? <StudioNavList operationsSession={operationsSession} /> : <NavList user={user} operationsSession={operationsSession} rail={rail} />}
-      {rail && <StreakCard user={user} compact />}
+      {rail && <StreakCard user={user} compact onShowStreak={onShowStreak} expanded={inert} />}
       {rail && tip && createPortal(<span className="rail-tooltip" aria-hidden="true" style={tip.style}>{tip.text}</span>, document.body)}
     </aside>
   );
@@ -418,10 +412,10 @@ export function BottomNav({ onMore, menuOpen, inert = false, studio = false, ope
           </NavItem>
         );
       })}
-      <button type="button" onClick={onMore} aria-label={t("common.more")} aria-expanded={menuOpen} aria-controls="mobile-drawer">
+      {studio && <button type="button" onClick={onMore} aria-label={t("common.more")} aria-expanded={menuOpen} aria-controls="mobile-drawer">
         <Icon name="menu" size={20} />
         <span>{t("common.more")}</span>
-      </button>
+      </button>}
     </nav>
   );
 }
@@ -1123,6 +1117,11 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   useEffect(() => {
     if (!drawerOpen) return undefined;
     const releaseScrollLock = acquireBodyScrollLock();
+    if (drawerTriggerRef.current?.classList.contains("streak-mini")) {
+      drawerRef.current?.querySelector(".drawer-streak-card")?.scrollIntoView({ block: "center", behavior: "instant" });
+    } else {
+      drawerRef.current?.querySelector(".drawer-scroll")?.scrollTo(0, 0);
+    }
     // The modal can become non-inert before its motion layer is visible.
     // A single timer can attempt focus while visibility is still hidden,
     // particularly when the spring is rebased for RTL. Retry only until focus
@@ -1195,7 +1194,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
 
   return (
     <div {...navigationIntent} className={`app-shell ${keyboardOpen ? "keyboard-open" : ""} ${studio ? "" : "app-shell--rail"}`.trim()}>
-        <Sidebar user={user} operationsSession={operationsSession} studio={studio} inert={drawerOpen} onExpand={openDrawer} expanded={drawerOpen} />
+        <Sidebar user={user} operationsSession={operationsSession} studio={studio} inert={drawerOpen} onShowStreak={openDrawer} />
         <div className="content-frame" inert={drawerOpen ? "" : undefined} aria-hidden={drawerOpen || undefined}>
           <Topbar
             user={user}

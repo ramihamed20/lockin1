@@ -100,7 +100,7 @@ for (const viewport of VIEWPORTS) {
     await expect(page).toHaveURL(/#\/subscription$/);
 
     const compact = viewport.width < 640;
-    if (compact) await page.getByRole("button", { name: "More" }).click();
+    if (compact) await page.getByRole("button", { name: "Open navigation" }).click();
     const nav = compact ? page.locator("#mobile-drawer") : page.getByRole("navigation", { name: "Primary" });
     const store = nav.getByRole("link", { name: "Store", exact: true });
     const plans = nav.getByRole("link", { name: "Plans", exact: true });

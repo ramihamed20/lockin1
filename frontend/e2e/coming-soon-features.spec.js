@@ -34,16 +34,13 @@ async function expectComingSoon(page, feature) {
   await expect(surface.locator(".feature-coming-soon-icon svg")).toBeVisible();
 }
 
-// The rail carries only the primary destinations; scheduled features are
-// listed in the expanded navigation it opens.
 test("desktop navigation displays scheduled features without navigating", async ({ page }) => {
   await mockStudent(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/");
   await expect(page.locator(".sidebar a[data-feature-status='coming-soon']")).toHaveCount(0);
 
-  await page.locator(".sidebar .rail-expand").click();
-  const drawer = page.getByRole("dialog", { name: "Mobile navigation" });
+  const drawer = page.locator(".sidebar");
   await expect(drawer).toBeVisible();
   for (const feature of features) {
     const navItem = drawer.locator(`[data-feature-id="${feature.id}"]`);
