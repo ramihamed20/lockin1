@@ -1,0 +1,140 @@
+/* Each destination retains its hue. Mix toward the foreground for contrast
+   on dark and light surfaces, independent of the selected theme accent. */
+:where(
+  [data-lockin-icon="study"],
+  [data-lockin-icon="subject"],
+  .lucide-devices,
+  .lucide-mail,
+  .lucide-layers,
+  .lucide-folder,
+  .lucide-upload,
+  .lucide-file,
+  .lucide-book-open,
+  .lucide-laptop,
+  .lucide-laptop-minimal,
+  .lucide-file-text,
+  .lucide-library) { --icon-ink: color-mix(in srgb, var(--page-tint) 64%, var(--text)); --page-tint: #447ff6; }
+
+:where(
+  [data-lockin-icon="questions"],
+  [data-lockin-icon="memory"],
+  .lucide-brain,
+  [data-lockin-icon="creator"],
+  .lucide-wand,
+  .lucide-palette,
+  .lucide-sparkles,
+  .lucide-file-question,
+  .lucide-circle-help,
+  .lucide-wand-sparkles) { --icon-ink: color-mix(in srgb, var(--page-tint) 64%, var(--text)); --page-tint: #8d5ce8; }
+
+:where(
+  [data-lockin-icon="review"],
+  [data-lockin-icon="wallet"],
+  [data-lockin-icon="result"],
+  [data-lockin-icon="assessment"],
+  .lucide-check,
+  .lucide-coins,
+  .lucide-download,
+  .lucide-list-checks,
+  .lucide-check-circle,
+  .lucide-circle-check,
+  .lucide-circle-dollar-sign) { --icon-ink: color-mix(in srgb, var(--page-tint) 64%, var(--text)); --page-tint: #0b9c79; }
+
+:where(
+  [data-lockin-icon="plan"],
+  [data-lockin-icon="timer"],
+  .lucide-clock,
+  .lucide-flame,
+  .lucide-calendar,
+  .lucide-flag,
+  .lucide-clock-3) { --icon-ink: color-mix(in srgb, var(--page-tint) 64%, var(--text)); --page-tint: #eb6436; }
+
+:where(
+  [data-lockin-icon="saved"],
+  [data-lockin-icon="alerts"],
+  .lucide-gift,
+  [data-lockin-icon="missing"],
+  [data-lockin-icon="moderation"],
+  .lucide-bell,
+  .lucide-bookmark,
+  .lucide-shield-alert,
+  .lucide-heart) { --icon-ink: color-mix(in srgb, var(--page-tint) 64%, var(--text)); --page-tint: #db4076; }
+
+:where(
+  [data-lockin-icon="progress"],
+  [data-lockin-icon="group"],
+  [data-lockin-icon="community"],
+  [data-lockin-icon="search"],
+  [data-lockin-icon="profile"],
+  .lucide-user,
+  .lucide-users,
+  .lucide-globe,
+  .lucide-headphones,
+  .lucide-activity,
+  .lucide-trending-up) { --icon-ink: color-mix(in srgb, var(--page-tint) 64%, var(--text)); --page-tint: #008db6; }
+
+:where(
+  [data-lockin-icon="achievement"],
+  [data-lockin-icon="rank"],
+  [data-lockin-icon="store"],
+  [data-lockin-icon="paper"],
+  .lucide-medal,
+  .lucide-sun,
+  .lucide-award,
+  .lucide-trophy,
+  .lucide-shopping-bag,
+  .lucide-star,
+  .lucide-package,
+  .lucide-package-open) { --icon-ink: color-mix(in srgb, var(--page-tint) 64%, var(--text)); --page-tint: #d88a06; }
+
+:where(
+  [data-lockin-icon="home"],
+  [data-lockin-icon="focus"],
+  [data-lockin-icon="operations"],
+  [data-lockin-icon="summary"],
+  [data-lockin-icon="locked"],
+  [data-lockin-icon="coming-soon"],
+  .lucide-lock,
+  .lucide-house,
+  .lucide-fingerprint,
+  .lucide-notebook,
+  .lucide-lock-keyhole,
+  .lucide-sliders-horizontal) { --icon-ink: color-mix(in srgb, var(--page-tint) 64%, var(--text)); --page-tint: #6461e9; }
+
+:where(
+  [data-lockin-icon="analysis"],
+  [data-lockin-icon="discussion"],
+  .lucide-messages,
+  .lucide-megaphone,
+  .lucide-analytics,
+  .lucide-image,
+  [data-lockin-icon="subscription"],
+  .lucide-shirt,
+  .lucide-message-square,
+  .lucide-chart-no-axes-column,
+  .lucide-sticker) { --icon-ink: color-mix(in srgb, var(--page-tint) 64%, var(--text)); --page-tint: #b842a3; }
+
+:where(.lucide-snowflake,
+  .lucide-microscope,
+  .lucide-syringe,
+  .lucide-target,
+  .lucide-eye,
+  [data-lockin-icon="settings"],
+  .lucide-volume,
+  .lucide-moon,
+  .lucide-refresh-cw,
+  .lucide-qr-code) { --icon-ink: color-mix(in srgb, var(--page-tint) 64%, var(--text)); --page-tint: #008d94; }
+
+[data-lockin-icon] > :first-child:not([fill]) {
+  fill: currentColor;
+  fill-opacity: .14;
+}
+
+/* Leave action buttons, editor tools, and status feedback in their own
+   contrast context. Menu and page icons share the destination palette. */
+:root :is([data-lockin-icon], .lucide):not(:where(
+  .btn *, .drawer-logout *, .streak-card *, .workspace-toolbar *,
+  [aria-disabled="true"] *, :disabled *, [role="alert"] *
+)) {
+  color: var(--icon-ink, inherit);
+}

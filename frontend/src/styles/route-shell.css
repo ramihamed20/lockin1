@@ -1562,8 +1562,7 @@ a.streak-card:hover:where(html.ix-hover *) {
   background: color-mix(in srgb, var(--page-tint, var(--accent)) 14%, var(--bg));
 }
 :root .app-shell .mobile-drawer .drawer-main-group .nav-btn[aria-current="page"] > svg:first-child {
-  color: var(--bg);
-  background: var(--accent-text);
+  background: color-mix(in srgb, var(--page-tint, var(--accent)) 18%, var(--bg));
 }
 :root .app-shell .mobile-drawer .drawer-main-group .nav-btn:focus-visible {
   outline: 2px solid var(--text);
@@ -1628,27 +1627,10 @@ a.streak-card:hover:where(html.ix-hover *) {
   :root .app-shell :is(.mobile-drawer, .drawer-backdrop, .drawer-navigation .nav-btn, .drawer-theme-options button) { transition-duration: 0.01ms; }
 }
 
-/* Give destination glyphs a soft wash, keeping their outline and solid core. */
-[data-lockin-icon] > :first-child:not([fill]) {
-  fill: currentColor;
-  fill-opacity: .13;
-}
-[data-lockin-icon="study"] { --page-tint: #5267f4; }
-[data-lockin-icon="questions"] { --page-tint: #9953ef; }
-[data-lockin-icon="review"] { --page-tint: #00a187; }
-[data-lockin-icon="plan"] { --page-tint: #e78316; }
-[data-lockin-icon="saved"] { --page-tint: #e34c78; }
-[data-lockin-icon="progress"] { --page-tint: #128dca; }
-
 .topbar .page-title strong > svg,
-.page .section-heading h1 > [data-lockin-icon],
-.study-heading h1 > [data-lockin-icon] {
+.page .section-heading h1 > [data-lockin-icon] {
   vertical-align: middle;
   margin-inline-end: 8px;
-  color: color-mix(in srgb, var(--page-tint, var(--accent)) 68%, var(--text));
-}
-.app-shell :is(.sidebar, .bottom-nav) a:not([aria-current]):not([aria-disabled]) > [data-lockin-icon] {
-  color: color-mix(in srgb, var(--page-tint, var(--accent)) 60%, var(--text));
 }
 .app-shell :is(.sidebar, .bottom-nav) a[aria-current="page"] > [data-lockin-icon] {
   filter: drop-shadow(0 2px 4px color-mix(in srgb, currentColor 22%, transparent));

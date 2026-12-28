@@ -1492,12 +1492,12 @@ body:has(.settings-v2) .topbar-lang-chip { display: none; }
   inline-size: 32px;
   block-size: 32px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  color: var(--accent-text);
+  background: var(--surface-2);
+  color: var(--text);
 }
 .settings-v2-nav .ui-row[data-current] .settings-v2-icon {
-  background: var(--accent);
-  color: var(--surface);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 .settings-v2 :is(.ui-row-body small, .settings-provider-card > small, .settings-owned-empty, .settings-inline-check, .settings-provider-address) {
   color: color-mix(in srgb, var(--text) 78%, var(--surface));

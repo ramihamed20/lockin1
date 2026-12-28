@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 190 142" fill="none">
+  <defs>
+    <linearGradient id="card" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#ffe3d9"/></linearGradient>
+    <linearGradient id="pink" x2=".5" y2="1"><stop stop-color="#ff9aab"/><stop offset="1" stop-color="#e24483"/></linearGradient>
+    <linearGradient id="lilac" x2=".5" y2="1"><stop stop-color="#d8b2ff"/><stop offset="1" stop-color="#7951ee"/></linearGradient>
+    <linearGradient id="bolt" x2=".2" y2="1"><stop stop-color="#ffe96a"/><stop offset="1" stop-color="#ff9800"/></linearGradient>
+  </defs>
+  <ellipse cx="99" cy="126" rx="65" ry="7" fill="#b02a58" opacity=".16"/>
+  <g transform="rotate(-23 80 80)">
+    <rect x="33" y="25" width="81" height="94" rx="15" fill="#6335b9"/>
+    <rect x="33" y="21" width="81" height="94" rx="15" fill="url(#lilac)" stroke="#f4dbff" stroke-width="1.5"/>
+    <path d="M44 40h11" stroke="white" opacity=".7" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g transform="rotate(-4 90 74)">
+    <rect x="54" y="16" width="83" height="102" rx="14" fill="#cb396a"/>
+    <rect x="54" y="12" width="83" height="102" rx="14" fill="url(#pink)" stroke="#ffc3bc" stroke-width="1.5"/>
+    <path d="M66 26h17" stroke="#fff" stroke-width="5" opacity=".7" stroke-linecap="round"/>
+  </g>
+  <g transform="rotate(14 114 78)">
+    <rect x="72" y="25" width="84" height="100" rx="15" fill="#e6806f"/>
+    <rect x="72" y="21" width="84" height="100" rx="15" fill="url(#card)" stroke="white" stroke-width="2"/>
+    <path d="M88 35h13m26 73h13" stroke="#ff9991" stroke-width="5" stroke-linecap="round"/>
+    <path id="flash" d="M117 41q6-5 6 2l-4 21h13q6 0 2 5l-25 31q-6 5-6-2l5-22H95q-6 0-2-5Z" fill="#ff7831"/>
+    <path d="M117 37q6-5 6 2l-4 21h13q6 0 2 5l-25 31q-6 5-6-2l5-22H95q-6 0-2-5Z" fill="url(#bolt)" stroke="#ffd267" stroke-width="1.5"/>
+  </g>
+  <path d="M64 112a22 22 0 1 1 2-25" stroke="#752fa2" stroke-width="10" stroke-linecap="round"/>
+  <path d="M64 109a22 22 0 1 1 2-25m1-15 1 17-17-1" stroke="url(#lilac)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M163 9q1 12 13 14-12 2-13 14-2-12-14-14 12-2 14-14M32 13q1 7 8 8-7 1-8 9-1-8-8-9 7-1 8-8" fill="#fff"/>
+</svg>

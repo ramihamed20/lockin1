@@ -10,7 +10,8 @@ import OfflineIndicator from "../offline/OfflineIndicator.jsx";
 import { progressApi } from "../api/progress.js";
 import { reviewApi } from "../api/review.js";
 import { studyPlanV3Api } from "../api/studyPlanV3.js";
-import { LockinIcon } from "../lib/lockinIcons.jsx";
+import plannerArt from "../assets/study-cards/plan.svg";
+import reviewArt from "../assets/study-cards/review.svg";
 import { Icon } from "../lib/icons.jsx";
 import { getRecentOpenedCatalogSheets } from "../lib/materialCatalog.js";
 import { recentStudyEntries } from "../lib/recentStudy.js";
@@ -27,8 +28,8 @@ import { sheetCoverTone, sheetReadingPosition } from "../lib/sheetPresentation.j
  * Lock-in Visual Refresh Home:
  * Calm, focused landing page that preserves Lock-in's multi-page separation:
  * 1) Compact Resume Last Sheet (or New Student welcome)
- * 2) Two compact summary links -> Study Plan 3.0 & Due Reviews (no full duplication)
- * 3) Up to 3 Recent Subjects with a direct link to Materials
+ * 2) Illustrated study plan and review shortcuts
+ * 3) Up to 3 Recent Subjects
  * 4) Compact Recent Sheets list
  * 5) Quiet on-demand Starmo/Starsea intelligence strip
  * Detailed XP, levels, streaks, and analytics live on /progress.
@@ -55,10 +56,6 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
   return <Page title="Dashboard" showHeading={false}>
     <div className="dashboard dashboard--refresh">
       <OfflineIndicator userId={user?.id} inline />
-      <div className="study-heading">
-        <h1><Icon name="home" size={25} />{locale === "ar" ? "دراستي اليوم" : "Study today"}</h1>
-        {recent[0] && <Link to="/materials">{t("dashboard.browseMaterials")} <Icon name="chevron-right" className="dashboard-forward" size={16} /></Link>}
-      </div>
       <div className="study-overview">
         <ContinueCard
           sheetEntry={recent[0] || null}
@@ -149,20 +146,14 @@ function HomeSummaryPair({
       aria-busy={planLoading || reviewLoading}
     >
       <Link className="home-summary-link" data-testid="dashboard-plan-link" to="/study-plan">
-        <span className="home-summary-left">
-          {!planLoading && totalTasks > 0 ? (
-            <span className="daily-ring" style={{ "--pct": `${percent}%` }}>
-              <b dir="ltr">{formatNumber(percent)}%</b>
-            </span>
-          ) : (
-            <span className="home-summary-icon" aria-hidden="true"><LockinIcon name="plan" size={20} /></span>
-          )}
-          <span className="home-summary-copy">
-            <strong>{t("nav.studyPlan")}</strong>
-            <small>{planSubtitle}</small>
-          </span>
+        <img src={plannerArt} alt="" width="190" height="142" />
+        <span className="home-summary-copy">
+          <strong>{t("nav.studyPlan")}</strong>
+          <small>{planSubtitle}</small>
         </span>
-        <Icon className="home-summary-chevron dashboard-forward" name="chevron-right" size={17} aria-hidden="true" />
+        {!planLoading && totalTasks > 0 && <span className="daily-ring" style={{ "--pct": `${percent}%` }}>
+          <b dir="ltr">{formatNumber(percent)}%</b>
+        </span>}
       </Link>
 
       {reviewError ? (
@@ -172,12 +163,9 @@ function HomeSummaryPair({
           role="status"
           aria-busy={reviewRefreshing}
         >
-          <span className="home-summary-left">
-            <span className="home-summary-icon is-warn" aria-hidden="true"><LockinIcon name="review" size={20} /></span>
-            <span className="home-summary-copy">
-              <strong>{t("nav.review")}</strong>
-              <small>{reviewSubtitle}</small>
-            </span>
+          <span className="home-summary-copy">
+            <strong>{t("nav.review")}</strong>
+            <small>{reviewSubtitle}</small>
           </span>
           <button
             className="btn btn-soft compact"
@@ -195,14 +183,11 @@ function HomeSummaryPair({
           aria-busy={reviewLoading}
           to={dueCount > 0 ? "/review/daily" : "/review"}
         >
-          <span className="home-summary-left">
-            <span className={`home-summary-icon${dueCount > 0 ? " is-warn" : ""}`} aria-hidden="true"><LockinIcon name="review" size={20} /></span>
-            <span className="home-summary-copy">
-              <strong>{t("nav.review")}</strong>
-              <small>{reviewSubtitle}</small>
-            </span>
+          <img src={reviewArt} alt="" width="190" height="142" />
+          <span className="home-summary-copy">
+            <strong>{t("nav.review")}</strong>
+            <small>{reviewSubtitle}</small>
           </span>
-          <Icon className="home-summary-chevron dashboard-forward" name="chevron-right" size={17} aria-hidden="true" />
         </Link>
       )}
     </section>
@@ -228,10 +213,6 @@ function RecentSubjectsSection({ materials, recentEntries, locale }) {
     <section className="home-recent-subjects" aria-label={isAr ? "المواد الأخيرة" : "Recent Subjects"}>
       <div className="home-section-head">
         <h2>{isAr ? "المواد الأخيرة" : "Recent Subjects"}</h2>
-        <Link className="home-section-link" to="/materials">
-          <span>{isAr ? "كل المواد" : "All Materials"}</span>
-          <Icon className="dashboard-forward" name="chevron-right" size={15} aria-hidden="true" />
-        </Link>
       </div>
       <div className="home-subjects-grid">
         {topThree.map((mat) => {
@@ -296,18 +277,15 @@ function ContinueCard({ sheetEntry, materials = [], character = "none", theme, l
         {sheet && <div className="continue-sheet-cover" data-tone={sheetCoverTone(material)} aria-hidden="true"><SubjectBanner material={material} variant="cover" /><span dir="auto">{material?.title}</span>{sheet.number ? <strong dir="ltr">{String(sheet.number).padStart(2, "0")}</strong> : null}</div>}
         <div className="continue-sheet-content">
           {sheet && <p className="continue-sheet-eyebrow">{t("dashboard.lastOpened")}</p>}
-          <h2 dir="auto">{sheet?.title || t("dashboard.startStudying")}</h2>
-          {sheet && material ? <>
+          <h2 dir="auto">{sheet ? sheet.title : <Link className="start-study" to="/materials">{t("dashboard.startStudying")} <Icon name="chevron-right" size={18} /></Link>}</h2>
+          {sheet && material && <>
             <p className="progress-meta"><bdi dir={direction}>{material.title}</bdi></p>
             {position && <div className="continue-sheet-progress">
               <div className="continue-sheet-progress-labels"><span>{t("dashboard.readingPage", { page: position.page, total: position.total })}</span><span dir="ltr">{position.percent}%</span></div>
               <div className="continue-sheet-meter" role="progressbar" aria-label={t("dashboard.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={position.percent} aria-valuetext={t("dashboard.readingPage", { page: position.page, total: position.total })}><span style={{ width: `${position.percent}%` }} /></div>
             </div>}
             <Link className="btn btn-primary" to={sheetEntry.path}>{t("dashboard.resumeSheet")}<Icon className="dashboard-forward" name="chevron-right" size={18} aria-hidden="true" /></Link>
-          </> : <div className="continue-new-actions">
-            <Link className="btn btn-primary" to="/materials">{t("dashboard.browseMaterials")}</Link>
-            <Link className="btn btn-soft" to="/study-plan">{t("nav.studyPlan")}</Link>
-          </div>}
+          </>}
         </div>
         {!sheet && character !== "none" && <div className="dashboard-art"><DashboardHero character={character} theme={theme} /></div>}
       </article>

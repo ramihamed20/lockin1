@@ -1,4 +1,5 @@
 import { memo } from "react";
+import "../styles/icon-palette.css";
 
 /**
  * Lock-in concept icons.
@@ -31,7 +32,7 @@ import { memo } from "react";
  *             disabled row without a second asset. State is never carried by
  *             colour alone -- the label beside the icon carries it.
  * Sizes       28 and up for empty states and feature areas; 20-24 inside
- *             cards. Below 20 use Lucide instead: the core stops reading.
+ *             cards. Compact menus can use these down to 15px.
  * Direction   None of these are directional, so none mirror in RTL. An icon
  *             that ever does gets `data-mirror-rtl` like its Lucide siblings.
  *

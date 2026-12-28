@@ -292,9 +292,9 @@ test("the dashboard fills its column, keeps the cat small, and stacks cleanly on
   assert.match(styles, /@media \(max-width: 374px\)[\s\S]*\.dashboard-art \{ display: none; \}/);
   assert.match(styles, /\.dashboard-art \.scene-card \{[\s\S]*?aspect-ratio: 1;/);
   assert.match(base, /\.scene-card > picture\s*\{[\s\S]*inline-size: 100%;[\s\S]*block-size: 100%;/);
-  // Summary pair and recent subjects stack cleanly into a single column on phones.
+  // Keep both illustrated shortcuts side by side above the subject list.
   assert.match(styles, /\.home-summary-pair \{[\s\S]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
-  assert.match(styles, /@media \(max-width: 639px\)[\s\S]*\.home-summary-pair \{ grid-template-columns: 1fr;/);
+  assert.doesNotMatch(styles, /\.home-summary-pair\s*\{[^}]*grid-template-columns:\s*1fr;/);
   assert.match(styles, /@media \(max-width: 639px\)[\s\S]*\.home-subjects-grid \{ grid-template-columns: 1fr;/);
 });
 

@@ -1,6 +1,6 @@
 /* Lock-in Visual Refresh Dashboard:
    Calm reading-width Home (max-width 960px): compact Resume Last Sheet,
-   2 small summary link-cards (Study Plan 3.0 & Due Reviews), 3 Recent Subjects,
+   2 illustrated cards (Study Plan 3.0 & Due Reviews), 3 Recent Subjects,
    quiet Recent Sheets hairline list, and subtle on-demand Starmo cue.
    Loaded from App.jsx ahead of the lazily loaded page for instant layout. */
 @layer system {
@@ -54,11 +54,13 @@
   gap: 10px;
   margin: 0;
 }
-.dashboard .continue-new-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 14px;
+.dashboard .start-study {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--text);
+  text-decoration: none;
 }
 .dashboard-art {
   grid-column: 2;
@@ -77,76 +79,60 @@
 }
 .dashboard-art .scene-theme { width: 100%; height: 100%; object-fit: contain; }
 
-/* 2. Small Summary Pair (Study Plan 3.0 + Due Reviews — no full duplication) */
+/* Illustrated destinations share the available height with the last sheet. */
 .home-summary-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .home-summary-link {
+  --ink: #10396b;
+  --wash: #c3e5ff;
+  --edge: #8cc4fb;
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 68px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--text);
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 10px 16px;
+  border-radius: 22px;
+  text-align: center;
   text-decoration: none;
-  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 18%, #fff9, transparent 62%), linear-gradient(145deg, var(--edge), var(--wash) 75%);
+  box-shadow: inset 0 1px 0 #ffffff66;
 }
-.home-summary-link:hover {
-  background: var(--surface-2);
-  border-color: var(--border-strong);
+.home-summary-link + .home-summary-link {
+  --ink: #742342;
+  --edge: #ffa98b;
+  --wash: #ffdacc;
 }
-.home-summary-link.is-due {
-  border-color: color-mix(in srgb, var(--warning) 30%, var(--border));
+:root[data-theme="night"] .home-summary-link {
+  --ink: #e2f4ff;
+  --wash: #103256;
+  --edge: #2568a9;
+  background: radial-gradient(ellipse at 50% 14%, var(--edge), var(--wash) 80%);
 }
-.home-summary-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
+:root[data-theme="night"] .home-summary-link + .home-summary-link {
+  --ink: #ffe8df;
+  --edge: #a34659;
+  --wash: #522036;
 }
-.home-summary-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  background: var(--accent-soft);
-  color: var(--accent-text);
+.home-summary-link img {
+  display: block;
+  width: min(100%, 180px);
+  height: auto;
+  filter: drop-shadow(0 5px 5px #22105825);
 }
-.home-summary-icon.is-warn {
-  background: var(--warning-soft);
-  color: var(--warning);
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home-summary-link img { transition: transform 180ms ease; }
+  .home-summary-link:hover img { transform: translateY(-3px) rotate(-3deg); }
 }
-.home-summary-copy {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.home-summary-copy strong {
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
-  line-height: 1.25;
-}
-.home-summary-copy small {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.35;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.home-summary-chevron {
-  flex: 0 0 auto;
-  color: var(--soft);
-}
-
+.home-summary-copy { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.home-summary-copy strong { font-size: clamp(1rem, 2vw, 1.2rem); font-weight: 750; line-height: 1.35; }
+.home-summary-copy small { font-size: var(--text-sm); line-height: 1.45; text-wrap: balance; }
+.home-summary-link .daily-ring { position: absolute; inset-block-start: 8px; inset-inline-start: 8px; }
 /* Section Headings */
 .home-section-head {
   display: flex;
@@ -161,17 +147,6 @@
   font-weight: var(--weight-semibold);
   letter-spacing: -0.01em;
 }
-.home-section-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--accent-text);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
-}
-.home-section-link:hover { opacity: 0.85; }
-
 /* 3. Recent Subjects (3 Compact Shortcut Cards) */
 .home-subjects-grid {
   display: grid;
@@ -333,7 +308,10 @@
   .dashboard .continue-card { padding: 16px; gap: 10px 12px; }
   .dashboard-art { width: 64px; grid-row: 1 / span 2; align-self: start; }
   .dashboard .continue-card > .btn { grid-column: 1 / -1; width: 100%; justify-content: center; }
-  .home-summary-pair { grid-template-columns: 1fr; gap: 10px; }
+  .home-summary-pair { gap: 10px; }
+  .home-summary-link img { margin-top: 10px; }
+  .home-summary-link .daily-ring { width: 34px; height: 34px; inset-block-start: 6px; inset-inline-start: 6px; }
+  .home-summary-link .daily-ring b { width: 28px; height: 28px; font-size: 10px; }
   .home-subjects-grid { grid-template-columns: 1fr; gap: 10px; }
 }
 @media (max-width: 374px) {
@@ -378,26 +356,6 @@
 .study-bar .global-search-desktop-input:focus-within {
   outline: 2px solid var(--accent-text);
 }
-.dashboard .study-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.study-heading h1 {
-  margin: 0;
-  font-size: clamp(1.3rem, 3vw, 1.8rem);
-  letter-spacing: var(--tracking-title);
-}
-.study-heading a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  gap: 4px;
-  color: var(--accent-text);
-  font-weight: 600;
-}
 .study-overview {
   display: grid;
   gap: 12px;
@@ -411,11 +369,6 @@
   border-color: color-mix(in srgb, var(--accent-text) 28%, var(--border));
   background: linear-gradient(120deg, var(--surface), var(--accent-soft));
 }
-.study-overview .home-summary-link { border-radius: 18px; }
-.study-overview .home-summary-link:first-child .home-summary-icon {
-  background: var(--info-soft);
-  color: var(--info);
-}
 .dashboard .home-subject-card {
   border-radius: 18px;
   background: linear-gradient(165deg, var(--tone-bg, var(--surface-2)), var(--surface) 65%);
@@ -428,8 +381,7 @@
 }
 .dashboard.dashboard--refresh { container-type: inline-size; }
 @container (min-width: 720px) {
-  .study-overview { grid-template-columns: minmax(0, 1.65fr) minmax(260px, 1fr); }
-  .study-overview .home-summary-pair { grid-template-columns: 1fr; }
+  .study-overview:has(.has-sheet) { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
 }
 
 .dashboard .study-overview .continue-card.continue-card--sheet {
@@ -460,11 +412,6 @@
   .dashboard .study-overview .continue-sheet-content .progress-meta { margin: 0; }
   .dashboard .study-overview .continue-sheet-progress { margin-block: 7px; }
   .dashboard .study-overview .continue-sheet-content > .btn { margin: 0; }
-  .study-overview .home-summary-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .study-overview .home-summary-link { padding: 12px; align-items: flex-start; gap: 4px; }
-  .study-overview .home-summary-left { flex-direction: column; align-items: flex-start; gap: 8px; }
-  .study-overview .home-summary-chevron { margin-top: 8px; }
-  .study-overview .home-summary-copy small { white-space: normal; overflow-wrap: anywhere; }
 }
 
 .dashboard .study-overview .continue-card.continue-card--sheet {
@@ -513,14 +460,6 @@
   font-size: 12px;
   width: 34px;
   height: 34px;
-}
-.dashboard .home-summary-icon {
-  height: 42px;
-  width: 42px;
-  border-radius: 50%;
-}
-.dashboard .home-summary-link {
-  border-color: var(--border);
 }
 .dashboard .home-subjects-grid {
   display: grid;
