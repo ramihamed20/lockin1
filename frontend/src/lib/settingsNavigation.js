@@ -9,11 +9,11 @@ export const SETTINGS_SECTIONS = [
   { id: "notifications", group: "preferences", labelKey: "settings.notifications", icon: "bell" },
   { id: "offline", group: "preferences", labelKey: "offline.title", icon: "package" },
   { id: "personalization", group: "preferences", labelKey: "pilot.personalization", icon: "book-open" },
-  { id: "subjects", group: "preferences", labelKey: "subjects.section", icon: "book-open" },
+  { id: "subjects", group: "preferences", labelKey: "subjects.section", icon: "layers" },
   { id: "suggest", group: "help", labelKey: "settings.suggest.section", icon: "messages" },
-  { id: "updates", group: "help", labelKey: "settings.updates.section", icon: "sparkles" },
+  { id: "updates", group: "help", labelKey: "settings.updates.section", icon: "download" },
   { id: "about", group: "help", labelKey: "settings.public.about", icon: "globe" },
-  { id: "support", group: "help", labelKey: "settings.public.support", icon: "help" }
+  { id: "support", group: "help", labelKey: "settings.public.support", icon: "headphones" }
 ];
 
 const LEGACY = {

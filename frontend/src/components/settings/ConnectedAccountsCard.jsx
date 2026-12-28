@@ -18,7 +18,7 @@ function GoogleIcon() {
 
 function TelegramIcon() {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="44" height="44">
       <circle cx="12" cy="12" r="10" fill="#229ED9" />
       <path
         fill="#FFFFFF"
@@ -175,8 +175,8 @@ export function ConnectedAccountsCard({
             </div>
           </div>
           <div className="credential-links">
-            <button type="button" aria-haspopup="dialog" onClick={() => onEdit("email")}><Icon name="pencil" size={17} />{t("settings.changeEmail")}</button>
-            <button type="button" aria-haspopup="dialog" onClick={() => onEdit("password")}><Icon name="lock" size={17} />{data?.email.has_password === false ? (ar ? "إضافة كلمة مرور" : "Set password") : t("settings.changePassword")}</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => onEdit("email")}><Icon name="mail" size={24} />{t("settings.changeEmail")}</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => onEdit("password")}><Icon name="lock" size={24} />{data?.email.has_password === false ? (ar ? "إضافة كلمة مرور" : "Set password") : t("settings.changePassword")}</button>
           </div>
           {data !== undefined && children}
         </div>

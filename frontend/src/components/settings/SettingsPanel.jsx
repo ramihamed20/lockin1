@@ -50,7 +50,7 @@ export default function SettingsPanel({ children, section, anchor, navigationKey
   }, [pending, section, anchor, navigationKey]);
 
   return <PendingContext.Provider value={setPending}>
-    {pending > 0 && <LoadingPanel variant="list" />}
+    {pending > 0 && <LoadingPanel variant="settings" />}
     <div className="settings-panel-content" hidden={pending > 0}>
       <Suspense fallback={<PendingModule />}>{children}</Suspense>
     </div>

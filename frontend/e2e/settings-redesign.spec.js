@@ -52,6 +52,14 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       const nav = page.locator(".settings-v2-nav");
       await expect(nav.getByRole("searchbox")).toBeVisible({ timeout: 15000 });
       await page.screenshot({ path: `test-results/settings-preview/${config.name}-settings.png`, fullPage: true });
+      const tiles = await nav.locator(".settings-v2-icon").evaluateAll(icons => icons.map(icon => ({
+        size: icon.getBoundingClientRect().width,
+        row: icon.closest("button").getBoundingClientRect().height,
+        ink: getComputedStyle(icon.querySelector("svg")).color,
+        fill: getComputedStyle(icon).backgroundColor
+      })));
+      expect(new Set(tiles.map(tile => tile.fill)).size).toBe(tiles.length);
+      expect(tiles.every(tile => tile.row >= 60 && tile.size >= 38 && tile.ink === "rgb(255, 255, 255)")).toBe(true);
       await nav.getByRole("searchbox").fill("payment history");
       await expect(nav.locator("ul button")).toHaveCount(1);
       await nav.locator("ul button").click();
@@ -122,7 +130,11 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       await expect(connected.locator('[data-provider="email"] .settings-method-status')).toHaveAttribute("data-tone", "active");
       await expect(connected.locator(".settings-provider-card--email")).toHaveCount(0);
       await expect(connected.locator('[data-provider="email"] button[aria-haspopup="dialog"]')).toHaveCount(2);
-      const buttonShapes = await connected.locator(".btn").evaluateAll(buttons => buttons.map(button => ({
+      await expect(connected.locator(".settings-provider-icon--telegram svg")).toHaveCSS("width", "44px");
+      await expect(connected.locator('[data-provider="passkeys"] .btn')).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      if (config.width < 1100) await expect(page.locator(".settings-v2-back")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await page.screenshot({ path: `test-results/settings-preview/${config.name}-credentials.png`, animations: "disabled" });
+      const buttonShapes = await connected.locator(".btn, .credential-links button").evaluateAll(buttons => buttons.map(button => ({
         radius: parseFloat(getComputedStyle(button).borderTopLeftRadius),
         height: button.getBoundingClientRect().height
       })));
@@ -341,8 +353,9 @@ test("settings wait for the last device read and skip loading for ready content"
   await waitForStartupReady(page);
   await passkeys;
   const detail = page.locator(".settings-v2-detail");
-  const skeleton = detail.locator(":scope > .loading-panel--list");
+  const skeleton = detail.locator(":scope > .loading-panel--settings");
   await expect(skeleton).toBeVisible();
+  await expect(skeleton.locator('[data-layout="devices"] .sk-row-device')).toHaveCount(2);
   await expect(page.locator("#settings-devices")).toBeHidden();
   release();
   await expect(page.locator("#settings-passkeys-heading")).toBeFocused();

@@ -223,7 +223,7 @@ export default function Settings({
                   data-current={current ? "" : undefined}
                   onClick={() => openSection(section.id, section.focus)}
                 >
-                  <span className={`ui-row-icon settings-v2-icon settings-v2-icon--${section.id}`}><Icon name={section.icon} size={17} /></span>
+                  <span className={`ui-row-icon settings-v2-icon settings-v2-icon--${section.id}`}><Icon name={section.icon} size={23} absoluteStrokeWidth strokeWidth={2} /></span>
                   <span className="ui-row-body"><span>{section.label || t(section.labelKey)}</span>{section.focus && <small>{t(section.labelKey)}</small>}</span>
                   {!section.focus && sectionValues[section.id] && <span className="ui-row-value" aria-hidden="true" dir="auto">{sectionValues[section.id]}</span>}
                   <Icon className="ui-row-chevron" name="chevron-right" size={17} />
@@ -252,7 +252,7 @@ export default function Settings({
             <UsernameCard key={user?.id} user={user} onUserUpdate={onUserUpdate} initialOpen={focusedAction === "username"} />
             <div className="ui-group">
               {["security", "devices", "billing", "privacy"].map(id => <button type="button" className="ui-row" key={id} onClick={() => openSection(id)}>
-                <span className={`ui-row-icon settings-v2-icon settings-v2-icon--${id}`}><Icon name={SECTIONS.find(section => section.id === id).icon} size={18} /></span>
+                <span className={`ui-row-icon settings-v2-icon settings-v2-icon--${id}`}><Icon name={SECTIONS.find(section => section.id === id).icon} size={23} absoluteStrokeWidth strokeWidth={2} /></span>
                 <span className="ui-row-body"><strong>{t(SECTIONS.find(section => section.id === id).labelKey)}</strong></span>
                 <Icon className="ui-row-chevron" name="chevron-right" size={17} />
               </button>)}
