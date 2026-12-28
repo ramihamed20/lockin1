@@ -290,8 +290,8 @@
     min-height: var(--touch-target);
   }
   :root {
-    /* 48px touch targets plus compact chrome and the Home Indicator. */
-    --mobile-bottom-nav-height: calc(58px + var(--safe-bottom));
+    /* 56px touch targets plus padding, divider and the Home Indicator. */
+    --mobile-bottom-nav-height: calc(67px + var(--safe-bottom));
   }
 
   .app-shell {

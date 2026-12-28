@@ -1,5 +1,6 @@
 import "../../styles/route-shell.css";
 import "../../styles/rail.css";
+import "./navigation.css";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
