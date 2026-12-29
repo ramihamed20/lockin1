@@ -67,12 +67,11 @@
 @media (min-width: 1200px) and (pointer: fine) {
   :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk.workspace-v2-toolbar {
     grid-template-columns: auto minmax(0,1fr) auto !important;
-    grid-template-rows: 48px 48px !important;
+    grid-template-rows: 48px 54px !important;
     gap: 0 10px !important;
     padding: 0 14px !important;
     background: linear-gradient(var(--desk-paper) 47px,var(--desk-line) 47px 48px,transparent 48px) !important;
     border: 0 !important;
-    overflow: visible !important;
     pointer-events: none;
   }
   :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk.workspace-v2-toolbar > * {pointer-events:auto}
@@ -181,7 +180,7 @@
   :root[data-theme] .workspace-v2.has-tabs .focus-desk .workspace-v2-study-mode-button:not(.has-progress) {height:34px !important; min-height:34px !important}
 }
 :root[data-theme] .workspace-v2 .focus-desk.workspace-v2-toolbar .workspace-v3-tool-button.is-active > svg {
-  color: var(--desk-gold) !important;
+  color: var(--workspace-tool-color, var(--desk-gold)) !important;
 }
 :root[data-theme] .workspace-v2 .workspace-v2-reader :is(.workspace-v2-tool-options,.workspace-v2-action-popover,.workspace-v8-settings,.workspace-v2-page-navigator,.workspace-page-thumbs),
 :root[data-theme] .workspace-v2 :is(.workspace-v2-mode-dialog,#workspace-notes-panel) {
