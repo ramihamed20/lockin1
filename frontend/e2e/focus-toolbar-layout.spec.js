@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
@@ -256,7 +257,7 @@ test("the Arabic phone toolbar mirrors and keeps the same reach", async ({ page 
 for (const language of ["en", "ar"]) {
   test(`new tab menu stays inside the pane after resize (${language})`, async ({ page }) => {
     await page.route("**/e2e-fixtures/pdf/**", (route) => route.fulfill({
-      path: new URL("./fixtures/pdf/sheet-41.pdf", import.meta.url).pathname,
+      path: fileURLToPath(new URL("./fixtures/pdf/sheet-41.pdf", import.meta.url)),
       contentType: "application/pdf"
     }));
     await openWorkspace(page, { width: 390, height: 844 }, { language });
@@ -315,4 +316,16 @@ test("writing, history and palette read as one clean toolbar without divider clu
   expect(structure.order).toBe(true);
   expect(structure.hairlines).toEqual([true, true, true, true, true]);
   expect(structure.buttons.slice(0, 4)).toEqual(["pen", "highlighter", "eraser", "select"]);
+});
+
+test("desktop search restores focus and the overview opens thumbnails directly", async ({ page }) => {
+  await openWorkspace(page, { width: 1440, height: 900 }, { language: "ar" });
+  const search = toolbar(page).locator("[data-search-shortcut]");
+  await search.click();
+  await expect(page.locator("#workspace-search-popover")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await page.locator(".desk-overview").click();
+  await page.locator('[data-thumb-page="2"]').click();
+  await expect(page.locator(".workspace-v2-page-number strong")).toHaveText("2");
 });

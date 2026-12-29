@@ -6,17 +6,19 @@ import { SheetTranslationPanel } from "../workspace/catalog/SheetTranslationPane
 import { lazy, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  ChevronLeft,
+  ArrowLeft,
   ArrowUp,
   ArrowDown,
   BookmarkCheck,
+  Bookmark,
+  Search,
+  LayoutGrid,
   Brain,
-  BookOpen,
   CheckCircle2,
 
 
   Copy,
-  Hash,
+  ChevronUp,
 
   MessageSquare,
   MoreHorizontal,
@@ -247,7 +249,7 @@ import { DockableToolRail } from "./focus-workspace/DockableToolRail.jsx";
 import { WorkspaceToolIcon } from "./focus-workspace/WorkspaceToolIcon.jsx";
 import { WorkspaceIconButton } from "./focus-workspace/controls.jsx";
 import { useToolRail } from "./focus-workspace/useToolRail.js";
-import { PageNavigator, ZoomBar } from "./focus-workspace/pageControls.jsx";
+import { PageNavigator, ReadingIcon, ZoomBar } from "./focus-workspace/pageControls.jsx";
 import { ActiveReadingCheckpoint } from "./focus-workspace/ActiveReadingCheckpoint.jsx";
 import { useReaderViewPreferences } from "./focus-workspace/readerViewPreferences.js";
 import { SettingsPopover } from "./focus-workspace/SettingsPopover.jsx";
@@ -271,6 +273,7 @@ import "./focus-workspace-menu-refresh.css";
 import "./focus-toolbar-rhythm.css";
 import "./focus-workspace/focus-visual-3.css";
 import "./focus-workspace/focus-motion.css";
+import "./focus-workspace/desk.css";
 
 /**
  * The workspace mounts a large annotation and PDF stack, so the sheet is
@@ -1007,6 +1010,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const [saveState, setSaveState] = useState("idle");
   const [saveErrorReason, setSaveErrorReason] = useState("");
   const [pageJumpDraft, setPageJumpDraft] = useState("1");
+  const searchShortcutRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
   const [pageThumbsOpen, setPageThumbsOpen] = useState(false);
   useEffect(() => { if (openSurface !== "pages") setPageThumbsOpen(false); }, [openSurface]);
   const [focusPayload, setFocusPayload] = useState(null);
@@ -1232,6 +1236,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const root = rootRef.current;
     if (!toolbar || !root) return undefined;
     const publish = () => {
+      // The reading controls sit at the bottom and reserve no headroom.
+      if (toolbar.classList.contains("workspace-reading-toolbar")) return;
       const toolbarBottom = toolbar.getBoundingClientRect().bottom;
       const height = Math.round(toolbarBottom - root.getBoundingClientRect().top);
       if (height > 0) root.style.setProperty("--workspace-toolbar-height", `${height}px`);
@@ -1628,6 +1634,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }, [paneActive, sideOpen]);
   useEffect(() => {
     if (!paneActive || !openSurface || openSurface === "notes") return undefined;
+    if (openSurface !== "search") searchShortcutRef.current = null;
     const dismissPopover = (event) => {
       if (event.target.closest?.(".workspace-v2-toolbar, .workspace-v2-tool-options, .workspace-v2-action-popover, .workspace-v2-settings-popover, .workspace-v2-page-dock")) return;
       setOpenSurface(null);
@@ -1650,7 +1657,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               ? '[data-workspace-surface="more"]'
               : '[aria-controls="workspace-settings-popover"]';
       setOpenSurface(null);
-      const opener = rootRef.current?.querySelector(owner)
+      const opener = (openSurface === "search" && searchShortcutRef.current) || rootRef.current?.querySelector(owner)
         || (openSurface.startsWith("tool:") ? rootRef.current?.querySelector('[data-workspace-surface="add"]') : null)
         || (openSurface === "settings" ? rootRef.current?.querySelector('[data-workspace-surface="more"]') : null);
       // A narrow toolbar folds Study (and the tools it scrolls away) into More;
@@ -1868,7 +1875,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // Scroll offsets are measured against the *visible* top edge, not the
   // scroller's origin hidden underneath that toolbar.
   const readerVisibleTopInset = useCallback((stage) => {
-    if (!stage) return 0;
+    if (!stage || stage.hasAttribute("data-edge-to-edge")) return 0;
     const stageTop = stage.getBoundingClientRect().top;
     const cssPadding = Number.parseFloat(window.getComputedStyle(stage).paddingTop) || 0;
     const toolbarBottom = toolbarRef.current?.getBoundingClientRect().bottom ?? stageTop;
@@ -5652,7 +5659,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
    */
   function closeSurfaceAndRestoreFocus(selector) {
     setOpenSurface(null);
-    window.setTimeout(() => rootRef.current?.querySelector(selector)?.focus(), 0);
+    const shortcut = openSurface === "search" && searchShortcutRef.current;
+    window.setTimeout(() => {
+      if (shortcut && shortcut.getClientRects().length) shortcut.focus();
+      else rootRef.current?.querySelector(selector)?.focus();
+    }, 0);
   }
 
   /**
@@ -7031,6 +7042,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
   const readingModeAvailable = !whiteboard && !personal && !isMulti && Boolean(sheet.pdfUrl);
   const readingModeLabel = t("focus.readingMode");
+  const lockLabel = zoomLocked
+    ? (locale === "ar" ? "إلغاء قفل التكبير" : "Unlock zoom")
+    : (locale === "ar" ? "قفل التكبير" : "Lock zoom");
   const leaveReadingLabel = t("focus.exitReadingMode");
   const toolbarMarkup = readingMode ? (
     <nav className="workspace-v2-toolbar workspace-reading-toolbar" aria-label={readingModeLabel} ref={toolbarRef}>
@@ -7038,13 +7052,14 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         readingModeFocusRef.current = true;
         setReadingMode(false);
       }}><X size={18} /></WorkspaceIconButton>
-      {!studyInProgress && <button type="button" className="btn" disabled={!workspaceReady || activeStudyBusy} onClick={() => setModeDialogOpen(true)}><Brain size={18} aria-hidden="true" />{t("materials.activeStudy")}</button>}
+      {!studyInProgress && <button type="button" className="btn" aria-label={t("materials.activeStudy")} title={t("materials.activeStudy")} disabled={!workspaceReady || activeStudyBusy} onClick={() => setModeDialogOpen(true)}><Brain size={20} aria-hidden="true" /></button>}
     </nav>
   ) : (
-    <nav className="workspace-v2-toolbar" aria-label={t("focus.documentTools")} ref={toolbarRef}>
+    <nav className="workspace-v2-toolbar focus-desk" aria-label={t("focus.documentTools")} ref={toolbarRef}>
             {showWorkspaceTabs && <WorkspaceTabBar tabs={tabBarTabs} activeId={currentTabId} materials={tabMaterials} portalRef={chromePortalRef} onSelect={showWorkspaceTab} onClose={closeTab} onNewWhiteboard={openNewWhiteboard} onOpenSheet={openSheetTab} />}
             <div className="workspace-v2-control-group is-exit">
-              <WorkspaceIconButton label={t("focus.exitWorkspace")} onClick={requestWorkspaceExit}><ChevronLeft size={21} strokeWidth={2} /></WorkspaceIconButton>
+              <WorkspaceIconButton label={t("focus.exitWorkspace")} onClick={requestWorkspaceExit}><ArrowLeft size={26} strokeWidth={2.5} aria-hidden="true" /></WorkspaceIconButton>
+              {showWorkspaceTabs && <img className="desk-mark" src={import.meta.env.BASE_URL + "icons/lockin-logo-transparent.svg"} alt="Lock-in" />}
               <div className="workspace-v3-document-context" dir="auto">
                 <strong>{sheet.title}</strong>
                 <span>{whiteboard ? t("workspaceTabs.whiteboardStoredHere") : personal ? t("personalSheets.readerLabel") : summaryMode ? t("materials.sheetSummary") : sheetEdition?.edition === "lockin" ? t("focus.lockinEdition") : t("focus.universityEdition")}</span>
@@ -7114,6 +7129,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                   return true;
                 }}
               />}
+              {sheet.pdfUrl && <WorkspaceIconButton className="desk-shortcut" data-search-shortcut="" label={t("focus.searchDocument")} active={openSurface === "search"} aria-expanded={openSurface === "search"} aria-controls="workspace-search-popover" disabled={!workspaceReady || !searchDocumentProxy} onClick={(event) => { searchShortcutRef.current = event.currentTarget; setOpenSurface((current) => current === "search" ? null : "search"); }}><Search size={18} /></WorkspaceIconButton>}
+              {!curriculum && !personal && !whiteboard && <WorkspaceIconButton className="desk-shortcut" label={bookmarked ? t("focus.removeFromBookmarks") : t("focus.saveToBookmarks")} aria-pressed={bookmarked} active={bookmarked} disabled={!workspaceReady || bookmarkBusy} onClick={toggleBookmark}><Bookmark size={18} fill={bookmarked ? "currentColor" : "none"} /></WorkspaceIconButton>}
               <WorkspaceIconButton label={sideOpen ? t("focus.closeNotes") : t("focus.openNotes")} className="workspace-v3-utility-button is-phone-overflow" active={sideOpen} aria-pressed={sideOpen} aria-expanded={sideOpen} aria-controls="workspace-notes-panel" data-workspace-tool="note" disabled={!workspaceReady} onClick={() => selectTool("note")}><MessageSquare size={19} strokeWidth={1.85} /></WorkspaceIconButton>
               {!whiteboard && !personal && <button type="button" className={`workspace-v2-study-mode-button is-narrow-overflow is-${studyMode || "choose"}${studyMode === "active" && activeStudy ? " has-progress" : ""}${openSurface === "study" ? " is-active" : ""}`} data-workspace-surface="study" aria-haspopup="dialog" aria-expanded={openSurface === "study"} aria-controls="workspace-study-popover" disabled={!workspaceReady} onClick={() => setOpenSurface((current) => current === "study" ? null : "study")} aria-label={studyMode === "active" && activeStudy ? t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page }) : t("focus.study")} title={studyMode === "active" && activeStudy ? t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page }) : t("focus.study")}><Brain size={19} strokeWidth={1.85} />{!(studyMode === "active" && activeStudy) && <span className="workspace-v2-study-mode-label" aria-hidden="true">{t("focus.study")}</span>}{studyMode === "active" && activeStudy && <span className="workspace-v2-study-mode-status"><strong>{t("focus.active")}</strong><small>{t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page })}</small></span>}</button>}
               <WorkspaceIconButton label={t("focus.moreWorkspaceActions")} className={`workspace-v3-utility-button${studyInProgress ? " has-study-progress" : ""}`} active={openSurface === "more" || settingsOpen} aria-expanded={openSurface === "more" || settingsOpen} aria-controls="workspace-more-popover" data-workspace-surface="more" disabled={!workspaceReady} onClick={() => setOpenSurface((current) => current === "more" ? null : "more")}><MoreHorizontal size={20} strokeWidth={1.85} />{studyInProgress && <span className="workspace-v3-more-badge" aria-hidden="true" />}</WorkspaceIconButton>
@@ -7164,6 +7181,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           <div
             className={`workspace-v2-document-stage is-tool-${activeTool}`}
             data-page-direction={sheet.pdfUrl ? pageDirection : undefined}
+            data-edge-to-edge={readingMode || undefined}
             data-horizontal-pan-locked={horizontalPanLocked ? "" : undefined}
             role={sheet.pdfUrl ? "application" : undefined}
             tabIndex={sheet.pdfUrl ? 0 : undefined}
@@ -7206,7 +7224,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
             <span ref={eraserHitboxRef} className="workspace-v2-eraser-hitbox" aria-hidden="true" />
           </div>
           {!workspaceReady && <p className="workspace-v2-hydration-status" role="status">{t("focus.restoringSavedWork")}</p>}
-          {!readingMode && (showPageNumber || readingModeAvailable) && <div className={`workspace-v2-page-dock${pageNavigatorOpen ? " is-open" : ""}`} inert={workspaceReady ? undefined : ""}>
+          {!readingMode && (showPageNumber || readingModeAvailable || sheet.pdfUrl) && <div className={`workspace-v2-page-dock${pageNavigatorOpen ? " is-open" : ""}`} inert={workspaceReady ? undefined : ""}>
             {thumbsPresence.mounted && searchDocumentProxy && <PageThumbnails
               containerAttrs={thumbsPresence.attrs}
               pdf={searchDocumentProxy}
@@ -7217,8 +7235,12 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               onJump={(target) => { jumpToPagePosition(target); setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
               onClose={() => { setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
             />}
-            {showPageNumber && <PageNavigator zoomLocked={zoomLocked} accessiblePageCount={accessiblePageCount} accessiblePageStart={accessiblePageStart} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} commitPageJump={commitPageJump} deleteBlankPage={deleteBlankPage} fitPdfWidth={fitPdfWidth} jumpToPagePosition={jumpToPagePosition} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} page={page} pageJumpDraft={pageJumpDraft} pageNavigatorOpen={pageNavigatorOpen} pageThumbsOpen={pageThumbsOpen} searchDocumentProxy={searchDocumentProxy} setPageJumpDraft={setPageJumpDraft} setPageThumbsOpen={setPageThumbsOpen} sheet={sheet} t={t} whiteboard={whiteboard} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
+            {showPageNumber && <PageNavigator toggleZoomLock={toggleZoomLock} lockLabel={lockLabel} zoomLocked={zoomLocked} accessiblePageCount={accessiblePageCount} accessiblePageStart={accessiblePageStart} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} commitPageJump={commitPageJump} deleteBlankPage={deleteBlankPage} fitPdfWidth={fitPdfWidth} jumpToPagePosition={jumpToPagePosition} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} page={page} pageJumpDraft={pageJumpDraft} pageNavigatorOpen={pageNavigatorOpen} pageThumbsOpen={pageThumbsOpen} searchDocumentProxy={searchDocumentProxy} setPageJumpDraft={setPageJumpDraft} setPageThumbsOpen={setPageThumbsOpen} sheet={sheet} t={t} whiteboard={whiteboard} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
             <div className="workspace-v2-page-dock-pills">
+              {showPageNumber && sheet.pdfUrl && !whiteboard && <WorkspaceIconButton className="desk-overview" label={t("focus.pageThumbnails")} aria-expanded={pageThumbsOpen} active={pageThumbsOpen} disabled={!searchDocumentProxy} onClick={() => {
+                setOpenSurface(pageThumbsOpen ? null : "pages");
+                setPageThumbsOpen(!pageThumbsOpen);
+              }}><LayoutGrid size={18} strokeWidth={1.8} /></WorkspaceIconButton>}
               {showPageNumber && <button
                 type="button"
                 className="workspace-v2-page-number"
@@ -7227,25 +7249,20 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                 aria-expanded={pageNavigatorOpen}
                 aria-controls="workspace-page-navigator"
                 onClick={() => setOpenSurface((current) => current === "pages" ? null : "pages")}
-              ><Hash size={12} aria-hidden="true" />{whiteboard
+              >{zoomLocked && <Lock className="desk-lock-state" size={13} aria-hidden="true" />}{whiteboard
                 // A whiteboard counts its own pages: the lined base page, then each added one.
                 ? <><strong>{activeVirtualPageId === null ? 1 : Math.max(1, virtualPages.findIndex((item) => item.id === activeVirtualPageId) + 2)}</strong><span>/ {virtualPages.length + 1}</span></>
-                : <><strong>{page}</strong><span>/ {accessiblePageCount}</span></>}</button>}
-              {sheet.pdfUrl && <WorkspaceIconButton
-                label={zoomLocked ? (locale === "ar" ? "إلغاء قفل التكبير" : "Unlock zoom") : (locale === "ar" ? "قفل التكبير" : "Lock zoom")}
-                className={`workspace-reading-mode-toggle workspace-zoom-lock-toggle${zoomLocked ? " is-active" : ""}`}
-                aria-pressed={zoomLocked}
-                data-zoom-lock-toggle=""
-                disabled={!workspaceReady}
-                onClick={toggleZoomLock}
-              >{zoomLocked ? <Lock size={15} strokeWidth={1.9} /> : <Unlock size={15} strokeWidth={1.9} />}</WorkspaceIconButton>}
-              {readingModeAvailable && <WorkspaceIconButton label={readingModeLabel} className="workspace-reading-mode-toggle" data-reading-mode-toggle="" disabled={!workspaceReady || Boolean(activeQuiz) || modeDialogOpen} onClick={enterReadingMode}><BookOpen size={16} strokeWidth={1.85} /></WorkspaceIconButton>}
+                : <><strong>{page}</strong><span>/ {accessiblePageCount}</span></>}<ChevronUp className="desk-chevron" size={15} aria-hidden="true" /></button>}
+              {!showPageNumber && sheet.pdfUrl && <WorkspaceIconButton label={lockLabel} className="workspace-zoom-lock-toggle" active={zoomLocked} aria-pressed={zoomLocked} data-zoom-lock-toggle="" onClick={toggleZoomLock}>
+                {zoomLocked ? <Lock size={19} /> : <Unlock size={19} />}
+              </WorkspaceIconButton>}
+              {readingModeAvailable && <WorkspaceIconButton label={readingModeLabel} className="workspace-reading-mode-toggle" data-reading-mode-toggle="" disabled={!workspaceReady || Boolean(activeQuiz) || modeDialogOpen} onClick={enterReadingMode}><ReadingIcon /></WorkspaceIconButton>}
             </div>
           </div>}
           {/* Laptop and desktop readers get a zoom bar that is always on screen. CSS
               shows it only for a fine pointer without a touchscreen, so phones and
               iPads keep pinch zoom and the page dock exactly as they were. */}
-          {!readingMode && <ZoomBar zoomLocked={zoomLocked} fitPdfWidth={fitPdfWidth} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} sheet={sheet} t={t} workspaceReady={workspaceReady} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
+          {!readingMode && <ZoomBar zoomLocked={zoomLocked} fitPdfWidth={fitPdfWidth} minimumAllowedZoom={minimumAllowedZoom} sheet={sheet} t={t} workspaceReady={workspaceReady} zoom={zoom} zoomByStep={zoomByStep} />}
           {zoomWindowPresence.mounted && displayedZoomWindow && <ZoomWindow containerAttrs={zoomWindowPresence.attrs} region={displayedZoomWindow} onRegionChange={setZoomWindow} pageAspect={pageAspectFor(displayedZoomWindow.page)} annotations={annotationsHidden ? NO_ANNOTATIONS : (annotationsByPage.get(displayedZoomWindow.page) || NO_ANNOTATIONS)} pdfDocument={searchDocumentProxy} pen={zoomWindowPen} onCommit={commitZoomWindowStroke} onClose={() => setZoomWindow(null)} onHeightChange={setZoomWindowHeight} />}
           {saveState === "error" && <p className="workspace-v2-save-warning" role="alert"><Zap size={14} aria-hidden="true" />{saveErrorReason || t("errors.localSaveFailed")}</p>}
           {toastPresence.mounted && displayedToast && <p {...toastPresence.attrs} className="workspace-v2-toast" aria-hidden="true">

@@ -1,0 +1,497 @@
+/* Focus desk. Keep sizing in the reader's coordinate system, including the
+   single-row touch layout and the detachable pen tray. */
+:root[data-theme] :is(.workspace-v2, .focus-desk, .workspace-pane) {
+  --desk-paper: #202329;
+  --desk-mat: #141619;
+  --desk-line: #353940;
+  --desk-tint: #2c3036;
+  --desk-ink: #f3f3f1;
+  --desk-dim: #b2b8c1;
+  --desk-gold: #f4c459;
+  --desk-on-gold: #28200c;
+  --fw3-bar-bg: var(--desk-paper);
+  --fw3-surface: var(--desk-paper);
+  --fw3-surface-2: var(--desk-tint);
+  --fw3-surface-hover: var(--desk-line);
+  --fw3-hairline: var(--desk-line);
+  --fw3-border: var(--desk-line);
+  --fw3-text: var(--desk-ink);
+  --fw3-muted: var(--desk-dim);
+  --fw3-accent-ink: var(--desk-gold);
+  --fw3-popover-shadow: 0 8px 22px -12px #0006;
+}
+:root:is([data-theme=light],[data-theme=day],[data-theme=dawn],[data-theme=sunset]) :is(.workspace-v2, .focus-desk, .workspace-pane) {
+  --desk-paper: #fff;
+  --desk-mat: #edeff1;
+  --desk-line: #d9dee3;
+  --desk-tint: #f1f3f5;
+  --desk-ink: #20252b;
+  --desk-dim: #535f70;
+  --desk-gold: #966008;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-reader > .workspace-v2-document-stage {
+  background: var(--desk-mat) !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-reader > .focus-desk {
+  background: var(--desk-paper) !important;
+  border-color: var(--desk-line) !important;
+}
+:root[data-theme] .focus-desk.workspace-v2-toolbar :is(.desk-shortcut,.desk-mark) { display: none !important; }
+:root[data-theme] .workspace-v2 .focus-desk.workspace-v2-toolbar .workspace-v2-toolbar-actions button > svg {
+  color: inherit !important;
+}
+:root[data-theme] .workspace-v2 .focus-desk.workspace-v2-toolbar .workspace-v2-study-mode-button:not(.has-progress) {
+  background: #f5c65c !important;
+  color: var(--desk-on-gold) !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+:root[data-theme] .workspace-v2 .focus-desk.workspace-v2-toolbar .workspace-v2-study-mode-label {
+  font-weight: 700; color: inherit !important;
+}
+:root[data-theme] .workspace-v2 .focus-desk .workspace-v3-color-add {
+  background: var(--desk-tint) !important;
+  color: var(--desk-ink) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+:root[data-theme] .workspace-v2 .focus-desk.workspace-v2-toolbar .workspace-v3-tool-button.is-active {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
+/* Large screens get a separate document header. Leave the centre free of
+   persistent controls as soon as the tray moves to an edge. */
+@media (min-width: 1200px) and (pointer: fine) {
+  :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk.workspace-v2-toolbar {
+    grid-template-columns: auto minmax(0,1fr) auto !important;
+    grid-template-rows: 48px 48px !important;
+    gap: 0 10px !important;
+    padding: 0 14px !important;
+    background: linear-gradient(var(--desk-paper) 47px,var(--desk-line) 47px 48px,transparent 48px) !important;
+    border: 0 !important;
+    overflow: visible !important;
+    pointer-events: none;
+  }
+  :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk.workspace-v2-toolbar > * {pointer-events:auto}
+  :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk.workspace-v2-toolbar > .workspace-tabs {
+    grid-area: 1/2 !important;
+    background: transparent !important;
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    align-self: center;
+    gap: 6px;
+  }
+  .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk .workspace-tabs-scroller { flex: 0 1 auto !important; }
+  :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk > .workspace-v2-control-group.is-exit {
+    grid-area: 1/1 !important;
+    width: auto !important;
+    gap: 6px;
+    border-inline-end: 1px solid var(--desk-line);
+    padding-inline-end: 14px !important;
+  }
+  :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk .desk-mark {
+    display: block !important;
+    width: 29px;
+    height: 29px;
+    padding: 4px;
+    background: #f5c65c;
+    border-radius: 8px;
+  }
+  :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk > .workspace-v2-toolbar-actions {grid-area: 1/3 !important}
+  :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk .desk-shortcut {display: inline-flex !important}
+  :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk .workspace-tab.is-active {
+    color: var(--desk-ink) !important;
+    background: var(--desk-tint) !important;
+    font-size: 13px;
+    padding-inline: 12px;
+  }
+  :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk .workspace-tab.is-active svg {color: var(--desk-gold) !important}
+  :root[data-theme] .workspace-v2.has-tabs .workspace-v2-reader > .focus-desk[data-tool-dock=top] > .workspace-tool-dock {
+    grid-area: 2/1/3/-1 !important;
+    justify-self: center;
+    width: max-content !important;
+    max-width: 100% !important;
+    align-self: start;
+    margin-top: 7px;
+    padding-inline: 5px 9px !important;
+    background: var(--desk-paper) !important;
+    border: 1px solid var(--desk-line) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 3px 6px -4px #0004 !important;
+  }
+  :root[data-theme] .workspace-v2.has-tabs .focus-desk[data-tool-dock=top] .workspace-tool-dock :is(.workspace-v2-history,.workspace-v3-quick-colors) {
+    border-inline-start: 1px solid var(--desk-line) !important;
+    padding-inline-start: 12px !important;
+  }
+}
+
+/* Navigation and magnification share a baseline. Keep the page number
+   readable even with three digits and a right-to-left interface. */
+:root[data-theme] .workspace-v2 .workspace-v2-reader :is(.workspace-v2-page-dock-pills,.workspace-v2-zoom-bar) {
+  background: var(--desk-paper) !important;
+  color: var(--desk-ink);
+  border: 1px solid var(--desk-line) !important;
+  border-radius: 13px !important;
+  box-shadow: 0 3px 8px -4px #0004 !important;
+  gap: 2px;
+  padding: 3px;
+  align-items: center;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills > button {
+  margin: 0 !important;
+  background: transparent !important;
+  color: var(--desk-dim) !important;
+  border-radius: 9px !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills > button:is(.is-active,[aria-expanded=true],:hover) {
+  color: var(--desk-gold) !important;
+  background: var(--desk-tint) !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills .workspace-v2-page-number {
+  position: relative;
+  width: max-content !important;
+  white-space: nowrap;
+  padding-inline: 9px !important;
+  font-size: 13px !important;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+
+@media (pointer:fine) {
+  :root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills > button {
+    height: 32px !important;
+    min-height: 32px !important;
+    min-width: 32px !important;
+  }
+  :root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-zoom-bar {
+    min-height: 36px !important;
+    padding: 1px 6px !important;
+  }
+  :root[data-theme] .workspace-v2 .workspace-v2-zoom-bar :is(output,button) {font-size:12px !important}
+}
+@media (min-width:1200px) and (pointer:fine) {
+  :root[data-theme] .workspace-v2.has-tabs .focus-desk[data-tool-dock=top] .workspace-v3-color-scroll {max-width: 202px !important}
+  :root[data-theme] .workspace-v2.has-tabs .focus-desk[data-tool-dock=top] .workspace-v3-quick-colors {max-width:none !important; border-radius:0 !important}
+  :root[data-theme] .workspace-v2.has-tabs .focus-desk .workspace-v2-study-mode-button:not(.has-progress) {height:34px !important; min-height:34px !important}
+}
+:root[data-theme] .workspace-v2 .focus-desk.workspace-v2-toolbar .workspace-v3-tool-button.is-active > svg {
+  color: var(--desk-gold) !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-reader :is(.workspace-v2-tool-options,.workspace-v2-action-popover,.workspace-v8-settings,.workspace-v2-page-navigator,.workspace-page-thumbs),
+:root[data-theme] .workspace-v2 :is(.workspace-v2-mode-dialog,#workspace-notes-panel) {
+  background: var(--desk-paper) !important;
+  border: 1px solid var(--desk-line) !important;
+  color: var(--desk-ink) !important;
+  box-shadow: var(--fw3-popover-shadow) !important;
+  border-radius: 16px !important;
+  backdrop-filter:none !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-mode-backdrop {
+  background: #0c0e116e !important;
+  backdrop-filter: none !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-mode-dialog .workspace-v2-mode-card {
+  background: var(--desk-tint) !important;
+  border: 1px solid transparent !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-mode-dialog .workspace-v2-mode-icon {
+  background: transparent !important;
+  color: var(--desk-gold) !important;
+  box-shadow:none !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-mode-dialog button.workspace-v2-mode-card:hover {border-color:var(--desk-gold) !important}
+:root[data-theme] .workspace-v2 #workspace-notes-panel .workspace-v2-tabs {background:var(--desk-paper) !important}
+:root[data-theme] .workspace-v2 #workspace-notes-panel .workspace-v2-note-editor textarea {
+  background:var(--desk-tint) !important;
+  color:var(--desk-ink);
+  border:1px solid var(--desk-line);
+  border-radius:10px;
+  line-height:1.6;
+  min-height:132px;
+}
+:root[data-theme] .workspace-v2 #workspace-notes-panel .workspace-v2-note-editor button {
+  width:100%;
+  border-radius:10px;
+}
+:root[data-theme] .workspace-v2 #workspace-notes-panel .workspace-v2-note-card {
+  background:var(--desk-tint) !important;
+  border-radius:10px;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options .workspace-v7-panel-body {gap:6px !important}
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options .workspace-v2-tool-options-title {
+  background:var(--desk-tint) !important;
+  border-color:var(--desk-line) !important;
+  border-radius:15px 15px 0 0;
+  padding:8px 14px;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options .workspace-v7-preview-well {border-radius:6px}
+:root[data-theme] .workspace-v2 .workspace-v3-menu-list > button {border-radius:9px !important}
+:root[data-theme] .workspace-v2 .workspace-v3-menu-list > button > svg:first-child {color:var(--desk-dim) !important}
+:root[data-theme] .workspace-v2 .workspace-v3-menu-list > button:hover:not(:disabled) {background:var(--desk-tint) !important}
+:root[data-theme] .workspace-v2 .workspace-v3-menu-list > button:hover:not(:disabled) > svg:first-child {color:var(--desk-gold) !important}
+@media (max-width: 600px) {
+  :root[data-theme] .workspace-v2 #workspace-more-popover .workspace-v3-menu-list {
+    display:grid !important;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:5px;
+    align-content:start;
+    grid-auto-rows:max-content;
+  }
+  .workspace-v2 #workspace-more-popover .workspace-v3-menu-list > * {grid-column:1/-1}
+  :root[data-theme] .workspace-v2 #workspace-more-popover .workspace-v3-menu-list > button:is([data-workspace-action="study"],[data-workspace-action="notes"],[data-workspace-action="new-whiteboard"],[data-workspace-action="open-sheet"],[data-workspace-action="video"],[data-workspace-action="search"]) {
+    grid-column:auto;
+    background:var(--desk-tint) !important;
+    min-height:52px;
+    padding:6px 9px;
+    gap:7px;
+  }
+  .workspace-v2 #workspace-more-popover button:is(.is-single-tab-entry,.is-narrow-entry) small {display:none}
+  :root[data-theme] .workspace-v2 #workspace-more-popover .workspace-v3-menu-document {background:transparent !important}
+}
+@media(max-width: 1023px), (max-height: 450px), (any-pointer: coarse) {
+  :root[data-theme] .workspace-v2 .workspace-v2-page-dock-pills .desk-overview {display:none !important}
+}
+/* A short moving baseline follows the existing measured tool indicator. */
+:root[data-theme] .workspace-v2 .focus-desk .workspace-v2-tool-list > .workspace-v2-tool-indicator::after {
+  content:"";
+  position:absolute;
+  inset: auto 28% 1px;
+  height:2px;
+  background:var(--desk-gold);
+  border-radius:2px;
+}
+
+/* Reading controls. The page count opens the less frequent commands. */
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills {
+  border-radius: 24px !important;
+  padding: 2px;
+  gap: 0;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills > button {
+  border-radius: 22px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--desk-ink) !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills > .workspace-reading-mode-toggle {
+  background: var(--desk-tint) !important;
+  color: var(--desk-gold) !important;
+  width: 34px;
+  min-width: 34px !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-page-dock-pills .workspace-reading-mode-toggle svg {
+  color: inherit !important;
+  width: 23px !important;
+  height: 23px !important;
+  stroke-width:2;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-page-dock-pills .workspace-v2-page-number {
+  direction: ltr;
+  gap: 4px !important;
+  line-height: 1;
+}
+.workspace-v2 .workspace-v2-page-number > strong {font-size:14px; font-weight:700}
+.workspace-v2 .workspace-v2-page-number > span {font-size:13px; color:var(--desk-dim)}
+:root[data-theme] .workspace-v2 .workspace-v2-page-number :is(.desk-chevron,.desk-lock-state) {
+  display:block !important;
+  color:var(--desk-dim) !important;
+  transition: transform 160ms ease;
+}
+.workspace-v2 .workspace-v2-page-number[aria-expanded=true] .desk-chevron {transform:rotate(180deg)}
+:root[data-theme] .workspace-v2 .workspace-v2-page-number .desk-lock-state {color:var(--desk-gold) !important}
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-navigator {
+  max-height: calc(100dvh - 134px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  gap:5px;
+  padding:7px;
+  min-width:min(220px, calc(100vw - 28px));
+}
+.workspace-v2 .desk-view-options {display:grid; gap:3px}
+:root[data-theme] .workspace-v2 .workspace-v2-page-navigator :is(.desk-view-options button, .workspace-v2-page-thumbs-toggle, .is-page-actions > button) {
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  text-align:start;
+  width:100%;
+  gap:10px;
+  padding-inline:10px;
+  font-size:13px;
+  color:var(--desk-ink);
+  background:transparent;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-page-navigator .is-page-actions {
+  display:grid;
+  grid-template-columns:1fr;
+  border-top:1px solid var(--desk-line);
+  padding-top:4px;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-page-navigator button:is(:hover,[aria-pressed=true],[aria-expanded=true]):not(:disabled) {
+  background:var(--desk-tint);
+  color:var(--desk-gold);
+}
+@media (min-width:1024px) and (pointer:fine) and (not (any-pointer:coarse)) {
+  :root[data-theme] .workspace-v2 .workspace-v2-page-navigator .desk-view-options .desk-touch-fit {display:none}
+}
+@media (any-pointer:coarse) {
+  :root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills > button {
+    min-height:44px !important;
+    min-width:44px !important;
+  }
+  :root[data-theme] .workspace-v2 .workspace-v2-page-navigator button {min-height:44px}
+  :root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills .workspace-reading-mode-toggle {
+    background:transparent !important;
+    position:relative;
+  }
+  .workspace-v2 .workspace-v2-page-dock-pills .workspace-reading-mode-toggle:not(:first-child)::before {
+    content:"";
+    position:absolute;
+    inset-inline-start:0;
+    height:18px;
+    width:1px;
+    background:var(--desk-line);
+  }
+}
+
+:root[data-theme] .workspace-v2.is-reading-mode .workspace-v2-reader > .workspace-reading-toolbar {
+  width:max-content !important;
+  max-width:calc(100% - 20px);
+  justify-self:start;
+  align-self:end;
+  margin: 0 10px max(10px,env(safe-area-inset-bottom));
+  gap:2px;
+  padding:2px !important;
+  height:auto !important;
+  min-height:0 !important;
+  border:1px solid var(--desk-line) !important;
+  border-radius:25px;
+  background:var(--desk-paper) !important;
+}
+:root[data-theme] .workspace-v2.is-reading-mode .workspace-reading-toolbar .btn {
+  display:inline-flex;
+  min-height:44px;
+  gap:7px;
+  align-items:center;
+  background:transparent !important;
+  color:var(--desk-ink);
+  padding:0;
+  min-width:44px;
+  justify-content:center;
+  border:none;
+  box-shadow:none;
+  font-size:13px;
+}
+
+/* Only explicit reading mode removes the writing toolbar. */
+:root[data-theme] .workspace-v2 .workspace-v2-reader > .workspace-v2-document-stage[data-edge-to-edge] {
+  padding-top:0 !important;
+  scroll-padding-top:0 !important;
+}
+@media (pointer:coarse) and (min-width:1180px) {
+  :root[data-theme] .workspace-v2.has-single-tab .focus-desk > .workspace-tabs {display:none !important}
+  .workspace-v2.has-single-tab .workspace-v2-action-popover .workspace-v3-menu-list > .is-single-tab-entry {display:grid}
+  .workspace-v2.has-single-tab .workspace-v2-action-popover .workspace-v3-menu-list > hr.is-compact-separator {display:block}
+}
+
+/* The fixed writing row keeps its touch targets even at high magnification.
+   Separate tool families with tonal surfaces, not extra rows. */
+:root[data-theme] .workspace-v2 .focus-desk[data-tool-dock=top] .workspace-v2-tool-list {
+  background: var(--desk-tint) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+/* Larger glyphs share the same hit areas so the row still fits an iPad mini. */
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar.focus-desk {
+  --desk-tool-icon: 25px;
+  --desk-action-icon: 23px;
+}
+@media (max-width:560px) {
+  :root[data-theme] .workspace-v2 .workspace-v2-toolbar.focus-desk {
+    --desk-tool-icon: 23px;
+    --desk-action-icon: 22px;
+  }
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar.focus-desk .workspace-v2-tool-list .workspace-v3-tool-button > svg {
+  width:var(--desk-tool-icon) !important;
+  height:var(--desk-tool-icon) !important;
+  stroke-width:2.1 !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar.focus-desk :is(.workspace-v2-history,.workspace-v2-toolbar-actions) > button > svg,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar.workspace-reading-toolbar button > svg {
+  width:var(--desk-action-icon,23px) !important;
+  height:var(--desk-action-icon,23px) !important;
+  stroke-width:2.2 !important;
+  flex-shrink:0;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar.focus-desk .workspace-v2-control-group.is-exit > button {
+  background:var(--desk-tint) !important;
+  color:var(--desk-ink) !important;
+  border-radius:50% !important;
+  box-shadow:none !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar.focus-desk .workspace-v2-control-group.is-exit > button > svg {
+  width:26px !important;
+  height:26px !important;
+  stroke-width:2.5 !important;
+  color:inherit !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar.focus-desk .workspace-v2-control-group.is-exit > button:hover {
+  color:var(--desk-gold) !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar.focus-desk .workspace-v3-color-add svg {
+  width:20px !important;
+  height:20px !important;
+  stroke-width:2.3;
+}
+:root[data-theme] .workspace-v2 .focus-desk .workspace-dock-grip.is-attached {
+  color:var(--desk-dim);
+  background:transparent !important;
+  box-shadow:none !important;
+}
+:root[data-theme] .workspace-v2 .focus-desk .workspace-v3-quick-colors .workspace-v3-color-add {
+  color:var(--desk-dim) !important;
+  border-radius:50% !important;
+}
+@media (pointer:coarse) {
+  :root[data-theme] .workspace-v2:not(.is-reading-mode) .workspace-v2-reader > .workspace-v2-document-stage {
+    padding-top:var(--workspace-toolbar-height,55px) !important;
+    scroll-padding-top:var(--workspace-toolbar-height,55px) !important;
+  }
+  :root[data-theme] .workspace-v2.has-single-tab .workspace-v2-reader > .focus-desk[data-tool-dock=top] {
+    min-height:calc(55px + env(safe-area-inset-top)) !important;
+    padding-block:calc(5px + env(safe-area-inset-top)) 5px !important;
+    grid-template-rows:44px !important;
+    height:auto !important;
+  }
+  :root[data-theme] .workspace-v2 .focus-desk.workspace-v2-toolbar .workspace-v2-toolbar-actions .workspace-v2-study-mode-button:not(.has-progress) {
+    background:transparent !important;
+    color:var(--desk-gold) !important;
+  }
+  :root[data-theme] .workspace-v2 .focus-desk.workspace-v2-toolbar .workspace-v2-toolbar-actions .workspace-v2-study-mode-button[aria-expanded=true] {
+    background:var(--desk-tint) !important;
+  }
+  :root[data-theme] .workspace-v2 .focus-desk[data-tool-dock=top] .workspace-v2-tool-list {
+    background:var(--desk-tint) !important;
+    border-radius:15px !important;
+  }
+}
+@media (pointer:coarse) and (min-width:1024px) {
+  :root[data-theme] .workspace-v2 .focus-desk[data-tool-dock=top] > .workspace-tool-dock {
+    justify-content:safe center !important;
+  }
+  :root[data-theme] .workspace-v2 .focus-desk[data-tool-dock=top] .workspace-v3-quick-colors {
+    padding-inline:8px !important;
+    background:var(--desk-tint);
+    border-radius:20px;
+  }
+}

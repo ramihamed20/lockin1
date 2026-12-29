@@ -1202,3 +1202,43 @@ for (const device of [
     await exactPinch(page, { xRatio: 0.37, yRatio: 0.06, targetScale, moveX: 80, moveY: -33 });
   });
 }
+
+test.describe("Zoomed iPad workspace", () => {
+  test.use({ hasTouch: true, isMobile: true, userAgent: devices["iPad Pro 11"].userAgent });
+  for (const viewport of [{ width: 834, height: 1194 }, { width: 1194, height: 834 }]) {
+    test(`writing tools stay visible through zoom at ${viewport.width}px`, async ({ page }) => {
+      await mockAuthenticatedWorkspace(page);
+      await openWorkspace(page, viewport);
+      const stage = page.locator(".workspace-v2-document-stage");
+      const toolbar = page.locator(".focus-desk");
+      const paper = page.locator(".workspace-v2-a4-live-layer");
+      await expect(page.locator(".desk-overview")).toBeHidden();
+      const initialBar = await toolbar.boundingBox();
+      expect(initialBar.height).toBeLessThanOrEqual(56);
+      const exitIcon = toolbar.locator(".is-exit button > svg");
+      await expect(exitIcon).toHaveCSS("width", "26px");
+      await expect(exitIcon).toHaveCSS("stroke-width", "2.5px");
+      await expect(toolbar.locator('[data-workspace-tool="pen"] > svg')).toHaveCSS("width", "25px");
+      const x = viewport.width / 2;
+      for (const [type, radius] of [["pointerdown", 68], ["pointermove", 108], ["pointerup", 108]]) {
+        await dispatchTouch(stage, type, 51, x - radius, 300);
+        await dispatchTouch(stage, type, 52, x + radius, 300);
+      }
+      await expect(paper).not.toHaveClass(/is-live-pinching|is-zoom-settling|is-springing-back/);
+      await expect(toolbar).toBeVisible();
+      expect(await toolbar.boundingBox()).toEqual(initialBar);
+      expect((await paper.boundingBox()).width).toBeGreaterThan(viewport.width * 1.1);
+      await toolbar.locator('[data-workspace-tool="highlighter"]').click();
+      await expect(toolbar.locator('[data-workspace-tool="highlighter"]')).toHaveAttribute("aria-pressed", "true");
+      await page.keyboard.press("Escape");
+      await page.locator(".workspace-v2-page-number").click();
+      const lock = page.locator("[data-zoom-lock-toggle]");
+      await lock.click();
+      await expect(page.locator(".desk-touch-fit")).toBeDisabled();
+      await lock.click();
+      await page.locator(".desk-touch-fit").click();
+      await expect(toolbar).toBeVisible();
+      await expect(page.locator(".desk-show-tools")).toHaveCount(0);
+    });
+  }
+});
