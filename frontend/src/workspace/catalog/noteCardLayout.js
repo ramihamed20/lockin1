@@ -12,6 +12,9 @@
  */
 
 export const NOTE_CARD_STYLES = Object.freeze({
+  reminder: { paper: "#fff5d7", accent: "#eb951f", rule: null },
+  exam: { paper: "#f3edff", accent: "#8146de", rule: "#ddd0f5" },
+  checklist: { paper: "#e2fbef", accent: "#108564", rule: null },
   note: Object.freeze({ paper: "#f4f7ff", accent: "#4f6df5", rule: null }),
   lined: Object.freeze({ paper: "#ffffff", accent: "#64748b", rule: "#dbe4f0" }),
   revision: Object.freeze({ paper: "#fff3f5", accent: "#e0466a", rule: null }),
@@ -19,7 +22,7 @@ export const NOTE_CARD_STYLES = Object.freeze({
   sticky: Object.freeze({ paper: "#fff7c2", accent: "#e0a800", rule: null })
 });
 
-export const NOTE_CARD_KINDS = ["note", "lined", "revision"];
+export const NOTE_CARD_KINDS = ["note", "reminder", "exam", "checklist", "lined", "revision"];
 
 const PAD = 22;
 const BAND = 10;

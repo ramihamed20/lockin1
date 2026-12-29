@@ -1,3 +1,4 @@
+import { inkPattern } from "../../workspace/ink/patterns.js";
 import { shapeOutlines } from "../ink/shapeHitTesting.js";
 import { WORKSPACE_ZOOM } from "../config.js";
 import { isVirtualPageKey, sanitizeVirtualPages } from "./virtualPages.js";
@@ -113,7 +114,7 @@ export function sanitizeCatalogAnnotation(annotation) {
       ? annotation.erasures.slice(0, 32).filter((item) => Array.isArray(item?.points) && item.points.length > 0)
         .map((item) => ({ radius: Math.min(80, Math.max(.5, finite(item.radius, 4))), points: item.points.slice(0, 96).map((point) => ({ x: safePoint(point).x, y: safePoint(point).y })) }))
       : [];
-    return points.length ? { ...base, points, ...(erasures.length ? { erasures } : {}) } : null;
+    return points.length ? { ...base, ...(inkPattern(annotation.pattern) !== "solid" ? { pattern: annotation.pattern } : {}), points, ...(erasures.length ? { erasures } : {}) } : null;
   }
   if (annotation.type === "shape") {
     const shape = ["line", "arrow", "circle", "ellipse", "square", "rectangle", "rounded", "polygon", "triangle", "star", "zigzag"].includes(annotation.shape) ? annotation.shape : "rectangle";
@@ -122,7 +123,7 @@ export function sanitizeCatalogAnnotation(annotation) {
   if (annotation.type === "text") {
     const text = typeof annotation.text === "string" ? annotation.text.trim().slice(0, 1000) : "";
     const align = ["left", "center", "right"].includes(annotation.align) ? annotation.align : "left";
-    return text ? { ...base, x: safePoint(annotation).x, y: safePoint(annotation).y, text, align, bold: annotation.bold === true } : null;
+    return text ? { ...base, x: safePoint(annotation).x, y: safePoint(annotation).y, text, align, bold: annotation.bold === true, ...(annotation.italic === true ? { italic: true } : {}) } : null;
   }
   if (annotation.type === "image") {
     const src = typeof annotation.src === "string" && /^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(annotation.src) ? annotation.src : "";
@@ -130,6 +131,8 @@ export function sanitizeCatalogAnnotation(annotation) {
     return {
       ...base,
       src,
+      ...(annotation.syncMedia === true ? { syncMedia: true } : {}),
+      ...([90, 180, 270].includes(annotation.rotation) ? { rotation: annotation.rotation } : {}),
       kind: annotation.kind === "clip" ? "clip" : "image",
       x: safePoint(annotation).x,
       y: safePoint(annotation).y,
@@ -138,7 +141,7 @@ export function sanitizeCatalogAnnotation(annotation) {
     };
   }
   if (annotation.type === "card") {
-    const cardKind = ["sticky", "note", "lined", "revision"].includes(annotation.cardKind) ? annotation.cardKind : "note";
+    const cardKind = ["sticky", "note", "lined", "revision", "exam", "checklist", "reminder"].includes(annotation.cardKind) ? annotation.cardKind : "note";
     return {
       ...base,
       cardKind,
@@ -542,7 +545,7 @@ export function resizeAnnotation(annotation, fromBounds, toBounds) {
   return { ...annotation, ...resize(annotation), width: annotation.width * scaleWidth };
 }
 
-export function rotateAnnotation(annotation, bounds, radians = Math.PI / 2) {
+export function rotateAnnotation(annotation, bounds, radians = Math.PI / 2, aspect = 1) {
   const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
   const cosine = Math.cos(radians);
   const sine = Math.sin(radians);
@@ -554,6 +557,16 @@ export function rotateAnnotation(annotation, bounds, radians = Math.PI / 2) {
   if (["pen", "pencil", "highlighter"].includes(annotation.type)) return { ...annotation, points: annotation.points.map(rotate), ...(annotation.erasures ? { erasures: annotation.erasures.map((item) => ({ ...item, points: item.points.map(rotate) })) } : {}) };
   if (annotation.type === "shape") return { ...annotation, start: rotate(annotation.start), end: rotate(annotation.end) };
   const rotated = rotate(annotation);
-  if (annotation.type === "image") return { ...annotation, ...rotated, width: annotation.height, height: annotation.width };
+  if (annotation.type === "image") {
+    const midpoint = rotate({ x: annotation.x + annotation.width / 2, y: annotation.y + annotation.height / 2 });
+    const turns = Math.round(radians / (Math.PI / 2));
+    const width = turns % 2 ? annotation.height * aspect : annotation.width;
+    const height = turns % 2 ? annotation.width / aspect : annotation.height;
+    const scale = Math.min(1, 900 / Math.max(width, height));
+    return { ...annotation, rotation: ((annotation.rotation || 0) + turns * 90 + 360) % 360,
+      x: Math.max(0, Math.min(1000 - width * scale, midpoint.x - width * scale / 2)),
+      y: Math.max(0, Math.min(1000 - height * scale, midpoint.y - height * scale / 2)),
+      width: width * scale, height: height * scale };
+  }
   return { ...annotation, ...rotated };
 }

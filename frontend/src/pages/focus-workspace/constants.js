@@ -1,6 +1,6 @@
 /** Constants shared by the Focus workspace page and its parts. */
 import { ArrowRight, Brush, Circle, Eraser, Feather, Hand, Highlighter, Image as ImageIcon, MessageSquare, Minus, MousePointer2, Pencil, PenLine, PenTool, Shapes, Square, TextSelect, RectangleHorizontal, Triangle, Sparkles, Type } from "lucide-react";
-import { ERASER_MODE, PEN_PROFILE } from "../../workspace/ink/strokeModel.js";
+import { PEN_PROFILE } from "../../workspace/ink/strokeModel.js";
 import { TRANSIENT_INK_KIND } from "../../workspace/ink/transientInk.js";
 import { WORKSPACE_ZOOM } from "../../workspace/config.js";
 
@@ -72,8 +72,8 @@ export const SETTINGS_SECTIONS = Object.freeze([
 ]);
 export const PAGE_BACKGROUND_CHOICES = Object.freeze([["blank", "focus.background.blank"], ["lined", "focus.background.ruled"], ["grid", "focus.background.grid"], ["dot", "focus.background.dotted"]]);
 export const DRAWING_TOOLS = new Set(["pen", "pencil", "highlighter", "eraser", "shapes", "select"]);
-export const POPOVER_SURFACES = new Set(["add", "page-background", "card", "text", "more", "study", "export", "settings", "search"]);
-export const CONFIGURABLE_TOOLS = new Set(["pen", "pencil", "highlighter", "eraser", "select", "shapes"]);
+export const POPOVER_SURFACES = new Set(["add", "page-background", "card", "text", "image", "more", "study", "export", "settings", "search"]);
+export const CONFIGURABLE_TOOLS = new Set(["pen", "pencil", "highlighter", "eraser", "shapes"]);
 /** @type {Array<[string, string, import("lucide-react").LucideIcon, string]>} */
 export const PEN_PROFILE_OPTIONS = [
   [PEN_PROFILE.BALL, "focus.pen.ball", PenLine, "focus.pen.ballShort"],
@@ -96,17 +96,6 @@ export const SHAPE_OPTIONS = [
   ["zigzag", "focus.shape.zigzag", PenLine],
   ["filled-ellipse", "focus.shape.filledEllipse", Circle],
   ["star", "focus.shape.star", Sparkles]
-];
-/** Pixel is the default and matches the eraser's behaviour before modes existed. */
-export const ERASER_MODE_OPTIONS = [
-  [ERASER_MODE.PRECISION, "focus.eraser.pixel", Eraser, "focus.eraser.pixelShort"],
-  [ERASER_MODE.STROKE, "focus.eraser.stroke", PenLine, "focus.eraser.strokeShort"],
-  [ERASER_MODE.OBJECT, "focus.eraser.object", Square, "focus.eraser.objectShort"]
-];
-export const ERASER_MODES = new Set(ERASER_MODE_OPTIONS.map(([mode]) => mode));
-export const LASSO_MODE_OPTIONS = [
-  ["freeform", "focus.lasso.freeform", MousePointer2, "focus.lasso.freeformShort"],
-  ["rectangle", "focus.lasso.rectangle", Square, "focus.lasso.rectangleShort"]
 ];
 /** Thickness moves continuously, in hundredths of a point, not whole steps. */
 export const MIN_INK_THICKNESS = .25;

@@ -1,3 +1,4 @@
+import { imageFrame } from "../../workspace/catalog/imageFrame.js";
 /** How each annotation is drawn on a page, the drag preview, and a page's whole layer. */
 import { forwardRef, memo, useId, useImperativeHandle, useState } from "react";
 import { layoutNoteCard } from "../../workspace/catalog/noteCardLayout.js";
@@ -77,9 +78,13 @@ function WorkspaceAnnotation({ annotation, draft = false, interactionOnly = fals
   if (annotation.type === "text") {
     const textAnchor = annotation.align === "center" ? "middle" : annotation.align === "right" ? "end" : "start";
     const fontSize = Math.max(18, annotation.width * 5);
-    return <text {...commonWithOpacity} x={annotation.x} y={annotation.y} fill={annotation.color} fontSize={fontSize} fontWeight={annotation.bold ? 700 : 400} fontFamily="system-ui, sans-serif" textAnchor={textAnchor}>{String(annotation.text).split("\n").map((line, index) => <tspan key={index} x={annotation.x} dy={index ? fontSize * 1.3 : 0}>{line || " "}</tspan>)}</text>;
+    return <text {...commonWithOpacity} x={annotation.x} y={annotation.y} fill={annotation.color} fontSize={fontSize} fontStyle={annotation.italic ? "italic" : undefined} fontWeight={annotation.bold ? 700 : 400} fontFamily="system-ui, sans-serif" textAnchor={textAnchor}>{String(annotation.text).split("\n").map((line, index) => <tspan key={index} x={annotation.x} dy={index ? fontSize * 1.3 : 0}>{line || " "}</tspan>)}</text>;
   }
-  if (annotation.type === "image") return <image {...commonWithOpacity} href={annotation.src} x={annotation.x} y={annotation.y} width={annotation.width} height={annotation.height} preserveAspectRatio="xMidYMid meet" />;
+  if (annotation.type === "image") {
+    const { cx, cy, angle, width, height } = imageFrame(annotation, pageAspect);
+    return <image {...commonWithOpacity} href={annotation.src} x={-width / 2} y={-height / 2} width={width} height={height}
+      transform={`translate(${cx} ${cy}) scale(1 ${1 / pageAspect}) rotate(${angle})`} preserveAspectRatio="xMidYMid meet" />;
+  }
   if (annotation.type === "cover") {
     // Hidden, the cover is a solid box; revealed, only its outline stays so the
     // student can see what was hidden and hide it again with another tap.

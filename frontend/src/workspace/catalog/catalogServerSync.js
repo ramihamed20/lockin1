@@ -311,8 +311,18 @@ export function createCatalogServerSync({
       if (syncedAnnotations.get(id) !== print) mutations.push({ id, print, wire: catalogAnnotationToFocus(item) });
     }
     for (const id of syncedAnnotations.keys()) if (!current.has(id)) mutations.push({ id, print: null, wire: null });
-    for (let start = 0; start < mutations.length; start += MAX_SYNC_MUTATIONS) {
-      const batch = mutations.slice(start, start + MAX_SYNC_MUTATIONS);
+    for (let start = 0; start < mutations.length;) {
+      // Keep media batches under the request limit, including JSON overhead.
+      const batch = [];
+      let bytes = 0;
+      while (start < mutations.length && batch.length < MAX_SYNC_MUTATIONS) {
+        const entry = mutations[start];
+        const size = entry.wire ? JSON.stringify(entry.wire).length : 40;
+        if (batch.length && bytes + size > 900000) break;
+        batch.push(entry);
+        bytes += size;
+        start++;
+      }
       try {
         await sendAnnotations(
           batch.filter((item) => item.wire).map((item) => item.wire),

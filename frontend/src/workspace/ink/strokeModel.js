@@ -1,3 +1,4 @@
+import { PATTERNS, inkPattern } from "./patterns.js";
 function pointerSample(sample, event, toPagePoint) {
   const point = toPagePoint(sample.clientX, sample.clientY);
   const pointer = sample.pointerType || event.pointerType || "mouse";
@@ -390,7 +391,7 @@ const STRIP_FOLD_RATIO = .8;
  *
  * `points` and `radii` are in ink space; `toPage` writes the result in page units.
  */
-export function strokeOutlinePathRange(points, radii, fromIndex = 0, toPage = IDENTITY_SCALE) {
+export function strokeOutlinePathRange(points, radii, fromIndex = 0, toPage = IDENTITY_SCALE, flat = false) {
   const start = Math.max(0, fromIndex);
   if (!Array.isArray(points) || points.length < 2 || start >= points.length) return "";
   // An appended range starts on the last sample already painted, so it joins it.
@@ -453,7 +454,7 @@ export function strokeOutlinePathRange(points, radii, fromIndex = 0, toPage = ID
     left = [];
     right = [];
   };
-  const discs = [first];
+  const discs = flat ? [] : [first];
   const firstDirection = directions[first + 1];
   offset(first, -firstDirection.y, firstDirection.x, radii[first]);
   for (let index = first + 1; index < points.length; index += 1) {
@@ -485,7 +486,7 @@ export function strokeOutlinePathRange(points, radii, fromIndex = 0, toPage = ID
     offset(index, normalX, normalY, radii[index] / alignment);
   }
   closeStrip();
-  discs.push(points.length - 1);
+  if (!flat) discs.push(points.length - 1);
   for (const index of discs) path += circlePath(points[index], radii[index], toPage);
   return path;
 }
@@ -496,7 +497,48 @@ export function strokeOutlinePath(annotation, toPage = IDENTITY_SCALE) {
   if (points.length < 2) return "";
   const cumulative = strokeCumulativeLengths(points);
   const radii = strokeRadiiForPoints(annotation, points, cumulative);
-  return strokeOutlinePathRange(points, radii, 0, toPage);
+  return patternedOutline(annotation, points, radii, cumulative, 0, toPage);
+}
+
+// Measure in physical ink space. Reuse the cumulative lengths of the live
+// stroke so appending a tail never restarts the dash phase at a sample.
+export function patternedOutline(annotation, points, radii, lengths, start, toPage) {
+  const pattern = PATTERNS[inkPattern(annotation.pattern)];
+  if (!pattern) return strokeOutlinePathRange(points, radii, start, toPage, annotation.pattern === "flat");
+  const unit = Math.max(2, finite(annotation.width, 4));
+  const cycle = pattern.reduce((sum, part) => sum + part, 0) * unit;
+  let index = Math.max(0, start - 1);
+  let phase = lengths[index] % cycle;
+  let part = 0;
+  while (part < pattern.length - 1 && phase >= pattern[part] * unit) phase -= pattern[part++] * unit;
+  let boundary = lengths[index] - phase + pattern[part] * unit;
+  let path = "";
+  let run = [points[index]];
+  let widths = [radii[index]];
+  for (index++; index < points.length; index++) {
+    const end = lengths[index];
+    const begin = lengths[index - 1];
+    if (end <= begin) continue;
+    while (boundary <= end) {
+      const ratio = (boundary - begin) / (end - begin);
+      const point = interpolatePoint(points[index - 1], points[index], ratio);
+      const radius = radii[index - 1] + (radii[index] - radii[index - 1]) * ratio;
+      if (part % 2 === 0) {
+        run.push(point);
+        widths.push(radius);
+        path += strokeOutlinePathRange(run, widths, 0, toPage, annotation.pattern === "blocks");
+      }
+      run = [point];
+      widths = [radius];
+      part = (part + 1) % pattern.length;
+      boundary += pattern[part] * unit;
+    }
+    if (part % 2 === 0 && run.at(-1) !== points[index] && pointDistance(run.at(-1), points[index]) > .0001) {
+      run.push(points[index]);
+      widths.push(radii[index]);
+    }
+  }
+  return path + strokeOutlinePathRange(run, widths, 0, toPage, annotation.pattern === "blocks");
 }
 
 function geometryCacheKey(annotation) {
@@ -506,7 +548,7 @@ function geometryCacheKey(annotation) {
     points.length,
     format(last.x),
     format(last.y),
-    format(last.p),
+    format(last.p), annotation.pattern,
     annotation?.type,
     annotation?.profile,
     format(annotation?.width),

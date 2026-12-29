@@ -1,3 +1,4 @@
+import { inkPattern } from "../../workspace/ink/patterns.js";
 import { PEN_PROFILE } from "../../workspace/ink/strokeModel.js";
 import { TRANSIENT_INK_KIND } from "../../workspace/ink/transientInk.js";
 import { MIN_INK_THICKNESS } from "./constants.js";
@@ -27,6 +28,7 @@ export function normalizeFavoritePen(value) {
   if (!color) return null;
   return {
     tool: value.tool,
+    ...(inkPattern(value.pattern) !== "solid" ? { pattern: value.pattern } : {}),
     profile: value.tool === "pen" && PROFILES.has(value.profile) ? value.profile : value.tool === "pen" ? PEN_PROFILE.BALL : PEN_PROFILE.HIGHLIGHTER,
     color,
     width: Math.round(clamp(value.width, MIN_INK_THICKNESS, 12, 4) * 100) / 100,
@@ -63,6 +65,7 @@ export function saveFavoritePens(favorites, { notify = false } = {}) {
 export function matchingFavoritePen(favorites, current) {
   return favorites.findIndex((favorite) => favorite.tool === current.tool
     && (favorite.tool !== "pen" || favorite.profile === current.profile)
+    && inkPattern(favorite.pattern) === inkPattern(current.pattern)
     && favorite.color.toLowerCase() === String(current.color || "").toLowerCase()
     && Math.abs(favorite.width - Number(current.width)) < .01
     && Math.abs(favorite.opacity - Number(current.opacity)) < .01);

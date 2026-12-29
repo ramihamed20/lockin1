@@ -1,0 +1,194 @@
+/* Scoped to the reader so the dock and the inspector share theme tokens. */
+:root[data-theme] .workspace-v2 .lockin-tool-inspector {
+  --choice: color-mix(in srgb, var(--text) 9%, var(--surface));
+  border-radius: 20px !important;
+  overflow: hidden;
+}
+:root[data-theme] .workspace-v2 .lockin-tool-inspector .workspace-v7-panel-body {
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  min-height: 0;
+  padding-inline: 13px !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-action-popover {
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+:root[data-theme] .workspace-v2 .lockin-tool-inspector .workspace-v2-tool-options-title {
+  min-height: 52px !important;
+  padding: 7px 14px !important;
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--separator);
+}
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v2-tool-options-title strong {
+  font-size: 17px !important;
+  font-weight: 750;
+}
+:root[data-theme] .workspace-v2 .lockin-tool-inspector .workspace-v7-preview-well {
+  flex: 0 1 48% !important;
+  height: 36px !important;
+  background: var(--surface-2) !important;
+  border-radius: 12px !important;
+}
+:root[data-theme] .workspace-v2 .lockin-tool-inspector :is(.workspace-v2-range-heading span, h3, .workspace-v7-rows strong, .workspace-my-pens) {
+  font-size: 14px !important;
+  font-weight: 680 !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+}
+.workspace-v2 .lockin-tool-inspector.is-compact-ink .workspace-v2-tool-range { grid-template-columns: minmax(80px, 32%) minmax(0, 1fr) }
+.workspace-v2 .lockin-tool-inspector .workspace-v2-range-control { display:flex !important; width:100% }
+.workspace-v2 .lockin-tool-inspector input[type=range] { width:100%; flex:1; touch-action:none }
+.workspace-v2 .lockin-tool-inspector .ink-patterns,
+.workspace-v2 .lockin-tool-inspector .workspace-size-presets,
+.workspace-v2 .study-stickers > div {
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:5px;
+  order:2;
+  flex:none;
+}
+:root[data-theme] .workspace-v2 .lockin-tool-inspector :is(.ink-patterns,.workspace-size-presets) button,
+.workspace-v2 .study-stickers button, .workspace-v2 .ink-manage {
+  min-width:0;
+  min-height:42px;
+  display:grid;
+  place-items:center;
+  color:var(--text);
+  background:var(--surface-2);
+  border:0;
+  border-radius:12px;
+  padding:4px;
+  cursor:pointer;
+}
+:root[data-theme] .workspace-v2 .lockin-tool-inspector :is(.ink-patterns,.workspace-size-presets) button[aria-pressed=true] {
+  background: var(--choice) !important;
+  box-shadow: inset 0 0 0 1.5px var(--text) !important;
+}
+:root[data-theme] .workspace-v2 .lockin-tool-inspector svg.ink-sample {
+  display:block;
+  width:100% !important;
+  height:auto !important;
+  max-height:36px;
+  color:inherit;
+}
+:root[data-theme] .workspace-v2 :is(.workspace-v2-color-swatch,.workspace-v3-quick-color,.workspace-color-ideas button,.workspace-v6-color-strip button,.workspace-v7-fill-colors button) {
+  border-radius:50% !important;
+  aspect-ratio:1;
+  flex-shrink:0;
+  clip-path:circle(50%);
+}
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v2-color-swatch.is-active[aria-pressed=true]::before,
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar.focus-desk .workspace-v3-quick-color.is-active > span,
+:root[data-theme] .workspace-v2 .workspace-color-ideas button[aria-pressed=true]::before,
+:root[data-theme] .workspace-v2 .lockin-tool-inspector :is(.workspace-v7-fill-colors,.workspace-v6-color-strip) button.is-active {
+  border-radius:50% !important;
+  box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--text) !important;
+}
+:root[data-theme] .workspace-v2 .lockin-tool-inspector .workspace-v2-color-swatch::before {
+  inset:0 !important;
+  margin:auto;
+  width:26px;
+  height:26px;
+}
+:root[data-theme] .workspace-v2 .lockin-tool-inspector .workspace-v2-custom-color > svg,
+:root[data-theme] .workspace-v2 .focus-desk .workspace-v3-color-add > svg {
+  border:none !important;
+  background:none !important;
+  box-shadow:none !important;
+  width:21px !important;
+  height:21px !important;
+}
+:root[data-theme] .workspace-v2 :is(button.workspace-v2-custom-color,button.workspace-v3-color-add),
+:root[data-theme] .workspace-v2 :is(button.workspace-v2-custom-color,button.workspace-v3-color-add)::before,
+:root[data-theme] .workspace-v2 :is(button.workspace-v2-custom-color,button.workspace-v3-color-add)::after {
+  border:0 !important;
+  background:none !important;
+  box-shadow:none !important;
+  filter:none !important;
+}
+.workspace-v2 .lockin-tool-inspector .workspace-favorite-pen-section { order:4; flex:none }
+.workspace-v2 .lockin-tool-inspector .workspace-favorite-pens.is-panel {
+  display:grid !important;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;
+  overflow:visible;
+}
+.workspace-v2 .lockin-tool-inspector .workspace-my-pens { grid-column:1/-1 }
+.workspace-v2 .is-panel .workspace-favorite-pen-slot { display:flex; width:100%; min-width:0 }
+.workspace-v2 .is-panel .workspace-favorite-pen-slot .workspace-favorite-pen { flex:1; min-width:0; height:44px }
+.workspace-v2 .ink-manage { width:44px; min-height:44px; font-weight:700 }
+.workspace-v2 .is-panel .workspace-favorite-pen-menu { inset:auto auto 100% 0 }
+.workspace-v2 .is-panel:dir(rtl) .workspace-favorite-pen-slot:nth-child(even) .workspace-favorite-pen-menu { left:auto; right:0 }
+.workspace-v2 .is-panel:dir(rtl) .workspace-favorite-pen-slot:nth-child(odd) .workspace-favorite-pen-menu { left:0; right:auto }
+.workspace-v2 .is-panel .workspace-favorite-pen-slot:nth-child(odd) .workspace-favorite-pen-menu { left:auto; right:0 }
+.workspace-v2 .workspace-v8-selection-toolbar.ink-paste {
+  position:absolute; top:auto !important; bottom:18%; left:50% !important; transform:translateX(-50%) !important; visibility:visible; opacity:1; pointer-events:auto;
+}
+.workspace-v2 .study-stickers summary { font-size:15px; font-weight:700; cursor:pointer; padding:12px }
+.workspace-v2 .study-stickers button svg { width:100%; max-width:60px; height:auto }
+.workspace-v2 .workspace-v2-action-popover :is(.workspace-v6-text-controls,.workspace-v6-card-kinds) {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+  gap:7px;
+}
+.workspace-v2 .workspace-v2-action-popover :is(.workspace-v6-text-controls,.workspace-v6-card-kinds) > * {
+  min-height:44px; font-weight:650; font-size:14px; border-radius:12px;
+}
+.workspace-v2 .workspace-v6-card-kinds button i { width:26px; height:27px; border-radius:5px }
+.workspace-v2 .ink-tasks { display:grid; gap:6px; overflow-wrap:anywhere }
+.workspace-v2 .ink-tasks label { display:flex; align-items:center; gap:8px; min-height:34px }
+.workspace-v2 .ink-tasks input { width:20px; height:20px }
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .ink-guides {
+  order: 3;
+  padding-block: 7px;
+}
+.workspace-v2 .lockin-tool-inspector .ink-guides .workspace-v2-settings-toggle {
+  border-radius: 14px;
+  min-height: 48px;
+  padding: 8px 10px;
+}
+.workspace-v2 .lockin-tool-inspector .ink-guides .workspace-v2-settings-toggle[aria-checked=true] {
+  background: color-mix(in srgb,var(--ink-tone) 10%,var(--surface));
+}
+.workspace-v2 .lockin-tool-inspector .ink-guides .workspace-v2-settings-toggle > svg {
+  color:color-mix(in srgb,var(--ink-tone) 72%,var(--text));
+}
+.workspace-v2 .lockin-tool-inspector.is-compact-ink .workspace-v7-adjust.ink-response { order:5 }
+.workspace-v2 .lockin-tool-inspector .workspace-v5-inspector-section:has(> .workspace-v6-color-strip) { order:6 }
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v2-tool-range input::-webkit-slider-runnable-track {
+  height:5px;
+  background:linear-gradient(var(--ink-track-direction,to right), color-mix(in srgb,var(--ink-tone) 78%,var(--text)) var(--workspace-range-progress),var(--surface-3) var(--workspace-range-progress)) !important;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .workspace-v2 .lockin-tool-inspector .ink-guides button { transition:background-color .2s ease }
+  .workspace-v2 :is(.ink-sample,.study-stickers[open] > div,.workspace-v6-card-kinds,.ink-tasks) { animation: ink-in .22s ease-out }
+  .workspace-v2 :is(.lockin-tool-inspector,.study-stickers,.workspace-v6-card-kinds) button { transition:transform .16s ease,background-color .18s,box-shadow .18s }
+  .workspace-v2 :is(.lockin-tool-inspector,.study-stickers,.workspace-v6-card-kinds) button:active { transform:scale(.94) }
+}
+@keyframes ink-in { from { opacity:0; transform:translateY(4px) scale(.96) } }
+
+.workspace-v2 .ink-image-proof {
+  display:block;
+  width:100%;
+  height:clamp(108px, 22dvh, 180px);
+  border-radius:12px;
+  background:var(--surface-2);
+  padding:8px;
+}
+.workspace-v2 .ink-image-editor .workspace-v2-tool-range {
+  display:grid;
+  align-items:center;
+  grid-template-columns:30% minmax(0, 1fr);
+  min-height:44px;
+}
+.workspace-v2 .ink-image-editor .workspace-v2-range-control { display:flex; width:100% }
+.workspace-v2 .ink-image-editor input { width:100%; touch-action:none }
+.workspace-v2 .ink-image-editor .workspace-v6-text-controls button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}

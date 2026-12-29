@@ -35,11 +35,11 @@ export function SizePresets({ tool, value, onChange, color, t }) {
     {sizes.map((size) => {
       const label = eraser ? size + "px" : formatThickness(size);
       return <button type="button" key={size} aria-label={label} aria-pressed={value === size} title={label}
-        style={cssVars({ "--ink": color, "--sample": (eraser ? 4 + size * .34 : 2 + size * 1.2) + "px" })}
+        style={cssVars({ "--ink": color, "--sample": (eraser ? 6 + size * .52 : 2 + size * 1.2) + "px" })}
         onClick={() => onChange(size)}>
-        {eraser ? <><i aria-hidden="true" /><span dir="ltr">{size}</span></> :
+        {eraser ? <i aria-hidden="true" /> :
           <svg viewBox="0 0 48 22" width="44" height="22" aria-hidden="true">
-            <path d="M7 14 Q17 6 26 11 T41 8" stroke={color} strokeWidth={Math.min(11, size * 1.25)} strokeLinecap={tool === "highlighter" ? "square" : "round"} fill="none" />
+            <path d="M7 14 Q17 6 26 11 T41 8" stroke={color} strokeWidth={Math.min(13, 1.7 + size * 1.4)} strokeLinecap={tool === "highlighter" ? "square" : "round"} fill="none" />
           </svg>}
       </button>;
     })}

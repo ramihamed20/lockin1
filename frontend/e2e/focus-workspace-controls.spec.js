@@ -573,7 +573,7 @@ test("the lasso recolours a selection and the settings panel clears one page", a
   await expect(page.locator("[data-selection-toolbar]")).toBeVisible();
 
   await page.locator('[data-workspace-tool="select"]').click();
-  await page.getByRole("dialog", { name: "Lasso options" }).getByRole("button", { name: "Use #16a34a" }).click();
+  await page.locator(".workspace-v3-quick-colors").getByRole("button", { name: "Use #16a34a" }).click();
   await expect(marks.first()).toHaveAttribute("fill", "#16a34a");
 
   await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
