@@ -10,7 +10,7 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
   const { t, locale } = useI18n();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const isAr = locale === "ar";
-  const title = sheet.title || `${material.title} Sheet ${sheet.number}`;
+  const title = sheet.title || t("materials.coverSheet", { number: sheet.number });
   const position = sheetReadingPosition(readingEntry);
   const action = actionLabel || t(position ? "dashboard.resumeSheet" : "materials.openSheet");
   const editions = sheet.editions?.length ? sheet.editions : [sheet];
@@ -32,16 +32,13 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
   const contents = <>
     <span className="sheet-library-cover" data-tone={sheetCoverTone(material)}>
       <span className="sheet-library-file" aria-hidden="true"><Icon name={locked ? "lock" : "file"} size={25} /></span>
+      <span className="sheet-library-copy">
+        <strong className="sheet-library-title" dir="auto">{title}</strong>
+        <span className="sheet-library-description" dir="auto">{unavailable ? t("materials.sheetNotFoundText") : (sheet.summary || availability)}</span>
+      </span>
       {Number.isInteger(sheet.pageCount) && sheet.pageCount > 0 && <span className="sheet-library-pages">{t("materials.coverPages", { count: sheet.pageCount })}</span>}
     </span>
     <span className="sheet-library-body">
-      <span className="sheet-library-subject" dir="auto">
-        {material.title}
-        {showFreeBadge && <span className="free-badge-pill" style={{ marginInlineStart: 8 }}>{isAr ? "مجاني" : "Free"}</span>}
-        {locked && <span className="locked-badge-pill" style={{ marginInlineStart: 8 }}><Icon name="lock" size={12} aria-hidden="true" />{isAr ? "للمشتركين" : "Locked"}</span>}
-      </span>
-      <strong className="sheet-library-title" dir="auto">{title}</strong>
-      <span className="sheet-library-description" dir="auto">{unavailable ? t("materials.sheetNotFoundText") : (sheet.summary || availability)}</span>
       {!unavailable && !locked && position && <span className="sheet-library-reading">
         <span>{t("dashboard.readingPage", { page: position.page, total: position.total })}</span>
         <span className="sheet-library-meter" role="progressbar" aria-label={t("dashboard.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={position.percent}><span style={{ width: `${position.percent}%` }} /></span>
@@ -50,7 +47,9 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
         <span className="sheet-library-detail"><Icon name={sheet.writtenQuestions ? "file-question" : "book-open"} size={16} aria-hidden="true" /><span dir="auto">{detail || (sheet.writtenQuestions
           ? t("questions.questionCount", { count: sheet.writtenQuestions.count }) + " · " + (isAr ? "كتابي" : "Written")
           : (sheet.summary ? meta : (sheet.number ? t("materials.coverSheet", { number: sheet.number }) : meta)))}</span></span>
-        <span className="sheet-library-open" aria-hidden="true">{!unavailable && !locked && <span>{action}</span>}<Icon name={unavailable || locked ? "lock" : "chevron-right"} size={17} /></span>
+        {showFreeBadge && <span className="free-badge-pill">{isAr ? "مجاني" : "Free"}</span>}
+        {locked && <span className="locked-badge-pill">{isAr ? "للمشتركين" : "Subscribers only"}</span>}
+        {!unavailable && !locked && <span className="sheet-library-open" aria-hidden="true"><span>{action}</span><Icon name="chevron-right" size={17} /></span>}
       </span>
     </span>
   </>;

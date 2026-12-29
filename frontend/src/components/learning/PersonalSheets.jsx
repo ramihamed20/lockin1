@@ -1,3 +1,4 @@
+import { subjectCardStyle } from "../../lib/subjectCards.js";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { PERSONAL_MATERIAL, personalSheetsApi, PERSONAL_SHEET_MAX_BYTES } from "../../api/personalSheets.js";
@@ -9,7 +10,7 @@ import { useI18n } from "../I18nProvider.jsx";
 import { forgetPersonalTabs } from "../../workspace/catalog/workspaceTabs.js";
 import { ownerStorageKey } from "../../workspace/storage/workspaceSnapshot.js";
 import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
-import { ErrorPanel, LoadingPanel, Page } from "../ui/index.jsx";
+import { ErrorPanel, Page, RouteLoadingPage } from "../ui/index.jsx";
 import "./personal-sheets.css";
 
 const TITLE_MAX_LENGTH = 120;
@@ -199,7 +200,7 @@ export function PersonalSheetsPage({ user = null }) {
   const backTo = `/materials/catalog/${materialSlug}`;
   const pageTitle = t("personalSheets.title");
 
-  if (data.loading) return <Page width="reading" title={pageTitle}><LoadingPanel variant="card-list" /></Page>;
+  if (data.loading) return <RouteLoadingPage />;
   if (data.error) return <Page width="reading" title={pageTitle}><ErrorPanel message={data.error} onRetry={data.reload} /></Page>;
 
   const maxSheets = limits?.maxSheets || 20;
@@ -281,7 +282,7 @@ export function PersonalSheetsPage({ user = null }) {
 
   return (
     <Page width="reading" title={pageTitle} headingHandled>
-      <section className={`personal-sheets${selecting ? " is-selecting" : ""}`} aria-labelledby="personal-sheets-heading">
+      <section className={`personal-sheets${selecting ? " is-selecting" : ""}`} style={subjectCardStyle({ slug: materialSlug, title: subjectTitle })} aria-labelledby="personal-sheets-heading">
         <header className="catalog-directory-header personal-sheets__header">
           <Link className="catalog-back-link" to={backTo}><Icon name="arrow-left" size={18} aria-hidden="true" /><span dir="auto">{subjectTitle || t("route.materials")}</span></Link>
           <div className="catalog-directory-title">

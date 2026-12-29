@@ -254,47 +254,72 @@
    independent of the pressed link, so rapid reversals retarget in place. */
 .hub-tabs--materials {
   --hub-segment-direction: 1;
+  --hub-gap: 4px;
+  --hub-inset: 5px;
   position: relative;
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(100%, 540px);
-  gap: 3px;
-  padding: 4px;
+  width: min(100%, 640px);
+  gap: var(--hub-gap);
+  padding: var(--hub-inset);
   overflow: visible;
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--surface-2) 88%, transparent);
+  border-radius: 21px;
+  background: var(--surface-2);
   border: 1px solid var(--separator);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / .05);
+  box-shadow: 0 4px 14px -10px rgb(12 22 50 / .24);
 }
 [dir="rtl"] .hub-tabs--materials { --hub-segment-direction: -1; }
 .hub-materials-indicator {
   position: absolute;
   z-index: -1;
-  inset-block: 4px;
-  inset-inline-start: 4px;
-  width: calc((100% - 14px) / 3);
-  border-radius: 15px;
-  background: var(--surface);
-  box-shadow: 0 2px 6px rgb(0 0 0 / .09), 0 0 0 1px var(--separator);
+  inset-block: var(--hub-inset);
+  inset-inline-start: var(--hub-inset);
+  width: calc((100% - 2 * var(--hub-inset) - 2 * var(--hub-gap)) / 3);
+  border-radius: 16px;
+  background: linear-gradient(135deg, #3066e0, #2148ba);
+  box-shadow: inset 0 1px 0 #ffffff35, 0 3px 7px -4px #12348999;
   pointer-events: none;
-  transform: translateX(calc(var(--hub-segment-direction) * var(--hub-active-index, 0) * (100% + 3px)));
-  transition: transform 240ms cubic-bezier(.22, 1, .36, 1);
+  transform: translateX(calc(var(--hub-segment-direction) * var(--hub-active-index, 0) * (100% + var(--hub-gap))));
+  transition: transform 220ms cubic-bezier(.22, 1, .36, 1);
+}
+.hub-tabs--materials:has([href="#/paper-workspace"].is-current) .hub-materials-indicator {
+  background: linear-gradient(135deg, #b85b09, #914008);
+}
+.hub-tabs--materials:has([href="#/materials/summaries"].is-current) .hub-materials-indicator {
+  background: linear-gradient(135deg, #7546db, #532bb2);
 }
 .hub-tabs--materials .hub-tab {
   min-width: 0;
-  min-height: 44px;
-  padding: 5px 6px;
-  gap: 6px;
-  font-size: var(--text-sm);
-  border-radius: 15px;
+  min-height: 52px;
+  padding: 8px 6px;
+  gap: 9px;
+  font-size: .95rem;
+  font-weight: 600;
+  border-radius: 16px;
 }
-.hub-tabs--materials .hub-tab svg { flex: none; }
-.hub-tabs--materials .hub-tab span { min-width: 0; white-space: normal; text-align: center; line-height: 1.2; }
-.hub-tabs--materials .hub-tab.is-current { color: var(--text); background: transparent; box-shadow: none; }
-@media (max-width: 374px) {
-  .hub-tabs--materials .hub-tab { gap: 3px; font-size: var(--text-xs); }
-  .hub-tabs--materials .hub-tab svg { width: 14px; height: 14px; }
+.hub-tabs--materials .hub-tab svg { flex: none; width: 22px; height: 22px; }
+.hub-tabs--materials .hub-tab span { min-width: 0; white-space: normal; text-align: center; line-height: 1.35; }
+.hub-tabs--materials .hub-tab.is-current {
+  color: white;
+  font-weight: 700;
+  background: transparent;
+  box-shadow: none;
+}
+.hub-tabs--materials .hub-tab.is-current > svg { --icon-ink: white; color: white; stroke: white; }
+.hub-tabs--materials .hub-tab:focus-visible { outline: 2px solid var(--text); }
+@media (hover: hover) {
+  .hub-tabs--materials .hub-tab:not(.is-current):hover { background: var(--surface); }
+}
+@media (max-width: 620px) {
+  .hub-tabs--materials .hub-tab {
+    flex-direction: column;
+    min-height: 66px;
+    gap: 5px;
+    padding: 8px 2px;
+    font-size: .875rem;
+  }
+  .hub-tabs--materials .hub-tab svg { width: 24px; height: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hub-materials-indicator { transition: none; }

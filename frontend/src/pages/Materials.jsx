@@ -1,5 +1,6 @@
 import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
+import "../styles/material-library.css";
 import "../styles/material-details.css";
 import { useEffect } from "react";
 import { hasProductRole } from "../lib/authz.js";
@@ -14,10 +15,10 @@ import { rememberLastOpenedCatalogSheet, resolveSheetEdition } from "../lib/mate
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { preloadCatalogDocument } from "../hooks/useCatalogDocument.js";
 import { setOfflinePriorityContext } from "../offline/coordinator.js";
-import { LoadingPanel, EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
+import { EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
 import { CatalogSheetCard } from "../components/learning/CatalogSheetCard.jsx";
-import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
-import { sheetCoverTone } from "../lib/sheetPresentation.js";
+import { SubjectCardArt } from "../components/learning/SubjectCardArt.jsx";
+import { subjectCardStyle } from "../lib/subjectCards.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import OfflineSheetAction from "../offline/OfflineSheetAction.jsx";
 import { PersonalSheetsBranch } from "../components/learning/PersonalSheets.jsx";
@@ -30,9 +31,9 @@ function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLab
       {backTo && <Link className="catalog-back-link" to={backTo}><Icon name="arrow-left" size={18} aria-hidden="true" /><span dir="auto">{backLabel}</span></Link>}
       {breadcrumb}
       {detailVariant ? <div className="catalog-detail-heading">
-        <div className="catalog-directory-title" data-p2-route-unit><h1 id={id} dir="auto">{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>
+        <div className="catalog-directory-title" data-p2-route-unit><h1 id={id}><bdi>{title}</bdi></h1>{subtitle && <p><bdi>{subtitle}</bdi></p>}</div>
         {artwork}
-      </div> : <div className="catalog-directory-title" data-p2-route-unit><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto">{title}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</div>}
+      </div> : <div className="catalog-directory-title" data-p2-route-unit><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto">{title}</h1>{subtitle && <p><bdi>{subtitle}</bdi></p>}</div>}
     </header>
   );
 }
@@ -60,13 +61,13 @@ export function CatalogMaterialSheets({ user = null }) {
     void preloadCatalogDocument(material.slug, primaryEdition.slug || sheet.slug, "", user?.id || "", { prepareReader: true });
   };
 
-  if (loading) return <LoadingPanel variant="sheet-library" routePending />;
+  if (loading) return <RouteLoadingPage />;
   if (error) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={error} onRetry={reload} /></Page>;
   if (!material) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={t("materials.notFoundText")} /></Page>;
 
   return (
     <Page width="sheets" title={material.title} headingHandled motionStage="content">
-      <section className="catalog-directory catalog-sheet-directory catalog-material-detail" aria-labelledby="catalog-subject-heading">
+      <section className="catalog-directory catalog-sheet-directory catalog-material-detail" style={subjectCardStyle(material)} aria-labelledby="catalog-subject-heading">
         <CatalogDirectoryHeader
           id="catalog-subject-heading"
           title={material.title}
@@ -75,14 +76,11 @@ export function CatalogMaterialSheets({ user = null }) {
           backLabel={t("route.materials")}
 
           detailVariant="subject"
-          artwork={<div className="sheet-library-cover subject-banner catalog-detail-art" data-tone={sheetCoverTone(material)} aria-hidden="true">
-            <SubjectBanner material={material} variant="cover" />
-          </div>}
+          artwork={<SubjectCardArt material={material} className="library-hero-art" />}
         />
         {/* The student's own sheets are a branch of every subject, so the
             subject is never a dead end even before anything is published. */}
         <PersonalSheetsBranch material={material} user={user} />
-        <h2 className="catalog-detail-section-title">{t("materials.sheetsOf", { name: material.title })}</h2>
         {material.sheets.length
           ? (
             <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.sheetsOf", { name: material.title })}>
@@ -138,7 +136,7 @@ export function CatalogSheetStudy({ user = null }) {
 
   return (
     <Page width="reading" title={sheet.title} headingHandled motionStage="route">
-      <section className="catalog-sheet-entry catalog-sheet-detail" aria-labelledby="catalog-sheet-heading">
+      <section className="catalog-sheet-entry catalog-sheet-detail" style={subjectCardStyle(material)} aria-labelledby="catalog-sheet-heading">
         <CatalogDirectoryHeader
           id="catalog-sheet-heading"
           title={sheet.title}
@@ -146,9 +144,7 @@ export function CatalogSheetStudy({ user = null }) {
           backTo={`/materials/catalog/${material.slug}`}
           backLabel={material.title}
           detailVariant="sheet"
-          artwork={<div className="catalog-detail-file" data-tone={sheetCoverTone(material)} aria-hidden="true">
-            <Icon name="file" size={29} />
-          </div>}
+          artwork={<SubjectCardArt material={material} className="library-hero-art" />}
           breadcrumb={<nav className="catalog-sheet-breadcrumb" aria-label={t("materials.breadcrumbs")}><Link to={hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR) ? materialYearPath(material) : "/materials"}>{t("route.materials")}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><Link to={`/materials/catalog/${material.slug}`} dir="auto">{material.title}</Link><Icon name="chevron-right" size={14} aria-hidden="true" /><span dir="auto" aria-current="page">{sheet.title}</span></nav>}
         />
         <SheetEditionChooser material={material} editions={editions} navigationState={navigationState} userId={user?.id || ""} />
@@ -185,7 +181,7 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
       <div className="catalog-edition-options" role="group">
         {editions.map((item) => {
           return (
-            <div key={item.edition} className="catalog-edition-offline-row">
+            <div key={item.edition} className="catalog-edition-offline-row" data-edition={item.edition}>
             <Link
               className="catalog-edition-option"
               to={`/materials/catalog/${material.slug}/sheets/${item.slug}/workspace`}
@@ -193,7 +189,7 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
               onPointerEnter={() => prepareEdition(item)}
               onFocus={() => prepareEdition(item)}
             >
-              <Icon name={item.edition === "lockin" ? "lock" : "file"} size={17} />
+              <Icon name={item.edition === "lockin" ? "book-open" : "file"} size={17} />
               <span>
                 <strong>{t(`materials.edition.${item.edition}`)}</strong>
                 <small>{t(`materials.editionDescription.${item.edition}`)}{item.pageCount ? ` · ${t("materials.pageCount", { count: item.pageCount })}` : ""}</small>

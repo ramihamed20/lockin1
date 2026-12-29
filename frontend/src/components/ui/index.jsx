@@ -202,8 +202,41 @@ function DashboardSkeleton() {
   </div>;
 }
 
+function MaterialBackSkeleton() {
+  return <div className="material-placeholder-back" aria-hidden="true">
+    <Skeleton className="material-placeholder-arrow" />
+    <Skeleton className="material-placeholder-label" />
+  </div>;
+}
+
+function MaterialDetailSkeleton({ variant }) {
+  const subject = variant === "material-subject";
+  const personal = variant === "material-personal";
+  return <div className="skeleton-page material-placeholder" aria-hidden="true">
+    <MaterialBackSkeleton />
+    <SkeletonCard className="material-placeholder-hero">
+      <SkeletonText /><SkeletonAvatar />
+    </SkeletonCard>
+    {subject && <SkeletonCard className="material-placeholder-branch">
+      <SkeletonAvatar /><SkeletonText /><SkeletonAvatar />
+    </SkeletonCard>}
+    {!subject && <Skeleton className="material-placeholder-section" />}
+    <div className="material-placeholder-grid">
+      {Array.from({ length: subject ? 4 : personal ? 3 : 2 }, (_, index) => (
+        <SkeletonCard key={index} className="material-placeholder-card">
+          <div className="skeleton-card-heading"><SkeletonAvatar /><SkeletonText /></div>
+          {!personal && <div className="material-placeholder-actions">
+            {subject && <Skeleton className="skeleton-card-meta" />}<SkeletonButton />
+          </div>}
+        </SkeletonCard>
+      ))}
+    </div>
+  </div>;
+}
+
 function SheetLibrarySkeleton() {
-  return <div className="skeleton-page skeleton-page--sheet-library"><SkeletonHeader /><Skeleton className="skeleton-sheet-branch" /><section className="skeleton-sheet-library-grid">{Array.from({ length: 4 }, (_, index) => <SkeletonCard className="skeleton-sheet-library-card" key={index}><Skeleton className="skeleton-sheet-library-cover" /><div className="skeleton-sheet-library-copy"><SkeletonText lines={3} /><div className="skeleton-sheet-library-footer"><Skeleton className="skeleton-sheet-library-meta" /><SkeletonAvatar /></div></div></SkeletonCard>)}</section></div>;
+  const { search } = useLocation();
+  return <div className="skeleton-page skeleton-page--sheet-library">{new URLSearchParams(search).has("year") && <MaterialBackSkeleton />}<section className="skeleton-sheet-library-grid">{Array.from({ length: 4 }, (_, index) => <SkeletonCard className="skeleton-sheet-library-card" key={index}><Skeleton className="skeleton-sheet-library-cover" /><div className="skeleton-sheet-library-copy"><SkeletonText lines={3} /><div className="skeleton-sheet-library-footer"><Skeleton className="skeleton-sheet-library-meta" /><SkeletonAvatar /></div></div></SkeletonCard>)}</section></div>;
 }
 
 function MaterialsListSkeleton({ sheets = false }) {
@@ -336,6 +369,7 @@ function StandardSkeleton({ variant }) {
   if (variant === "result") return <QuizSkeleton result />;
   if (variant === "document") return <DocumentSkeleton />;
   if (variant === "material-list") return <MaterialsListSkeleton />;
+  if (["material-subject", "material-editions", "material-personal"].includes(variant)) return <MaterialDetailSkeleton variant={variant} />;
   if (variant === "sheet-library") return <SheetLibrarySkeleton />;
   if (variant === "card-list") return <MaterialsListSkeleton sheets />;
   if (variant === "sheet") return <SheetSkeleton />;
@@ -352,8 +386,10 @@ function loadingVariant(pathname) {
   if (/\/workspace|^\/focus\/|^\/paper-workspace$|^\/materials\/catalog\/[^/]+\/sheets\/[^/]+\/summary$/.test(pathname)) return "document";
   if (/\/results?\//.test(pathname)) return "result";
   if (/^\/questions\/(attempts|quizzes)\/|^\/questions\/categories\/mix$|^\/questions\/categories\/[^/]+\/subjects\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "quiz";
-  if (/^\/materials(?:\/catalog\/[^/]+)?$/.test(pathname)) return "sheet-library";
-  if (/^\/materials\/catalog\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "sheet";
+  if (pathname === "/materials") return "sheet-library";
+  if (/^\/materials\/catalog\/[^/]+$/.test(pathname)) return "material-subject";
+  if (/^\/materials\/catalog\/[^/]+\/mine$/.test(pathname)) return "material-personal";
+  if (/^\/materials\/catalog\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "material-editions";
   if (/^\/questions\/categories\/[^/]+\/subjects\/[^/]+$/.test(pathname)) return "card-list";
   if (/^\/questions\/categories\/[^/]+$/.test(pathname)) return "material-list";
   if (pathname === "/wallet") return "wallet";
@@ -418,8 +454,8 @@ export function RouteLoadingPage() {
   const path = pathname.replace(/\/+$/, "") || "/";
   const variant = loadingVariant(path);
   const frame = ROUTE_LOADING_FRAMES[path]
-    ?? (variant === "sheet-library" ? { width: "sheets", titleKey: "materials.coreCatalogTitle" } : null)
-    ?? (variant === "sheet" ? { width: "reading", titleKey: "materials.coreCatalogTitle" } : null)
+    ?? (variant === "material-subject" ? { width: "sheets", hideHeading: true } : null)
+    ?? (["material-editions", "material-personal"].includes(variant) ? { width: "reading", hideHeading: true } : null)
     ?? (variant === "document" ? { width: "", titleKey: path.endsWith("/summary") ? "materials.sheetSummary" : "route.focus" } : null)
     ?? (path.startsWith("/questions/") ? { width: "reading" } : null);
   return <Page width={frame?.width} title={frame?.titleKey ? t(frame.titleKey) : ""} motionStage="pending" routeFallback showHeading={Boolean(frame && !frame.hideHeading)}>
