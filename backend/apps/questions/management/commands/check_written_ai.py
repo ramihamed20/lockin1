@@ -176,12 +176,31 @@ class Command(BaseCommand):
         parser.add_argument(
             "--measure-only", action="store_true", help="Measure the request locally."
         )
+        parser.add_argument(
+            "--status",
+            action="store_true",
+            help="Print privacy-safe credential availability and queue diagnostics.",
+        )
         parser.add_argument("--suite", action="store_true", help="Evaluate the synthetic suite.")
         parser.add_argument("--model", help="Override the model for this command only.")
 
     def handle(self, *args: object, **options: object) -> None:
         if options["measure_only"] and options["live"]:
             raise CommandError("Choose either --measure-only or --live.")
+        if options["status"]:
+            import json
+
+            from apps.questions.written_ai_observability import (
+                credential_diagnostics,
+                pending_session_counts,
+            )
+
+            report = {
+                "credentials": credential_diagnostics(),
+                "pending": pending_session_counts(),
+            }
+            self.stdout.write(json.dumps(report, sort_keys=True))
+            return
         batches = (
             synthetic_suite()
             if options["suite"]
@@ -222,14 +241,20 @@ class Command(BaseCommand):
             try:
                 verdicts, usage = infer(batch, payload)
             except InferenceError as error:
-                raise CommandError(f"Workers AI validation failed: {error.code}") from None
+                raise CommandError(
+                    f"Workers AI validation failed: {error.code}"
+                    + (f" ({error.detail})" if error.detail else "")
+                ) from None
             states = [verdicts[str(question["question"])][0]["verdict"] for question in batch]
             self.stdout.write(
                 f"Verdicts: {', '.join(states)}; expected: {', '.join(expected)}; "
                 f"latency_ms: {round((time.monotonic() - started) * 1000)}"
             )
             self.stdout.write(
-                f"Provider tokens (input/output): {usage['input_tokens']}/{usage['output_tokens']}"
+                f"Provider tokens (input/output): "
+                f"{usage.get('input_tokens')}/{usage.get('output_tokens')}; "
+                f"reserved_neurons: {usage.get('reserved_neurons')}; "
+                f"provider_neurons: {usage.get('provider_neurons')}"
             )
             matches += sum(
                 actual == target for actual, target in zip(states, expected, strict=True)

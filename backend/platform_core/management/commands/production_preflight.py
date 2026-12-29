@@ -272,6 +272,25 @@ class Command(BaseCommand):
                 "root and run `manage.py sync_catalog_subjects`."
             )
 
+        from apps.questions.written_ai_observability import credential_diagnostics
+
+        written_ai = credential_diagnostics()
+        if written_ai["environment_ai_enabled"] and not written_ai["credentials_ready"]:
+            missing_parts = []
+            if not written_ai["account_id_valid"]:
+                missing_parts.append("WRITTEN_AI_ACCOUNT_ID (32 hex chars)")
+            if not written_ai["token_present"]:
+                missing_parts.append(
+                    "WRITTEN_AI_API_TOKEN_FILE (/run/secrets/written_ai_api_token readable "
+                    "by 10001:10001) or WRITTEN_AI_API_TOKEN"
+                )
+            if not written_ai["model_valid"] or not written_ai["model_priced"]:
+                missing_parts.append("supported WRITTEN_AI_MODEL")
+            raise CommandError(
+                "WRITTEN_AI_ENABLED is true but Cloudflare Workers AI credentials are incomplete: "
+                f"missing {', '.join(missing_parts)}."
+            )
+
         evidence = {
             "status": "ready",
             "environment": getattr(settings, "DEPLOYMENT_ENVIRONMENT", settings.ENVIRONMENT),
@@ -283,5 +302,12 @@ class Command(BaseCommand):
             "static_assets": "present",
             "telegram_payment_operators": telegram_operators,
             "cohorts_without_catalog_subjects": empty_cohorts,
+            "written_ai": {
+                "enabled": written_ai["environment_ai_enabled"],
+                "credentials_ready": written_ai["credentials_ready"],
+                "token_source": written_ai["token_source"],
+                "model": written_ai["model"],
+                "ai_available": written_ai["ai_available"],
+            },
         }
         self.stdout.write(json.dumps(evidence, sort_keys=True))

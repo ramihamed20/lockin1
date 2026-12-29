@@ -20,6 +20,7 @@ from .written_exam_grading import DISCUSS_LIMIT, QUESTION_LIMIT, SLOT_LIMIT
 from .written_exams import (
     Status,
     ai_available,
+    authorize_session_ai,
     can_retry,
     exam_public,
     feature_enabled,
@@ -60,6 +61,11 @@ class SubmitSerializer(DraftSerializer):
     allow_ai = serializers.BooleanField(default=False)
 
 
+class AuthorizeAISerializer(StrictSerializer):
+    allow_ai = serializers.BooleanField()
+    revision = serializers.IntegerField(min_value=1, required=False)
+
+
 class StartThrottle(UserRateThrottle):
     rate = "20/hour"
     scope = "written_exam_start"
@@ -94,9 +100,9 @@ class ExamDirectoryView(APIView):
         sheet_ids = {sheet.pk for sheets in grouped.values() for sheet in sheets}
         exams = published_question_counts(sheet_ids)
         legacy = set(
-            WrittenQuestion.objects.filter(is_published=True, subject__in=subjects).values_list(
-                "subject_id", flat=True
-            )
+            WrittenQuestion.objects.filter(is_published=True, subject__in=subjects)
+            .values_list("subject_id", flat=True)
+            .distinct()
         )
         practice = {
             (row["subject_id"], row["source_learning_object_id"]): row["count"]
@@ -289,5 +295,22 @@ class ExamRetryView(WrittenExamView):
         session.status = Status.QUEUED
         session.retries += 1
         session.failure = ""
-        session.save(update_fields=("status", "failure", "retries", "updated_at"))
+        session.next_attempt_at = None
+        session.save(
+            update_fields=("status", "failure", "retries", "next_attempt_at", "updated_at")
+        )
+        return Response(session_payload(session))
+
+
+class ExamAuthorizeAIView(WrittenExamView):
+    throttle_classes = [RetryThrottle]
+
+    @transaction.atomic
+    def post(self, request: Request, session_id: UUID) -> Response:
+        data = AuthorizeAISerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        if not data.validated_data["allow_ai"]:
+            raise ValidationError("Explicit AI grading consent is required.")
+        session = owned_session(user_for(request), session_id, lock=True)
+        authorize_session_ai(session, revision=data.validated_data.get("revision"))
         return Response(session_payload(session))

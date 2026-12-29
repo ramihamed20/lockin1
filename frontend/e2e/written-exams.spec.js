@@ -234,3 +234,88 @@ test("written practice centers navigation and starts a fresh round", async ({ pa
   await expect(page.getByRole("textbox", { name: "إجابتك" })).toHaveValue("");
   expect(round).toMatch(/^[0-9a-f-]{36}$/);
 });
+
+
+test("pending review consent recovery requeues exam without repeating and completes in Arabic RTL", async ({ page }) => {
+  await studentApi(page);
+  let state = {
+    id: sessionId, subject, sheet, exam, status: "pending_review", status_reason: "consent_required",
+    ai_available: true, ai_consent_available: true, retry_available: false, retry_after_seconds: null,
+    total: 20, title: "الامتحان الكتابي في التشريح", score: null, question_count: 3, answered: 3,
+    graded: 2, revision: 3, created_at: "2026-12-05T12:00:00Z", practice_available: true,
+  };
+  let authorizePayload = null;
+  const details = questions.map((row, index) => ({ ...row, score: 10,
+    reference_answer: `الإجابة المرجعية ${index + 1}`, responses: ["إجابة محفوظة"], corrections: [], assessment: [], criteria: [] }));
+  const result = { percentage: 100, counts: { correct: 3, partial: 0, incorrect: 0 },
+    by_type: { complete: { count: 1, average: 10 }, mention: { count: 1, average: 10 }, discuss: { count: 1, average: 10 } }, questions: details };
+
+  await page.route(`**${endpoint}/authorize-ai`, async (route) => {
+    authorizePayload = route.request().postDataJSON();
+    state = { ...state, status: "queued", status_reason: null, ai_consent_available: false, revision: 4 };
+    await route.fulfill({ json: state });
+  });
+  await page.route(`**${endpoint}`, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    if (state.status === "queued") {
+      state = { ...state, status: "completed", score: 20, graded: 3, result };
+    }
+    return route.fulfill({ json: state });
+  });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/#/questions/categories/written?subject=${subject}&session=${sessionId}`);
+  await expect(page.getByRole("heading", { name: "مطلوب موافقة التصحيح بالذكاء الاصطناعي" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  const consentBtn = page.getByRole("button", { name: /تصحيح الآن بالذكاء الاصطناعي/ });
+  await expect(consentBtn).toBeVisible();
+  await consentBtn.click();
+  await expect(page.getByRole("heading", { name: "نتيجة الامتحان" })).toBeVisible();
+  expect(authorizePayload).toEqual({ allow_ai: true, revision: 3 });
+  await expect(page.locator(".written-exam-total")).toContainText("20");
+});
+
+
+test("English LTR displays auto-retry scheduled, retry available, and manual review without internal provider codes", async ({ page }) => {
+  await studentApi(page);
+  await page.addInitScript(() => { localStorage.setItem("lock-in.locale", "en"); });
+  await page.route("**/api/v1/auth/session", async (route) => {
+    const enStudent = studentSession({ preferred_language: "en", policy_version: POLICY_VERSION, policy_accepted_at: "2026-12-01T10:00:00Z" });
+    await route.fulfill({ json: { user: enStudent } });
+  });
+  let current = {
+    id: sessionId, subject, sheet, exam, status: "grading", status_reason: "auto_retry_scheduled",
+    ai_available: true, ai_consent_available: false, retry_available: false, retry_after_seconds: 15,
+    total: 20, title: "Anatomy Written Exam", score: null, question_count: 3, answered: 3,
+    graded: 1, revision: 2, created_at: "2026-12-05T12:00:00Z", practice_available: true,
+  };
+  let retried = false;
+
+  await page.route(`**${endpoint}/retry`, async (route) => {
+    retried = true;
+    current = { ...current, status: "queued", status_reason: null, retry_available: false };
+    await route.fulfill({ json: current });
+  });
+  await page.route(`**${endpoint}`, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    return route.fulfill({ json: current });
+  });
+
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.goto(`/#/questions/categories/written?subject=${subject}&session=${sessionId}`);
+  await expect(page.getByRole("heading", { name: "Automatic retry scheduled" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.dir)).toBe("ltr");
+  await expect(page.getByText(/invalid_json|provider_/)).toHaveCount(0);
+
+  current = { ...current, status: "failed", status_reason: "retry_available", retry_available: true, retry_after_seconds: null };
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Retry available" })).toBeVisible();
+  await page.getByRole("button", { name: "Retry grading" }).click();
+  await expect(page.getByRole("heading", { name: "Analyzing your answers" })).toBeVisible();
+  expect(retried).toBe(true);
+
+  current = { ...current, status: "pending_review", status_reason: "manual_review", retry_available: false, ai_consent_available: false };
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Manual review required" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Grade with AI now/ })).toHaveCount(0);
+});

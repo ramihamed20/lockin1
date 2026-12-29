@@ -29,6 +29,7 @@ export function WrittenExamPlayer({ session, userId, onUpdate, onDiscard }) {
   const navigateRef = useRef(false);
   const [allowAi, setAllowAi] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [retry, setRetry] = useState(0);
   const inFlight = useRef(null);
@@ -99,6 +100,8 @@ export function WrittenExamPlayer({ session, userId, onUpdate, onDiscard }) {
   }, [dialog]);
 
   async function submit() {
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     setError("");
     try {
@@ -121,10 +124,15 @@ export function WrittenExamPlayer({ session, userId, onUpdate, onDiscard }) {
           else { storeDraft(key, null); onUpdate(fresh); }
         } catch (refreshError) { setError(refreshError.message); }
       }
-    } finally { setSubmitting(false); }
+    } finally {
+      submitLockRef.current = false;
+      setSubmitting(false);
+    }
   }
 
   async function discard() {
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     setSubmitting(true);
     setError("");
     try {
@@ -134,6 +142,7 @@ export function WrittenExamPlayer({ session, userId, onUpdate, onDiscard }) {
     } catch (problem) {
       setError(problem.message);
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   }

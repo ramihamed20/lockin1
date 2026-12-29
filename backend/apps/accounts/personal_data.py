@@ -222,7 +222,7 @@ def export_study_rows(label: str, query: QuerySet[Any]) -> list[dict[str, Any]]:
     if label == "questions.WrittenExamSession":
         excluded |= {"snapshot", "grades", "start_key"}
     if label == "questions.WrittenExamAIRequest":
-        excluded |= {"assessments"}
+        excluded |= {"assessments", "diagnostic"}
     if label == "intelligence.AIGeneratedArtifact":
         excluded |= {"reviewed_by_id", "review_notes"}
     fields = [field.attname for field in query.model._meta.fields if field.name not in excluded]

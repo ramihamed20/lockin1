@@ -1,63 +1,137 @@
-import { Check, Clock3, RotateCcw } from "lucide-react";
+import { Check, Clock3, RotateCcw, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { request } from "../../api/client.js";
+import { ACTIVE_EXAM_STATES, resolveWrittenExamPresentation } from "../../lib/writtenExamStatus.js";
 import { ContextualIntelligenceStrip } from "../intelligence/ContextualIntelligenceStrip.jsx";
 import { stages, useWrittenLabels, writtenKinds } from "./WrittenExamFields.jsx";
-
-const activeStates = ["submitted", "queued", "analyzing", "grading"];
 
 export function WrittenExamAnalysis({ session, onUpdate, children }) {
   const label = useWrittenLabels();
   const [error, setError] = useState("");
   const [retrying, setRetrying] = useState(false);
-  const active = activeStates.includes(session.status);
-  const waitingReview = session.status === "pending_review";
+  const [authorizing, setAuthorizing] = useState(false);
+  const actionLockRef = useRef(false);
+  const pollCountRef = useRef(0);
+  const presentation = resolveWrittenExamPresentation(session, pollCountRef.current);
   const endpoint = `/written-exams/sessions/${session.id}`;
   const heading = useRef(null);
+  const pollDelayMs = presentation.pollDelayMs;
+
   useEffect(() => { heading.current?.focus(); }, []);
+  useEffect(() => {
+    pollCountRef.current = 0;
+  }, [session.id, session.status, session.status_reason]);
+
   useEffect(() => {
     const controller = new AbortController();
     let timer;
+
     async function poll() {
+      if (controller.signal.aborted) return;
+      if (typeof document !== "undefined" && document.hidden) return;
       try {
         const next = await request(endpoint, { signal: controller.signal });
         if (controller.signal.aborted) return;
+        pollCountRef.current += 1;
         setError("");
         onUpdate(next);
+        const nextView = resolveWrittenExamPresentation(next, pollCountRef.current);
+        timer = setTimeout(poll, nextView.pollDelayMs);
+        return;
       } catch (problem) {
         if (controller.signal.aborted) return;
         setError(problem.message);
       }
-      if (!controller.signal.aborted) timer = setTimeout(poll, active ? 3000 : 15000);
+      if (!controller.signal.aborted) timer = setTimeout(poll, Math.max(pollDelayMs, 5000));
     }
-    timer = setTimeout(poll, active ? 1500 : 15000);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [active, endpoint, onUpdate]);
+
+    function handleVisibility() {
+      if (controller.signal.aborted) return;
+      if (document.hidden) {
+        clearTimeout(timer);
+      } else {
+        clearTimeout(timer);
+        timer = setTimeout(poll, 400);
+      }
+    }
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibility);
+      if (!document.hidden) timer = setTimeout(poll, pollDelayMs);
+    } else {
+      timer = setTimeout(poll, pollDelayMs);
+    }
+
+    return () => {
+      clearTimeout(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", handleVisibility);
+      }
+      controller.abort();
+    };
+  }, [endpoint, onUpdate, pollDelayMs]);
 
   async function retry() {
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
     setRetrying(true);
+    setError("");
     try {
       const next = await request(`${endpoint}/retry`, { method: "POST", allowOfflineQueue: false });
-      setError("");
       onUpdate(next);
     } catch (problem) { setError(problem.message); }
-    finally { setRetrying(false); }
+    finally { actionLockRef.current = false; setRetrying(false); }
   }
 
+  async function authorizeAi() {
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
+    setAuthorizing(true);
+    setError("");
+    try {
+      const next = await request(`${endpoint}/authorize-ai`, {
+        method: "POST",
+        body: { allow_ai: true, revision: session.revision },
+        allowOfflineQueue: false,
+      });
+      onUpdate(next);
+    } catch (problem) {
+      setError(problem.message);
+      if (problem.status === 409) {
+        try {
+          const fresh = await request(endpoint);
+          onUpdate(fresh);
+        } catch (refreshError) {
+          setError(refreshError.message);
+        }
+      }
+    } finally {
+      actionLockRef.current = false;
+      setAuthorizing(false);
+    }
+  }
+
+  const busy = retrying || authorizing;
+
   return <section className="written-exam-surface written-exam-analysis">
-    <div className={`written-exam-orbit ${active ? "is-running" : ""}`} aria-hidden="true"><Clock3 size={36} /></div>
-    <h2 ref={heading} tabIndex={-1}>{active ? label("Analyzing your answers", "يتم تحليل إجاباتك") : label(...stages[session.status])}</h2>
-    {active && <ol className="written-exam-stages" aria-label={label("Grading stages", "مراحل التصحيح")}>
-      {activeStates.map((state, index) => <li key={state} aria-current={state === session.status ? "step" : undefined} data-done={index < activeStates.indexOf(session.status)}>{label(...stages[state])}</li>)}
+    <div className={`written-exam-orbit ${presentation.active ? "is-running" : ""}`} aria-hidden="true"><Clock3 size={36} /></div>
+    <h2 ref={heading} tabIndex={-1}>{label(...presentation.heading)}</h2>
+    {presentation.active && <ol className="written-exam-stages" aria-label={label("Grading stages", "مراحل التصحيح")}>
+      {ACTIVE_EXAM_STATES.map((state, index) => <li key={state} aria-current={state === session.status ? "step" : undefined} data-done={index < ACTIVE_EXAM_STATES.indexOf(session.status)}>{label(...stages[state])}</li>)}
     </ol>}
-    <p role="status" className="written-exam-muted">{active
-      ? <>{label(...stages[session.status])} · <bdi dir="ltr">{session.graded} / {session.question_count}</bdi></>
-      : waitingReview ? label("Your answers are saved. A reviewer will check the unresolved criteria.", "إجاباتك محفوظة. سيراجع المسؤول المعايير التي تعذّر حسمها.")
-        : label("Your answers are saved. Return to check the result or retry grading when available.", "إجاباتك محفوظة. ارجع لاحقًا للتحقق من النتيجة أو إعادة التصحيح عند توفره.")}</p>
-    {active && <progress aria-label={label("Questions graded", "الأسئلة المصححة")} value={session.graded} max={session.question_count} />}
+    <p role="status" className="written-exam-muted">{presentation.description
+      ? label(...presentation.description)
+      : <>{label(...(stages[session.status] ?? presentation.badge))} · <bdi dir="ltr">{session.graded} / {session.question_count}</bdi></>}</p>
+    {presentation.showProgress && <progress aria-label={label("Questions graded", "الأسئلة المصححة")} value={session.graded} max={session.question_count} />}
+    {presentation.showConsentRecovery && <div className="written-exam-recovery-note">
+      <p>{label("By choosing AI grading, your saved answers are evaluated via Cloudflare Workers AI (excluding answers containing personal details). Manual review remains available if you prefer not to authorize AI.", "باختيار التصحيح بالذكاء الاصطناعي، تُقيَّم إجاباتك المحفوظة عبر Cloudflare Workers AI مع استبعاد أي إجابة تحتوي على بيانات شخصية، وتبقى المراجعة اليدوية متاحة إذا لم ترغب بالتفعيل.")}</p>
+    </div>}
     {error && <p role="alert">{error}</p>}
     <div className="written-exam-toolbar">
-      {session.retry_available && <button className="btn btn-soft" type="button" disabled={retrying} onClick={retry}>{label("Retry grading", "إعادة التصحيح")}</button>}
+      {presentation.showConsentRecovery && <button className="btn btn-primary" type="button" disabled={busy} onClick={authorizeAi}>
+        <Sparkles size={16} aria-hidden="true" /> {authorizing ? label("Starting AI grading…", "جارٍ بدء التصحيح بالذكاء الاصطناعي…") : label("Grade with AI now", "تصحيح الآن بالذكاء الاصطناعي")}
+      </button>}
+      {presentation.showRetry && <button className="btn btn-soft" type="button" disabled={busy} onClick={retry}>{retrying ? label("Retrying…", "جارٍ إعادة المحاولة…") : label("Retry grading", "إعادة التصحيح")}</button>}
       {children}
     </div>
   </section>;

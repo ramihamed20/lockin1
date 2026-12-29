@@ -43,6 +43,7 @@ x-backend-common: &backend-common
     WRITTEN_AI_MODEL: ${WRITTEN_AI_MODEL:-@cf/google/gemma-4-26b-a4b-it}
     WRITTEN_AI_USER_DAILY_LIMIT: ${WRITTEN_AI_USER_DAILY_LIMIT:-10}
     WRITTEN_AI_SITE_DAILY_LIMIT: ${WRITTEN_AI_SITE_DAILY_LIMIT:-100}
+    WRITTEN_AI_DAILY_NEURON_LIMIT: ${WRITTEN_AI_DAILY_NEURON_LIMIT:-9000}
     WRITTEN_EXAM_INTERVAL_SECONDS: ${WRITTEN_EXAM_INTERVAL_SECONDS:-15}
     PUBLIC_APP_URL: https://${LOCKIN_PUBLIC_HOST:?Set LOCKIN_PUBLIC_HOST}
     LOCKIN_SUPPORT_EMAIL: ${LOCKIN_SUPPORT_EMAIL:-lockin.support.team@gmail.com}
@@ -305,6 +306,7 @@ services:
       <<: *backend-environment
       POSTGRES_USER: ${POSTGRES_RUNTIME_ROLE:-lockin_app}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_runtime_password
+      WRITTEN_AI_API_TOKEN_FILE: ${WRITTEN_AI_API_TOKEN_FILE:+/run/secrets/written_ai_api_token}
     secrets:
       - django_secret_key
       - offline_lease_ed25519_private_key
@@ -315,6 +317,7 @@ services:
       - google_oauth_client_secret
       - apple_oauth_private_key
       - postgres_runtime_password
+      - written_ai_api_token
     depends_on:
       release:
         condition: service_completed_successfully
@@ -335,6 +338,7 @@ services:
       <<: *backend-environment
       POSTGRES_USER: ${POSTGRES_RUNTIME_ROLE:-lockin_app}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_runtime_password
+      WRITTEN_AI_API_TOKEN_FILE: ${WRITTEN_AI_API_TOKEN_FILE:+/run/secrets/written_ai_api_token}
       # Sized for a 2 vCPU / 4 GB host that also runs PostgreSQL. Threads carry
       # the streamed private-file downloads, which hold a thread for the length
       # of the client transfer, so they are deliberately far above the worker
@@ -377,6 +381,7 @@ services:
       - google_oauth_client_secret
       - apple_oauth_private_key
       - postgres_runtime_password
+      - written_ai_api_token
     depends_on:
       preflight:
         condition: service_completed_successfully
@@ -406,6 +411,7 @@ services:
       <<: *backend-environment
       POSTGRES_USER: ${POSTGRES_RUNTIME_ROLE:-lockin_app}
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_runtime_password
+      WRITTEN_AI_API_TOKEN_FILE: ${WRITTEN_AI_API_TOKEN_FILE:+/run/secrets/written_ai_api_token}
       # Background work needs longer statements than a web request may have.
       #
       # The web tier keeps 15s/3s deliberately: a request that cannot finish in
@@ -430,6 +436,7 @@ services:
       - google_oauth_client_secret
       - apple_oauth_private_key
       - postgres_runtime_password
+      - written_ai_api_token
     depends_on:
       preflight:
         condition: service_completed_successfully
@@ -546,6 +553,11 @@ secrets:
     file: ${POSTGRES_OWNER_PASSWORD_FILE:?Set POSTGRES_OWNER_PASSWORD_FILE}
   postgres_runtime_password:
     file: ${POSTGRES_RUNTIME_PASSWORD_FILE:?Set POSTGRES_RUNTIME_PASSWORD_FILE}
+  # Unset resolves to an empty file and WRITTEN_AI_API_TOKEN_FILE stays unset so
+  # AI remains cleanly disabled when no token file is configured. When set on
+  # the host, the secret file must be readable by uid 10001:gid 10001 (0400).
+  written_ai_api_token:
+    file: ${WRITTEN_AI_API_TOKEN_FILE:-${WRITTEN_AI_SECRET_PATH:-/dev/null}}
 
 volumes:
   lockin_postgres_data:

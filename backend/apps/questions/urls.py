@@ -66,6 +66,11 @@ urlpatterns = [
         name="written-exam-retry",
     ),
     path(
+        "written-exams/sessions/<uuid:session_id>/authorize-ai",
+        exams.ExamAuthorizeAIView.as_view(),
+        name="written-exam-authorize-ai",
+    ),
+    path(
         "operations/admin/written/subjects/<uuid:subject_id>/exam-sheets",
         exam_admin.AdminExamSheetsView.as_view(),
     ),

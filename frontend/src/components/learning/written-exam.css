@@ -75,11 +75,25 @@
 .written-exam-jump button { flex: 0 0 2.75rem; }
 .written-exam-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .written-exam-sheet-row .btn, .written-exam-actions .btn { min-block-size: 44px; }
+.written-exam-analysis .written-exam-toolbar { justify-content: center; }
+.written-exam-analysis .btn { min-block-size: 44px; }
+.written-exam-recovery-note {
+  max-inline-size: 34rem;
+  padding: .75rem 1rem;
+  border-radius: .85rem;
+  border: 1px solid var(--separator);
+  background: var(--surface);
+  font-size: .92rem;
+  line-height: 1.55;
+  text-align: start;
+}
 .written-exam-reveal { background: var(--surface); border-color: var(--separator); }
 .written-exam-stats > div { text-align: center; background: var(--surface); border-color: var(--separator); }
 .written-exam-stats > div:first-child strong { color: var(--success); }
 .written-exam-stats > div:last-child strong { color: var(--danger); }
 @media (max-width: 480px) {
   .written-exam-navigation .btn { flex-basis: 42%; }
+  .written-exam-analysis .written-exam-toolbar { inline-size: 100%; }
+  .written-exam-analysis .written-exam-toolbar .btn { inline-size: 100%; justify-content: center; }
   .written-exam-stats > div { padding: .7rem .45rem; font-size: .8rem; }
 }

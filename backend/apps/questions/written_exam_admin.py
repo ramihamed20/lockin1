@@ -569,6 +569,12 @@ class AdminExamSettingsView(_AssessmentPermissionView):
         return [permission() for permission in self.permission_classes]
 
     def get(self, request: Request) -> Response:
+        from datetime import UTC
+
+        from .models import WrittenAIBudget
+        from .written_ai_budget import DAILY_LIMIT
+        from .written_ai_observability import credential_diagnostics, pending_session_counts
+
         config = switches()
         since = timezone.now() - timedelta(days=7)
         stats = list(
@@ -579,9 +585,13 @@ class AdminExamSettingsView(_AssessmentPermissionView):
                 measured_calls=Count("input_tokens"),
                 input_tokens=Sum("input_tokens"),
                 output_tokens=Sum("output_tokens"),
+                reserved_neurons=Sum("reserved_neurons"),
+                provider_neurons=Sum("provider_neurons"),
             )
         )
         for row in stats:
+            if row["provider_neurons"] is not None:
+                row["provider_neurons"] = str(row["provider_neurons"])
             row["estimated_usd"] = (
                 str(
                     (
@@ -594,12 +604,27 @@ class AdminExamSettingsView(_AssessmentPermissionView):
                 and row["output_tokens"] is not None
                 else None
             )
+        today = timezone.now().astimezone(UTC).date()
+        budget = WrittenAIBudget.objects.filter(day=today).first()
+        diagnostics = credential_diagnostics()
         return Response(
             {
                 "enabled": config.enabled,
                 "ai_enabled": config.ai_enabled,
                 "environment_enabled": settings.WRITTEN_EXAMS_ENABLED,
                 "ai_environment_enabled": settings.WRITTEN_AI_ENABLED,
+                "credentials_ready": diagnostics["credentials_ready"],
+                "ai_available": diagnostics["ai_available"],
+                "diagnostics": diagnostics,
+                "pending_counts": pending_session_counts(),
+                "budget_today": {
+                    "day": today.isoformat(),
+                    "reserved_calls": budget.reserved_calls if budget else 0,
+                    "site_daily_limit": settings.WRITTEN_AI_SITE_DAILY_LIMIT,
+                    "reserved_neurons": budget.reserved_neurons if budget else 0,
+                    "daily_neuron_limit": min(DAILY_LIMIT, settings.WRITTEN_AI_DAILY_NEURON_LIMIT),
+                    "provider_exhausted": bool(budget.provider_exhausted) if budget else False,
+                },
                 "usage_7d": stats,
             }
         )
