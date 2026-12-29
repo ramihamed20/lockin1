@@ -139,3 +139,220 @@ def test_live_check_still_fails_if_the_model_rejects_the_synonym(settings):
         pytest.raises(CommandError, match="reference verdicts did not match"),
     ):
         call_command("check_written_ai", live=True)
+
+
+def test_parse_provider_response_handles_valid_json_fences_and_cloudflare_envelopes():
+    from decimal import Decimal
+
+    from apps.questions.written_ai_transport import parse_provider_response
+
+    expected = {"items": [{"index": 0, "verdict": "supported", "evidence": "Enamel"}]}
+
+    # 1. Standard OpenAI-compatible envelope with Cloudflare neurons usage
+    standard = json.dumps(
+        {
+            "choices": [
+                {
+                    "finish_reason": "stop",
+                    "message": {"role": "assistant", "content": json.dumps(expected)},
+                }
+            ],
+            "usage": {"prompt_tokens": 120, "completion_tokens": 35, "neurons": 0.97272723},
+        }
+    ).encode()
+    content, usage = parse_provider_response(standard, duration_ms=250, reserved_neurons=14)
+    assert content == expected
+    assert usage["input_tokens"] == 120
+    assert usage["output_tokens"] == 35
+    assert usage["reserved_neurons"] == 14
+    assert usage["provider_neurons"] == Decimal("0.972727")
+    assert usage["diagnostic"] == ""
+
+    # 2. Complete JSON wrapped in Markdown code fences
+    fenced = json.dumps(
+        {
+            "choices": [
+                {
+                    "finish_reason": "stop",
+                    "message": {
+                        "role": "assistant",
+                        "content": f"```json\n{json.dumps(expected)}\n```",
+                    },
+                }
+            ]
+        }
+    ).encode()
+    content, usage = parse_provider_response(fenced)
+    assert content == expected
+    assert usage["diagnostic"] == "fence_unwrapped"
+
+    # 3. Cloudflare v4 {"success": true, "result": {"choices": [...]}} wrapper
+    wrapped = json.dumps(
+        {
+            "success": True,
+            "result": {
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {"role": "assistant", "content": json.dumps(expected)},
+                    }
+                ],
+                "usage": {"prompt_tokens": 80, "completion_tokens": 20},
+            },
+        }
+    ).encode()
+    content, usage = parse_provider_response(wrapped)
+    assert content == expected
+    assert usage["input_tokens"] == 80
+    assert "envelope_result" in usage["diagnostic"]
+
+    # 4. Structured content blocks (thinking + text)
+    blocks = json.dumps(
+        {
+            "choices": [
+                {
+                    "finish_reason": "stop",
+                    "message": {
+                        "role": "assistant",
+                        "content": [
+                            {"type": "thinking", "thinking": "internal"},
+                            {"type": "text", "text": json.dumps(expected)},
+                        ],
+                    },
+                }
+            ]
+        }
+    ).encode()
+    content, usage = parse_provider_response(blocks)
+    assert content == expected
+    assert usage["diagnostic"] == "content_blocks"
+
+    # 5. Native Cloudflare Workers AI JSON Mode {"result": {"response": {...}}}
+    native = json.dumps({"success": True, "result": {"response": expected}}).encode()
+    content, usage = parse_provider_response(native)
+    assert content == expected
+    assert "native_dict_response" in usage["diagnostic"]
+
+
+@pytest.mark.parametrize(
+    ("wire", "expected_code", "expected_auto_retry"),
+    [
+        # Invalid provider envelopes
+        (b"not-json-at-all", "invalid_envelope", True),
+        (b"[1, 2, 3]", "invalid_envelope", True),
+        (b'{"success": false, "result": {}}', "invalid_envelope", True),
+        (b'{"choices": []}', "invalid_envelope", True),
+        (b'{"choices": [{}]}', "invalid_envelope", True),
+        (b'{"choices": [{"finish_reason": "stop"}]}', "invalid_envelope", True),
+        # Truncated / incomplete finish_reason
+        (
+            b'{"choices": [{"finish_reason": "length", '
+            b'"message": {"content": "{\\"items\\":[]}"}}]}',
+            "incomplete_output",
+            True,
+        ),
+        (
+            b'{"choices": [{"finish_reason": "tool_calls", "message": {"content": ""}}]}',
+            "incomplete_output",
+            True,
+        ),
+        # Missing content
+        (
+            b'{"choices": [{"finish_reason": "stop", "message": {"content": null}}]}',
+            "missing_content",
+            True,
+        ),
+        (
+            b'{"choices": [{"finish_reason": "stop", "message": {"content": "   "}}]}',
+            "missing_content",
+            True,
+        ),
+        (
+            b'{"choices": [{"finish_reason": "stop", '
+            b'"message": {"content": [{"type": "thinking", "thinking": "x"}]}}]}',
+            "missing_content",
+            True,
+        ),
+        # Invalid generated JSON (prose, truncated, multiple fences, NaN)
+        (
+            b'{"choices": [{"finish_reason": "stop", '
+            b'"message": {"content": "Sure! Here is the answer: {}"}}]}',
+            "invalid_json",
+            True,
+        ),
+        (
+            b'{"choices": [{"finish_reason": "stop", "message": {"content": "{\\"items\\":["}}]}',
+            "invalid_json",
+            True,
+        ),
+        (
+            b'{"choices": [{"finish_reason": "stop", "message": {"content": '
+            b'"```json\\n{\\"a\\":1}\\n```\\n```json\\n{\\"b\\":2}\\n```"}}]}',
+            "invalid_json",
+            True,
+        ),
+        (
+            b'{"choices": [{"finish_reason": "stop", '
+            b'"message": {"content": "{\\"confidence\\": NaN}"}}]}',
+            "invalid_json",
+            True,
+        ),
+        # Unsupported response structures
+        (
+            b'{"choices": [{"finish_reason": "stop", "message": {"content": "[1,2,3]"}}]}',
+            "unsupported_response",
+            True,
+        ),
+        (
+            b'{"choices": [{"finish_reason": "stop", "message": {"content": 12345}}]}',
+            "unsupported_response",
+            True,
+        ),
+        (
+            b'{"choices": [{"finish_reason": "stop", '
+            b'"message": {"content": [{"type": "image_url"}]}}]}',
+            "unsupported_response",
+            True,
+        ),
+    ],
+)
+def test_parse_provider_response_classifies_all_failure_modes(
+    wire, expected_code, expected_auto_retry
+):
+    from apps.questions.written_ai_transport import parse_provider_response
+
+    with pytest.raises(InferenceError, match=f"^{expected_code}$") as error:
+        parse_provider_response(wire)
+    assert error.value.auto_retry is expected_auto_retry
+    assert error.value.retryable is expected_auto_retry
+    assert error.value.provider_rejected is False
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("status_code", "expected_retryable", "expected_provider_rejected"),
+    [
+        (429, True, True),
+        (400, False, True),
+        (401, False, True),
+        (500, False, False),
+        (503, False, False),
+    ],
+)
+def test_provider_http_error_classification_distinguishes_rejection_from_billed_5xx(
+    settings, status_code, expected_retryable, expected_provider_rejected
+):
+    settings.WRITTEN_AI_MODEL = GEMMA_MODEL
+    settings.WRITTEN_AI_ACCOUNT_ID = "a" * 32
+    settings.WRITTEN_AI_API_TOKEN = "test-credential"
+    batch = synthetic_cases()
+    payload = inference_payload(batch)
+    with patch("apps.questions.written_ai_transport.HTTPSConnection") as connection:
+        response = connection.return_value.getresponse.return_value
+        response.status = status_code
+        response.read.return_value = b'{"errors":[{"code":9999}]}'
+        with pytest.raises(InferenceError, match=f"^provider_{status_code}$") as error:
+            infer(batch, payload)
+    assert error.value.retryable is expected_retryable
+    assert error.value.provider_rejected is expected_provider_rejected
+    assert error.value.auto_retry is False

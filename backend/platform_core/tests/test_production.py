@@ -327,3 +327,115 @@ def test_database_evidence_has_stable_serializable_contract() -> None:
         "schema_create": False,
         "audit_mutation": False,
     }
+
+
+def test_production_preflight_checks_written_ai_credentials_without_leaking_secrets(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "app.css").write_text("/* collected */", encoding="utf-8")
+    evidence = DatabaseEvidence(
+        vendor="postgresql",
+        server_version=180_004,
+        current_role="lockin_runtime",
+        elevated_role=False,
+        schema_create=False,
+        audit_mutation=False,
+    )
+    executor = MagicMock()
+    executor.return_value.loader.graph.leaf_nodes.return_value = []
+    executor.return_value.migration_plan.return_value = []
+
+    def run_preflight(**extra: Any) -> str:
+        output = StringIO()
+        with (
+            override_settings(
+                ENVIRONMENT="production",
+                CONTENT_REQUIRE_CLEAN_SCAN=False,
+                STATIC_ROOT=tmp_path,
+                **extra,
+            ),
+            patch("platform_core.management.commands.production_preflight.call_command"),
+            patch(
+                "platform_core.management.commands.production_preflight.collect_database_evidence",
+                return_value=evidence,
+            ),
+            patch(
+                "platform_core.management.commands.production_preflight.MigrationExecutor",
+                executor,
+            ),
+            patch(
+                "platform_core.management.commands.production_preflight.cohorts_without_branches",
+                return_value=[],
+            ),
+            patch("apps.questions.written_exams.switches") as switches_mock,
+        ):
+            switches_mock.return_value.enabled = True
+            switches_mock.return_value.ai_enabled = True
+            call_command("production_preflight", stdout=output)
+        return output.getvalue()
+
+    # 1. Disabled AI passes cleanly even with missing optional credentials
+    disabled_out = run_preflight(
+        WRITTEN_AI_ENABLED=False,
+        WRITTEN_AI_ACCOUNT_ID="",
+        WRITTEN_AI_API_TOKEN="",
+    )
+    disabled_report = json.loads(disabled_out)
+    assert disabled_report["written_ai"]["enabled"] is False
+    assert disabled_report["written_ai"]["credentials_ready"] is False
+
+    # 2. Enabled AI with missing credentials fails closed
+    with pytest.raises(CommandError, match="Cloudflare Workers AI credentials are incomplete"):
+        run_preflight(
+            WRITTEN_AI_ENABLED=True,
+            WRITTEN_AI_ACCOUNT_ID="",
+            WRITTEN_AI_API_TOKEN="",
+        )
+
+    # 3. Enabled AI with valid credentials passes and never exposes token/account ID
+    secret_token = "cf-super-secret-written-ai-token-12345"
+    account_id = "0123456789abcdef0123456789abcdef"
+    enabled_out = run_preflight(
+        WRITTEN_AI_ENABLED=True,
+        WRITTEN_AI_ACCOUNT_ID=account_id,
+        WRITTEN_AI_API_TOKEN=secret_token,
+    )
+    assert secret_token not in enabled_out
+    assert account_id not in enabled_out
+    enabled_report = json.loads(enabled_out)
+    assert enabled_report["written_ai"]["enabled"] is True
+    assert enabled_report["written_ai"]["credentials_ready"] is True
+    assert enabled_report["written_ai"]["ai_available"] is True
+
+
+def test_secret_env_handles_readonly_0400_and_rejects_empty_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    token_file = tmp_path / "written_ai_api_token"
+    token_file.write_text("synthetic-written-ai-token\n", encoding="utf-8")
+    token_file.chmod(0o400)
+    monkeypatch.delenv("WRITTEN_AI_API_TOKEN", raising=False)
+    monkeypatch.setenv("WRITTEN_AI_API_TOKEN_FILE", str(token_file))
+    assert secret_env("WRITTEN_AI_API_TOKEN") == "synthetic-written-ai-token"
+
+    empty_file = tmp_path / "empty_token"
+    empty_file.write_text("\n", encoding="utf-8")
+    monkeypatch.setenv("WRITTEN_AI_API_TOKEN_FILE", str(empty_file))
+    with pytest.raises(ImproperlyConfigured, match="invalid"):
+        secret_env("WRITTEN_AI_API_TOKEN")
+
+
+def test_compose_production_mounts_written_ai_secret_with_least_privilege() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
+    compose_text = (repo_root / "compose.production.yaml").read_text(encoding="utf-8")
+    assert (
+        "WRITTEN_AI_API_TOKEN_FILE: ${WRITTEN_AI_API_TOKEN_FILE:+/run/secrets/written_ai_api_token}"
+        in compose_text
+    )
+    assert "written_ai_api_token:" in compose_text
+    assert "${WRITTEN_AI_API_TOKEN_FILE:-${WRITTEN_AI_SECRET_PATH:-/dev/null}}" in compose_text
+    assert "WRITTEN_AI_DAILY_NEURON_LIMIT: ${WRITTEN_AI_DAILY_NEURON_LIMIT:-9000}" in compose_text
+    # Least-privilege: must NOT appear in shared &backend-common secrets anchor
+    common_block = compose_text.split("services:", 1)[0]
+    assert "written_ai_api_token" not in common_block
+    assert "WRITTEN_AI_API_TOKEN_FILE" not in common_block

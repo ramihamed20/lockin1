@@ -8,6 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import WrittenAIBudget
+from .written_ai_observability import record_neuron_reservation, record_quota_exhausted
 
 # Cloudflare's published Neurons per million input/output tokens.
 NEURON_RATES = {
@@ -20,20 +21,29 @@ NEURON_RATES = {
 DAILY_LIMIT = 9000
 
 
-@transaction.atomic
-def reserve_neurons(model: str, payload_bytes: int, output_limit: int) -> date | None:
+def estimate_neurons(model: str, payload_bytes: int, output_limit: int) -> int:
     input_rate, output_rate = NEURON_RATES[model]
     # Count encoded request bytes as input tokens and allow extra chat framing.
     # Keep the full reservation even on timeout or an unmeasurable response.
     units = (payload_bytes + 512) * input_rate + output_limit * output_rate
-    neurons = (units + 999_999) // 1_000_000
+    return (units + 999_999) // 1_000_000
+
+
+@transaction.atomic
+def reserve_neurons(model: str, payload_bytes: int, output_limit: int) -> date | None:
+    neurons = estimate_neurons(model, payload_bytes, output_limit)
     day = timezone.now().astimezone(UTC).date()
     budget, _ = WrittenAIBudget.objects.select_for_update().get_or_create(day=day)
     limit = min(DAILY_LIMIT, settings.WRITTEN_AI_DAILY_NEURON_LIMIT)
     if budget.provider_exhausted or budget.reserved_neurons + neurons > limit:
+        record_quota_exhausted(
+            scope="provider" if budget.provider_exhausted else "neurons",
+            model=model,
+        )
         return None
     budget.reserved_neurons += neurons
     budget.save(update_fields=("reserved_neurons",))
+    record_neuron_reservation(model=model, reserved_neurons=neurons, payload_bytes=payload_bytes)
     return day
 
 
@@ -51,4 +61,5 @@ def mark_provider_exhaustion(day: date, body: bytes) -> bool:
     ):
         return False
     WrittenAIBudget.objects.filter(day=day).update(provider_exhausted=True)
+    record_quota_exhausted(scope="provider")
     return True
