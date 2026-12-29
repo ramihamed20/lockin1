@@ -536,7 +536,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
   const suppressProfileClickRef = useRef(false);
   const location = useLocation();
   const isStoreRoute = location.pathname === "/store";
-  const isDashboardRoute = location.pathname === "/" || location.pathname === "/dashboard";
+  const showStudyBar = DASHBOARD_PATHS.has(location.pathname) || /^\/(?:study-plan(?:\/.*)?|store\/?|wallet\/?)$/.test(location.pathname);
   const studioArea = STUDIO_AREAS.find(([key]) => key === studioAreaFromPath(location.pathname));
   const currentRoute = routeMetadata(location.pathname, t);
   const profileMenuOpen = profileMenuState !== "closed";
@@ -876,7 +876,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
 
   return (
     <>
-    <header className={`topbar ${isDashboardRoute ? "study-bar" : ""} ${isStoreRoute ? "store-topbar" : ""}`} ref={topbarRef}>
+    <header className={`topbar ${showStudyBar ? "study-bar" : ""} ${isStoreRoute && storeCommerceEnabled ? "store-topbar" : ""}`} ref={topbarRef}>
       <button className="icon-btn mobile-menu" ref={menuButtonRef} onClick={onMenu} aria-label={t("shell.openNavigation")} aria-expanded={menuOpen} aria-controls="mobile-drawer">
         <Icon name="menu" />
       </button>
@@ -885,13 +885,13 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
           <strong><Icon name={studioArea[3]} size={20} />{studioArea[1]}</strong>
           <p>Creator Studio</p>
         </div>
-      ) : isDashboardRoute ? null : (
+      ) : showStudyBar ? null : (
         <div className="page-title">
           <strong><LockinIcon name={pageIcons[currentRoute.key]} size={21} />{currentRoute.shellLabel}</strong>
         </div>
       )}
       <GlobalSearch onOpenChange={setGlobalSearchOpen} operationsSession={operationsSession} />
-      {!isDashboardRoute && <>
+      {!showStudyBar && <>
       <div className="topbar-theme-dots" role="radiogroup" aria-label={t("common.appearance")}>
         {themeOptions.map((option) => (
           <button

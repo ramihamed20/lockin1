@@ -1,3 +1,4 @@
+import { checkStudentLoading } from "./helpers/studentLoading.js";
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
@@ -354,3 +355,10 @@ for (const device of [
     await snap("curriculum-discovery");
   });
 }
+
+test("student loading shows store cards and the dashboard bar", async ({ page }) => {
+  const store = buildStoreState();
+  await withoutServiceWorker(page);
+  await page.route("**/api/v1/**", route => store.handleRoute(route));
+  await checkStudentLoading(page, { path: "store", request: "store/themes", ready: ".store-v1-header" });
+});

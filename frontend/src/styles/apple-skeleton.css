@@ -141,9 +141,9 @@
   .skeleton-page--review .skeleton-grouped-heading { display: none; }
   .skeleton-page--review .skeleton-grouped-row:first-of-type { border-top: none; }
 
-  /* Calendar + today's tasks in Study Plan. */
+  /* Student routes share the dashboard pulse through module and data loads. */
   .skeleton-page--study-plan { gap: 18px; width: 100%; }
-  .skeleton-plan-heading, .skeleton-plan-summary {
+  .skeleton-plan-heading {
     display: flex; align-items: center; justify-content: space-between; min-width: 0; gap: 12px;
   }
   .skeleton-plan-heading > .skeleton-text { max-width: 300px; }
@@ -156,10 +156,67 @@
   .skeleton-plan-day-label { width: 26px; max-width: 78%; height: 9px; }
   .skeleton-plan-day-date { width: 33px; height: 33px; }
   .skeleton-plan-day:nth-child(4) .skeleton-plan-day-date { background: var(--loading-fill-strong); }
-  .skeleton-plan-progress { width: 94px; height: 8px; border-radius: 999px; }
-  .loading-panel .skeleton-plan-tasks { padding: 0 17px; }
-  .skeleton-plan-tasks .skeleton-grouped-row:first-child { border: 0; }
-  .skeleton-plan-checkbox { width: 25px; height: 25px; }
+  .loading-panel:is(.loading-panel--study-plan, .loading-panel--wallet, .loading-panel--store) { animation: none; }
+  .skeleton-page--wallet { max-width: 840px; margin-inline: auto; padding: 12px; }
+  .skeleton-page--wallet .skeleton-title { width: min(40%, 160px); }
+  .loading-panel .sk-student-hero {
+    --loading-fill: color-mix(in srgb, var(--sk-color) 15%, var(--loading-fill-strong));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    gap: 16px;
+    padding: clamp(18px, 3vw, 30px);
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--sk-color) 11%, var(--surface));
+  }
+  .sk-study-plan-hero { --sk-color: #457af1; min-height: 208px; }
+  .sk-store-hero { --sk-color: #945aea; min-height: 96px; flex-direction: row-reverse; }
+  .sk-wallet-hero { --sk-color: #0ca981; min-height: 210px; }
+  :is(.skeleton-page--study-plan, .skeleton-page--wallet, .skeleton-page--store) .skeleton::after { content: none; animation: none; }
+  .sk-student-copy { display: grid; flex: 1; min-width: 0; gap: 14px; max-width: 370px; }
+  .sk-student-copy .skeleton-title { width: 84%; height: 24px; }
+  .sk-student-copy .skeleton-button { width: min(90%, 112px); height: 42px; border-radius: 12px; }
+  .sk-student-copy .sk-balance { width: 82%; height: 34px; }
+  .sk-student-art { width: clamp(70px, 12vw, 106px); aspect-ratio: 1; border-radius: 50%; }
+  .sk-study-plan-hero .sk-student-art { background: transparent; border: 8px solid var(--loading-fill); }
+  .sk-store-hero .sk-student-art { width: 58px; }
+  .sk-store-hero .sk-student-copy { margin-inline-end: auto; max-width: 210px; }
+  .sk-wallet-hero .sk-student-art { aspect-ratio: 1.55; border-radius: 14px; rotate: -9deg; }
+  .loading-panel .sk-student-tabs {
+    min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    padding: 10px 4px; gap: 6px;
+  }
+  .sk-student-tabs > div { display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .sk-tab-icon { width: 28px; height: 28px; }
+  .sk-tab-label { width: min(60%, 68px); height: 10px; }
+  .sk-plan-stats, .sk-store-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .sk-plan-stats .skeleton-card { padding: 16px; display: grid; min-height: 82px; }
+  .sk-store-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .sk-store-theme, .sk-wallet-history { display: grid; padding: 16px; gap: 20px; }
+  .sk-store-preview { width: 100%; height: 116px; border-radius: 14px; }
+  .sk-store-actions { display: flex; gap: 10px; }
+  .sk-store-actions .skeleton-button { width: auto; flex: 1; border-radius: 12px; height: 44px; }
+  .sk-wallet-amount { width: 18%; height: 14px; }
+  @media (max-width: 1024px) {
+    .sk-store-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px) {
+    .sk-store-grid { grid-template-columns: minmax(0, 1fr); }
+    .sk-plan-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .sk-student-tabs > div { flex-direction: column; }
+    .skeleton-page--study-plan .skeleton-plan-heading { min-height: 92px; flex-wrap: wrap; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-lockin-motion="reduced"]) :is(.skeleton-page--store, .skeleton-page--study-plan, .skeleton-page--wallet) .skeleton {
+      animation: lockin-skeleton-breathe 1.8s ease-in-out infinite;
+      animation-delay: var(--sk-phase, 0s);
+    }
+    .sk-student-art, .sk-student-tabs > div:nth-child(2), .sk-student-copy > :nth-child(2) { --sk-phase: -.24s; }
+    .sk-student-tabs > div:nth-child(3), .sk-student-copy > :nth-child(3), .sk-store-grid > :nth-child(2) { --sk-phase: -.48s; }
+    .sk-student-tabs > div:nth-child(4), .sk-plan-stats, .sk-wallet-history, .sk-store-grid > :nth-child(3) { --sk-phase: -.72s; }
+  }
+  :root[data-lockin-motion="reduced"] :is(.skeleton-page--store, .skeleton-page--study-plan, .skeleton-page--wallet) .skeleton { animation: none; }
 
   .skeleton-notification-filters { display: flex; gap: 8px; }
   .skeleton-notification-filters .skeleton-button { width: 94px; height: 30px; }

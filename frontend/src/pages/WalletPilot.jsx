@@ -1,6 +1,8 @@
+import { Icon } from "../lib/icons.jsx";
+import "../styles/student-cards.css";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Copy, History, Plus, RefreshCw, Send, Wallet, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Copy, Plus, RefreshCw, Send, X } from "lucide-react";
 import { walletApi, walletLiveEnabled } from "../api/wallet.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { useI18n } from "../components/I18nProvider.jsx";
@@ -290,10 +292,13 @@ export default function WalletPilot() {
     {data && <>
       <section className="wallet-hero" aria-label={t.balance}>
         <div className="wallet-hero-top">
-          <span className="wallet-hero-label"><Wallet size={21} aria-hidden="true" />{t.balance}</span>
+          <span className="wallet-hero-label"><Icon name="coins" size={26} />{t.balance}</span>
           <button className="wallet-icon-button" type="button" aria-label={t.refresh} aria-busy={summary.refreshing} disabled={summary.refreshing || busy} onClick={summary.reload}><RefreshCw className="wallet-refresh-icon" size={18} aria-hidden="true" /></button>
         </div>
-        <strong className="wallet-amount" dir="ltr">{walletAmount(data.balance_millimes, ar)}</strong>
+        <div className="wallet-balance-row">
+          <strong className="wallet-amount" dir="ltr">{walletAmount(data.balance_millimes, ar)}</strong>
+          <span className="wallet-art" aria-hidden="true"><i /></span>
+        </div>
         {BigInt(data.night_available_millimes || 0) > 0n && <p>
           {ar ? "رصيد مؤقت للاشتراك فقط: " : "Temporary subscription credit only: "}
           <bdi>{walletAmount(data.night_available_millimes, ar)}</bdi>
@@ -307,7 +312,7 @@ export default function WalletPilot() {
       </section>
 
       {panel === "topup" && <section className="wallet-panel wallet-reveal">
-        <div className="wallet-panel-title"><h2>{t.methods}</h2><button className="wallet-icon-button" aria-label={t.close} type="button" onClick={closePanel} disabled={busy}><X size={18} aria-hidden="true" /></button></div>
+        <div className="wallet-panel-title"><h2><Icon name="coins" />{t.methods}</h2><button className="wallet-icon-button" aria-label={t.close} type="button" onClick={closePanel} disabled={busy}><X size={18} aria-hidden="true" /></button></div>
         <div className="wallet-brands" role="group" aria-label={t.methods}>
           {[[ "libyana", "/icons/libyana-mark.svg"], ["libyanaTransfer", "/icons/libyana-mark.svg"], ["lockin", "/icons/lockin-logo-transparent.svg"]]
             .filter(([value]) => value === "libyanaTransfer" ? data.can_libyana_transfer : value !== "libyana" || data.libyana_demo_cards_enabled || data.can_request_libyana_card)
@@ -347,7 +352,7 @@ export default function WalletPilot() {
       </section>}
 
       {data.wallet_code && <section className="wallet-panel wallet-transfer-card">
-        <div className="wallet-panel-title"><h2>{t.walletCode}</h2></div>
+        <div className="wallet-panel-title"><h2><Icon name="qr-code" />{t.walletCode}</h2></div>
         <div className="wallet-code-row">
           <code dir="ltr">{data.wallet_code}</code>
           <button type="button" className="wallet-icon-button" aria-label={message === "copied" ? t.copied : t.copy} title={t.copy} onClick={async () => {
@@ -372,7 +377,7 @@ export default function WalletPilot() {
         role={["sendError", "redeemError", "unknown"].includes(message) ? "alert" : "status"}>{t[message]}</p>}
 
       {!!libyanaTopups.length && <section className="wallet-panel" aria-labelledby="wallet-topup-requests">
-        <div className="wallet-panel-title"><h2 id="wallet-topup-requests">{t.topupRequests}</h2></div>
+        <div className="wallet-panel-title"><h2 id="wallet-topup-requests"><Icon name="list-checks" />{t.topupRequests}</h2></div>
         <ul className="wallet-list" aria-live="polite">
           {libyanaTopups.map(item => <li key={item.id}>
             <div><strong>{topupStatus(item, t)}</strong><small>{dateFormat.format(new Date(item.created_at))}</small></div>
@@ -382,7 +387,7 @@ export default function WalletPilot() {
       </section>}
 
       <section className="wallet-panel">
-        <div className="wallet-panel-title"><h2><History size={19} aria-hidden="true" />{t.history}</h2></div>
+        <div className="wallet-panel-title"><h2><Icon name="clock" />{t.history}</h2></div>
         {!data.entries.length ? <p className="wallet-empty">{t.empty}</p> : <ul className="wallet-list">
           {data.entries.map(item => {
             const incoming = item.direction === "credit";

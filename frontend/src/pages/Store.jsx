@@ -1,3 +1,6 @@
+import { useSkeletonVisibility } from "../hooks/useSkeletonVisibility.js";
+import { Icon } from "../lib/icons.jsx";
+import "../styles/student-cards.css";
 /* global __E2E_CATALOG_MATERIALS__ */
 import "../styles/store-themes.css";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -75,6 +78,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [catalog, setCatalog] = useState(null);
+  const showSkeleton = useSkeletonVisibility(loading && !catalog);
   const [summary, setSummary] = useState(null);
   const [rules, setRules] = useState(null);
   const [ledger, setLedger] = useState(null);
@@ -96,6 +100,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
         storeApi.themes(signal),
         storeApi.summary(signal)
       ]);
+      if (signal?.aborted) return;
       setCatalog(themesRes);
       setSummary(summaryRes);
       savedActiveThemeRef.current = themesRes.active_theme;
@@ -112,7 +117,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
         setError(err?.message || (isAr ? "تعذّر تحميل المتجر." : "Could not load the store."));
       }
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [isAr, onCartCountChange, onLockBalanceChange, user?.id]);
 
@@ -217,8 +222,8 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
       title={t("nav.store")}
       subtitle={isAr ? "استبدل Lock Coin بثيمات مخصصة لواجهة Lock-in" : "Redeem Lock Coin for custom Lock-in themes"}
     >
-      {loading && !catalog ? (
-        <LoadingPanel />
+      {showSkeleton ? (
+        <LoadingPanel variant="store" />
       ) : error && !catalog ? (
         <ErrorPanel message={error} onRetry={() => void loadStore()} />
       ) : (
@@ -227,7 +232,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
           <section className="store-v1-header" aria-label={isAr ? "رصيد Lock Coin" : "Lock Coin balance"}>
             <div className="store-v1-balance-group">
               <span className="store-v1-coin-badge">
-                <LockCoinIcon size={24} />
+                <LockCoinIcon size={44} />
               </span>
               <div>
                 <span className="store-v1-balance-label">
@@ -240,22 +245,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
               </div>
             </div>
 
-            <div className="store-v1-header-actions">
-              <button
-                type="button"
-                className={`btn btn-soft ${tab === "history" ? "is-selected" : ""}`}
-                onClick={() => setTab("history")}
-              >
-                {isAr ? "سجل الحركة" : "History"}
-              </button>
-              <button
-                type="button"
-                className={`btn btn-soft ${tab === "rules" ? "is-selected" : ""}`}
-                onClick={() => setTab("rules")}
-              >
-                {isAr ? "كيف تكسب Lock Coin؟" : "How to earn Lock Coin?"}
-              </button>
-            </div>
+            <Icon name="shopping-bag" className="store-bag" size={54} />
           </section>
 
           {/* Navigation tabs */}
@@ -267,7 +257,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
               className={`store-v1-tab ${tab === "themes" ? "is-active" : ""}`}
               onClick={() => setTab("themes")}
             >
-              {isAr ? `الثيمات (${themes.length})` : `Themes (${themes.length})`}
+              <Icon name="palette" />{isAr ? `الثيمات (${themes.length})` : `Themes (${themes.length})`}
             </button>
             <button
               type="button"
@@ -276,7 +266,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
               className={`store-v1-tab ${tab === "history" ? "is-active" : ""}`}
               onClick={() => setTab("history")}
             >
-              {isAr ? "سجل الحركة" : "History"}
+              <Icon name="clock" />{isAr ? "سجل الحركة" : "History"}
             </button>
             <button
               type="button"
@@ -285,7 +275,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
               className={`store-v1-tab ${tab === "rules" ? "is-active" : ""}`}
               onClick={() => setTab("rules")}
             >
-              {isAr ? "كيف تكسب Lock Coin؟" : "How to earn"}
+              <Icon name="gift" />{isAr ? "كيف تكسب Lock Coin؟" : "How to earn"}
             </button>
           </div>
 
@@ -351,7 +341,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
           {tab === "history" && (
             <section className="store-panel" aria-label={isAr ? "سجل حركة Lock Coin" : "Lock Coin history"}>
               {!ledger ? (
-                <LoadingPanel />
+                <LoadingPanel variant="list" />
               ) : ledger.results?.length ? (
                 <>
                   {ledger.results.map((entry) => (
@@ -407,7 +397,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
           {tab === "rules" && (
             <section className="store-panel" aria-label={isAr ? "كيف تكسب Lock Coin؟" : "How to earn Lock Coin?"}>
               {!rules ? (
-                <LoadingPanel />
+                <LoadingPanel variant="list" />
               ) : (
                 <>
                   <p className="store-theme-desc" style={{ margin: 0 }}>

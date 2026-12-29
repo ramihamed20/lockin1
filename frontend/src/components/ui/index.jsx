@@ -295,20 +295,62 @@ function ReviewSkeleton() {
 }
 
 /** Same hierarchy as the plan: day selector, today's tasks and weekly progress. */
+function StudentTabsSkeleton({ count }) {
+  return <SkeletonCard className="sk-student-tabs">
+    {Array.from({ length: count }, (_, i) => <div key={i}><Skeleton className="sk-tab-icon" /><Skeleton className="sk-tab-label" /></div>)}
+  </SkeletonCard>;
+}
+
+function StudentHeroSkeleton({ variant }) {
+  return <SkeletonCard className={`sk-student-hero sk-${variant}-hero`}>
+    <div className="sk-student-copy">
+      <Skeleton className="skeleton-kicker" />
+      <Skeleton className={variant === "wallet" ? "sk-balance" : "skeleton-title"} />
+      {variant === "study-plan" && <SkeletonText lines={2} />}
+      {variant !== "store" && <SkeletonButton />}
+    </div>
+    <Skeleton className="sk-student-art" />
+  </SkeletonCard>;
+}
+
 function StudyPlanSkeleton() {
-  return <div className="skeleton-page skeleton-page--study-plan">
+  return <div className="skeleton-page skeleton-page--study-plan" aria-hidden="true">
     <div className="skeleton-plan-heading"><SkeletonText lines={2} /><SkeletonButton /></div>
+    <StudentTabsSkeleton count={4} />
+    <StudentHeroSkeleton variant="study-plan" />
+    <div className="sk-plan-stats">
+      {[0, 1, 2, 3].map(i => <SkeletonCard key={i}><SkeletonText /></SkeletonCard>)}
+    </div>
     <SkeletonCard className="skeleton-plan-week">
       {Array.from({ length: 7 }, (_, index) => <div className="skeleton-plan-day" key={index}>
         <Skeleton className="skeleton-plan-day-label" /><Skeleton shape="circle" className="skeleton-plan-day-date" />
       </div>)}
     </SkeletonCard>
-    <div className="skeleton-plan-summary"><Skeleton className="skeleton-section-heading" /><Skeleton className="skeleton-plan-progress" /></div>
-    <SkeletonCard className="skeleton-plan-tasks">
-      {Array.from({ length: 4 }, (_, index) => <div className="skeleton-grouped-row" key={index}>
-        <Skeleton shape="circle" className="skeleton-plan-checkbox" />
-        <SkeletonText lines={2} />
-        <Skeleton className="skeleton-grouped-trailing" />
+  </div>;
+}
+
+function StoreSkeleton() {
+  return <div className="skeleton-page skeleton-page--store" aria-hidden="true">
+    <StudentHeroSkeleton variant="store" />
+    <StudentTabsSkeleton count={3} />
+    <div className="sk-store-grid">
+      {[0, 1, 2].map(i => <SkeletonCard className="sk-store-theme" key={i}>
+        <Skeleton className="sk-store-preview" />
+        <SkeletonText />
+        <div className="sk-store-actions"><SkeletonButton /><SkeletonButton /></div>
+      </SkeletonCard>)}
+    </div>
+  </div>;
+}
+
+function WalletSkeleton() {
+  return <div className="skeleton-page skeleton-page--wallet" aria-hidden="true">
+    <div className="skeleton-plan-heading"><Skeleton className="skeleton-title" /><SkeletonButton /></div>
+    <StudentHeroSkeleton variant="wallet" />
+    <SkeletonCard className="sk-wallet-history">
+      <Skeleton className="skeleton-title" />
+      {[0, 1, 2].map(i => <div className="skeleton-list-row" key={i}>
+        <SkeletonAvatar /><SkeletonText /><Skeleton className="sk-wallet-amount" />
       </div>)}
     </SkeletonCard>
   </div>;
@@ -355,7 +397,8 @@ function StandardSkeleton({ variant }) {
   if (variant === "admin-list") return <div className="skeleton-page"><SkeletonCard className="skeleton-list-card">{Array.from({ length: 5 }, (_, index) => <div className="skeleton-list-row" key={index}><SkeletonAvatar /><SkeletonText lines={2} /><SkeletonButton /></div>)}</SkeletonCard></div>;
   if (variant === "admin-form") return <div className="skeleton-page"><SkeletonCard><SkeletonText lines={2} />{Array.from({ length: 4 }, (_, index) => <div className="skeleton-list-row" key={index}><SkeletonText lines={2} /><SkeletonButton /></div>)}</SkeletonCard></div>;
   if (variant === "admin-overview") return <AdminOverviewSkeleton />;
-  if (variant === "wallet") return <SettingsSkeleton variant="wallet" />;
+  if (variant === "wallet") return <WalletSkeleton />;
+  if (variant === "store") return <StoreSkeleton />;
   if (variant === "settings") return <SettingsSkeleton />;
   if (variant === "list") return <GroupedListSkeleton />;
   if (variant === "review") return <ReviewSkeleton />;
@@ -392,6 +435,7 @@ function loadingVariant(pathname) {
   if (/^\/materials\/catalog\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "material-editions";
   if (/^\/questions\/categories\/[^/]+\/subjects\/[^/]+$/.test(pathname)) return "card-list";
   if (/^\/questions\/categories\/[^/]+$/.test(pathname)) return "material-list";
+  if (pathname === "/store") return "store";
   if (pathname === "/wallet") return "wallet";
   if (pathname === "/settings") return "settings";
   if (pathname === "/review/bank") return "list";
@@ -410,7 +454,7 @@ export function LoadingPanel({ variant = "auto", routePending = false }) {
   const { t } = useI18n();
   const metadata = routeMetadata(location.pathname, t);
   const resolvedVariant = variant === "auto" ? loadingVariant(location.pathname.replace(/\/+$/, "") || "/") : variant;
-  const delayed = routePending && !["wallet", "settings"].includes(resolvedVariant);
+  const delayed = routePending && !["wallet", "settings", "store", "study-plan"].includes(resolvedVariant);
   const panel = (
     <section data-p2-route-unit={routePending || undefined} className={`loading-panel loading-panel--${resolvedVariant}`} aria-label={t("common.loading")} aria-busy="true" data-skeleton-system="cupertino">
       {!delayed && <span className="visually-hidden" role="status">{t("common.loading")}</span>}

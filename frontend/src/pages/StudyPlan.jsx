@@ -1,3 +1,5 @@
+import planArt from "../assets/study-cards/plan.svg";
+import "../styles/student-cards.css";
 import "../styles/route-study-plan.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -211,11 +213,12 @@ export default function StudyPlan({ user, examPeriods = null, examNotice = null,
       <button className="plan-edit" type="button" disabled={Boolean(busy) || plan.offline} aria-label={t("plan.editNamed", { title: title(item) })} onClick={() => openEditor(item)}><Icon name="pencil" size={18} /></button>
     </li>)}</ul>;
   }
+  if (loading && !plan) return <LoadingPanel variant="study-plan" />;
   return <Page title="Study Plan" headingHandled>
     <div className="study-plan-v2">
       <header className="plan-heading"><div><p className="plan-date"><Icon name="calendar" size={16} />{displayDate(today, { weekday: "long", month: "long", day: "numeric" })}</p><h1>{t("nav.studyPlan")}</h1></div>{profile?.configured && <button className="btn btn-soft" type="button" disabled={Boolean(busy) || plan?.offline} onClick={() => { setSettings(!settings); setInitialMode(""); }}><Icon name={settings ? "x" : "settings"} size={17} />{t(settings ? "plan.backToPlan" : "plan.settings")}</button>}</header>
       {examNotice && <div className="plan-notice plan-pilot-retry" role="status"><span>{t(examNotice)}</span><button className="btn btn-soft" type="button" disabled={Boolean(busy)} onClick={onRetryExams}>{t("plan.examRetry")}</button></div>}
-      {loading && !plan ? <LoadingPanel variant="study-plan" /> : !plan && error ? <ErrorPanel message={error} onRetry={() => load()} /> : plan && <>
+      {!plan && error ? <ErrorPanel message={error} onRetry={() => load()} /> : plan && <>
         {plan.offline && <p className="plan-notice" role="status">{t("smart.offlineSnapshot", { date: new Date(plan.saved_at).toLocaleString() })}</p>}
         {message && <div className={`plan-notice ${["plan.stale", "plan.invalid", "plan.saveFailed"].includes(message) ? "plan-error" : ""}`} role="status"><span>{t(message)}</span>{message === "plan.stale" && <button className="btn btn-soft" type="button" disabled={Boolean(busy)} onClick={() => { void action("refresh", refreshPlan); }}>{t("plan.refresh")}</button>}</div>}
         {error && <ErrorPanel message={error} onRetry={() => load(true)} />}
@@ -224,6 +227,7 @@ export default function StudyPlan({ user, examPeriods = null, examNotice = null,
         {profile.configured && !settings && <>
         <nav className="plan-journey plan-section-nav" aria-label={t("plan.sections.navigation")}>
           <div className="plan-journey-steps">{stages.map(name => <button key={name} type="button" disabled={Boolean(busy) || Boolean(editor) || Boolean(progressTask)} className={activeStage === name ? "is-active" : ""} aria-current={activeStage === name ? "page" : undefined} onClick={() => showStage(name)}>
+            <Icon name={{ today: "sun", week: "calendar", subjects: "book-open", catchup: "clock", exam: "list-checks", progress: "analytics" }[name]} size={18} />
             <span>{t("plan.flow." + name)}</span>{name === "catchup" && plan.overdue_count > 0 && <b>{plan.overdue_count}</b>}
           </button>)}</div>
         </nav>
@@ -237,7 +241,7 @@ export default function StudyPlan({ user, examPeriods = null, examNotice = null,
         <div className="plan-daily-summary" role="status"><strong>{t("plan.sections.todayProgress", { done: todayDone, total: todayItems.length })}</strong><span>{t("plan.sections.remainingTime", { minutes: todayRemaining })}</span></div>
         {plan.overdue_count > 0 && <button type="button" className="plan-catchup-notice" onClick={() => showStage("catchup")}>{t("plan.overdueCount", { count: plan.overdue_count })}<Icon name="chevron-right" size={17} /></button>}
         <section className="plan-hero" aria-labelledby="plan-next-title">
-          <div><div className="plan-hero-top"><span className="plan-book-mark" aria-hidden="true"><Icon name="book-open" size={25} /></span></div><p className="plan-eyebrow">{t("plan.next")}</p><h2 id="plan-next-title" dir="auto">{next ? title(next) : t("plan.emptyTitle")}</h2><p className="plan-session-meta">{next ? <><Icon name="clock" size={16} />{t("studyPlan.minutesValue", { count: next.duration_minutes })}<span aria-hidden="true">·</span>{displayDate(next.scheduled_date, { weekday: "long", day: "numeric", month: "short" })}</> : t("plan.emptyHint")}</p>
+          <div><img className="plan-card-art" src={planArt} alt="" /><p className="plan-eyebrow">{t("plan.next")}</p><h2 id="plan-next-title" dir="auto">{next ? title(next) : t("plan.emptyTitle")}</h2><p className="plan-session-meta">{next ? <><Icon name="clock" size={16} />{t("studyPlan.minutesValue", { count: next.duration_minutes })}<span aria-hidden="true">·</span>{displayDate(next.scheduled_date, { weekday: "long", day: "numeric", month: "short" })}</> : t("plan.emptyHint")}</p>
           {profile.mode === "beginning" && <p>{t("plan.beginnerProgress", { days: plan.progress.completed_days, minutes: plan.progress.session_minutes })}</p>}
           {profile.mode === "beginning" && plan.progress.ready_for_normal && <p>{t("plan.ready")} <button type="button" className="plan-text-button" onClick={() => { setInitialMode("normal"); setSettings(true); }}>{t("plan.switch")}</button></p>}
           </div><div className="plan-actions">{next && <Link className="btn btn-primary plan-start-link" aria-label={next?.start_url ? t("plan.start") : nextMaterial ? t("plan.studySubject", { subject: nextMaterial.title }) : t("plan.openMaterials")} to={taskDestination(next, materials)}>{t("plan.start")}<Icon name="chevron-right" size={18} /></Link>}{canGenerate && <button type="button" className={`btn ${next ? "btn-soft" : "btn-primary"}`} disabled={Boolean(busy)} onClick={() => { setStage("week"); void previewWeek(); }}>{t("plan.preview")}</button>}<button type="button" className={`btn ${next || canGenerate ? "btn-soft" : "btn-primary"}`} disabled={Boolean(busy) || plan.offline} onClick={() => openEditor(null, today)}>{t("plan.add")}</button></div>

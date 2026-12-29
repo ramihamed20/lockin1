@@ -1,0 +1,146 @@
+/* Dashboard-style cards. Keep foreground contrast independent of the selected theme. */
+.study-plan-v2 .plan-hero,
+.sp3-today :is(.sp3-welcome, .sp3-day-hero),
+.store-v1-root .store-v1-header,
+.page.wallet-student .wallet-hero {
+  --card-start: #2367cf;
+  --card-end: #32399c;
+  background: radial-gradient(ellipse 76% 90% at 15% 0%, #fff2, transparent 70%),
+    linear-gradient(135deg, var(--card-start), var(--card-end));
+  color: white;
+  border: 0;
+  border-radius: 24px;
+  box-shadow: inset 0 1px 1px #ffffff47, 0 6px 14px #14204712;
+}
+.store-v1-root .store-v1-header {
+  --card-start: #8241cb;
+  --card-end: #48249d;
+  padding: clamp(18px, 4vw, 30px);
+  container-type: inline-size;
+}
+.page.wallet-student .wallet-hero {
+  --card-start: #06785d;
+  --card-end: #06565d;
+  grid-template-columns: minmax(0, 1fr);
+}
+.study-plan-v2 .plan-hero :is(h2, .plan-eyebrow, .plan-session-meta),
+.sp3-today :is(.sp3-welcome, .sp3-day-hero) :is(h2, p, .sp3-eyebrow),
+.store-v1-header :is(.store-v1-balance-label, .store-v1-balance-value, .store-v1-balance-unit),
+.wallet-student .wallet-hero :is(.wallet-amount, .wallet-hero-label, p, svg, .wallet-hero-actions > span) {
+  color: white;
+}
+.study-plan-v2 .plan-hero .plan-actions .btn,
+.sp3-day-hero .sp3-day-hero-copy .btn,
+.wallet-student .wallet-hero .btn,
+.wallet-student .wallet-hero .wallet-icon-button {
+  background: #10173540;
+  border: 1px solid #ffffff69;
+  color: white;
+}
+.study-plan-v2 .plan-hero .plan-actions .btn-primary,
+.sp3-day-hero .sp3-day-hero-copy .btn,
+.wallet-student .wallet-hero .btn-primary {
+  background: white;
+  color: var(--card-end);
+}
+.wallet-student .wallet-hero .btn-primary svg { color: inherit; }
+.plan-card-art { float: inline-end; width: min(31%, 120px); margin-inline-start: 8px; }
+.sp3-day-hero .sp3-ring-track { stroke: #ffffff40; }
+.sp3-day-hero .sp3-ring-fill { stroke: #9affd7; }
+.sp3-day-hero .sp3-progress-ring span { color: white; background: #10173533; }
+.sp3-today-kpis .sp3-kpi small { display: flex; align-items: center; gap: 7px; }
+.sp3-today-kpis .sp3-kpi small svg { flex: none; color: var(--accent-text); }
+.sp3-today-kpis .sp3-kpi strong { overflow-wrap: anywhere; }
+
+.store-v1-header .store-v1-coin-badge {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  color: #793506;
+  background: linear-gradient(140deg, #fff3a5, #ffb423 75%);
+  box-shadow: inset 1px 2px 3px #fff9, 0 4px #d67913, 0 10px 18px #2b124366;
+  rotate: -12deg;
+}
+.store-v1-header .store-v1-balance-value { flex-wrap: wrap; font-size: clamp(1.65rem, 5vw, 2.4rem); overflow-wrap: anywhere; }
+.store-v1-header .store-v1-balance-group { min-width: 0; }
+.store-bag { rotate: 10deg; filter: drop-shadow(0 5px 2px #260d6044); }
+@container (max-width: 320px) { .store-bag { display: none; } }
+.store-v1-root .store-v1-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 5px;
+  gap: 4px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.store-v1-tabs .store-v1-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 13px;
+  padding-inline: 5px;
+  overflow-wrap: anywhere;
+}
+.store-v1-tabs .store-v1-tab.is-active { background: #6637bc; color: white; }
+@media (max-width: 600px) {
+  .store-v1-tabs .store-v1-tab { flex-direction: column; font-size: .8rem; gap: 4px; }
+  .sp3-today-kpis .sp3-kpi small { flex-wrap: wrap; }
+}
+
+/* Layered cards inside the pocket, kept separate from the amount and actions. */
+.wallet-balance-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wallet-balance-row .wallet-amount { min-width: 0; }
+.wallet-art {
+  flex: none;
+  position: relative;
+  width: clamp(64px, 16vw, 104px);
+  aspect-ratio: 1.55;
+  margin: 12px 6px 5px;
+  background: #153a50;
+  border-radius: 14px;
+  box-shadow: 0 10px 14px #03233455;
+  rotate: -9deg;
+}
+.wallet-art::before, .wallet-art::after, .wallet-art i {
+  content: "";
+  position: absolute;
+  border-radius: 10px;
+  box-shadow: inset 1px 2px 2px #ffffff7a, 0 4px 4px #14344a55;
+}
+.wallet-art::before { inset: -16% 10% 30%; background: linear-gradient(120deg,#fff6a1,#f8aa32); rotate: -9deg; }
+.wallet-art::after { inset: 13% 0 -5%; background: linear-gradient(135deg,#91ffe3,#25b4a4); }
+.wallet-art i { inset: 36% -5% 23% 60%; z-index: 1; background: radial-gradient(circle at 32% 50%,#ffdf69 15%,transparent 17%), #11605e; }
+.wallet-student .wallet-panel-title h2 svg,
+.sp3-tabs .sp3-tab-icon,
+.study-plan-v2 .plan-journey-steps svg {
+  box-sizing: content-box;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 5px;
+  border-radius: 9px;
+  color: white;
+  background: var(--tile-color, #266bc8);
+  box-shadow: inset 0 1px 1px #ffffff50;
+}
+.sp3-tabs button:first-child, .plan-journey-steps button:first-child { --tile-color: #b95209; }
+.sp3-tabs button:nth-child(3), .plan-journey-steps button:nth-child(3), .wallet-transfer-card { --tile-color: #08785c; }
+.sp3-tabs button:nth-child(4), .plan-journey-steps button:nth-child(4), .wallet-panel:has(#wallet-topup-requests) { --tile-color: #7251c5; }
+@keyframes student-card-enter {
+  from { opacity: 0; translate: 0 7px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-lockin-motion="reduced"]) :is(.plan-hero, .sp3-welcome, .sp3-day-hero, .store-v1-header, .store-v1-grid, .store-v1-root > .store-panel, .wallet-hero) {
+    animation: student-card-enter 280ms cubic-bezier(.22,1,.36,1) backwards;
+  }
+  :root:not([data-lockin-motion="reduced"]) :is(.wallet-art, .store-v1-coin-badge, .sp3-tab-icon, .plan-card-art, .sp3-welcome-art, .store-v1-tab svg, .plan-journey-steps svg) {
+    transition: translate 200ms ease, scale 180ms ease;
+  }
+  :root:not([data-lockin-motion="reduced"]) :is(.sp3-tab, .store-v1-tab, .plan-journey-steps button):active svg { scale: .9; }
+  @media (hover: hover) {
+    :root:not([data-lockin-motion="reduced"]) :is(.wallet-hero, .store-v1-header, .plan-hero, .sp3-welcome):hover :is(.wallet-art, .store-v1-coin-badge, .plan-card-art, .sp3-welcome-art) { translate: 0 -4px; }
+  }
+}

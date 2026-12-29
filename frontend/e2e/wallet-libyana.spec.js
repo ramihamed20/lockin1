@@ -1,3 +1,4 @@
+import { checkStudentLoading } from "./helpers/studentLoading.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract, studentSession } from "./fixtures/productionApi.js";
 import { POLICY_VERSION } from "../src/lib/policyContent.js";
@@ -160,4 +161,9 @@ test("wallet keeps its balance placeholder until the summary arrives", async ({ 
   release();
   await expect(page.locator(".wallet-student .wallet-hero")).toBeVisible();
   await expect(page.locator(".loading-panel--wallet")).toHaveCount(0);
+});
+
+test("student loading shows wallet history and the dashboard bar", async ({ page }) => {
+  await mockWallet(page, "ar");
+  await checkStudentLoading(page, { path: "wallet", request: "wallet-pilot", ready: ".wallet-hero" });
 });

@@ -4,7 +4,6 @@ import "./SettingsSkeleton.css";
 
 // The same layout covers route code, section modules and data reads.
 const layouts = {
-  wallet: ["title", "balance", "actions", "payment", "payment", "payment"],
   list: ["profile", "search", "menu", "menu"],
   account: ["profile", "row", "menu"],
   security: ["credentials", "providers", "row"],
@@ -60,10 +59,10 @@ function Block({ type }) {
   }
 }
 
-export default function SettingsSkeleton({ variant }) {
+export default function SettingsSkeleton() {
   const params = new URLSearchParams(useLocation().search);
   const { section } = resolveSettingsSection(params.get("section"), params.get("token"), params.get("focus"));
-  const layout = variant || section || "list";
+  const layout = section || "list";
   return <div aria-hidden="true" className="settings-skeleton" data-layout={layout}>
     {layouts[layout].map((type, index) => <Block key={index} type={type} />)}
   </div>;

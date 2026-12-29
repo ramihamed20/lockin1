@@ -1,3 +1,4 @@
+import { checkStudentLoading } from "./helpers/studentLoading.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract, studentSession } from "./fixtures/productionApi.js";
 
@@ -654,4 +655,9 @@ test("failed feasibility request retains schedule draft for retry", async ({ pag
   await expect(dialog.getByRole("region", { name: "Estimated feasibility" })).toBeVisible();
   expect(calls.previews).toHaveLength(2);
   expect(calls.previews[1].availability.daily_minutes).toBe(150);
+});
+
+test("student loading shows plan tabs and the dashboard bar", async ({ page }) => {
+  await mountStudyPlanV3(page, { locale: "ar" });
+  await checkStudentLoading(page, { path: "study-plan", request: "study-plan/v3/today", ready: ".sp3-shell" });
 });
