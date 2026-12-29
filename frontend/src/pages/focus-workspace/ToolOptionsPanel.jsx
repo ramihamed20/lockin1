@@ -38,7 +38,7 @@ export function ToolOptionsPanel({ pattern, setPattern, pressureSensitivity, set
   const smoothing = autoImproveHandwriting ? Math.max(.8, strokeSmoothing) : strokeSmoothing;
   const writing = ["pen", "highlighter"].includes(activeTool) && !pointerPen;
   return <>
-    {workspaceReady && displayedToolOptions && <div ref={toolOptionsRef} id={`workspace-${displayedToolOptions}-options`} className={`workspace-v2-tool-options lockin-tool-inspector${["pen", "highlighter"].includes(activeTool) ? " is-compact-ink" : ""}${toolOptionsOpen ? "" : " is-exiting"}`} style={{ ...inspectorThemeStyle, "--ink-tone": inkToolActive ? activeColor : "var(--accent)" }} data-workspace-tool={displayedToolOptions} role="dialog" aria-label={t("focus.toolOptions", { tool: activeToolLabel })} aria-hidden={!toolOptionsOpen} inert={toolOptionsOpen ? undefined : ""} onPointerDown={(event) => event.stopPropagation()}>
+    {workspaceReady && displayedToolOptions && <div ref={toolOptionsRef} id={`workspace-${displayedToolOptions}-options`} className={`workspace-v2-tool-options lockin-tool-inspector${["pen", "highlighter"].includes(activeTool) ? " is-compact-ink" : ""}${toolOptionsOpen ? "" : " is-exiting"}`} style={cssVars({ ...inspectorThemeStyle, "--ink-tone": inkToolActive ? activeColor : "var(--accent)" })} data-workspace-tool={displayedToolOptions} role="dialog" aria-label={t("focus.toolOptions", { tool: activeToolLabel })} aria-hidden={!toolOptionsOpen} inert={toolOptionsOpen ? undefined : ""} onPointerDown={(event) => event.stopPropagation()}>
       <div className="workspace-v2-tool-options-title">
         <span>
           <strong>{activeTool === "eraser" ? t("focus.eraser.pixel") : titleKey ? t(titleKey) : activeToolLabel}</strong>
