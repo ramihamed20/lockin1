@@ -4,13 +4,14 @@ import { MIN_INK_THICKNESS } from "./constants.js";
 import { normalizeToolColor } from "../../workspace/catalog/toolPalette.js";
 
 /**
- * Favorite pens: up to five saved pens (tool, pen type, colour, thickness and
+ * Favorite pens: up to twelve saved pens (tool, pen type, colour, thickness and
  * opacity) the student switches to with one tap, as in Notability's favorites
  * toolbar. A per-device preference, like recent colours; never sent anywhere.
  */
 export const FAVORITE_PENS_KEY = "lock-in.catalog-workspace.favorite-pens.v1";
 export const FAVORITE_PENS_CHANGE_EVENT = "lock-in:favorite-pens-changed";
-export const MAX_FAVORITE_PENS = 5;
+export const MAX_FAVORITE_PENS = 12;
+export const QUICK_PENS = 5;
 export const FAVORITE_PEN_TOOLS = new Set(["pen", "highlighter"]);
 const PROFILES = new Set([...Object.values(PEN_PROFILE), TRANSIENT_INK_KIND.POINTER]);
 

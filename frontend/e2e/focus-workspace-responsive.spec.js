@@ -147,7 +147,8 @@ for (const orientation of ["portrait", "landscape"]) {
           scrollsHorizontally: getComputedStyle(scroller).overflowX === "auto"
         };
       });
-      expect(rail.tools).toBe(7);
+      expect(rail.tools).toBe(8);
+      await expect(page.locator('.workspace-v2-tool-list [data-workspace-tool="pdfText"]')).toHaveCount(1);
       if (compactPhone) {
         // A phone carries the iPad tool set in its scrolling rail, writing tools
         // first. Undo and Redo are pinned beside the rail, where scrolling it
@@ -287,8 +288,8 @@ test("the iPad toolbar keeps direct tools, quick colors, and Active Study usable
   await page.locator("#workspace-pen-options .workspace-tool-extras-toggle").click();
   await expect(page.getByRole("switch", { name: /Straight lines/ })).toBeVisible();
   await expect(page.getByRole("switch", { name: /Circle erase/ })).toBeVisible();
-  await expect(page.getByRole("slider", { name: "Pressure sensitivity" })).toHaveCount(0);
-  await expect(page.getByRole("slider", { name: "Stroke smoothing" })).toHaveCount(0);
+  await expect(page.getByRole("slider", { name: "Pressure sensitivity" })).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Stroke smoothing" })).toBeVisible();
   await page.keyboard.press("Escape");
 
   const color = toolbar.locator(".workspace-v3-quick-color").nth(1);

@@ -246,7 +246,8 @@
 }
 @media (min-width: 700px) and (max-width: 899px) and (min-height: 600px) {
   .workspace-v2 .workspace-v2-toolbar > .workspace-v3-primary { gap: 3px; }
-  .workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-list { gap: 2px; }
+  /* Fit the text selector without reducing the iPad's 44px touch targets. */
+  .workspace-v2 .workspace-v2-toolbar .workspace-v2-tool-list { gap: 0; }
   .workspace-v2 .workspace-v2-toolbar .workspace-v3-color-scroll { max-width: 63px; }
   .workspace-v2 .workspace-v2-toolbar .workspace-v3-quick-colors { margin-inline: 2px; padding: 1px; gap: 1px; }
   .workspace-v2 .workspace-v2-toolbar .workspace-v3-color-add { width: 30px; flex-basis: 30px; }
@@ -373,14 +374,6 @@
   height: 40px;
   border-radius: 10px;
 }
-.workspace-v2 .workspace-v2-toolbar .workspace-favorite-pens.is-toolbar .workspace-favorite-pen > i {
-  width: 22px;
-  height: 22px;
-}
-.workspace-v2 .workspace-v2-toolbar .workspace-favorite-pens.is-toolbar .workspace-favorite-pen.is-highlighter > i {
-  height: 12px;
-}
-
 /* Upper row on iPad: colors + five starred presets sit alongside the tab
    strip, not underneath Undo / drawing tools. The tab strip dynamically
    reserves the palette's measured width and retains horizontal scrolling. */
@@ -446,7 +439,7 @@
   .workspace-v2 .workspace-v2-toolbar > .workspace-toolbar-accessories .workspace-v3-color-scroll { max-width: 163px; }
   .workspace-v2 .workspace-v2-toolbar > .workspace-toolbar-accessories .workspace-v3-color-add { height: 38px; width: 34px; flex-basis: 34px; }
   .workspace-v2 .workspace-v2-toolbar .workspace-favorite-pens.is-toolbar .workspace-favorite-pen { width: 34px; height: 38px; }
-  .workspace-v2 .workspace-v2-toolbar .workspace-favorite-pens.is-toolbar .workspace-favorite-pen > i { width: 20px; height: 20px; }
+
 }
 
 /* Small screens: starred pens take the upper line, the drawing controls

@@ -4,7 +4,6 @@ import { transientAlpha } from "./transientInk.js";
 
 /** Traces page points with y stretched by `yScale`, so the canvas scale stays uniform. */
 function tracePath(context, points, yScale) {
-  context.beginPath();
   context.moveTo(points[0].x, points[0].y * yScale);
   if (points.length === 1) {
     context.lineTo(points[0].x + .01, points[0].y * yScale);
@@ -32,43 +31,34 @@ function tint(color, amount) {
   return `rgb(${channel(16)}, ${channel(8)}, ${channel(0)})`;
 }
 
-/**
- * Glow layers, widest first: [shadow blur as a multiple of the stroke width,
- * opacity]. The wide halo spreads light around the line; the tight layers make
- * the line itself burn.
- */
-const POINTER_GLOW_LAYERS = [[9, .42], [4.5, .75], [1.8, 1]];
+// Reuse completed curves during the hold and fade. Layered strokes avoid
+// allocating large blurred shadow surfaces on every sample at high zoom.
+const HALO = [[3.6, .09], [2, .24], [1, 1]];
+const paths = new WeakMap();
 
-/**
- * A neon line: layered coloured glow, a near-white core, and a bright spark at
- * the tip of the stroke the pen is drawing. Fading thins the line as well as
- * dimming it, so it reads as the light going out rather than ink turning grey.
- */
-function paintPointer(context, stroke, now, devicePxPerUnit, yScale) {
+function paintPointer(context, stroke, now, yScale) {
   const { points } = stroke;
   const fade = transientAlpha(stroke, now);
   if (!points.length || fade <= 0) return;
   const alpha = fade * fade * (3 - 2 * fade);
   const width = stroke.width * (.72 + .28 * fade);
-  // shadowBlur is in device pixels whatever the transform is.
-  const blurUnit = width * devicePxPerUnit;
+  let path = paths.get(stroke)?.path;
+  if (!path || paths.get(stroke).scale !== yScale) {
+    path = new window.Path2D();
+    tracePath(path, points, yScale);
+    if (!stroke.live) paths.set(stroke, { path, scale: yScale });
+  }
   context.strokeStyle = stroke.color;
-  context.shadowColor = stroke.color;
-  context.lineWidth = width;
-  for (const [blur, layerAlpha] of POINTER_GLOW_LAYERS) {
-    context.globalAlpha = alpha * layerAlpha;
-    context.shadowBlur = blurUnit * blur;
-    tracePath(context, points, yScale);
-    context.stroke();
+  for (const [spread, opacity] of HALO) {
+    context.globalAlpha = alpha * opacity;
+    context.lineWidth = width * spread;
+    context.stroke(path);
   }
   const core = tint(stroke.color, .72);
   context.globalAlpha = alpha;
   context.strokeStyle = core;
-  context.shadowColor = core;
-  context.shadowBlur = blurUnit * .6;
   context.lineWidth = width * .42;
-  tracePath(context, points, yScale);
-  context.stroke();
+  context.stroke(path);
   // Only the stroke under the pen: an earlier stroke held on screen by new
   // writing must not light up where the pen left it.
   if (!stroke.live) return;
@@ -79,8 +69,6 @@ function paintPointer(context, stroke, now, devicePxPerUnit, yScale) {
   spark.addColorStop(0, "rgba(255, 255, 255, 1)");
   spark.addColorStop(.35, core);
   spark.addColorStop(1, "rgba(255, 255, 255, 0)");
-  context.shadowColor = stroke.color;
-  context.shadowBlur = blurUnit * 3;
   context.fillStyle = spark;
   context.beginPath();
   context.arc(tip.x, tip.y, radius, 0, Math.PI * 2);
@@ -138,13 +126,13 @@ export function TransientInkCanvas({ store, pageNumber }) {
       context.lineJoin = "round";
       for (const stroke of strokes) {
         context.save();
-        paintPointer(context, stroke, time, unit, yScale);
+        paintPointer(context, stroke, time, yScale);
         context.restore();
       }
       painted = true;
       // Held ink does not change, so sleep until the pen moves again or the
       // fade is due instead of redrawing glowing strokes every frame.
-      const animating = store.isDrawing() || strokes.some((stroke) => stroke.fadeAt !== null && stroke.fadeAt <= time);
+      const animating = strokes.some((stroke) => stroke.fadeAt !== null && stroke.fadeAt <= time);
       if (animating) {
         frame = requestAnimationFrame(paint);
       } else {

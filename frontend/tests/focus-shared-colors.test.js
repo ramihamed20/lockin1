@@ -8,12 +8,12 @@ const read = (relative) => readFile(new URL(relative, import.meta.url), "utf8");
 
 test("students can keep far more than two custom ink colors without dropping earlier ones", () => {
   let custom = [];
-  const added = Array.from({ length: 16 }, (_, index) => `#${(0x334455 + index).toString(16).padStart(6, "0")}`);
+  const added = Array.from({ length: 56 }, (_, index) => `#${(0x334455 + index).toString(16).padStart(6, "0")}`);
   for (const color of added) custom = addSavedColor(custom, color, MAX_PALETTE_COLORS, COLORS);
-  assert.equal(MAX_PALETTE_COLORS, 32);
-  assert.equal(custom.length, 16);
+  assert.equal(MAX_PALETTE_COLORS, 64);
+  assert.equal(custom.length, 56);
   assert.ok(added.every((color) => custom.includes(color)));
-  assert.equal(normalizeSavedPalette([...custom, ...COLORS], MAX_PALETTE_COLORS).length, 16 + COLORS.length);
+  assert.equal(normalizeSavedPalette([...custom, ...COLORS], MAX_PALETTE_COLORS).length, 56 + COLORS.length);
 });
 
 test("adding from the toolbar and the pen inspector uses the same persistent preference", async () => {
@@ -25,8 +25,10 @@ test("adding from the toolbar and the pen inspector uses the same persistent pre
   assert.match(workspace, /persistRecentColors\(next, \{ notify: true \}\)/);
   assert.match(store, /localStorage\.setItem\(RECENT_COLORS_KEY, JSON\.stringify\(cleaned\)\)/);
   assert.match(picker, /role="dialog"/);
-  assert.match(picker, /type="color"/);
-  assert.match(picker, /onClick=\{save\}/);
+  const controls = await read("../src/pages/focus-workspace/InkControls.jsx");
+  assert.match(picker, /<ColorEditor .*onSave=\{save\}/);
+  assert.match(controls, /type="color"/);
+  assert.match(controls, /onClick=\{save\}/);
   assert.match(picker, /createPortal\(picker, portalRoot\)/);
 });
 

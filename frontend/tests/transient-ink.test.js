@@ -129,3 +129,19 @@ test("pen thickness moves continuously and a live highlight merges with saved on
   const live = await readFile(new URL("../src/workspace/ink/LiveAnnotationCanvas.jsx", import.meta.url), "utf8");
   assert.match(live, /if \(annotation\?\.type === "highlighter" && mergeTargetsRef\.current\.length\) cutMergedHighlights/);
 });
+
+test("continuous laser sessions bound the history while retaining both ends of a stroke", () => {
+  const ink = createTransientInk({ clock: () => 0 });
+  for (let i = 0; i < 100; i++) {
+    ink.begin({ kind: "pointer", page: 1, color: "#ff0000", width: 4, point: { x: 0, y: 0 } });
+    ink.end();
+  }
+  ink.begin({ kind: "pointer", page: 1, color: "#ff0000", width: 4, point: { x: 0, y: 0 } });
+  ink.extend(Array.from({ length: 20000 }, (_, i) => ({ x: i + 1, y: i })));
+  const strokes = ink.visible(1);
+  assert.equal(strokes.length, 64);
+  const points = strokes.at(-1).points;
+  assert.ok(points.length <= 2048);
+  assert.equal(points[0].x, 0);
+  assert.equal(points.at(-1).x, 20000);
+});

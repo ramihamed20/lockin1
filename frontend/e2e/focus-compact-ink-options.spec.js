@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
@@ -9,9 +10,17 @@ test.use({ serviceWorkers: "block" });
 
 const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
 
-async function mockWorkspace(page, { language = "en" } = {}) {
+async function mockWorkspace(page, { language = "en", imageOnly = false } = {}) {
   await withoutServiceWorker(page);
-  await page.route('**/e2e-fixtures/pdf/**', route => route.fulfill({ path: fileURLToPath(new URL('./fixtures/pdf/sheet-41.pdf', import.meta.url)), contentType: 'application/pdf' }));
+  await page.route("**/e2e-fixtures/pdf/**", async route => {
+    const path = fileURLToPath(new URL("./fixtures/pdf/sheet-41.pdf", import.meta.url));
+    if (!imageOnly) return route.fulfill({ path, contentType: "application/pdf" });
+    // The scanned fixture includes a text overlay. Strip the text commands
+    // from this small fixture without moving any PDF cross-reference offsets.
+    const source = await readFile(path, "latin1");
+    const body = Buffer.from(source.replace(/BT .*? ET/g, (block) => " ".repeat(block.length)), "latin1");
+    return route.fulfill({ body, contentType: "application/pdf" });
+  });
   await page.addInitScript(() => localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now())));
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
@@ -63,14 +72,21 @@ for (const viewport of [{width:390,height:844},{width:1180,height:820}]) {
   expect(rect.width).toBeLessThanOrEqual(maxWidth);expect(rect.height).toBeLessThanOrEqual(432);
   await expect.poll(()=>profiles.getByRole('button').evaluateAll(items=>items.every(n=>n.offsetWidth>=44 && n.offsetHeight>=44 && n.getAttribute('aria-label')))).toBe(true);
   for(let i=0;i<5;i++) {const b=profiles.getByRole('button').nth(i);await b.click();await expect(b).toHaveAttribute('aria-pressed','true');}
+  await expect.poll(() => profiles.evaluate(node => {
+    const marker = getComputedStyle(node, "::after");
+    return Math.round(new DOMMatrix(marker.transform).m41 / parseFloat(marker.width));
+  })).toBe(-4);
   await profiles.getByRole('button').first().click();
   const swatch=panel.locator('.workspace-v2-color-swatch').nth(1);
   await swatch.click();await expect(swatch).toHaveAttribute('aria-pressed','true');
   await expect(swatch.locator('svg')).toHaveCount(0);
-  await expect.poll(() => swatch.evaluate((button) => getComputedStyle(button, '::before').outlineStyle)).toBe('solid');
+  await expect.poll(() => swatch.evaluate((button) => {
+    const style = getComputedStyle(button, "::before");
+    return [style.outlineStyle, style.borderRadius, style.filter];
+  })).toEqual(["none", "5px", "none"]);
   await panel.locator('.workspace-v2-custom-color').click();
-  await panel.locator('.workspace-v2-custom-color-editor input').fill('#123456');
-  await panel.locator('.workspace-v2-custom-color-editor button').click();
+  await panel.locator('.workspace-v2-custom-color-editor input[type=color]').fill('#123456');
+  await panel.locator('.workspace-v2-custom-color-editor > button').click();
   const custom=panel.locator('.workspace-v2-color-swatch[title="#123456"]');
   await expect(custom).toBeVisible();await custom.click();await expect(custom).toHaveAttribute('aria-pressed','true');
   await swatch.click();
@@ -120,4 +136,151 @@ test("normal reading opens while active study availability is still pending", as
   } finally {
     releaseAvailability();
   }
+});
+
+test("PDF text selection copies only the selection or current page and releases the pen", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", {
+    configurable: true, value: { writeText: async (text) => { window.copiedText = text; } }
+  }));
+  await openWorkspace(page, { width: 1280, height: 850 });
+  const reader = page.locator(".workspace-pane.is-active");
+  const layer = reader.locator('[data-pdf-page="1"] .workspace-pdf-text');
+  await expect(layer).toHaveCount(0);
+  await reader.locator('[data-workspace-surface="more"]').click();
+  await reader.locator('[data-workspace-action="pdfText"]').click();
+  await expect(layer).toHaveAttribute("data-state", "ready");
+  await reader.getByRole("button", { name: "Copy page text" }).click();
+  const text = await page.evaluate(() => window.copiedText);
+  expect(text).toContain("Page 1");
+  expect(text).toContain("end of page 1");
+  expect(text).not.toContain("Page 2");
+  const title = layer.getByText("Page 1", { exact: true });
+  const box = await title.boundingBox();
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await reader.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.copiedText)).toBe("Page 1");
+  await page.keyboard.press("Escape");
+  await expect(layer).toHaveCount(0);
+  await reader.locator('.workspace-tool-dock [data-workspace-tool="pen"]').click();
+  await expect(reader.locator('.workspace-tool-dock [data-workspace-tool="pen"]')).toHaveAttribute("aria-pressed", "true");
+});
+
+
+test("custom hex, size, pen feel and automatic return after an erasure", async ({ page }) => {
+  await openWorkspace(page, { width: 1100, height: 820 });
+  const rail = page.locator(".workspace-pane.is-active .workspace-tool-dock");
+  const pen = rail.locator('[data-workspace-tool="pen"]');
+  const eraser = rail.locator('[data-workspace-tool="eraser"]');
+  await pen.click();
+  const panel = page.locator("#workspace-pen-options");
+  await panel.locator(".workspace-v2-custom-color").click();
+  const hex = panel.getByRole("textbox", { name: "Hex color code" });
+  const ideas = panel.locator(".workspace-color-ideas button");
+  await expect(ideas).toHaveCount(24);
+  await expect.poll(() => ideas.evaluateAll(items => new Set(items.map(item => {
+    const style = getComputedStyle(item, "::before");
+    return style.display === "none" ? "" : style.backgroundColor;
+  })).size)).toBe(24);
+  await ideas.nth(1).click();
+  await expect(hex).toHaveValue("#078581");
+  await hex.fill("invalid");
+  await expect(panel.getByRole("button", { name: "Save custom color" })).toBeDisabled();
+  await hex.fill("008877");
+  await hex.press("Enter");
+  await expect(panel.locator('[title="#008877"]')).toHaveAttribute("aria-pressed", "true");
+  await panel.getByRole("button", { name: "8 pt", exact: true }).click();
+  await expect(panel.getByRole("slider", { name: "Thickness" })).toHaveValue("8");
+  await panel.locator(".workspace-tool-extras-toggle").click();
+  await panel.getByRole("slider", { name: "Pressure sensitivity" }).fill("0.25");
+  await panel.getByRole("slider", { name: "Stroke smoothing" }).fill("0.65");
+  await page.keyboard.press("Escape");
+  const line = async (x, y, endX, endY) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(endX, endY, { steps: 14 });
+    await page.mouse.up();
+  };
+  await line(300, 360, 640, 360);
+  const marks = page.locator('.workspace-v2-annotation-layer [data-annotation-type="pen"]');
+  await expect(marks).toHaveCount(1);
+  await eraser.click();
+  await eraser.click();
+  const options = page.locator("#workspace-eraser-options");
+  await options.getByRole("button", { name: "28px" }).click();
+  await expect(options.getByRole("slider", { name: "Eraser size" })).toHaveValue("28");
+  await options.getByRole("button", { name: /Stroke Eraser/i }).click();
+  await expect(options.getByRole("switch", { name: /Return to pen/ })).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await line(460, 260, 460, 460);
+  await expect(marks).toHaveCount(0);
+  await page.waitForTimeout(850);
+  await expect(eraser).toHaveAttribute("aria-pressed", "true");
+  await line(460, 260, 460, 460);
+  await page.waitForTimeout(850);
+  await expect(eraser).toHaveAttribute("aria-pressed", "true");
+  await expect(pen).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Control+z");
+  await expect(marks).toHaveCount(1);
+  await pen.click();
+  await panel.locator(".workspace-tool-extras-toggle").click();
+  await expect(panel.getByRole("slider", { name: "Pressure sensitivity" })).toHaveValue("0.25");
+  await expect(panel.getByRole("slider", { name: "Stroke smoothing" })).toHaveValue("0.65");
+});
+
+
+test("a page without a text layer explains the lack of text and keeps the tool dismissible in Arabic", async ({ page }) => {
+  await openWorkspace(page, { width: 360, height: 740 }, { language: "ar", imageOnly: true });
+  await page.locator('[data-workspace-surface="more"]').click();
+  await page.locator('[data-workspace-action="pdfText"]').click();
+  const bar = page.locator(".workspace-pdf-copy");
+  await expect(bar).toContainText("لا يوجد نص قابل للتحديد", { timeout: 15000 });
+  await expect(bar.getByRole("button")).toHaveCount(1);
+  await bar.getByRole("button").click();
+  await expect(bar).toHaveCount(0);
+});
+
+test("pen button distinguishes barrel clicks, restores the tool and uses saved actions", async ({ page }) => {
+  await openWorkspace(page, { width: 1100, height: 820 });
+  const stage = page.locator(".workspace-v2-document-stage");
+  const button = async () => {
+    const init = { pointerId: 76, pointerType: "pen", button: 2, clientX: 500, clientY: 450 };
+    await stage.dispatchEvent("pointerdown", { ...init, buttons: 2 });
+    await stage.dispatchEvent("pointerup", { ...init, buttons: 0 });
+  };
+  const rail = page.locator(".workspace-tool-dock");
+  await button();
+  await expect(rail.locator('[data-workspace-tool="eraser"]')).toHaveAttribute("aria-pressed", "true");
+  await button();
+  await expect(rail.locator('[data-workspace-tool="pen"]')).toHaveAttribute("aria-pressed", "true");
+  await button();
+  await button();
+  await expect(page.locator(".workspace-v2-page-number")).toContainText(/^2/);
+  await page.locator('[data-workspace-surface="more"]').click();
+  await page.locator('[aria-controls="workspace-settings-popover"]').click();
+  const double = page.getByRole("combobox", { name: /Double press/ });
+  await double.selectOption("previous");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "F14" })));
+  await expect(page.locator(".workspace-v2-page-number")).toContainText(/^1/);
+  await expect(page.locator(".workspace-v2-annotation-layer path")).toHaveCount(0);
+});
+
+test("sixth saved pen can be promoted to the quick toolbar", async ({ page }) => {
+  await openWorkspace(page, { width: 1100, height: 820 });
+  await page.locator('.workspace-tool-dock [data-workspace-tool="pen"]').click();
+  const panel = page.locator("#workspace-pen-options");
+  for (let i = 0; i < 6; i++) {
+    await panel.locator(".workspace-v2-color-swatch").nth(i).click();
+    await panel.locator(".workspace-favorite-pen.is-add").click();
+  }
+  const toolbar = page.locator(".workspace-favorite-pens.is-toolbar .workspace-favorite-pen");
+  await expect(toolbar).toHaveCount(5);
+  const sixth = panel.locator(".workspace-favorite-pen-slot button").nth(5);
+  const name = await sixth.getAttribute("aria-label");
+  await sixth.click();
+  await panel.getByRole("menuitem", { name: "Move to front" }).click();
+  await expect(toolbar.first()).toHaveAttribute("aria-label", name);
 });

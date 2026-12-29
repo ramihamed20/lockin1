@@ -19,17 +19,24 @@
   transition: background-color 160ms ease, box-shadow 160ms ease;
 }
 .workspace-favorite-pens.is-panel .workspace-favorite-pen { background: rgb(255 255 255 / .05); }
-/* The nib: a ring in the pen's colour, a dot as thick as the pen. */
-.workspace-favorite-pen > i {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--favorite-color) 0 calc(var(--favorite-size) / 2), transparent calc(var(--favorite-size) / 2 + .5px));
-  box-shadow: inset 0 0 0 2px var(--favorite-color);
-  opacity: max(var(--favorite-opacity), .5);
+/* Use the actual nib and a width sample, including for low-opacity ink. */
+.workspace-favorite-pen-slot .workspace-favorite-pen {
+  --workspace-tool-color: var(--favorite-color);
+  position: relative;
+  color: var(--fw3-muted);
 }
-.workspace-favorite-pen.is-highlighter > i { width: 24px; height: 12px; border-radius: 4px; background: var(--favorite-color); box-shadow: none; opacity: .6; transform: rotate(-20deg); }
-.workspace-favorite-pen.is-active { background: rgb(255 255 255 / .12); box-shadow: inset 0 0 0 1.5px var(--favorite-color); }
+.workspace-favorite-pen > svg { width: 21px; height: 22px; translate: 0 -2px; }
+.workspace-favorite-pen > i {
+  position: absolute;
+  bottom: 4px;
+  width: 18px;
+  height: var(--favorite-size);
+  background: var(--favorite-color);
+  border-radius: 3px;
+  opacity: max(var(--favorite-opacity), .6);
+}
+.workspace-favorite-pen.is-highlighter > i { height: 5px; }
+.workspace-favorite-pen.is-active { color: var(--fw3-text); }
 .workspace-favorite-pen.is-add { border: 1px dashed rgb(255 255 255 / .22); background: transparent; }
 @media (hover: hover) {
   .workspace-favorite-pen:hover { background: rgb(255 255 255 / .1); }
@@ -69,7 +76,7 @@
 /* A mouse on the one-row desktop bar gets the bar's 40px controls. */
 @media (min-width: 1180px) and (min-height: 600px) and (pointer: fine) {
   .workspace-favorite-pens.is-toolbar .workspace-favorite-pen { width: 34px; height: 40px; border-radius: 10px; }
-  .workspace-favorite-pens.is-toolbar .workspace-favorite-pen > i { width: 20px; height: 20px; }
+  .workspace-favorite-pens.is-toolbar .workspace-favorite-pen > i { width: 16px; }
 }
 /* On compact devices the toolbar provides a full-width favorites row;
    unlike before, it must not disappear or be horizontally clipped. */
@@ -101,8 +108,8 @@
   background: var(--surface-2);
 }
 .workspace-favorite-pens.is-panel .workspace-favorite-pen.is-active {
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+  background: transparent;
+  border-color: transparent;
 }
 .workspace-favorite-pen-menu {
   min-width: min(210px, calc(100vw - 16px));

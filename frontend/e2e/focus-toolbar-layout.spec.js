@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { fileURLToPath } from "node:url";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
@@ -256,7 +257,7 @@ test("the Arabic phone toolbar mirrors and keeps the same reach", async ({ page 
 for (const language of ["en", "ar"]) {
   test(`new tab menu stays inside the pane after resize (${language})`, async ({ page }) => {
     await page.route("**/e2e-fixtures/pdf/**", (route) => route.fulfill({
-      path: new URL("./fixtures/pdf/sheet-41.pdf", import.meta.url).pathname,
+      path: fileURLToPath(new URL("./fixtures/pdf/sheet-41.pdf", import.meta.url)),
       contentType: "application/pdf"
     }));
     await openWorkspace(page, { width: 390, height: 844 }, { language });

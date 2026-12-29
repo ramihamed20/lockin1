@@ -73,7 +73,7 @@ test("fast touch swipes adjust thickness and opacity without the inspector steal
   await openWorkspace(page, { width: 390, height: 844 });
   await openPenPanel(page);
   const panel = page.locator("#workspace-pen-options");
-  const thickness = panel.locator(".workspace-v2-tool-range.is-stroke input[type='range']");
+  const thickness = panel.getByRole("slider", { name: "Thickness" });
   const opacity = panel.locator(".workspace-v2-tool-range.is-opacity input[type='range']");
 
   for (const slider of [thickness, opacity]) {
@@ -208,8 +208,8 @@ test("five full pen presets save, apply, remove and persist across reloads", asy
     await expect(toolbar.locator(".workspace-favorite-pen-slot")).toHaveCount(index + 1);
   }
   await panel.getByRole("button", { name: `Use ${inks[5]}` }).click();
-  // At capacity there is no Add button, and no sixth preset can be created.
-  await expect(favorites.getByRole("button", { name: "Save this pen as a favorite" })).toHaveCount(0);
+  // More pens can be stored in the panel without stretching the five quick slots.
+  await expect(favorites.getByRole("button", { name: "Save this pen as a favorite" })).toHaveCount(1);
   await expect(toolbar.locator(".workspace-favorite-pen-slot")).toHaveCount(5);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("lock-in.catalog-workspace.favorite-pens.v1") || "[]").length)).toBe(5);
 

@@ -11,13 +11,13 @@ test("a favorite pen keeps only what can be trusted", () => {
   // Out-of-range values are clamped; an unknown pen type becomes the ball pen.
   assert.deepEqual(normalizeFavoritePen({ tool: "pen", profile: "quill", color: "#000000", width: 99, opacity: 0 }), { tool: "pen", profile: "ball", color: "#000000", width: 12, opacity: .05 });
   assert.equal(normalizeFavoritePen({ tool: "highlighter", color: "#f5b700", width: 4 }).profile, "highlighter");
-  const many = Array.from({ length: 7 }, (_, index) => ({ tool: "pen", profile: "ball", color: `#00000${index}`, width: 4, opacity: 1 }));
+  const many = Array.from({ length: 13 }, (_, index) => ({ tool: "pen", profile: "ball", color: `#00000${index.toString(16)}`, width: 4, opacity: 1 }));
   assert.equal(normalizeFavoritePens(many).length, MAX_FAVORITE_PENS);
 });
 
-test("five separate complete pen presets can be stored and a sixth is excluded", () => {
-  assert.equal(MAX_FAVORITE_PENS, 5);
-  const favorites = Array.from({ length: 6 }, (_, index) => ({
+test("twelve pen presets fit and a thirteenth is excluded", () => {
+  assert.equal(MAX_FAVORITE_PENS, 12);
+  const favorites = Array.from({ length: 13 }, (_, index) => ({
     tool: index === 4 ? "highlighter" : "pen",
     profile: index === 4 ? "highlighter" : "ball",
     color: `#${(0x102030 + index).toString(16).padStart(6, "0")}`,
@@ -25,12 +25,12 @@ test("five separate complete pen presets can be stored and a sixth is excluded",
     opacity: index === 4 ? .34 : .8
   }));
   const saved = normalizeFavoritePens(favorites);
-  assert.equal(saved.length, 5);
-  assert.deepEqual(saved.map((favorite) => favorite.color), favorites.slice(0, 5).map((favorite) => favorite.color));
+  assert.equal(saved.length, 12);
+  assert.deepEqual(saved.map((favorite) => favorite.color), favorites.slice(0, 12).map((favorite) => favorite.color));
   assert.equal(saved[4].tool, "highlighter");
   assert.equal(saved[4].opacity, .34);
   assert.equal(matchingFavoritePen(saved, saved[4]), 4);
-  assert.equal(matchingFavoritePen(saved, favorites[5]), -1);
+  assert.equal(matchingFavoritePen(saved, favorites[12]), -1);
 });
 
 test("the pen in use is recognised as the favorite it matches", () => {
