@@ -177,3 +177,17 @@ test("a single sample renders as a full-width dot rather than a tapered speck", 
   assert.ok(dot.radius >= 8 * .45, `dot radius ${dot.radius}`);
   assert.equal(dot.radius, strokeWidthAtPoint(stroke(1), stroke(1).points[0]) / 2);
 });
+
+test("pattern outlines keep physical dash phase across live and saved samples", () => {
+  for (const pattern of ["dashed", "dotted", "rhythm", "blocks"]) {
+    const points = [{ x: 10, y: 20, p: .5 }, { x: 850, y: 20, p: .5 }];
+    const stroke = { id: pattern, type: "pen", width: 7, pattern, points };
+    const live = createLiveStrokeGeometry();
+    const first = live.frame(stroke, [], { pageAspect: 1.4 });
+    assert.equal(first.path, strokeRenderGeometry(stroke, 1.4).path);
+    assert.ok(first.path.split("M").length > 10);
+    points.push({ x: 900, y: 70, p: .4 });
+    assert.equal(live.frame(stroke, [], { pageAspect: 1.4 }).mode, "append");
+    assert.equal(live.frame(stroke, [], { pageAspect: 1.4, forceFull: true }).path, strokeRenderGeometry(stroke, 1.4).path);
+  }
+});

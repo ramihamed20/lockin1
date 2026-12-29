@@ -83,7 +83,7 @@ for (const viewport of [{width:390,height:844},{width:1180,height:820}]) {
   await expect.poll(() => swatch.evaluate((button) => {
     const style = getComputedStyle(button, "::before");
     return [style.outlineStyle, style.borderRadius, style.filter];
-  })).toEqual(["none", "5px", "none"]);
+  })).toEqual(["none", "50%", "none"]);
   await panel.locator('.workspace-v2-custom-color').click();
   await panel.locator('.workspace-v2-custom-color-editor input[type=color]').fill('#123456');
   await panel.locator('.workspace-v2-custom-color-editor > button').click();
@@ -94,10 +94,7 @@ for (const viewport of [{width:390,height:844},{width:1180,height:820}]) {
   await expect(panel.getByRole('slider').first()).toHaveValue('0.25');
   await panel.getByRole('slider').first().fill('6');
   await expect(panel.getByRole('slider').first()).toHaveValue('6');
-  const more=panel.locator('.workspace-tool-extras-toggle');
-  await more.click();await expect(more).toHaveAttribute('aria-expanded','true');
   await expect(panel.locator('.workspace-v4-pen-gestures')).toBeVisible();
-  await more.click();
   await expect.poll(()=>panel.evaluate(node=>node.getAnimations({subtree:true}).filter(animation=>Number.isFinite(animation.effect?.getComputedTiming().endTime)).every(animation=>animation.playState==='finished'))).toBe(true);
   await page.screenshot({path:testInfo.outputPath(`compact-pen-${viewport.width}.png`)});
  });
@@ -193,7 +190,6 @@ test("custom hex, size, pen feel and automatic return after an erasure", async (
   await expect(panel.locator('[title="#008877"]')).toHaveAttribute("aria-pressed", "true");
   await panel.getByRole("button", { name: "8 pt", exact: true }).click();
   await expect(panel.getByRole("slider", { name: "Thickness" })).toHaveValue("8");
-  await panel.locator(".workspace-tool-extras-toggle").click();
   await panel.getByRole("slider", { name: "Pressure sensitivity" }).fill("0.25");
   await panel.getByRole("slider", { name: "Stroke smoothing" }).fill("0.65");
   await page.keyboard.press("Escape");
@@ -211,11 +207,11 @@ test("custom hex, size, pen feel and automatic return after an erasure", async (
   const options = page.locator("#workspace-eraser-options");
   await options.getByRole("button", { name: "28px" }).click();
   await expect(options.getByRole("slider", { name: "Eraser size" })).toHaveValue("28");
-  await options.getByRole("button", { name: /Stroke Eraser/i }).click();
+  await expect(options.getByRole("button", { name: /Stroke Eraser/i })).toHaveCount(0);
   await expect(options.getByRole("switch", { name: /Return to pen/ })).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
   await line(460, 260, 460, 460);
-  await expect(marks).toHaveCount(0);
+  await expect(page.locator('.workspace-v2-annotation-layer mask[id*="-erase-"]')).toHaveCount(1);
   await page.waitForTimeout(850);
   await expect(eraser).toHaveAttribute("aria-pressed", "true");
   await line(460, 260, 460, 460);
@@ -225,7 +221,6 @@ test("custom hex, size, pen feel and automatic return after an erasure", async (
   await page.keyboard.press("Control+z");
   await expect(marks).toHaveCount(1);
   await pen.click();
-  await panel.locator(".workspace-tool-extras-toggle").click();
   await expect(panel.getByRole("slider", { name: "Pressure sensitivity" })).toHaveValue("0.25");
   await expect(panel.getByRole("slider", { name: "Stroke smoothing" })).toHaveValue("0.65");
 });
@@ -283,4 +278,49 @@ test("sixth saved pen can be promoted to the quick toolbar", async ({ page }) =>
   await sixth.click();
   await panel.getByRole("menuitem", { name: "Move to front" }).click();
   await expect(toolbar.first()).toHaveAttribute("aria-label", name);
+});
+
+test("pen memory, pattern and sticker transforms stay on the sheet", async ({ page }, testInfo) => {
+  await openWorkspace(page, { width: 1180, height: 820 });
+  const rail = page.locator(".workspace-pane.is-active .workspace-tool-dock");
+  const pen = rail.locator('[data-workspace-tool="pen"]');
+  await pen.click();
+  const panel = page.locator("#workspace-pen-options");
+  await panel.getByRole("button", { name: "Dashed", exact: true }).click();
+  const color = panel.locator(".workspace-v2-color-swatch").nth(3);
+  await color.click();
+  const ink = await color.getAttribute("title");
+  await expect(panel.locator("output")).toHaveCount(0);
+  await panel.screenshot({ path: testInfo.outputPath("inspector.png") });
+  await rail.locator('[data-workspace-tool="highlighter"]').click();
+  await expect(pen).toHaveCSS("--workspace-tool-color", ink);
+  await pen.click();
+  await expect(color).toHaveAttribute("aria-pressed", "true");
+  await expect(panel.getByRole("button", { name: "Dashed", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await rail.locator('[data-workspace-surface="add"]').click();
+  await page.locator(".study-stickers summary").click();
+  await page.locator(".study-stickers button").first().click();
+  const sticker = page.locator('image[data-annotation-type="image"]').first();
+  await expect(sticker).toBeVisible();
+  await page.locator("[data-selection-toolbar]").getByRole("button", { name: /Rotate/ }).click();
+  await expect(sticker).toHaveAttribute("transform", /rotate\(90\)/);
+  await page.keyboard.press("Control+z");
+  await expect(sticker).toHaveAttribute("transform", /rotate\(0\)/);
+});
+
+test("a checklist saves checked and open tasks, then undoes as one card", async ({ page }) => {
+  await openWorkspace(page, { width: 1100, height: 820 });
+  await page.locator('.workspace-tool-dock [data-workspace-surface="add"]').click();
+  await page.getByRole("button", { name: "Add note card" }).click();
+  const editor = page.locator(".workspace-v6-card-editor");
+  await editor.getByRole("button", { name: "Checklist" }).click();
+  await editor.locator("textarea").fill("Read chapter\nPractice questions");
+  await editor.getByRole("checkbox").first().check();
+  await editor.locator(".workspace-v3-menu-primary").click();
+  const card = page.locator(".workspace-note-card").first();
+  await expect(card).toContainText("☑ Read chapter");
+  await expect(card).toContainText("☐ Practice questions");
+  await page.keyboard.press("Control+z");
+  await expect(card).toHaveCount(0);
 });

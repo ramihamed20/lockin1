@@ -190,7 +190,7 @@
   background: var(--ink);
   box-shadow: inset 0 0 0 1px var(--fw3-swatch-edge);
 }
-.workspace-color-ideas button[aria-pressed="true"]::before { border-radius: 5px; }
+.workspace-color-ideas button[aria-pressed="true"]::before { border-radius: 50%; }
 .workspace-v2 :is(.workspace-quick-color-save, .workspace-v2-custom-color-editor button):disabled { opacity: .46; }
 .workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-favorite-pen-section {
   display: flex;
@@ -316,7 +316,7 @@
   height: 2.5px;
   border-radius: 2px;
   translate: -50% 0;
-  background: var(--fw3-accent-ink);
+  background: var(--indicator-ink, var(--ink, var(--fw3-accent-ink)));
   pointer-events: none;
 }
 .workspace-v2 .workspace-tool-dock.is-vertical .workspace-v2-tool-indicator::after {
@@ -360,7 +360,7 @@
   inset-inline-start: 0;
   width: calc(100% / var(--segments));
   height: 2px;
-  background: linear-gradient(to right, transparent 24%, var(--fw3-accent-ink) 24% 76%, transparent 76%);
+  background: linear-gradient(to right, transparent 24%, var(--workspace-tool-color, var(--fw3-accent-ink)) 24% 76%, transparent 76%);
   transform: translateX(calc(100% * var(--choice-index) * var(--reading-direction, 1)));
   pointer-events: none;
 }

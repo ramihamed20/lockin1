@@ -266,10 +266,8 @@ test("Focus Workspace owns each production viewport and keeps panels contextual 
   await lassoTool.click();
   await lassoTool.click();
   const lassoOptions = page.locator("#workspace-select-options");
-  await expect(lassoOptions).toBeVisible();
-  await expect(lassoOptions.locator(".workspace-v2-colors")).toHaveCount(0);
-  await expect(lassoOptions.getByRole("button", { name: "Freeform lasso" })).toBeVisible();
-  await lassoTool.click();
+  await expect(lassoOptions).toHaveCount(0);
+  await expect(lassoTool).toHaveAttribute("aria-pressed", "true");
 
   const shapeTool = page.locator('.workspace-v2-toolbar [data-workspace-tool="shapes"]');
   await page.getByRole("button", { name: "Add", exact: true }).click();

@@ -267,6 +267,37 @@ def test_text_annotation_formatting_round_trips_with_legacy_payloads() -> None:
     assert rejected.status_code == 400
 
 
+def test_media_and_italic_annotations_round_trip() -> None:
+    _, student, _, version_id = _workspace_fixture()
+    client = _client(student)
+    url = f"/api/v1/focus/documents/{version_id}/annotations"
+    box = {"width": 200, "height": 150, "groupId": "", "locked": False, "zOrder": 0}
+    payloads = [
+        {"kind": "text", "value": "Study", "italic": True},
+        {"kind": "sticky-note", **box, "cardKind": "checklist", "value": "☑ Read"},
+        {"kind": "image", **box, "rotation": 90, "src": "data:image/png;base64,iVBORw0KGgo="},
+    ]
+    marks = [
+        {**_stroke(str(uuid4())), "tool": payload["kind"], "payload": payload}
+        for payload in payloads
+    ]
+    saved = client.post(
+        url,
+        {
+            "expected_collection_revision": 0,
+            "idempotency_key": str(uuid4()),
+            "annotations": marks,
+            "deleted_ids": [],
+        },
+        format="json",
+    )
+    assert saved.status_code == 200
+    loaded = {
+        item["id"]: item["payload"] for item in client.get(f"{url}?pages=1").json()["results"]
+    }
+    assert loaded == {mark["id"]: mark["payload"] for mark in marks}
+
+
 def test_stroke_style_round_trips_and_legacy_strokes_stay_valid() -> None:
     _, student, _, version_id = _workspace_fixture()
     client = _client(student)
@@ -277,6 +308,7 @@ def test_stroke_style_round_trips_and_legacy_strokes_stay_valid() -> None:
         **styled["payload"],
         "style": {
             "profile": "calligraphy",
+            "pattern": "rhythm",
             "pressureSensitivity": 0.7,
             "smoothing": 0.8,
             "pressureSource": "speed",
@@ -299,6 +331,7 @@ def test_stroke_style_round_trips_and_legacy_strokes_stay_valid() -> None:
     }
     assert loaded[styled_id]["style"] == {
         "profile": "calligraphy",
+        "pattern": "rhythm",
         "pressureSensitivity": 0.7,
         "smoothing": 0.8,
         "pressureSource": "speed",
@@ -308,6 +341,7 @@ def test_stroke_style_round_trips_and_legacy_strokes_stay_valid() -> None:
     for index, style in enumerate(
         (
             {"profile": "neon"},
+            {"pattern": "invalid"},
             {"pressureSource": "tilt"},
             {"profile": "ball", "pressureSensitivity": 1.5},
             {"profile": "ball", "color": "#000000"},

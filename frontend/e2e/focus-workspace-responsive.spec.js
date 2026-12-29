@@ -284,8 +284,6 @@ test("the iPad toolbar keeps direct tools, quick colors, and Active Study usable
   await expect(page.getByRole("slider", { name: "Thickness" })).toHaveValue("8");
   // Percentages move in whole percents.
   await expect(page.getByRole("slider", { name: "Opacity" })).toHaveAttribute("step", "0.01");
-  // Advanced pen gestures live behind the compact Drawing settings section.
-  await page.locator("#workspace-pen-options .workspace-tool-extras-toggle").click();
   await expect(page.getByRole("switch", { name: /Straight lines/ })).toBeVisible();
   await expect(page.getByRole("switch", { name: /Circle erase/ })).toBeVisible();
   await expect(page.getByRole("slider", { name: "Pressure sensitivity" })).toBeVisible();
@@ -312,10 +310,7 @@ test("the iPad toolbar keeps direct tools, quick colors, and Active Study usable
   await page.screenshot({ path: testInfo.outputPath("ipad-precision-eraser-night.png") });
   const lasso = toolbar.getByRole("button", { name: "Lasso", exact: true });
   await lasso.click();
-  await expect(page.getByRole("dialog", { name: "Lasso options" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Lasso mode" }).getByRole("button")).toHaveCount(2);
-  await expect.poll(() => page.getByRole("dialog", { name: "Lasso options" }).evaluate((node) => getComputedStyle(node).opacity)).toBe("1");
-  await page.screenshot({ path: testInfo.outputPath("ipad-lasso-options-night.png") });
+  await expect(page.getByRole("dialog", { name: "Lasso options" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   const shapes = toolbar.getByRole("button", { name: "Shapes", exact: true });
   await shapes.click();

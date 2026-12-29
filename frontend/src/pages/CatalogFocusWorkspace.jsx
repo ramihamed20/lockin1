@@ -1,3 +1,5 @@
+import { imageForSync } from "../workspace/catalog/imageFrame.js";
+import { inkPattern } from "../workspace/ink/patterns.js";
 import { currentAppLocale } from "../lib/i18n.js";
 import { createPortal, flushSync } from "react-dom";
 import { localSaveError } from "../lib/userErrors.js";
@@ -240,7 +242,7 @@ const ActiveStudyExitDialog = lazy(() => import("../components/shared/Checkpoint
 import { acknowledgeFocusDocument, markFocusDocumentDirty, registerOpenFocusDocument } from "../offline/focusSync.js";
 import { readActiveStudyRun } from "../offline/activeStudy.js";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
-import { AUTOSAVE_IDLE_MS, COLORS, CONFIGURABLE_TOOLS, DRAWING_TOOLS, ERASER_MODES, FAVORITE_COLORS_KEY, FINGER_SCROLL_HINT_KEY, HOLD_ENDPOINT_TOLERANCE_PX, HOLD_RECOGNITION_MS, HORIZONTAL_READING_ZOOM_FLOOR, MAX_FOCUS_ZOOM, MAX_PALETTE_COLORS, MIN_FOCUS_ZOOM, NO_ANNOTATIONS, PAGE_BACKGROUND_CHOICES, PAGE_COUNT, PAGE_SPACE, PAGE_WIDTH, PEN_PROFILE_OPTIONS, POPOVER_SURFACES, PRIMARY_WRITE_TOOLS, RECENT_COLORS_KEY, SERVER_SYNC_DELAY_MS, SPRING_DEADLINE_MS, STATUS_MESSAGE_MS, SWATCH_TOOLS, TOOL_ITEMS, TOOL_MEMORY_KEY, WORKSPACE_SETTINGS_KEY, ZOOM_OVERSHOOT_RATIO, isStageControl, isUnfinished } from "./focus-workspace/constants.js";
+import { AUTOSAVE_IDLE_MS, COLORS, CONFIGURABLE_TOOLS, DRAWING_TOOLS, FAVORITE_COLORS_KEY, FINGER_SCROLL_HINT_KEY, HOLD_ENDPOINT_TOLERANCE_PX, HOLD_RECOGNITION_MS, HORIZONTAL_READING_ZOOM_FLOOR, MAX_FOCUS_ZOOM, MAX_PALETTE_COLORS, MIN_FOCUS_ZOOM, NO_ANNOTATIONS, PAGE_BACKGROUND_CHOICES, PAGE_COUNT, PAGE_SPACE, PAGE_WIDTH, PEN_PROFILE_OPTIONS, POPOVER_SURFACES, PRIMARY_WRITE_TOOLS, RECENT_COLORS_KEY, SERVER_SYNC_DELAY_MS, SPRING_DEADLINE_MS, STATUS_MESSAGE_MS, SWATCH_TOOLS, TOOL_ITEMS, TOOL_MEMORY_KEY, WORKSPACE_SETTINGS_KEY, ZOOM_OVERSHOOT_RATIO, isStageControl, isUnfinished } from "./focus-workspace/constants.js";
 import { StudyModeDialog } from "./focus-workspace/studyDialogs.jsx";
 import { ACTIVE_RESULT_STAGES, clearActiveStudyDraft, clearActiveStudyEntry, clearActiveStudyResume, readActiveStudyDraft, readActiveStudyEntry, readActiveStudyResume, writeActiveStudyEntry, writeActiveStudyResume } from "./focus-workspace/activeStudyStorage.js";
 import { ActiveStudyQuiz } from "./focus-workspace/ActiveStudyQuiz.jsx";
@@ -527,6 +529,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const previousToolOptionsHeightRef = useRef(null);
   const stageRef = useRef(null);
   const documentRef = useRef(null);
+  const replaceImageRef = useRef(null);
   const imageInputRef = useRef(null);
   const textInputRef = useRef(null);
   const sideCloseRef = useRef(null);
@@ -721,6 +724,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // must have a new layout pass to release its live transform and touch lock.
   const [pinchCommitEpoch, setPinchCommitEpoch] = useState(0);
   const [activeTool, setActiveTool] = useState(rememberedWritingTool);
+  const [pattern, setPattern] = useState(() => inkPattern(initialToolSettings.pattern));
   const [activeColor, setActiveColor] = useState(initialToolSettings.color || COLORS[0]);
   // One-shot toolbar feedback for a deliberately chosen ink colour. A revision
   // key replays the motion even when the same swatch is tapped twice.
@@ -793,7 +797,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const lastWritingTool = useRef("pen");
   const shortcutRef = useRef(null);
   const [eraserSize, setEraserSize] = useState(() => Math.max(6, Math.min(48, Number(storedWorkspaceSettings.eraserSize) || 8)));
-  const [eraserMode, setEraserMode] = useState(() => ERASER_MODES.has(storedWorkspaceSettings.eraserMode) ? storedWorkspaceSettings.eraserMode : ERASER_MODE.PRECISION);
+  const eraserMode = ERASER_MODE.PRECISION;
   const [circleToErase, setCircleToErase] = useState(storedCircleErase === true);
   const [recentColors, setRecentColors] = useState(loadRecentColors);
   const [favoriteColors, setFavoriteColors] = useState(() => loadStringList(FAVORITE_COLORS_KEY, 12));
@@ -1042,6 +1046,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const [editingTextId, setEditingTextId] = useState(null);
   const [textFontSize, setTextFontSize] = useState(28);
   const [textAlign, setTextAlign] = useState("left");
+  const [textItalic, setTextItalic] = useState(false);
   const [textBold, setTextBold] = useState(false);
   const [textColor, setTextColor] = useState(COLORS[0]);
   const [noteBusy, setNoteBusy] = useState(false);
@@ -1502,8 +1507,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const toolStateRef = useRef(null);
   useLayoutEffect(() => {
     activeToolRef.current = activeTool;
-    toolStateRef.current = { activeTool, penProfile, activeColor, brushSize, brushOpacity, highlighterOpacity, pencilOpacity, pressureSensitivity, strokeSmoothing, shapeStyle };
-  }, [activeColor, activeTool, brushOpacity, brushSize, highlighterOpacity, penProfile, pencilOpacity, pressureSensitivity, shapeStyle, strokeSmoothing]);
+    toolStateRef.current = { activeTool, penProfile, pattern, activeColor, brushSize, brushOpacity, highlighterOpacity, pencilOpacity, pressureSensitivity, strokeSmoothing, shapeStyle };
+  }, [pattern, activeColor, activeTool, brushOpacity, brushSize, highlighterOpacity, penProfile, pencilOpacity, pressureSensitivity, shapeStyle, strokeSmoothing]);
   useEffect(() => { rememberLastPositionRef.current = rememberLastPosition; }, [rememberLastPosition]);
   useEffect(() => { rememberZoomLevelRef.current = rememberZoomLevel; }, [rememberZoomLevel]);
   useLayoutEffect(() => { zoomRef.current = zoom; }, [zoom]);
@@ -1527,6 +1532,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (!["pen", "pencil", "highlighter", "eraser", "shapes"].includes(activeTool)) return;
     const key = activeTool === "pen" ? `pen:${penProfile}` : activeTool;
     toolMemoryRef.current[key] = {
+      pattern,
       color: activeColor,
       size: brushSize,
       opacity: activeTool === "highlighter" ? highlighterOpacity : activeTool === "pencil" ? pencilOpacity : brushOpacity,
@@ -1537,7 +1543,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (activeTool === "pen") toolMemoryRef.current.lastPenProfile = penProfile;
     toolMemoryRef.current.lastWritingTool = activeTool;
     try { window.localStorage.setItem(TOOL_MEMORY_KEY, JSON.stringify(toolMemoryRef.current)); } catch { /* Tool memory is a best-effort local preference. */ }
-  }, [activeColor, activeTool, brushOpacity, brushSize, highlighterOpacity, penProfile, pencilOpacity, pressureSensitivity, shapeStyle, strokeSmoothing]);
+  }, [pattern, activeColor, activeTool, brushOpacity, brushSize, highlighterOpacity, penProfile, pencilOpacity, pressureSensitivity, shapeStyle, strokeSmoothing]);
   useEffect(() => {
     try { window.localStorage.setItem(WORKSPACE_SETTINGS_KEY, JSON.stringify({ autoImproveHandwriting, scribbleToErase, drawAndHold, eraserSize, eraserMode, returnToPen, shortcuts, circleToErase, rememberLastPosition, rememberZoomLevel, showPageNumber, pageDirection, keepScreenAwake, shapeFill, shapeFillColor, shapeDashed, shapeSnapGrid, shapeAngle, includeWorkspacePages })); } catch { /* Workspace preferences remain available in memory. */ }
   }, [autoImproveHandwriting, circleToErase, drawAndHold, eraserMode, eraserSize, returnToPen, shortcuts, keepScreenAwake, rememberLastPosition, rememberZoomLevel, scribbleToErase, showPageNumber, pageDirection, shapeFill, shapeFillColor, shapeDashed, shapeSnapGrid, shapeAngle, includeWorkspacePages]);
@@ -3398,7 +3404,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
   function beginAnnotation(event) {
     if (!workspaceReady) return;
-    const { activeTool, penProfile, activeColor, brushSize, brushOpacity, highlighterOpacity, pencilOpacity, pressureSensitivity, strokeSmoothing, shapeStyle } = toolStateRef.current;
+    const { activeTool, penProfile, pattern, activeColor, brushSize, brushOpacity, highlighterOpacity, pencilOpacity, pressureSensitivity, strokeSmoothing, shapeStyle } = toolStateRef.current;
     const gesture = gestureRef.current;
     const point = documentPoint(event.clientX, event.clientY);
     const annotationPage = point.page;
@@ -3454,6 +3460,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         id,
         page: annotationPage,
         type: activeTool,
+        ...(pattern !== "solid" ? { pattern } : {}),
         profile,
         color: activeColor,
         width: activeTool === "highlighter" ? brushSize * 7 : brushSize * 2,
@@ -5434,6 +5441,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     }
     if (nextTool === "image") {
       setOpenSurface(null);
+      replaceImageRef.current = null;
       imageInputRef.current?.click();
       return;
     }
@@ -5450,9 +5458,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     }
     const rememberedProfile = nextTool === "pen" ? currentPenProfile(String(toolMemoryRef.current.lastPenProfile || PEN_PROFILE.BALL)) : toolStateRef.current.penProfile;
     const remembered = toolMemoryRef.current[nextTool === "pen" ? `pen:${rememberedProfile}` : nextTool];
-    const next = { ...toolStateRef.current, activeTool: nextTool, penProfile: rememberedProfile };
+    const next = { ...toolStateRef.current, activeTool: nextTool, penProfile: rememberedProfile, pattern: inkPattern(remembered?.pattern) };
+    setPattern(next.pattern);
+    if (nextTool === "select") setLassoMode("freeform");
     if (remembered) {
-      next.activeColor = remembered.color || COLORS[0];
+      next.activeColor = remembered.color || activeColor;
       next.brushSize = Number(remembered.size) || 4;
       next.pressureSensitivity = Number.isFinite(Number(remembered.pressureSensitivity)) ? Number(remembered.pressureSensitivity) : .55;
       next.strokeSmoothing = Number.isFinite(Number(remembered.smoothing)) ? Number(remembered.smoothing) : .5;
@@ -5468,7 +5478,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     setColorAnimation((current) => current.tool === nextTool ? current : { ...current, tool: null });
     if (nextTool === "pen") setPenProfile(rememberedProfile);
     if (remembered) {
-      setActiveColor(remembered.color || COLORS[0]);
+      setActiveColor(remembered.color || activeColor);
       setBrushSize(Number(remembered.size) || 4);
       setPressureSensitivity(Number.isFinite(Number(remembered.pressureSensitivity)) ? Number(remembered.pressureSensitivity) : .55);
       setStrokeSmoothing(Number.isFinite(Number(remembered.smoothing)) ? Number(remembered.smoothing) : .5);
@@ -5491,11 +5501,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const value = textDraft.trim();
     if (!value) return;
     const existing = annotationsRef.current.find((item) => item.id === editingTextId && item.type === "text");
-    const formatting = { text: value, align: textAlign, bold: textBold, color: textColor, width: textFontSize / 5 };
+    const formatting = { text: value, align: textAlign, bold: textBold, italic: textItalic, color: textColor, width: textFontSize / 5 };
     if (existing) runCommand({ type: "update", before: [existing], after: [{ ...existing, ...formatting }] });
     else {
       const id = generateIdempotencyKey();
-      runCommand({ type: "add", items: [{ id, page: activePageKey, type: "text", x: textAlign === "left" ? 100 : textAlign === "right" ? 900 : 500, y: 360, opacity: 1, ...formatting }] });
+      runCommand({ type: "add", items: [{ id, page: activePageKey, type: "text", x: textAlign === "left" ? 100 : textAlign === "right" ? 900 : 500, y: insertionPoint(0, 0).y, opacity: 1, ...formatting }] });
       revealInsertedAnnotation(id);
       // New text is an object to place: it arrives selected under the Select
       // tool, ready to drag, and a double tap edits it.
@@ -5523,6 +5533,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     setTextDraft(item.text);
     setTextFontSize(Math.round(Math.max(18, item.width * 5)));
     setTextAlign(item.align || "left");
+    setTextItalic(item.italic === true);
     setTextBold(item.bold === true);
     setTextColor(item.color || COLORS[0]);
     setOpenSurface("text");
@@ -5547,7 +5558,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function saveCard() {
-    const text = cardDraft.trim();
+    const text = cardKind === "checklist"
+      ? cardDraft.split("\n").map(line => line.trim()).filter(Boolean)
+        .map(line => /^[☑☐] /.test(line) ? line : "☐ " + line).join("\n")
+      : cardDraft.trim();
     if (!text) return;
     const existing = annotationsRef.current.find((item) => item.id === editingCardId && item.type === "card");
     // The card grows with its text, so nothing is cut off when it is saved.
@@ -5743,7 +5757,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (!favorite) return;
     const tool = favorite.tool;
     const profile = tool === "pen" ? favorite.profile : toolStateRef.current.penProfile;
-    const next = { ...toolStateRef.current, activeTool: tool, penProfile: profile, activeColor: favorite.color, brushSize: favorite.width };
+    const next = { ...toolStateRef.current, activeTool: tool, pattern: inkPattern(favorite.pattern), penProfile: profile, activeColor: favorite.color, brushSize: favorite.width };
     if (tool === "highlighter") next.highlighterOpacity = favorite.opacity;
     else next.brushOpacity = favorite.opacity;
     activeToolRef.current = tool;
@@ -5752,6 +5766,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     setClipSelecting(false);
     if (annotationsHidden) setAnnotationsHidden(false);
     if (tool === "pen") setPenProfile(profile);
+    setPattern(next.pattern);
     setActiveColor(favorite.color);
     if (SWATCH_TOOLS.has(tool)) setColorAnimation((current) => ({ tool, revision: current.revision + 1 }));
     setBrushSize(favorite.width);
@@ -5764,7 +5779,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function currentFavoritePen() {
-    return normalizeFavoritePen({ tool: activeTool, profile: penProfile, color: activeColor, width: brushSize, opacity: activeToolOpacity });
+    return normalizeFavoritePen({ tool: activeTool, profile: penProfile, pattern, color: activeColor, width: brushSize, opacity: activeToolOpacity });
   }
 
   function persistFavoritePenSet(next) {
@@ -5807,6 +5822,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
   function changePenProfile(nextProfile) {
     const remembered = toolMemoryRef.current[`pen:${nextProfile}`];
+    setPattern(inkPattern(remembered?.pattern));
     setPenProfile(nextProfile);
     if (!remembered) {
       if (TRANSIENT_DEFAULT_COLOR[nextProfile]) setActiveColor(TRANSIENT_DEFAULT_COLOR[nextProfile]);
@@ -5872,17 +5888,56 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     try { window.localStorage.setItem("lock-in.catalog-workspace.drawing-input.v2", value); } catch { /* This non-sensitive preference can remain in memory. */ }
   }
 
+  function insertionPoint(width, height) {
+    const bounds = pageBoundsFor(activePageKey);
+    const stage = stageRef.current?.getBoundingClientRect();
+    if (!bounds?.width || !bounds.height || !stage) return { x: (1000 - width) / 2, y: (1000 - height) / 2 };
+    const center = (start, end, origin, length, size) => {
+      const middle = (Math.max(start, origin) + Math.min(end, origin + length)) / 2;
+      return Math.max(0, Math.min(1000 - size, (middle - origin) * 1000 / length - size / 2));
+    };
+    return {
+      x: center(stage.left, stage.right, bounds.left, bounds.width, width),
+      y: center(stage.top, stage.bottom, bounds.top, bounds.height, height)
+    };
+  }
+
+  function insertImage(src, ratio = 1, replacement = null, sticker = false) {
+    const existing = annotationsRef.current.find(item => item.id === replacement && item.type === "image");
+    if (replacement && (!existing || existing.locked)) return;
+    const id = existing?.id || generateIdempotencyKey();
+    const aspect = pageAspectFor(activePageKey);
+    const width = Math.max(20, Math.min(sticker ? 160 : 360, 480 * aspect * ratio));
+    const height = Math.max(20, width / (ratio * aspect));
+    if (existing) runCommand({ type: "update", before: [existing], after: [{ ...existing, src, syncMedia: true }] });
+    else runCommand({ type: "add", items: [{ id, page: activePageKey, type: "image", src,
+      ...insertionPoint(width, height), syncMedia: true, width, height, opacity: 1, color: activeColor }] });
+    setOpenSurface(null);
+    selectTool("select");
+    setSelectedIds([id]);
+    revealInsertedAnnotation(id);
+    setFocusMessage(t("focus.imageAddedAndQueuedFor"));
+  }
+
   function addImage(event) {
+    const replacement = replaceImageRef.current;
+    replaceImageRef.current = null;
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file || !file.type.startsWith("image/")) { setFocusMessage(t("focus.chooseAPNGJPEGWebP")); return; }
+    if (!file || !["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) { setFocusMessage(t("focus.chooseAPNGJPEGWebP")); return; }
     if (file.size > 2_000_000) { setFocusMessage(t("focus.useAnImageSmallerThan")); return; }
     const reader = new window.FileReader();
     reader.onload = () => {
-      const id = generateIdempotencyKey();
-      runCommand({ type: "add", items: [{ id, page: activePageKey, type: "image", src: String(reader.result), x: 350, y: 300, width: 300, height: 220, opacity: 1, color: activeColor }] });
-      revealInsertedAnnotation(id);
-      setFocusMessage(t("focus.imageAddedAndQueuedFor"));
+      const image = new window.Image();
+      image.onload = () => {
+        try {
+          insertImage(imageForSync(image), image.naturalWidth / image.naturalHeight, replacement);
+        } catch {
+          setFocusMessage(t("focus.theSelectedImageCouldNot"));
+        }
+      };
+      image.onerror = () => setFocusMessage(t("focus.theSelectedImageCouldNot"));
+      image.src = String(reader.result);
     };
     reader.onerror = () => setFocusMessage(t("focus.theSelectedImageCouldNot"));
     reader.readAsDataURL(file);
@@ -5940,7 +5995,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
   function rotateSelection() {
     if (!selectedAnnotations.length || !selectedBounds || selectedAnnotations.some((item) => item.locked)) return;
-    const after = selectedAnnotations.map((item) => rotateAnnotation(item, selectedBounds));
+    const after = selectedAnnotations.map((item) => rotateAnnotation(item, selectedBounds, Math.PI / 2, pageAspectFor(item.page)));
     runCommand({ type: "update", before: selectedAnnotations, after });
   }
 
@@ -6974,6 +7029,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const zoomWindowTool = activeTool === "highlighter" ? "highlighter" : "pen";
   const zoomWindowPen = {
     type: zoomWindowTool,
+    ...(pattern !== "solid" ? { pattern } : {}),
     profile: zoomWindowTool === "highlighter" ? PEN_PROFILE.HIGHLIGHTER : TRANSIENT_PEN_PROFILES.has(penProfile) ? PEN_PROFILE.BALL : penProfile,
     color: activeColor,
     width: zoomWindowTool === "highlighter" ? brushSize * 7 : brushSize * 2,
@@ -6981,7 +7037,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     pressureSensitivity,
     smoothing: autoImproveHandwriting && zoomWindowTool !== "highlighter" ? Math.max(.8, strokeSmoothing) : strokeSmoothing
   };
-  const activeFavoritePen = matchingFavoritePen(favoritePens, { tool: activeTool, profile: penProfile, color: activeColor, width: brushSize, opacity: activeToolOpacity });
+  const activeFavoritePen = matchingFavoritePen(favoritePens, { tool: activeTool, profile: penProfile, pattern, color: activeColor, width: brushSize, opacity: activeToolOpacity });
   zoomShortcutsRef.current = { zoomByStep, fitPdfWidth };
   // The pen panel saves and manages favorites at every size; the tablet and
   // desktop toolbar shows the saved ones for one tap (a phone's toolbar is full).
@@ -7034,13 +7090,20 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function renderSelectionToolbar() {
-    if (!selectedAnnotations.length || selectionPage === null || annotationsHidden || annotationEditorOpen) return null;
+    if (annotationsHidden || annotationEditorOpen) return null;
     const locked = selectedAnnotations.some((item) => item.locked);
     const allLocked = selectedAnnotations.every((item) => item.locked);
     const editable = editableTarget(selectedAnnotations);
+    const image = selectedAnnotations.length === 1 && selectedAnnotations[0].type === "image" ? selectedAnnotations[0] : null;
     const hasHandwriting = selectedAnnotations.some((item) => ["pen", "pencil"].includes(item.type));
     const keep = (event) => event.stopPropagation();
     const action = (label, Icon, onClick, { disabled = false, danger = false, text = "" } = {}) => <button type="button" className={`${danger ? "is-danger" : ""}${text ? " has-label" : ""}`.trim() || undefined} aria-label={label} title={label} disabled={disabled} onClick={onClick}><Icon size={17} aria-hidden="true" />{text && <span>{text}</span>}</button>;
+    if (!selectedAnnotations.length || selectionPage === null) {
+      return activeTool === "select" && clipboardSize > 0 && !openSurface
+        ? <div className="workspace-v8-selection-toolbar ink-paste" data-selection-toolbar="" onPointerDown={keep}>
+          {action(t("focus.paste"), ClipboardPaste, pasteSelection, { text: t("focus.paste") })}
+        </div> : null;
+    }
     return <div
       ref={selectionToolbarRef}
       className={`workspace-v8-selection-toolbar${selectionDragging ? " is-dragging" : ""}`}
@@ -7050,6 +7113,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       onPointerDown={keep}
     >
       <div className="workspace-v8-selection-row">
+        {image && action(t("focus.rotate"), RotateCw, rotateSelection, { disabled: locked })}
         {editable && action(editable.type === "card" ? t("focus.editCard") : t("focus.editText"), editable.type === "card" ? FileText : Type, () => editAnnotation(editable), { text: t("focus.edit") })}
         {action(t("focus.cut"), Scissors, cutSelection, { disabled: locked, text: t("focus.cut") })}
         {action(t("focus.copy"), Copy, copySelection, { text: t("focus.copy") })}
@@ -7064,7 +7128,16 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         {action(allLocked ? t("focus.unlock") : t("focus.lock"), allLocked ? Unlock : Lock, toggleSelectionLock, { text: allLocked ? t("focus.unlock") : t("focus.lock") })}
         {selectedAnnotations.length > 1 && action(t("focus.group"), Group, groupSelection, { text: t("focus.group") })}
         {selectedAnnotations.some((item) => item.groupId) && action(t("focus.ungroup"), Ungroup, ungroupSelection, { text: t("focus.ungroup") })}
-        {action(t("focus.rotate"), RotateCw, rotateSelection, { disabled: locked, text: t("focus.rotate") })}
+        {!image && action(t("focus.rotate"), RotateCw, rotateSelection, { disabled: locked, text: t("focus.rotate") })}
+        {image && action(t("focus.replaceImage"), CopyPlus, () => {
+          replaceImageRef.current = image.id;
+          imageInputRef.current?.click();
+        }, { disabled: locked, text: t("focus.replaceImage") })}
+        {(image || editable) && action(t("focus.centerPage"), Group, () => {
+          const dx = 500 - selectedBounds.x - selectedBounds.width / 2;
+          const dy = 500 - selectedBounds.y - selectedBounds.height / 2;
+          runCommand({ type: "update", before: selectedAnnotations, after: selectedAnnotations.map(item => translateAnnotation(item, dx, dy)) });
+        }, { disabled: locked, text: t("focus.centerPage") })}
         {hasHandwriting && action(t("focus.improveHandwriting"), Sparkles, improveSelectedHandwriting, { text: t("focus.smooth") })}
       </div>}
     </div>;
@@ -7137,10 +7210,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
             </div>
             <DockableToolRail railRef={toolRailRef} readerRef={readerRef} userId={user?.id} arabic={currentAppLocale() === "ar"} onMove={() => setOpenSurface(null)} inert={workspaceReady ? undefined : ""}>
               <div className="workspace-v2-tool-list" ref={toolListRef} aria-label={t("focus.writingTools")} data-active-tool={activeTool}>
-                <span className="workspace-v2-tool-indicator" ref={toolIndicatorRef} aria-hidden="true" />
+                <span className="workspace-v2-tool-indicator" ref={toolIndicatorRef} style={cssVars({ "--indicator-ink": SWATCH_TOOLS.has(activeTool) ? activeColor : undefined })} aria-hidden="true" />
                 {PRIMARY_WRITE_TOOLS.map(([id, labelKey, ToolIcon, responsiveClass]) => {
                   if (id === "pdfText" && (whiteboard || !sheet.pdfUrl)) return null;
                   const label = t(labelKey);
+                  const railColor = id === activeTool ? activeColor : toolMemoryRef.current[id === "pen" ? `pen:${penProfile}` : id]?.color;
                   const expanded = activeTool === id && toolOptionsOpen === id;
                   const animatingColor = activeTool === id && colorAnimation.tool === id && colorAnimation.revision > 0;
                   return <WorkspaceIconButton
@@ -7154,9 +7228,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                     aria-controls={CONFIGURABLE_TOOLS.has(id) ? `workspace-${id}-options` : undefined}
                     data-workspace-tool={id}
                     data-color-motion={animatingColor ? colorAnimation.revision : undefined}
-                    style={id === activeTool && SWATCH_TOOLS.has(id) ? cssVars({ "--workspace-tool-color": activeColor, "--workspace-swatch-size": `${swatchSize}px` }) : undefined}
+                    style={railColor && SWATCH_TOOLS.has(id) ? cssVars({ "--workspace-tool-color": railColor, "--workspace-swatch-size": `${swatchSize}px` }) : undefined}
                     onClick={() => chooseWritingTool(id)}
-                  ><WorkspaceToolIcon tool={id} fallback={ToolIcon} />{animatingColor && <span key={colorAnimation.revision} className="workspace-v3-tool-color-trace" aria-hidden="true" />}{id === activeTool && SWATCH_TOOLS.has(id) && <span className="workspace-v3-tool-swatch" aria-hidden="true" />}</WorkspaceIconButton>;
+                  ><WorkspaceToolIcon tool={id} fallback={ToolIcon} />{animatingColor && <span key={colorAnimation.revision} className="workspace-v3-tool-color-trace" aria-hidden="true" />}{railColor && SWATCH_TOOLS.has(id) && <span className="workspace-v3-tool-swatch" aria-hidden="true" />}</WorkspaceIconButton>;
                 })}
                 <WorkspaceIconButton label={t("focus.add")} className="workspace-v3-tool-button" active={openSurface === "add"} aria-expanded={openSurface === "add"} aria-controls="workspace-add-popover" data-workspace-surface="add" onClick={() => setOpenSurface((current) => current === "add" ? null : "add")}><Plus size={20} strokeWidth={1.85} /></WorkspaceIconButton>
               </div>
@@ -7210,13 +7284,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   );
 
   const toolbarPopovers = !readingMode ? <>
-          <AddMenu companionUserId={user?.id} companionAvailable={!whiteboard && !personal && Boolean(catalogDocument?.id) && Boolean(user?.id)} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} page={page} popover={popover} selectTool={selectTool} setActiveTool={setActiveTool} setCardDraft={setCardDraft} setCardKind={setCardKind} setClipSelecting={setClipSelecting} setCoverSelecting={setCoverSelecting} setEditingCardId={setEditingCardId} setEditingTextId={setEditingTextId} setFocusMessage={setFocusMessage} setLassoMode={setLassoMode} setOpenSurface={setOpenSurface} setSelectedIds={setSelectedIds} setTextDraft={setTextDraft} sheet={sheet} studyMode={studyMode} t={t} workspaceReady={workspaceReady} />
+          <AddMenu insertSticker={src => insertImage(src, 1, null, true)} companionUserId={user?.id} companionAvailable={!whiteboard && !personal && Boolean(catalogDocument?.id) && Boolean(user?.id)} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} page={page} popover={popover} selectTool={selectTool} setActiveTool={setActiveTool} setCardDraft={setCardDraft} setCardKind={setCardKind} setClipSelecting={setClipSelecting} setCoverSelecting={setCoverSelecting} setEditingCardId={setEditingCardId} setEditingTextId={setEditingTextId} setFocusMessage={setFocusMessage} setLassoMode={setLassoMode} setOpenSurface={setOpenSurface} setSelectedIds={setSelectedIds} setTextDraft={setTextDraft} sheet={sheet} studyMode={studyMode} t={t} workspaceReady={workspaceReady} />
 
           <PageBackgroundMenu addBlankPage={addBlankPage} page={page} popover={popover} setOpenSurface={setOpenSurface} t={t} workspaceReady={workspaceReady} />
 
           <CardEditor cardDraft={cardDraft} cardKind={cardKind} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteEditingCard={deleteEditingCard} editingCardId={editingCardId} popover={popover} saveCard={saveCard} setCardDraft={setCardDraft} setCardKind={setCardKind} setOpenSurface={setOpenSurface} t={t} workspaceReady={workspaceReady} />
 
-          <TextEditor activeVirtualPageId={activeVirtualPageId} addTextAnnotation={addTextAnnotation} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} editingTextId={editingTextId} page={page} popover={popover} setTextAlign={setTextAlign} setTextBold={setTextBold} setTextColor={setTextColor} setTextDraft={setTextDraft} setTextFontSize={setTextFontSize} t={t} textAlign={textAlign} textBold={textBold} textColor={textColor} textDraft={textDraft} textFontSize={textFontSize} textInputRef={textInputRef} workspaceReady={workspaceReady} />
+          <TextEditor textItalic={textItalic} setTextItalic={setTextItalic} activeVirtualPageId={activeVirtualPageId} addTextAnnotation={addTextAnnotation} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} editingTextId={editingTextId} page={page} popover={popover} setTextAlign={setTextAlign} setTextBold={setTextBold} setTextColor={setTextColor} setTextDraft={setTextDraft} setTextFontSize={setTextFontSize} t={t} textAlign={textAlign} textBold={textBold} textColor={textColor} textDraft={textDraft} textFontSize={textFontSize} textInputRef={textInputRef} workspaceReady={workspaceReady} />
 
           <StudyMenu activeStudy={activeStudy} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} knowledgeNavigation={knowledgeNavigation} knowledgeOpen={knowledgeOpen} openStudyTool={openStudyTool} personal={personal} popover={popover}
             readingCheckpoint={shareDocumentId && catalogDocument?.versionId && user?.id && !readingMode && studyMode === "normal" && paneActive && activeVirtualPageId === null && page >= accessiblePageStart && page <= accessiblePageCount
@@ -7232,10 +7306,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           <SearchMenu closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} coveredMatchIds={coveredMatchIds} documentSearch={documentSearch} hideSearchMatches={hideSearchMatches} openSurface={openSurface} popover={popover} showSearchMatch={showSearchMatch} t={t} workspaceReady={workspaceReady} />
           {workspaceReady && openSurface !== "search" && <SearchNavigator search={documentSearch} onShowMatch={showSearchMatch} onOpen={() => setOpenSurface("search")} onHideMatch={() => documentSearch.activeMatch && hideSearchMatches([documentSearch.activeMatch], true)} covered={Boolean(documentSearch.activeMatch && coveredMatchIds.has(documentSearch.activeMatch.id))} />}
 
-          <ToolOptionsPanel pressureSensitivity={pressureSensitivity} setPressureSensitivity={setPressureSensitivity}
+          <ToolOptionsPanel pattern={pattern} setPattern={setPattern} pressureSensitivity={pressureSensitivity} setPressureSensitivity={setPressureSensitivity}
             strokeSmoothing={strokeSmoothing} setStrokeSmoothing={setStrokeSmoothing} autoImproveHandwriting={autoImproveHandwriting}
             returnToPen={returnToPen} setReturnToPen={setReturnToPen}
-            favoritesStrip={favoritePensStrip("is-panel")} activeColor={activeColor} activePenOption={activePenOption} activeTool={activeTool} activeToolLabel={activeToolLabel} activeToolOpacity={activeToolOpacity} brushSize={brushSize} changePenProfile={changePenProfile} chooseAnnotationColor={chooseAnnotationColor} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} commitCustomColor={commitCustomColor} customColorDraft={customColorDraft} customColorEditorOpen={customColorEditorOpen} customColorSet={customColorSet} deleteCustomColor={deleteCustomColor} displayedToolOptions={displayedToolOptions} drawAndHold={drawAndHold} eraserMode={eraserMode} eraserSize={eraserSize} favoriteColors={favoriteColors} inkToolActive={inkToolActive} lassoMode={lassoMode} pageAnnotations={pageAnnotations} paletteColors={paletteColors} penProfile={penProfile} recentColors={recentColors} selectedAnnotations={selectedAnnotations} setBrushSize={setBrushSize} setCircleToErase={setCircleToErase} setCustomColorDraft={setCustomColorDraft} setCustomColorEditorOpen={setCustomColorEditorOpen} setDrawAndHold={setDrawAndHold} setEraserMode={setEraserMode} setEraserSize={setEraserSize} setLassoMode={setLassoMode} setShapeAngle={setShapeAngle} setShapeDashed={setShapeDashed} setShapeFill={setShapeFill} setShapeFillColor={setShapeFillColor} setShapeSnapGrid={setShapeSnapGrid} setShapeStyle={setShapeStyle} shapeAngle={shapeAngle} shapeDashed={shapeDashed} shapeFill={shapeFill} shapeFillColor={shapeFillColor} shapeSnapGrid={shapeSnapGrid} shapeStyle={shapeStyle} showColorPalette={showColorPalette} t={t} toggleFavoriteColor={toggleFavoriteColor} toolOptionsOpen={toolOptionsOpen} toolOptionsRef={mergeRefs(toolOptionsRef, toolOptionsPresence.ref)} updateActiveToolOpacity={updateActiveToolOpacity} workspaceReady={workspaceReady} />
+            favoritesStrip={favoritePensStrip("is-panel")} activeColor={activeColor} activePenOption={activePenOption} activeTool={activeTool} activeToolLabel={activeToolLabel} activeToolOpacity={activeToolOpacity} brushSize={brushSize} changePenProfile={changePenProfile} chooseAnnotationColor={chooseAnnotationColor} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} commitCustomColor={commitCustomColor} customColorDraft={customColorDraft} customColorEditorOpen={customColorEditorOpen} customColorSet={customColorSet} deleteCustomColor={deleteCustomColor} displayedToolOptions={displayedToolOptions} drawAndHold={drawAndHold} eraserSize={eraserSize} favoriteColors={favoriteColors} inkToolActive={inkToolActive} lassoMode={lassoMode} pageAnnotations={pageAnnotations} paletteColors={paletteColors} penProfile={penProfile} recentColors={recentColors} setBrushSize={setBrushSize} setCircleToErase={setCircleToErase} setCustomColorDraft={setCustomColorDraft} setCustomColorEditorOpen={setCustomColorEditorOpen} setDrawAndHold={setDrawAndHold} setEraserSize={setEraserSize} setShapeAngle={setShapeAngle} setShapeDashed={setShapeDashed} setShapeFill={setShapeFill} setShapeFillColor={setShapeFillColor} setShapeSnapGrid={setShapeSnapGrid} setShapeStyle={setShapeStyle} shapeAngle={shapeAngle} shapeDashed={shapeDashed} shapeFill={shapeFill} shapeFillColor={shapeFillColor} shapeSnapGrid={shapeSnapGrid} shapeStyle={shapeStyle} showColorPalette={showColorPalette} t={t} toggleFavoriteColor={toggleFavoriteColor} toolOptionsOpen={toolOptionsOpen} toolOptionsRef={mergeRefs(toolOptionsRef, toolOptionsPresence.ref)} updateActiveToolOpacity={updateActiveToolOpacity} workspaceReady={workspaceReady} />
 
           <SettingsPopover shortcuts={shortcuts} setShortcuts={setShortcuts} returnToPen={returnToPen} setReturnToPen={setReturnToPen} desktopMode={desktopMode} setDesktopMode={setDesktopMode} canExport={canExport} openNotes={() => selectTool("note")} activeVirtualPage={activeVirtualPage} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} annotationsHidden={annotationsHidden} applyRestoredBackup={applyRestoredBackup} autoImproveHandwriting={autoImproveHandwriting} backupBusy={backupBusy} backupInputRef={backupInputRef} changeDrawingInput={changeDrawingInput} changeVirtualPageBackground={changeVirtualPageBackground} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteBlankPage={deleteBlankPage} drawAndHold={drawAndHold} drawingInput={drawingInput} exportBusy={exportBusy} exportStudyDocument={exportStudyDocument} exportWorkspaceBackup={exportWorkspaceBackup} includeWorkspacePages={includeWorkspacePages} keepScreenAwake={keepScreenAwake} page={page} pageAnnotations={pageAnnotations} pdfDocumentReady={pdfDocumentReady} pendingImport={pendingImport} popover={popover} readWorkspaceBackup={readWorkspaceBackup} rememberLastPosition={rememberLastPosition} rememberZoomLevel={rememberZoomLevel} saveErrorReason={saveErrorReason} saveState={saveState} scribbleToErase={scribbleToErase} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setAutoImproveHandwriting={setAutoImproveHandwriting} setCircleToErase={setCircleToErase} setDrawAndHold={setDrawAndHold} setIncludeWorkspacePages={setIncludeWorkspacePages} setKeepScreenAwake={setKeepScreenAwake} setPendingImport={setPendingImport} setRememberLastPosition={setRememberLastPosition} setRememberZoomLevel={setRememberZoomLevel} setScribbleToErase={setScribbleToErase} setSelectedIds={setSelectedIds} setSettingsTab={setSettingsTab} setShowPageNumber={setShowPageNumber} settingsTab={settingsTab} sheet={sheet} showPageNumber={showPageNumber} t={t} wakeLockSupported={wakeLockSupported} workspaceReady={workspaceReady} />
   </> : null;

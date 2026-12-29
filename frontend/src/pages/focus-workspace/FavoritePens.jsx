@@ -1,3 +1,4 @@
+import { StrokeSample } from "./StrokeSample.jsx";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PenNibIcon } from "./PenNibIcon.jsx";
@@ -126,9 +127,11 @@ export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave,
             else { setMenuIndex(null); onApply(index); }
           }}
         >
-          {favorite.tool === "highlighter" ? <Highlighter size={20} aria-hidden="true" /> : <PenNibIcon profile={favorite.profile} />}
-          <i aria-hidden="true" />
+          {canSave ? <StrokeSample pattern={favorite.pattern} color={favorite.color} width={favorite.width} opacity={favorite.opacity} marker={favorite.tool === "highlighter"} /> : favorite.tool === "highlighter" ? <Highlighter size={20} aria-hidden="true" /> : <PenNibIcon profile={favorite.profile} />}
+          {!canSave && <i aria-hidden="true" />}
         </button>
+        {canSave && <button type="button" className="ink-manage" aria-label={t("focus.more") + " · " + (index + 1)} aria-haspopup="menu"
+          aria-expanded={visibleMenuIndex === index} onClick={event => openFavoriteMenu(index, event.currentTarget)}>•••</button>}
         {visibleMenuIndex === index && (className.includes("is-toolbar")
           ? createPortal(editor(favorite, index), portalHost)
           : editor(favorite, index))}

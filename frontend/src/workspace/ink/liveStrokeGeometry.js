@@ -2,7 +2,7 @@ import {
   inkSpace,
   strokeCumulativeLengths,
   strokeOpacity,
-  strokeOutlinePathRange,
+  patternedOutline,
   strokeProfileConfig,
   strokeRadiiForPoints,
   strokeTaperLengths,
@@ -201,10 +201,10 @@ export function createLiveStrokeGeometry() {
     let path;
     if (full) {
       path = volatileTail
-        ? strokeOutlinePathRange(displaySamples, displayRadii(annotation, displaySamples), 0, toPage)
-        : strokeOutlinePathRange(smoothed, radii, 0, toPage);
+        ? patternedOutline(annotation, displaySamples, displayRadii(annotation, displaySamples), annotation.pattern ? strokeCumulativeLengths(displaySamples) : cumulative, 0, toPage)
+        : patternedOutline(annotation, smoothed, radii, cumulative, 0, toPage);
     } else {
-      path = strokeOutlinePathRange(smoothed, radii, Math.max(0, Math.min(dirtyFrom, paintedCount - 1)), toPage);
+      path = patternedOutline(annotation, smoothed, radii, cumulative, Math.max(0, Math.min(dirtyFrom, paintedCount - 1)), toPage);
     }
     paintedCount = smoothed.length;
     paintedVolatile = volatileTail;

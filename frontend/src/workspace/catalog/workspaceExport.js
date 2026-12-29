@@ -1,3 +1,4 @@
+import { imageFrame } from "./imageFrame.js";
 import { shapeOutlines } from "../ink/shapeHitTesting.js";
 import { strokeRenderGeometry } from "../ink/strokeModel.js";
 import { paintInkErasures } from "../ink/inkErasures.js";
@@ -97,17 +98,27 @@ export function dataUrlToBlob(src) {
   return new Blob([bytes], { type });
 }
 
-async function drawImage(context, item) {
+async function drawImage(context, item, aspect) {
+  const { cx, cy, angle, width, height } = imageFrame(item, aspect);
+  context.translate(cx, cy);
+  context.scale(1, 1 / aspect);
+  context.rotate(angle * Math.PI / 180);
+  const paint = image => {
+    const scale = Math.min(width / image.width, height / image.height);
+    const w = image.width * scale;
+    const h = image.height * scale;
+    context.drawImage(image, -w / 2, -h / 2, w, h);
+  };
   const blob = dataUrlToBlob(item.src);
   if (blob && typeof window.createImageBitmap === "function") {
     const bitmap = await window.createImageBitmap(blob);
-    try { context.drawImage(bitmap, item.x, item.y, item.width, item.height); } finally { bitmap.close?.(); }
+    try { paint(bitmap); } finally { bitmap.close?.(); }
     return;
   }
   const image = new window.Image();
   image.src = item.src;
   await image.decode();
-  context.drawImage(image, item.x, item.y, item.width, item.height);
+  paint(image);
 }
 
 /** A hidden-answer cover prints as the solid box the student studies with. */
@@ -249,11 +260,11 @@ export async function renderWorkspacePage({ pdf, pageNumber, background = "blank
     else if (item.type === "text") {
       context.fillStyle = item.color;
       const fontSize = Math.max(18, item.width * 5);
-      context.font = `${item.bold ? "700 " : ""}${fontSize}px system-ui`;
+      context.font = `${item.italic ? "italic " : ""}${item.bold ? "700 " : ""}${fontSize}px system-ui`;
       context.textAlign = item.align || "left";
       for (const [index, line] of String(item.text).split("\n").entries()) context.fillText(line, item.x, item.y + index * fontSize * 1.3);
     } else if (item.type === "image") {
-      try { await drawImage(context, item); } catch { /* Corrupt local image does not hide the rest of the page. */ }
+      try { await drawImage(context, item, pageAspect); } catch { /* Corrupt local image does not hide the rest of the page. */ }
     } else if (item.type === "card") drawCard(context, item, pageAspect);
     else if (item.type === "cover") drawCover(context, item);
     context.restore();

@@ -15,8 +15,7 @@ export function WorkspaceIconButton({ label, active = false, children, className
  * `caption` is a shorter visible label; the accessible name stays `label`.
  * `keyStep` is what one arrow key moves when `step` is a fine drag step.
  */
-export function ToolRange({ label, caption = label, value, displayValue = value, min, max, step, keyStep = step, onChange, preview = "stroke", color = "#8b5cf6" }) {
-  const { t } = useI18n();
+export function ToolRange({ label, caption = label, value, min, max, step, keyStep = step, onChange, preview = "stroke", color = "#8b5cf6" }) {
   const draggingPointer = useRef(null);
   const ratio = Math.min(1, Math.max(0, (value - min) / Math.max(step, max - min)));
   // iOS WebKit can hand a fast range swipe to the scrollable inspector instead
@@ -68,12 +67,10 @@ export function ToolRange({ label, caption = label, value, displayValue = value,
     } catch { /* The pointer was already released by the browser. */ }
   };
   // Unrounded, so the preview grows smoothly with a continuous slider.
-  const previewSize = preview === "opacity" ? 16 : preview === "eraser" ? Math.round(5 + ratio * 13) : 2 + ratio * 10;
   return (
-    <label className={`workspace-v2-tool-range is-${preview}`} aria-label={label} style={cssVars({ "--workspace-range-progress": `${ratio * 100}%` })}>
-      <span className="workspace-v2-range-heading"><span>{caption}</span><output dir="ltr" aria-label={t("focus.currentValue", { name: label.toLowerCase() })}>{displayValue}</output></span>
+    <label className={`workspace-v2-tool-range is-${preview}`} aria-label={label} style={cssVars({ "--workspace-range-color": color, "--workspace-range-progress": `${ratio * 100}%` })}>
+      <span className="workspace-v2-range-heading"><span>{caption}</span></span>
       <span className="workspace-v2-range-control">
-        <span className="workspace-v2-range-preview" aria-hidden="true" style={cssVars({ "--workspace-range-size": `${previewSize}px`, "--workspace-range-color": color, "--workspace-range-opacity": preview === "opacity" ? value : 1 })} />
         <input type="range" min={min} max={max} step={step} value={value} aria-label={label}
           onChange={(event) => onChange(Number(event.target.value))}
           onPointerDown={beginPointerDrag}
@@ -125,7 +122,7 @@ function PenProfileChoice({ profile, label, active, color, onChoose }) {
 export function PenProfilePicker({ value, onChange, color }) {
   const { t } = useI18n();
   const index = PEN_PROFILE_OPTIONS.findIndex(([profile]) => profile === value);
-  return <div className="workspace-v4-pen-profiles" style={cssVars({ "--choice-index": Math.max(index, 0) })} role="group" aria-label={t("focus.penType")}>
+  return <div className="workspace-v4-pen-profiles" style={cssVars({ "--workspace-tool-color": color, "--choice-index": Math.max(index, 0) })} role="group" aria-label={t("focus.penType")}>
     {PEN_PROFILE_OPTIONS.map(([optionValue, optionKey]) => <PenProfileChoice key={optionValue} profile={optionValue} label={t(optionKey)} active={value === optionValue} color={color} onChoose={() => onChange(optionValue)} />)}
   </div>;
 }

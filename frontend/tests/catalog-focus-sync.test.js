@@ -577,3 +577,22 @@ test("persistent concurrent edits leave the annotation baseline unavailable afte
   assert.equal(sync.isLoaded(), false);
   assert.equal(server.calls.filter((call) => call.kind === "annotation-read").length, 4);
 });
+
+test("patterns, italic, cards and sticker placement survive server reconciliation", () => {
+  const box = { id: ids[1], page: 1, width: 180, height: 134, x: 180, y: 205 };
+  const items = [
+    ...["dashed", "dotted", "blocks", "rhythm", "flat"].map(pattern => ({ ...stroke, pattern })),
+    { id: ids[2], page: 1, x: 120, y: 200, type: "text", text: "Summary", width: 5, italic: true },
+    { ...box, type: "image", syncMedia: true, rotation: 90, src: "data:image/png;base64,iVBORw0KGgo=" },
+    ...["note", "exam", "reminder", "checklist"].map(cardKind => ({ ...box, cardKind, type: "card", text: "☑ Read" }))
+  ];
+  for (const item of items) {
+    assert.equal(isServerSyncableAnnotation(item), true);
+    const wire = catalogAnnotationToFocus(item);
+    const copy = focusAnnotationToCatalog(wire);
+    assert.deepEqual(catalogAnnotationToFocus(copy), wire);
+    for (const key of ["pattern", "italic", "rotation", "src", "cardKind", "text", "width", "height"]) {
+      assert.equal(copy[key], item[key]);
+    }
+  }
+});

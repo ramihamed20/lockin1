@@ -51,7 +51,7 @@
   font-weight: 700; color: inherit !important;
 }
 :root[data-theme] .workspace-v2 .focus-desk .workspace-v3-color-add {
-  background: var(--desk-tint) !important;
+  background: transparent !important;
   color: var(--desk-ink) !important;
   border: 0 !important;
   box-shadow: none !important;
@@ -179,7 +179,7 @@
   :root[data-theme] .workspace-v2.has-tabs .focus-desk[data-tool-dock=top] .workspace-v3-quick-colors {max-width:none !important; border-radius:0 !important}
   :root[data-theme] .workspace-v2.has-tabs .focus-desk .workspace-v2-study-mode-button:not(.has-progress) {height:34px !important; min-height:34px !important}
 }
-:root[data-theme] .workspace-v2 .focus-desk.workspace-v2-toolbar .workspace-v3-tool-button.is-active > svg {
+:root[data-theme] .workspace-v2 .focus-desk.workspace-v2-toolbar .workspace-v3-tool-button:is(.is-active,[data-workspace-tool="pen"][style],[data-workspace-tool="highlighter"][style]) > svg {
   color: var(--workspace-tool-color, var(--desk-gold)) !important;
 }
 :root[data-theme] .workspace-v2 .workspace-v2-reader :is(.workspace-v2-tool-options,.workspace-v2-action-popover,.workspace-v8-settings,.workspace-v2-page-navigator,.workspace-page-thumbs),
@@ -264,9 +264,11 @@
   position:absolute;
   inset: auto 28% 1px;
   width:auto;
-  height:2px;
   translate:none;
-  background:var(--desk-gold);
+  background:var(--indicator-ink, var(--desk-gold));
+  transition: background-color .18s ease;
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 16%,transparent);
+  height:3px;
   border-radius:2px;
 }
 

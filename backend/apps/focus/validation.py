@@ -19,6 +19,7 @@ FOCUS_TOOLS = frozenset(
         "circle",
         "text",
         "sticky-note",
+        "image",
     }
 )
 WORKSPACE_TOOLS = FOCUS_TOOLS | {"eraser"}
@@ -30,7 +31,9 @@ POINTER_KINDS = frozenset({"pen", "touch", "mouse", "unknown"})
 STROKE_PROFILES = frozenset({"ball", "fountain", "brush", "pencil", "highlighter", "calligraphy"})
 # A finger or mouse reports no pressure; its strokes carry one simulated from speed.
 PRESSURE_SOURCES = frozenset({"speed"})
-STROKE_STYLE_KEYS = frozenset({"profile", "pressureSensitivity", "smoothing", "pressureSource"})
+STROKE_STYLE_KEYS = frozenset(
+    {"profile", "pressureSensitivity", "smoothing", "pressureSource", "pattern"}
+)
 COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")
 MAX_ANNOTATION_PAYLOAD_BYTES = 128 * 1024
 MAX_WORKSPACE_STATE_BYTES = 8 * 1024
@@ -65,6 +68,10 @@ def _stroke_style(value: object) -> dict[str, Any]:
     if not isinstance(value, Mapping) or not set(value).issubset(STROKE_STYLE_KEYS):
         raise FocusValidationError("Stroke style has an invalid shape.")
     style: dict[str, Any] = {}
+    if "pattern" in value:
+        if value["pattern"] not in ("dashed", "dotted", "rhythm", "blocks", "flat"):
+            raise FocusValidationError("Unsupported stroke pattern.")
+        style["pattern"] = value["pattern"]
     if "profile" in value:
         if value["profile"] not in STROKE_PROFILES:
             raise FocusValidationError("Stroke style has an unsupported pen profile.")
@@ -89,6 +96,47 @@ def validate_bounds(value: object) -> dict[str, float]:
     if bounds["x"] + bounds["width"] > 1.001 or bounds["y"] + bounds["height"] > 1.001:
         raise FocusValidationError("Annotation bounds must stay inside the normalized page.")
     return bounds
+
+
+def _media_payload(tool: str, data: dict[str, Any]) -> dict[str, Any]:
+    fields = {"kind", "width", "height", "locked", "groupId", "zOrder"}
+    fields |= {"src", "rotation"} if tool == "image" else {"value", "cardKind"}
+    if set(data) != fields or data["kind"] != tool:
+        raise FocusValidationError("Invalid media annotation fields.")
+    for key in ("width", "height"):
+        _number(data[key], label=key, minimum=20, maximum=900)
+    _number(data["zOrder"], label="zOrder", minimum=-100000, maximum=100000)
+    if not isinstance(data["locked"], bool) or not isinstance(data["groupId"], str):
+        raise FocusValidationError("Invalid media annotation metadata.")
+    if len(data["groupId"]) > 80:
+        raise FocusValidationError("Invalid media annotation group.")
+    if tool == "image":
+        src = data["src"]
+        if (
+            not isinstance(src, str)
+            or len(src) > 120000
+            or not re.fullmatch(
+                r"data:image/(?:png|jpeg|gif|webp);base64,[a-zA-Z0-9+/]+={0,2}", src
+            )
+        ):
+            raise FocusValidationError("Invalid embedded image.")
+        if type(data["rotation"]) is not int or data["rotation"] not in (0, 90, 180, 270):
+            raise FocusValidationError("Invalid image rotation.")
+    else:
+        if data["cardKind"] not in (
+            "note",
+            "lined",
+            "revision",
+            "sticky",
+            "checklist",
+            "reminder",
+            "exam",
+        ):
+            raise FocusValidationError("Invalid card design.")
+        text = data["value"]
+        if not isinstance(text, str) or not text.strip() or len(text) > 1200:
+            raise FocusValidationError("Invalid card text.")
+    return data
 
 
 def validate_payload(*, tool: str, value: object) -> dict[str, Any]:
@@ -189,8 +237,13 @@ def validate_payload(*, tool: str, value: object) -> dict[str, Any]:
             "end": _point(payload["end"], label="shape.end"),
         }
 
+    if tool == "image" or (tool == "sticky-note" and "cardKind" in payload):
+        return _media_payload(tool, payload)
+
     expected_kind = "sticky-note" if tool == "sticky-note" else "text"
-    allowed = {"kind", "value", "align", "bold"} if tool == "text" else {"kind", "value"}
+    allowed = {"kind", "value"}
+    if tool == "text":
+        allowed.update(("align", "bold", "italic"))
     if (
         not {"kind", "value"}.issubset(payload)
         or not set(payload).issubset(allowed)
@@ -208,6 +261,10 @@ def validate_payload(*, tool: str, value: object) -> dict[str, Any]:
             raise FocusValidationError("Text formatting is invalid.")
         if "align" in payload:
             result["align"] = align
+        if "italic" in payload:
+            if not isinstance(payload["italic"], bool):
+                raise FocusValidationError("Invalid italic setting.")
+            result["italic"] = payload["italic"]
         if "bold" in payload:
             result["bold"] = bold
     return result

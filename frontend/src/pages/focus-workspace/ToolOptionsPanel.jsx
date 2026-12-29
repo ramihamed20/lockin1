@@ -1,8 +1,8 @@
-import { useState, useId } from "react";
+import { StrokeSample } from "./StrokeSample.jsx";
+import "./ink-studio.css";
 import { ColorEditor, SizePresets } from "./InkControls.jsx";
-import { ChevronDown, PenLine, Circle, Hash, Minus, PaintBucket, Plus, Ruler, Shapes, Sparkles, Star, Trash2 } from "lucide-react";
-import { ERASER_MODE } from "../../workspace/ink/strokeModel.js";
-import { ERASER_MODE_OPTIONS, LASSO_MODE_OPTIONS, MAX_PALETTE_COLORS, MIN_INK_THICKNESS, SHAPE_FILL_COLORS, SHAPE_OPTIONS, THICKNESS_STEP, TOOL_PANEL_COPY, formatThickness, roundThickness } from "./constants.js";
+import { PenLine, Circle, Hash, Minus, PaintBucket, Plus, Ruler, Shapes, Sparkles, Star, Trash2 } from "lucide-react";
+import { MAX_PALETTE_COLORS, MIN_INK_THICKNESS, SHAPE_FILL_COLORS, SHAPE_OPTIONS, THICKNESS_STEP, TOOL_PANEL_COPY, roundThickness } from "./constants.js";
 import { IconChoiceGroup, PenProfilePicker, SettingsToggle, ToolRange } from "./controls.jsx";
 import { TRANSIENT_INK_KIND } from "../../workspace/ink/transientInk.js";
 import { ToolPreview } from "../../workspace/catalog/ToolPreview.jsx";
@@ -27,52 +27,50 @@ const inspectorThemeStyle = {
   "--workspace-chrome-secondary": "var(--muted)",
 };
 
-/** Keep secondary gestures reachable without filling the phone card. */
-function ToolExtras({ label, children }) {
-  const [expanded, setExpanded] = useState(false);
-  const id = useId();
-  return <div className={`workspace-tool-extras${expanded ? " is-expanded" : ""}`}>
-    <button type="button" className="workspace-tool-extras-toggle" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded((value) => !value)}>{label}<ChevronDown size={15} /></button>
-    <div id={id} className="workspace-tool-extras-body" inert={expanded ? undefined : ""}><div className="workspace-tool-extras-inner">{children}</div></div>
-  </div>;
-}
-
 /**
  * The active tool's options: pen type, thickness, opacity, colours and the tool's switches.
  */
-export function ToolOptionsPanel({ pressureSensitivity, setPressureSensitivity, strokeSmoothing, setStrokeSmoothing, autoImproveHandwriting, returnToPen, setReturnToPen, favoritesStrip, activeColor, activePenOption, activeTool, activeToolLabel, activeToolOpacity, brushSize, changePenProfile, chooseAnnotationColor, circleToErase, clearPageAnnotations, commitCustomColor, customColorDraft, customColorEditorOpen, customColorSet, deleteCustomColor, displayedToolOptions, drawAndHold, eraserMode, eraserSize, favoriteColors, inkToolActive, lassoMode, pageAnnotations, paletteColors, penProfile, recentColors, selectedAnnotations, setBrushSize, setCircleToErase, setCustomColorDraft, setCustomColorEditorOpen, setDrawAndHold, setEraserMode, setEraserSize, setLassoMode, setShapeAngle, setShapeDashed, setShapeFill, setShapeFillColor, setShapeSnapGrid, setShapeStyle, shapeAngle, shapeDashed, shapeFill, shapeFillColor, shapeSnapGrid, shapeStyle, showColorPalette, t, toggleFavoriteColor, toolOptionsOpen, toolOptionsRef, updateActiveToolOpacity, workspaceReady }) {
+export function ToolOptionsPanel({ pattern, setPattern, pressureSensitivity, setPressureSensitivity, strokeSmoothing, setStrokeSmoothing, autoImproveHandwriting, returnToPen, setReturnToPen, favoritesStrip, activeColor, activePenOption, activeTool, activeToolLabel, activeToolOpacity, brushSize, changePenProfile, chooseAnnotationColor, circleToErase, clearPageAnnotations, commitCustomColor, customColorDraft, customColorEditorOpen, customColorSet, deleteCustomColor, displayedToolOptions, drawAndHold, eraserSize, favoriteColors, inkToolActive, lassoMode, pageAnnotations, paletteColors, penProfile, recentColors, setBrushSize, setCircleToErase, setCustomColorDraft, setCustomColorEditorOpen, setDrawAndHold, setEraserSize, setShapeAngle, setShapeDashed, setShapeFill, setShapeFillColor, setShapeSnapGrid, setShapeStyle, shapeAngle, shapeDashed, shapeFill, shapeFillColor, shapeSnapGrid, shapeStyle, showColorPalette, t, toggleFavoriteColor, toolOptionsOpen, toolOptionsRef, updateActiveToolOpacity, workspaceReady }) {
   const pointerPen = activeTool === "pen" && penProfile === TRANSIENT_INK_KIND.POINTER;
   const titleKey = activeTool === "pen" && activePenOption
     ? activePenOption[pointerPen ? 3 : 1] : TOOL_PANEL_COPY[activeTool]?.[0];
   const hintKey = pointerPen ? activePenOption?.[1] : TOOL_PANEL_COPY[activeTool]?.[1];
   const smoothing = autoImproveHandwriting ? Math.max(.8, strokeSmoothing) : strokeSmoothing;
+  const writing = ["pen", "highlighter"].includes(activeTool) && !pointerPen;
   return <>
-    {workspaceReady && displayedToolOptions && <div ref={toolOptionsRef} id={`workspace-${displayedToolOptions}-options`} className={`workspace-v2-tool-options lockin-tool-inspector${["pen", "highlighter"].includes(activeTool) ? " is-compact-ink" : ""}${toolOptionsOpen ? "" : " is-exiting"}`} style={inspectorThemeStyle} data-workspace-tool={displayedToolOptions} role="dialog" aria-label={t("focus.toolOptions", { tool: activeToolLabel })} aria-hidden={!toolOptionsOpen} inert={toolOptionsOpen ? undefined : ""} onPointerDown={(event) => event.stopPropagation()}>
+    {workspaceReady && displayedToolOptions && <div ref={toolOptionsRef} id={`workspace-${displayedToolOptions}-options`} className={`workspace-v2-tool-options lockin-tool-inspector${["pen", "highlighter"].includes(activeTool) ? " is-compact-ink" : ""}${toolOptionsOpen ? "" : " is-exiting"}`} style={{ ...inspectorThemeStyle, "--ink-tone": inkToolActive ? activeColor : "var(--accent)" }} data-workspace-tool={displayedToolOptions} role="dialog" aria-label={t("focus.toolOptions", { tool: activeToolLabel })} aria-hidden={!toolOptionsOpen} inert={toolOptionsOpen ? undefined : ""} onPointerDown={(event) => event.stopPropagation()}>
       <div className="workspace-v2-tool-options-title">
         <span>
-          <strong>{titleKey ? t(titleKey) : activeToolLabel}</strong>
+          <strong>{activeTool === "eraser" ? t("focus.eraser.pixel") : titleKey ? t(titleKey) : activeToolLabel}</strong>
           <small className={pointerPen ? "is-shown" : undefined}>{hintKey ? t(hintKey) : ""}</small>
         </span>
-        <span className="workspace-v7-preview-well"><ToolPreview key={activeTool === "pen" ? penProfile : activeTool} tool={activeTool} color={activeColor} size={activeTool === "eraser" ? eraserSize : brushSize} opacity={activeToolOpacity} shape={shapeStyle} fill={shapeFill || shapeStyle === "filled-ellipse" ? shapeFillColor : null} dashed={shapeDashed} lassoMode={lassoMode} penProfile={penProfile} /></span>
+        <span className="workspace-v7-preview-well">{writing ? <StrokeSample key={pattern} pattern={pattern} color={activeColor} width={brushSize} opacity={activeToolOpacity} marker={activeTool === "highlighter"} /> : <ToolPreview key={activeTool === "pen" ? penProfile : activeTool} tool={activeTool} color={activeColor} size={activeTool === "eraser" ? eraserSize : brushSize} opacity={activeToolOpacity} shape={shapeStyle} fill={shapeFill || shapeStyle === "filled-ellipse" ? shapeFillColor : null} dashed={shapeDashed} lassoMode={lassoMode} penProfile={penProfile} />}</span>
       </div>
-      <div className="workspace-v7-panel-body">
+      <div className="workspace-v7-panel-body" key={activeTool}>
         {activeTool === "pen" && <section className="workspace-v5-inspector-section workspace-ink-profiles"><PenProfilePicker value={penProfile} onChange={changePenProfile} color={activeColor} /></section>}
         {activeTool === "shapes" && <section className="workspace-v5-inspector-section"><IconChoiceGroup label={t("focus.shapeType")} value={shapeStyle} options={SHAPE_OPTIONS} onChange={setShapeStyle} /></section>}
     
-        {activeTool === "eraser" && <section className="workspace-v5-inspector-section workspace-erase-mode"><h3>{t("focus.eraseMode")}</h3><IconChoiceGroup label={t("focus.eraserMode")} value={eraserMode} options={ERASER_MODE_OPTIONS} onChange={setEraserMode} /><p key={eraserMode}>{eraserMode === ERASER_MODE.STROKE ? t("focus.eraserHintStroke") : eraserMode === ERASER_MODE.OBJECT ? t("focus.eraserHintObject") : t("focus.eraserHintPixel")}</p></section>}
-        {activeTool === "eraser" && <section className="workspace-v5-inspector-section workspace-v7-adjust"><ToolRange label={t("focus.eraserSize")} value={eraserSize} displayValue={`${eraserSize}px`} min={6} max={48} step={2} preview="eraser" onChange={setEraserSize} />
+
+        {activeTool === "eraser" && <section className="workspace-v5-inspector-section workspace-v7-adjust"><ToolRange label={t("focus.eraserSize")} value={eraserSize} min={6} max={48} step={2} preview="eraser" onChange={setEraserSize} />
           <SizePresets tool="eraser" value={eraserSize} onChange={setEraserSize} color="var(--muted)" t={t} />
         </section>}
         {activeTool === "eraser" && <section className="workspace-v5-inspector-section workspace-v7-rows">
           <SettingsToggle icon={PenLine} label={t("focus.returnToPen")} description={t("focus.returnToPenHint")} checked={returnToPen} onChange={setReturnToPen} />
           <button type="button" className="workspace-v2-settings-action is-danger" onClick={clearPageAnnotations} disabled={!pageAnnotations.some((item) => !item.locked)}><Trash2 size={18} /><span><strong>{t("focus.clearPageHandwriting")}</strong><small>{t("focus.removeUnlockedMarksOnThis")}</small></span></button></section>}
     
-        {activeTool === "select" && <section className="workspace-v5-inspector-section"><IconChoiceGroup label={t("focus.lassoMode")} value={lassoMode} options={LASSO_MODE_OPTIONS} onChange={setLassoMode} /></section>}
-        {activeTool === "select" && !selectedAnnotations.length && <p className="workspace-v9-panel-hint">{t("focus.drawAroundMarksToSelect")}</p>}
+
+
+        {writing && <div className="ink-patterns" role="group" aria-label={t("focus.style")}>
+          {(activeTool === "highlighter" ? ["solid", "flat", "blocks", "dotted"] : ["solid", "dashed", "dotted", "rhythm"]).map(name =>
+            <button type="button" key={name} aria-pressed={name === pattern} aria-label={t(`focus.ink.${name}`)}
+              title={t(`focus.ink.${name}`)} onClick={() => setPattern(name)}>
+              <StrokeSample mini marker={activeTool === "highlighter"} pattern={name} color="currentColor" width={4} />
+            </button>)}
+        </div>}
         {inkToolActive && <section className="workspace-v5-inspector-section workspace-v7-adjust">
           {["pen", "highlighter"].includes(activeTool) && <SizePresets tool={activeTool} value={brushSize} onChange={setBrushSize} color={activeColor} t={t} />}
-          <ToolRange label={activeTool === "shapes" ? t("focus.borderWidth") : t("focus.thickness")} value={brushSize} displayValue={formatThickness(brushSize)} min={activeTool === "shapes" ? 1 : MIN_INK_THICKNESS} max={12} step={THICKNESS_STEP} keyStep={.5} onChange={(size) => setBrushSize(roundThickness(size))} color={activeColor} />
-          <ToolRange label={t("focus.opacity")} value={activeToolOpacity} displayValue={`${Math.round(activeToolOpacity * 100)}%`} min={activeTool === "highlighter" ? .1 : .2} max={1} step={.01} preview="opacity" color={activeColor} onChange={updateActiveToolOpacity} />
+          <ToolRange label={activeTool === "shapes" ? t("focus.borderWidth") : t("focus.thickness")} value={brushSize} min={activeTool === "shapes" ? 1 : MIN_INK_THICKNESS} max={12} step={THICKNESS_STEP} keyStep={.5} onChange={(size) => setBrushSize(roundThickness(size))} color={activeColor} />
+          <ToolRange label={t("focus.opacity")} value={activeToolOpacity} min={activeTool === "highlighter" ? .1 : .2} max={1} step={.01} preview="opacity" color={activeColor} onChange={updateActiveToolOpacity} />
         </section>}
     
         {showColorPalette && <section className="workspace-v5-inspector-section workspace-ink-colors"><h3>{activeTool === "select" ? t("focus.selectedMarkColor") : activeTool === "shapes" ? t("focus.strokeColor") : t("focus.colors")}</h3>
@@ -87,7 +85,7 @@ export function ToolOptionsPanel({ pressureSensitivity, setPressureSensitivity, 
           </div>
         </section>}
     
-        {activeTool === "highlighter" && <section className="workspace-v5-inspector-section workspace-v7-rows"><SettingsToggle icon={Minus} label={t("focus.straightLinesShapes")} description={t("focus.aNearStraightHighlightBecomes")} checked={drawAndHold} onChange={setDrawAndHold} /></section>}
+        {activeTool === "highlighter" && <section className="workspace-v5-inspector-section workspace-v7-rows ink-guides"><SettingsToggle icon={Minus} label={t("focus.straightLinesShapes")} description={t("focus.aNearStraightHighlightBecomes")} checked={drawAndHold} onChange={setDrawAndHold} /></section>}
     
         {activeTool === "shapes" && <section className="workspace-v5-inspector-section workspace-v7-rows"><h3>{t("focus.style")}</h3>
           <SettingsToggle icon={PaintBucket} label={t("focus.fillShape")} description={t("focus.useASolidColorInside")} checked={shapeFill || shapeStyle === "filled-ellipse"} onChange={value => { if (shapeStyle === "filled-ellipse" && !value) setShapeStyle("ellipse"); setShapeFill(value); }} />
@@ -105,18 +103,17 @@ export function ToolOptionsPanel({ pressureSensitivity, setPressureSensitivity, 
         {["pen", "highlighter"].includes(activeTool) && <section className="workspace-v5-inspector-section workspace-favorite-pen-section" aria-label={t("focus.favoritePens")}>
           {favoritesStrip}
         </section>}
-        {["pen", "highlighter"].includes(activeTool) && <ToolExtras label={t("focus.settingsDrawing")}>
-          {activeTool === "pen" && penProfile !== TRANSIENT_INK_KIND.POINTER && <section className="workspace-v5-inspector-section workspace-v7-adjust">
-            <ToolRange label={t("focus.pressureSensitivity")} value={pressureSensitivity} displayValue={Math.round(pressureSensitivity * 100) + "%"} min={0} max={1} step={.01} onChange={setPressureSensitivity} color={activeColor} />
+        {["pen", "highlighter"].includes(activeTool) && <>
+          {activeTool === "pen" && penProfile !== TRANSIENT_INK_KIND.POINTER && <section className="workspace-v5-inspector-section workspace-v7-adjust ink-response">
+            <ToolRange label={t("focus.pressureSensitivity")} value={pressureSensitivity} min={0} max={1} step={.01} onChange={setPressureSensitivity} color={activeColor} />
             <ToolRange label={t("focus.strokeSmoothing")} value={smoothing}
-              displayValue={Math.round(smoothing * 100) + "%"}
               min={autoImproveHandwriting ? .8 : 0} max={1} step={.01} onChange={setStrokeSmoothing} color={activeColor} />
           </section>}
         {["pen", "highlighter"].includes(activeTool) && recentColors.length > 0 && <section className="workspace-v5-inspector-section"><h3>{t("focus.recentColors")}</h3><div className="workspace-v6-color-strip">{recentColors.slice(0, 8).map((color) => <button key={color} type="button" aria-label={t("focus.useRecentColor", { color })} className={activeColor === color ? "is-active" : ""} aria-pressed={activeColor === color} style={cssVars({ "--workspace-tool-color": color })} onClick={() => chooseAnnotationColor(color)} />)}</div></section>}
         {["pen", "highlighter"].includes(activeTool) && favoriteColors.length > 0 && <section className="workspace-v5-inspector-section"><h3>{t("focus.favorites")}</h3><div className="workspace-v6-color-strip">{favoriteColors.map((color) => <button key={color} type="button" aria-label={t("focus.useFavoriteColor", { color })} className={activeColor === color ? "is-active" : ""} aria-pressed={activeColor === color} style={cssVars({ "--workspace-tool-color": color })} onClick={() => chooseAnnotationColor(color)} />)}</div></section>}
 
-          {activeTool === "pen" && <section className="workspace-v5-inspector-section workspace-v7-rows workspace-v4-pen-gestures" aria-label={t("focus.penGestures")}><SettingsToggle icon={Shapes} label={t("focus.straightLinesShapes")} description={t("focus.refineLinesAndShapesWhen")} checked={drawAndHold} onChange={setDrawAndHold} /><SettingsToggle icon={Circle} label={t("focus.circleErase")} description={t("focus.circleMarksAndHoldTo")} checked={circleToErase} onChange={setCircleToErase} /></section>}
-        </ToolExtras>}
+          {activeTool === "pen" && <section className="workspace-v5-inspector-section workspace-v7-rows workspace-v4-pen-gestures ink-guides" aria-label={t("focus.penGestures")}><SettingsToggle icon={Shapes} label={t("focus.straightLinesShapes")} description={t("focus.refineLinesAndShapesWhen")} checked={drawAndHold} onChange={setDrawAndHold} /><SettingsToggle icon={Circle} label={t("focus.circleErase")} description={t("focus.circleMarksAndHoldTo")} checked={circleToErase} onChange={setCircleToErase} /></section>}
+        </>}
       </div>
     </div>}
   </>;
