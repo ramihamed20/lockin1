@@ -1,6 +1,7 @@
 import "../../styles/route-shell.css";
 import "../../styles/rail.css";
 import "./navigation.css";
+import "../../styles/student-back.css";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -63,6 +64,7 @@ function roleNavigationItems(user, operationsSession) {
 
 // The dashboard answers to two paths, so matching "/" on equality alone left
 // /dashboard with no highlighted nav item and no aria-current anywhere.
+const hasStudentReturn = pathname => /^\/(?:study-plan(?:\/.*)?|store\/?|wallet\/?)$/.test(pathname);
 const DASHBOARD_PATHS = new Set(["/", "/dashboard"]);
 
 function navigationWarmHandlers(path) {
@@ -536,7 +538,7 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
   const suppressProfileClickRef = useRef(false);
   const location = useLocation();
   const isStoreRoute = location.pathname === "/store";
-  const showStudyBar = DASHBOARD_PATHS.has(location.pathname) || /^\/(?:study-plan(?:\/.*)?|store\/?|wallet\/?)$/.test(location.pathname);
+  const showStudyBar = DASHBOARD_PATHS.has(location.pathname) || hasStudentReturn(location.pathname);
   const studioArea = STUDIO_AREAS.find(([key]) => key === studioAreaFromPath(location.pathname));
   const currentRoute = routeMetadata(location.pathname, t);
   const profileMenuOpen = profileMenuState !== "closed";
@@ -1210,7 +1212,16 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             lockBalance={lockBalance}
             storeCommerceEnabled={storeCommerceEnabled}
           />
-          <main ref={mainRef} className="page-shell" id="main-content" tabIndex={-1} aria-label="Lock-in page content">{!studio && <HubTabs pathname={location.pathname} />}{children}</main>
+          <main ref={mainRef} className="page-shell" id="main-content" tabIndex={-1} aria-label="Lock-in page content">
+            {!studio && <HubTabs pathname={location.pathname} />}
+            {hasStudentReturn(location.pathname) && <div className="student-return">
+              <Link className="catalog-back-link" to="/">
+                <Icon name="arrow-left" size={18} aria-hidden="true" />
+                <span dir="auto">{t("nav.dashboard")}</span>
+              </Link>
+            </div>}
+            {children}
+          </main>
         </div>
         <BottomNav onMore={openDrawer} menuOpen={drawerOpen} inert={drawerOpen} studio={studio} operationsSession={operationsSession} />
         <div className={`dropdown-backdrop ${dropdownActive ? "open" : ""}`} />

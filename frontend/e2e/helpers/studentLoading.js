@@ -11,6 +11,7 @@ export async function checkStudentLoading(page, { path, request, ready }) {
     await route.fallback();
   });
   const bar = page.locator("header.topbar.study-bar");
+  const back = page.locator(".student-return .catalog-back-link");
   const panel = page.locator(".loading-panel--" + path);
   try {
     await page.goto("/#/" + path);
@@ -18,6 +19,8 @@ export async function checkStudentLoading(page, { path, request, ready }) {
     await expect(bar).toBeVisible();
     await expect(bar.locator(".global-search-mobile-trigger")).toBeVisible();
     await expect(bar.locator(".page-title, .topbar-lang-chip")).toHaveCount(0);
+    await expect(back).toBeVisible();
+    await expect(back.locator("svg")).toHaveCSS("width", "23px");
     await expect(panel).toHaveAttribute("aria-busy", "true");
     await expect(panel.locator(".sk-student-hero")).toBeVisible();
     await expect(panel.locator(".sk-student-art")).toHaveCSS("animation-name", "lockin-skeleton-breathe");
@@ -31,4 +34,7 @@ export async function checkStudentLoading(page, { path, request, ready }) {
   await expect(page.locator(ready)).toBeVisible();
   await expect(panel).toHaveCount(0);
   await expect(bar).toBeVisible();
+  await back.click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(back).toHaveCount(0);
 }
