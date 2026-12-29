@@ -288,7 +288,7 @@ test("Focus toolbar removes glow halos, polishes icons/exit/reading-mode, and po
   assert.match(workspace, /createPortal\(toolbarPopovers, overlayHost\)/);
 
   // Integrated exit button + unified bottom Reading Mode pill inside .workspace-v2-page-dock
-  assert.match(workspace, /<ChevronLeft size=\{21\} strokeWidth=\{2\} \/>/);
+  assert.match(workspace, /<ArrowLeft size=\{26\} strokeWidth=\{2\.5\} aria-hidden="true" \/>/);
   assert.match(workspace, /className="workspace-v2-page-dock-pills"/);
   assert.match(workspace, /className="workspace-reading-mode-toggle"/);
   assert.doesNotMatch(workspace, /workspace-reading-mode-compact-toggle/);

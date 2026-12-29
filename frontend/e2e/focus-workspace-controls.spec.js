@@ -451,6 +451,8 @@ test("desktop mode allows a broader zoom range and the zoom lock freezes magnifi
   await expect.poll(pageWidth).toBeCloseTo(fittedWidth * .25 / 1.2, 0);
   await page.getByRole("button", { name: "Fit width", exact: true }).click();
   await expect.poll(pageWidth).toBeCloseTo(fittedWidth, 0);
+  await page.locator(".workspace-v2-page-number").click();
+  await expect(page.locator("#workspace-page-navigator")).toBeVisible();
   await page.getByRole("button", { name: "Zoom to 2 times fit width", exact: true }).click();
   await expect.poll(() => stage.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeGreaterThan(50);
 

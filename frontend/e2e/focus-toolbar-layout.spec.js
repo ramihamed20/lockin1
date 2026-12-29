@@ -317,3 +317,15 @@ test("writing, history and palette read as one clean toolbar without divider clu
   expect(structure.hairlines).toEqual([true, true, true, true, true]);
   expect(structure.buttons.slice(0, 4)).toEqual(["pen", "highlighter", "eraser", "select"]);
 });
+
+test("desktop search restores focus and the overview opens thumbnails directly", async ({ page }) => {
+  await openWorkspace(page, { width: 1440, height: 900 }, { language: "ar" });
+  const search = toolbar(page).locator("[data-search-shortcut]");
+  await search.click();
+  await expect(page.locator("#workspace-search-popover")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await page.locator(".desk-overview").click();
+  await page.locator('[data-thumb-page="2"]').click();
+  await expect(page.locator(".workspace-v2-page-number strong")).toHaveText("2");
+});

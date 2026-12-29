@@ -2,11 +2,9 @@
 export function WorkspaceToolIcon({ tool, fallback: Fallback }) {
   const art = {
     pen: <>
-      <path d="M16.4 3.6a2.1 2.1 0 0 1 3 3l-9.2 9.2-4.6 1.6 1.6-4.6Z" fill="currentColor" fillOpacity=".14" />
-      <path d="M16.4 3.6a2.1 2.1 0 0 1 3 3l-9.2 9.2-4.6 1.6 1.6-4.6Z" />
-      <path d="m14.2 5.8 3 3" />
-      <path d="m7.2 12.8 3 3" />
-      <circle className="fwm-icon-tip" cx="5.2" cy="18.8" r="1.2" fill="var(--workspace-tool-color, currentColor)" stroke="none" />
+      <path d="m11 7 6 6-2.3 5.6L3 21l2.4-11.7Z" fill="currentColor" fillOpacity=".12" />
+      <path d="m11 7 3.6-3.6a1.6 1.6 0 0 1 2.3 0l3.7 3.7a1.6 1.6 0 0 1 0 2.3L17 13M3 21l6.6-6.6" />
+      <circle className="fwm-icon-tip" cx="10.6" cy="13.4" r="1.6" fill="currentColor" stroke="none" />
     </>,
     pencil: <>
       <path d="M15.8 4.2a2 2 0 0 1 2.8 2.8l-9.4 9.4-4.2 1.4 1.4-4.2Z" fill="currentColor" fillOpacity=".12" />
@@ -15,10 +13,9 @@ export function WorkspaceToolIcon({ tool, fallback: Fallback }) {
       <path d="m6.4 13.6 2.8 2.8" />
     </>,
     highlighter: <>
-      <path d="m9.4 13.8 7.4-8.4a1.6 1.6 0 0 1 2.3-.1l1.4 1.3a1.6 1.6 0 0 1 .1 2.3l-7.4 8.4Z" fill="currentColor" fillOpacity=".14" />
-      <path d="m9.4 13.8 7.4-8.4a1.6 1.6 0 0 1 2.3-.1l1.4 1.3a1.6 1.6 0 0 1 .1 2.3l-7.4 8.4Z" />
-      <path d="m9.4 13.8-3.8 3.6 1.4 2.2 4.3-1.2 1.9-1.1" />
-      <path className="fwm-icon-hl-bar" d="M4.5 21h14.5" stroke="var(--workspace-tool-color, currentColor)" strokeWidth="2.4" />
+      <path d="m7 12 9-9a1.5 1.5 0 0 1 2.1 0L21 5.9a1.5 1.5 0 0 1 0 2.1l-9 9Z" fill="currentColor" fillOpacity=".14" />
+      <path d="m7 12-1 3-2.5 2.5L5 19l2.5-2.5L12 17" />
+      <path className="fwm-icon-hl-bar" d="M4 21h15" stroke="var(--workspace-tool-color, currentColor)" strokeWidth="2.2" />
     </>,
     eraser: <>
       <path d="m7.4 19.5-3.9-3.8a2.1 2.1 0 0 1 0-3l8.6-8.6a2.1 2.1 0 0 1 3 0l4.8 4.8a2.1 2.1 0 0 1 0 3l-7.6 7.6Z" />

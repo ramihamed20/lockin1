@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
@@ -11,7 +12,7 @@ const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
 
 async function mockWorkspace(page, { language = "en" } = {}) {
   await withoutServiceWorker(page);
-  await page.route('**/e2e-fixtures/pdf/**', route => route.fulfill({ path: new URL('./fixtures/pdf/sheet-41.pdf', import.meta.url).pathname, contentType: 'application/pdf' }));
+  await page.route('**/e2e-fixtures/pdf/**', route => route.fulfill({ path: fileURLToPath(new URL('./fixtures/pdf/sheet-41.pdf', import.meta.url)), contentType: 'application/pdf' }));
   await page.addInitScript(() => localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now())));
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
