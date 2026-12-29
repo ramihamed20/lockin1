@@ -169,3 +169,26 @@
   .workspace-v2 :is(.lockin-tool-inspector,.study-stickers,.workspace-v6-card-kinds) button:active { transform:scale(.94) }
 }
 @keyframes ink-in { from { opacity:0; transform:translateY(4px) scale(.96) } }
+
+.workspace-v2 .ink-image-proof {
+  display:block;
+  width:100%;
+  height:clamp(108px, 22dvh, 180px);
+  border-radius:12px;
+  background:var(--surface-2);
+  padding:8px;
+}
+.workspace-v2 .ink-image-editor .workspace-v2-tool-range {
+  display:grid;
+  align-items:center;
+  grid-template-columns:30% minmax(0, 1fr);
+  min-height:44px;
+}
+.workspace-v2 .ink-image-editor .workspace-v2-range-control { display:flex; width:100% }
+.workspace-v2 .ink-image-editor input { width:100%; touch-action:none }
+.workspace-v2 .ink-image-editor .workspace-v6-text-controls button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}

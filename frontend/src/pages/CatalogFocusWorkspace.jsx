@@ -1,3 +1,4 @@
+import { ImageEditor } from "./focus-workspace/ImageEditor.jsx";
 import { imageForSync } from "../workspace/catalog/imageFrame.js";
 import { inkPattern } from "../workspace/ink/patterns.js";
 import { currentAppLocale } from "../lib/i18n.js";
@@ -2877,7 +2878,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // it keeps one size at every zoom. It follows the selection's box on screen
   // through scrolling, zooming, docking panels and rotation, and prefers the
   // space above the selection.
-  const annotationEditorOpen = openSurface === "text" || openSurface === "card";
+  const selectedImage = selectedAnnotations.length === 1 && selectedAnnotations[0].type === "image" ? selectedAnnotations[0] : null;
+  const annotationEditorOpen = openSurface === "text" || openSurface === "card" || openSurface === "image";
   useLayoutEffect(() => {
     if (annotationEditorOpen) return undefined;
     const toolbar = selectionToolbarRef.current;
@@ -7094,7 +7096,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const locked = selectedAnnotations.some((item) => item.locked);
     const allLocked = selectedAnnotations.every((item) => item.locked);
     const editable = editableTarget(selectedAnnotations);
-    const image = selectedAnnotations.length === 1 && selectedAnnotations[0].type === "image" ? selectedAnnotations[0] : null;
+    const image = selectedImage;
     const hasHandwriting = selectedAnnotations.some((item) => ["pen", "pencil"].includes(item.type));
     const keep = (event) => event.stopPropagation();
     const action = (label, Icon, onClick, { disabled = false, danger = false, text = "" } = {}) => <button type="button" className={`${danger ? "is-danger" : ""}${text ? " has-label" : ""}`.trim() || undefined} aria-label={label} title={label} disabled={disabled} onClick={onClick}><Icon size={17} aria-hidden="true" />{text && <span>{text}</span>}</button>;
@@ -7113,6 +7115,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       onPointerDown={keep}
     >
       <div className="workspace-v8-selection-row">
+        {image && action(t("focus.edit"), FileText, () => setOpenSurface("image"), { disabled: locked, text: t("focus.edit") })}
         {image && action(t("focus.rotate"), RotateCw, rotateSelection, { disabled: locked })}
         {editable && action(editable.type === "card" ? t("focus.editCard") : t("focus.editText"), editable.type === "card" ? FileText : Type, () => editAnnotation(editable), { text: t("focus.edit") })}
         {action(t("focus.cut"), Scissors, cutSelection, { disabled: locked, text: t("focus.cut") })}
@@ -7290,6 +7293,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
           <CardEditor cardDraft={cardDraft} cardKind={cardKind} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteEditingCard={deleteEditingCard} editingCardId={editingCardId} popover={popover} saveCard={saveCard} setCardDraft={setCardDraft} setCardKind={setCardKind} setOpenSurface={setOpenSurface} t={t} workspaceReady={workspaceReady} />
 
+          {workspaceReady && selectedImage && !selectedImage.locked && popover("image").shown &&
+            <ImageEditor key={selectedImage.id} item={selectedImage} aspect={pageAspectFor(selectedImage.page)}
+              surface={popover("image")} t={t} onClose={() => setOpenSurface(null)}
+              onCommit={after => {
+                runCommand({ type: "update", before: [selectedImage], after: [after] });
+                setOpenSurface(null);
+              }} />}
           <TextEditor textItalic={textItalic} setTextItalic={setTextItalic} activeVirtualPageId={activeVirtualPageId} addTextAnnotation={addTextAnnotation} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} editingTextId={editingTextId} page={page} popover={popover} setTextAlign={setTextAlign} setTextBold={setTextBold} setTextColor={setTextColor} setTextDraft={setTextDraft} setTextFontSize={setTextFontSize} t={t} textAlign={textAlign} textBold={textBold} textColor={textColor} textDraft={textDraft} textFontSize={textFontSize} textInputRef={textInputRef} workspaceReady={workspaceReady} />
 
           <StudyMenu activeStudy={activeStudy} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} knowledgeNavigation={knowledgeNavigation} knowledgeOpen={knowledgeOpen} openStudyTool={openStudyTool} personal={personal} popover={popover}

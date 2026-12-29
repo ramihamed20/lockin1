@@ -307,6 +307,13 @@ test("pen memory, pattern and sticker transforms stay on the sheet", async ({ pa
   await expect(sticker).toHaveAttribute("transform", /rotate\(90\)/);
   await page.keyboard.press("Control+z");
   await expect(sticker).toHaveAttribute("transform", /rotate\(0\)/);
+  await sticker.click();
+  await page.locator("[data-selection-toolbar]").getByRole("button", { name: "Edit" }).click();
+  const editor = page.locator(".ink-image-editor");
+  await editor.getByRole("slider", { name: "Opacity" }).fill("0.48");
+  await editor.getByRole("button", { name: "Apply changes" }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(sticker).toHaveAttribute("opacity", "0.48");
 });
 
 test("a checklist saves checked and open tasks, then undoes as one card", async ({ page }) => {
