@@ -3,6 +3,8 @@ from typing import Any, cast
 from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -70,6 +72,9 @@ class PublicSiteEditor(APIView):
     permission_classes = [HasOperationalCapability]
     required_capability = Capability.CONTENT_MANAGE
 
+    @extend_schema(
+        operation_id="operations_admin_public_site_list", responses={200: OpenApiTypes.OBJECT}
+    )
     def get(self, request: Request) -> Response:
         stored = {(page.key, page.language): page for page in PublicPage.objects.all()}
         return Response(

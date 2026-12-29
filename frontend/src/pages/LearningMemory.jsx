@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { intelligenceApi } from "../api/intelligence.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
+import { useDebouncedValue } from "../hooks/useAsyncData.js";
 import "./learning-memory.css";
 
 const STATUS_LABELS = {
@@ -34,6 +35,7 @@ export default function LearningMemory() {
   const [bundles, setBundles] = useState([]);
   const [strategy, setStrategy] = useState(null);
   const [query, setQuery] = useState("");
+  const debouncedQuery = useDebouncedValue(query, 300);
   const [domainFilter, setDomainFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
@@ -42,36 +44,53 @@ export default function LearningMemory() {
   const [resetOpen, setResetOpen] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const memoryRequestSeq = useRef(0);
 
-  const loadMemory = useCallback(async () => {
+  const loadAuxiliary = useCallback(async (signal) => {
+    const [recRes, bunRes, stratRes] = await Promise.all([
+      intelligenceApi.recommendations({ signal }).catch(() => null),
+      intelligenceApi.listPersonalBundles({ signal }).catch(() => null),
+      intelligenceApi.strategy({ signal }).catch(() => null),
+    ]);
+    if (signal?.aborted) return;
+    if (recRes) setRecommendations(recRes.items || []);
+    if (bunRes) setBundles(bunRes.items || []);
+    if (stratRes !== undefined) setStrategy(stratRes || null);
+  }, []);
+
+  const loadMemory = useCallback(async (signal) => {
+    const seq = ++memoryRequestSeq.current;
     setLoading(true);
     setError("");
     try {
-      const [res, recRes, bunRes, stratRes] = await Promise.all([
-        intelligenceApi.memory({
-          domain: domainFilter || undefined,
-          status: statusFilter || undefined,
-          q: query.trim() || undefined,
-          page,
-          page_size: 25,
-        }),
-        intelligenceApi.recommendations().catch(() => null),
-        intelligenceApi.listPersonalBundles().catch(() => null),
-        intelligenceApi.strategy().catch(() => null),
-      ]);
+      const res = await intelligenceApi.memory({
+        domain: domainFilter || undefined,
+        status: statusFilter || undefined,
+        q: debouncedQuery.trim() || undefined,
+        page,
+        page_size: 25,
+        signal,
+      });
+      if (signal?.aborted || seq !== memoryRequestSeq.current) return;
       setData(res);
-      setRecommendations(recRes?.items || []);
-      setBundles(bunRes?.items || []);
-      setStrategy(stratRes || null);
     } catch (err) {
+      if (signal?.aborted || err?.name === "AbortError" || seq !== memoryRequestSeq.current) return;
       setError(err?.message || tr("Could not load learning memory.", "تعذر تحميل ذاكرة التعلّم."));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted && seq === memoryRequestSeq.current) setLoading(false);
     }
-  }, [domainFilter, statusFilter, query, page, tr]);
+  }, [domainFilter, statusFilter, debouncedQuery, page, tr]);
 
   useEffect(() => {
-    void loadMemory();
+    const controller = new AbortController();
+    void loadAuxiliary(controller.signal);
+    return () => controller.abort();
+  }, [loadAuxiliary]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadMemory(controller.signal);
+    return () => controller.abort();
   }, [loadMemory]);
 
   async function handleExport() {

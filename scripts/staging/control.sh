@@ -64,10 +64,28 @@ case "${1:-status}" in
             compose up -d --no-deps --pull never --force-recreate edge
         fi
         ;;
+    backup)
+        [ "$(id -u)" -eq 0 ] || { echo "Run this command with sudo." >&2; exit 2; }
+        mkdir -p .runtime/staging/backups
+        chmod 0700 .runtime/staging/backups
+        ts=$(date -u +%Y%m%dT%H%M%SZ)
+        current_tag=$(sed -n 's/^LOCKIN_IMAGE_TAG=//p' .env.staging | head -n 1)
+        printf '%s\n' "$current_tag" > .runtime/staging/backups/previous_image_tag
+        compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner' > ".runtime/staging/backups/staging-${ts}.dump"
+        chmod 0600 ".runtime/staging/backups/staging-${ts}.dump"
+        echo "Staging DB backup saved: .runtime/staging/backups/staging-${ts}.dump (previous tag: ${current_tag})"
+        ;;
+    rollback)
+        [ "$(id -u)" -eq 0 ] || { echo "Run this command with sudo." >&2; exit 2; }
+        prev_tag=$(cat .runtime/staging/backups/previous_image_tag 2>/dev/null || true)
+        [ -n "$prev_tag" ] || { echo "No previous_image_tag recorded. Run backup before updating." >&2; exit 2; }
+        sed -i "s|^LOCKIN_IMAGE_TAG=.*|LOCKIN_IMAGE_TAG=${prev_tag}|" .env.staging
+        echo "Restored LOCKIN_IMAGE_TAG=${prev_tag}. Run: sudo sh scripts/staging/control.sh start"
+        ;;
     admin) compose exec backend python manage.py createsuperuser ;;
     written-ai-test) compose exec backend python manage.py check_written_ai --live ;;
     status) compose --profile staging-tunnel --profile staging-quick --profile staging-written ps -a ;;
     stop) compose --profile staging-tunnel --profile staging-quick --profile staging-written stop ;;
     logs) compose logs --tail 80 backend edge ;;
-    *) echo "Usage: $0 {start|connect|preview|dev|dev-off|admin|written-ai-test|status|stop|logs}" >&2; exit 2 ;;
+    *) echo "Usage: $0 {start|connect|backup|rollback|preview|dev|dev-off|admin|written-ai-test|status|stop|logs}" >&2; exit 2 ;;
 esac

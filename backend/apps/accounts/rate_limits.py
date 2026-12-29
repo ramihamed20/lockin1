@@ -1,6 +1,7 @@
 """Reserve database-backed attempt budgets before sensitive work starts."""
 
 import hashlib
+import logging
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -8,6 +9,8 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from .models import AuthAttempt
+
+logger = logging.getLogger("lockin.auth")
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,16 @@ def reserve_attempts(budgets: list[AttemptBudget]) -> list[int] | None:
             ).count()
             >= budget.limit
         ):
+            logger.warning(
+                "Auth rate limit triggered",
+                extra={
+                    "event": "auth.rate_limit.blocked",
+                    "scope": budget.scope,
+                    "is_source_scope": budget.scope.endswith("_source"),
+                    "limit": budget.limit,
+                    "window_seconds": budget.window_seconds,
+                },
+            )
             return None
     return [
         AuthAttempt.objects.create(

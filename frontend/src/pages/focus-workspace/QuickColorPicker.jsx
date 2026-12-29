@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, Plus, X } from "lucide-react";
+import { ColorEditor } from "./InkControls.jsx";
+import { Plus, X } from "lucide-react";
 import { cssVars } from "../../lib/utils.js";
 import { usePresence } from "./usePresence.js";
 
@@ -27,7 +28,7 @@ export function QuickColorPicker({ colors, activeColor, enabled, allowAdd, onSel
       const targetWidth = root.width >= 900 ? 272 : root.width <= 399 ? 228 : 248;
       const width = Math.min(targetWidth, Math.max(184, root.width - 16));
       const maxHeight = Math.max(120, Math.floor(root.height - 16));
-      const height = Math.min(164, maxHeight);
+      const height = Math.min(342, maxHeight);
       const left = Math.max(8, Math.min(anchor.right - root.left - width, root.width - width - 8));
       const below = anchor.bottom - root.top + 8;
       const top = below + height < root.height - 8 ? below : Math.max(8, anchor.top - root.top - height - 8);
@@ -61,15 +62,11 @@ export function QuickColorPicker({ colors, activeColor, enabled, allowAdd, onSel
   }, [open]);
 
   const closeAndFocus = () => { setOpen(false); plusRef.current?.focus(); };
-  const save = () => { onSave(draft); closeAndFocus(); };
+  const save = (color) => { onSave(color); closeAndFocus(); };
   const picker = pickerPresence.mounted && portalRoot && position && <div {...pickerPresence.attrs} ref={popoverRef} className="workspace-quick-color-popover"
     role="dialog" aria-label={t("focus.addColor")} style={position}>
     <header><strong>{t("focus.addColor")}</strong><button type="button" aria-label={t("common.close")} onClick={closeAndFocus}><X size={16} /></button></header>
-    <div className="workspace-quick-color-picker-row">
-      <input type="color" aria-label={t("focus.chooseCustomColor")} value={draft} onChange={(event) => setDraft(event.target.value)} />
-      <span className="workspace-quick-color-value" dir="ltr">{draft.toUpperCase()}</span>
-    </div>
-    <button type="button" className="workspace-quick-color-save" onClick={save}><Check size={16} />{t("focus.saveCustomColor")}</button>
+    <ColorEditor value={draft} onChange={setDraft} onSave={save} t={t} />
   </div>;
 
   return <div className="workspace-v3-quick-colors" role="group" aria-label={t("focus.quickAnnotationColors")}>

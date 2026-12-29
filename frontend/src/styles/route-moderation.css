@@ -87,3 +87,29 @@
   }
 }
 }
+
+/* Extracted from styles.css (Wave 2 route-level CSS split) */
+@layer app {
+/* Moderator workspace */
+
+.operations-row.active {
+  border-color: color-mix(in srgb, var(--primary) 48%, var(--border));
+  background: color-mix(in srgb, var(--primary) 9%, var(--surface-2));
+}
+
+@media (max-width: 639px) {
+
+  .welcome-actions,
+  .subscription-saved-banner,
+  .subscription-saved-banner .btn {
+    width: 100%;
+  }
+
+  .expired-access {
+    min-height: 65vh;
+    padding: 0;
+  }
+}
+
+
+}

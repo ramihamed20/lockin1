@@ -7,7 +7,7 @@ Pure deterministic scheduling engine (zero DB calls). Enforces:
 - Post-exam 40% (configurable) capacity ONLY for OTHER subjects (0 if no ends_at or opt-out)
 - Daily review share reservation (default 20%)
 - Bounded splitting for divisible activities without splitting atomic tests
-- Rescue mode hysteresis (<0.90 enter / >=1.00 exit), past-years priority, 0 optional core loss
+- Rescue mode hysteresis plus explicit unscheduled core detection; deadline-first priority
 - Beginning gradual cap & Welcome-Back 4-day silent absence 85% day-1 ramp (zero penalty)
 """
 
@@ -198,7 +198,7 @@ def build_schedule_v3(
         if beg_cap is not None and cap > 0:
             cap = min(cap, beg_cap)
         if welcome_back and idx == 0 and cap > 0:
-            cap = max(10, round(cap * welcome_back_day1_pct / 100))
+            cap = min(cap, max(10, round(cap * welcome_back_day1_pct / 100)))
 
         blocked = frozenset(day_cap.exam_subjects)
         if day_cap.exam_subjects:
@@ -214,7 +214,10 @@ def build_schedule_v3(
         effective_cap.append(cap)
         free = max(0, cap - fixed_by_day[idx])
         free_cap.append(free)
-        review_cap_limit.append(max(0, round(free * max(5, min(50, daily_review_share_pct)) / 100)))
+        raw_review_cap = max(0, round(free * max(5, min(50, daily_review_share_pct)) / 100))
+        if free > 0 and raw_review_cap < min_slice_minutes:
+            raw_review_cap = min(free, min_slice_minutes)
+        review_cap_limit.append(raw_review_cap)
         exam_blocked_subjects.append(blocked)
 
     # Prefix sums for O(log D) suffix/window capacity lookup.
@@ -255,14 +258,28 @@ def build_schedule_v3(
     prereq_finish_day: dict[str, date] = {}
 
     for u in units:
-        valid_reqs = [r for r in u.requires if r in unit_by_key and r != u.key]
+        valid_reqs = {r for r in u.requires if r in unit_by_key and r != u.key}
         in_degree[u.key] = len(valid_reqs)
         for req in valid_reqs:
             dependents[req].append(u.key)
 
-    # Priority heap: lower tuple sorts first.
-    # Under rescue: urgent/remedial/past_years come strictly ahead of non-past-years;
-    # optional tasks are pushed to the very end and dropped if any core work is unplaced.
+    # Propagate dependent deadlines for priority only: a late-due reading block
+    # must not prevent its earlier-due checkpoint from being reached.
+    effective_deadlines = {u.key: u.deadline for u in units}
+    pending_children = {u.key: len(dependents.get(u.key, ())) for u in units}
+    leaves = [key for key, count in pending_children.items() if count == 0]
+    while leaves:
+        key = leaves.pop()
+        for req in set(unit_by_key[key].requires):
+            if req not in unit_by_key or req == key:
+                continue
+            effective_deadlines[req] = min(effective_deadlines[req], effective_deadlines[key])
+            pending_children[req] -= 1
+            if pending_children[req] == 0:
+                leaves.append(req)
+
+    # Deadline first, then tier/mastery/past-year pressure among comparable work.
+    # Final review keeps its reserved-day priority; optional work is always last.
     def _heap_key(u: V3WorkUnit) -> tuple[Any, ...]:
         tier_rank = TIER_ORDER.get(u.tier, 3)
         if u.activity == "final_review":
@@ -275,9 +292,10 @@ def build_schedule_v3(
         # Higher pressure -> lower (-pressure) -> scheduled earlier!
         return (
             1 if u.tier == "optional" else 0,
+            0 if u.activity == "final_review" else 1,
+            effective_deadlines[u.key],
             tier_rank,
             past_rank,
-            u.deadline,
             0 if u.is_past_years else 1,
             -u.priority,
             -round(pressure, 4),
@@ -314,15 +332,14 @@ def build_schedule_v3(
 
     assignments: list[V3Assignment] = []
     unscheduled: list[V3Unscheduled] = []
-    any_core_unscheduled = False
-    placed_count = 0
+    remaining_core_count = sum(u.tier != "optional" for u in units)
 
     while ready_heap:
         _, key = heapq.heappop(ready_heap)
         u = unit_by_key[key]
 
         # Under Rescue (or tight capacity), optional tasks NEVER displace unscheduled core work.
-        if u.tier == "optional" and (rescue_active or any_core_unscheduled):
+        if u.tier == "optional" and (rescue_active or remaining_core_count):
             unscheduled.append(
                 V3Unscheduled(
                     key=u.key,
@@ -340,8 +357,6 @@ def build_schedule_v3(
         lo_i = bisect_left(dates, effective_earliest)
         hi_i = bisect_right(dates, u.deadline) - 1
         if lo_i > hi_i or hi_i < 0 or lo_i >= len(dates):
-            if u.tier != "optional":
-                any_core_unscheduled = True
             unscheduled.append(
                 V3Unscheduled(
                     key=u.key,
@@ -392,12 +407,12 @@ def build_schedule_v3(
                 avail_today = rem_cap[d_idx]
                 if u.tier == "review":
                     rev_left = max(0, review_cap_limit[d_idx] - review_used[d_idx])
-                    # Use review budget first; if review is urgent (deadline today), allow overflow.
-                    if rev_left > 0:
+                    # The review share is a soft limit, not a reason to miss today's deadline.
+                    if dates[d_idx] < u.deadline:
+                        if rev_left <= 0:
+                            d_idx = _find_next_open(d_idx + 1)
+                            continue
                         avail_today = min(avail_today, rev_left)
-                    elif dates[d_idx] < u.deadline:
-                        d_idx = _find_next_open(d_idx + 1)
-                        continue
 
                 if u.is_atomic:
                     if avail_today >= remaining:
@@ -454,11 +469,14 @@ def build_schedule_v3(
                     slice_idx += 1
                     last_day_used = dates[d_idx]
                     remaining -= take
-                    d_idx = _find_next_open(d_idx + 1)
+                    # A session limit is not a daily limit. Fill the remaining day
+                    # with another bounded session, while spreading routine reviews.
+                    if u.tier == "review" and dates[d_idx] < u.deadline:
+                        d_idx = _find_next_open(d_idx + 1)
+                    else:
+                        d_idx = _find_next_open(d_idx)
 
         if remaining > 0:
-            if u.tier != "optional":
-                any_core_unscheduled = True
             unscheduled.append(
                 V3Unscheduled(
                     key=u.key,
@@ -468,7 +486,8 @@ def build_schedule_v3(
                 )
             )
         else:
-            placed_count += 1
+            if u.tier != "optional":
+                remaining_core_count -= 1
             for dep_key in dependents.get(u.key, ()):
                 if last_day_used is not None:
                     prev_req = prereq_finish_day.get(dep_key)
@@ -491,6 +510,16 @@ def build_schedule_v3(
                     tier=u.tier,
                 )
             )
+
+    # A theoretical capacity ratio can be optimistic when work is indivisible,
+    # blocked by prerequisites, restricted to a narrow window or an exam day.
+    # Never report a feasible plan with missing required work.
+    missing_core = sum(u.remaining_minutes for u in unscheduled if u.tier != "optional")
+    if missing_core:
+        rescue_active = True
+        reason_codes.append("required_work_unscheduled")
+        if "rescue_mode_active" not in reason_codes:
+            reason_codes.append("rescue_mode_active")
 
     alloc_by_day: list[int] = [0] * len(sorted_caps)
     for a in assignments:

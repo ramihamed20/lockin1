@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Lock-in Quality Gate Dashboard — 0.1.7</title>
+  <style>
+    :root { --bg:#0b1020; --surface:#121933; --border:#243055; --text:#e5e7eb; --muted:#9ca3af; --accent:#60a5fa; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+    .wrap { max-width:1200px; margin:0 auto; padding:24px; }
+    header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px; border-bottom:1px solid var(--border); padding-bottom:16px; margin-bottom:24px; }
+    h1 { margin:0; font-size:24px; }
+    h2 { margin:0 0 12px; font-size:18px; }
+    .muted { color:var(--muted); font-size:13px; }
+    .score-hero { display:flex; align-items:center; gap:16px; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:12px 20px; }
+    .score-big { font-size:32px; font-weight:700; color:var(--accent); }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-bottom:24px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px; }
+    .card-top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .card-title { font-weight:600; font-size:14px; }
+    .card-score { font-size:28px; font-weight:700; margin:8px 0 4px; }
+    .card-meta { font-size:12px; color:var(--muted); }
+    .panel { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:24px; overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+    th { color:var(--muted); font-weight:600; }
+    td.num { text-align:right; white-space:nowrap; }
+    code { background:#0f172a; padding:2px 5px; border-radius:4px; font-size:12px; }
+    ul { margin:8px 0 0; padding-left:20px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Lock-in Quality Gate Dashboard</h1>
+        <div class="muted">
+          Private internal report &middot; Release <code>0.1.7</code> &middot;
+          Commit <code>39e5245</code> &middot;
+          Generated 2026-12-26T12:46:40.903042+00:00 &middot;
+          Duration 225.2s
+        </div>
+      </div>
+      <div class="score-hero">
+        <div class="score-big">100.0/100</div>
+        <div>
+          <div class="muted">Gate Status</div>
+          <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="grid">
+      
+            <div class="card">
+              <div class="card-top">
+                <span class="card-title">Security</span>
+                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span>
+              </div>
+              <div class="card-score">100/100</div>
+              <div class="card-meta">
+                Pass: 5 &middot; Fail: 0 &middot;
+                Warn: 0 &middot; Skip/Unavail: 0
+              </div>
+            </div>
+            
+            <div class="card">
+              <div class="card-top">
+                <span class="card-title">Testing And Api</span>
+                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span>
+              </div>
+              <div class="card-score">100/100</div>
+              <div class="card-meta">
+                Pass: 4 &middot; Fail: 0 &middot;
+                Warn: 0 &middot; Skip/Unavail: 0
+              </div>
+            </div>
+            
+            <div class="card">
+              <div class="card-top">
+                <span class="card-title">Performance</span>
+                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span>
+              </div>
+              <div class="card-score">100/100</div>
+              <div class="card-meta">
+                Pass: 1 &middot; Fail: 0 &middot;
+                Warn: 0 &middot; Skip/Unavail: 0
+              </div>
+            </div>
+            
+            <div class="card">
+              <div class="card-top">
+                <span class="card-title">Accessibility</span>
+                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span>
+              </div>
+              <div class="card-score">100/100</div>
+              <div class="card-meta">
+                Pass: 1 &middot; Fail: 0 &middot;
+                Warn: 0 &middot; Skip/Unavail: 0
+              </div>
+            </div>
+            
+            <div class="card">
+              <div class="card-top">
+                <span class="card-title">Pwa</span>
+                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span>
+              </div>
+              <div class="card-score">100/100</div>
+              <div class="card-meta">
+                Pass: 1 &middot; Fail: 0 &middot;
+                Warn: 0 &middot; Skip/Unavail: 0
+              </div>
+            </div>
+            
+            <div class="card">
+              <div class="card-top">
+                <span class="card-title">Seo</span>
+                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span>
+              </div>
+              <div class="card-score">100/100</div>
+              <div class="card-meta">
+                Pass: 1 &middot; Fail: 0 &middot;
+                Warn: 0 &middot; Skip/Unavail: 0
+              </div>
+            </div>
+            
+            <div class="card">
+              <div class="card-top">
+                <span class="card-title">Ai Agent Readiness</span>
+                <span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span>
+              </div>
+              <div class="card-score">100/100</div>
+              <div class="card-meta">
+                Pass: 1 &middot; Fail: 0 &middot;
+                Warn: 0 &middot; Skip/Unavail: 0
+              </div>
+            </div>
+            
+    </div>
+
+    
+        <section class="panel">
+          <h2>Baseline Comparison (Release 0.1.7)</h2>
+          <table>
+            <thead><tr><th>Dimension</th><th>Baseline (6d96310)</th><th>Current (39e5245)</th></tr></thead>
+            <tbody>
+              <tr><td>Workflow Supply-Chain Security (<code>test_delivery.py</code>)</td><td>FAIL (1 failed: 27 unpinned actions, 9 missing persist-credentials)</td><td>PASS (all workflows SHA-pinned &amp; least-privilege)</td></tr>
+              <tr><td>Security Boundary CI Trigger (<code>lockin-security.yml</code>)</td><td>Stale branch <code>0.1.6</code> only</td><td>Active on <code>0.1.7</code>, <code>main</code>, <code>pull_request</code></td></tr>
+              <tr><td>RFC 9116 <code>/.well-known/security.txt</code></td><td>404 Missing</td><td>Implemented &amp; verified</td></tr>
+              <tr><td>AI Agent Readiness (<code>isitagentready.com</code>)</td><td>Level 2 (Bot-Aware) — 4 pass / 14 fail</td><td>Markdown for Agents, Link Headers, API Catalog, Search for Agents, Agent Skills, ARD AI Catalog, Read-Only MCP + Server Card, WebMCP, <code>auth.md</code> implemented &amp; verified locally</td></tr>
+              <tr><td>MDN HTTP Observatory (live <code>lockin.ly</code>)</td><td>A+ (140/100)</td><td>A+ (140/100) preserved</td></tr>
+            </tbody>
+          </table>
+        </section>
+        
+
+    <section class="panel">
+      <h2>Check Results &amp; Evidence (14 checks)</h2>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Category</th><th>Check &amp; Evidence</th><th>Status</th><th>Severity</th><th>Enforcement</th><th>Duration</th></tr>
+        </thead>
+        <tbody>
+          
+            <tr>
+              <td><code>sec-workflow-supply-chain</code></td>
+              <td>Security</td>
+              <td><strong>GitHub Actions SHA pinning &amp; least-privilege permissions</strong><br>
+                  <span class="muted">OK</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P0</td>
+              <td>Blocking</td>
+              <td class="num">315 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>sec-admission-policy</code></td>
+              <td>Security</td>
+              <td><strong>Private security admission policy</strong><br>
+                  <span class="muted">OK</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P1</td>
+              <td>Blocking</td>
+              <td class="num">101 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>sec-local-gate</code></td>
+              <td>Security</td>
+              <td><strong>Security local gate checks</strong><br>
+                  <span class="muted">OK</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P1</td>
+              <td>Blocking</td>
+              <td class="num">131 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>be-ruff-lint</code></td>
+              <td>Testing And Api</td>
+              <td><strong>Backend Ruff lint (including flake8-bandit S rules)</strong><br>
+                  <span class="muted">All checks passed!</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P2</td>
+              <td>Blocking</td>
+              <td class="num">51 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>be-django-check</code></td>
+              <td>Testing And Api</td>
+              <td><strong>Django system check</strong><br>
+                  <span class="muted">System check identified no issues (0 silenced).</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P1</td>
+              <td>Blocking</td>
+              <td class="num">1875 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>api-openapi-ratchet</code></td>
+              <td>Testing And Api</td>
+              <td><strong>OpenAPI schema regression ratchet (drf-spectacular)</strong><br>
+                  <span class="muted">{   &quot;returncode&quot;: 0,   &quot;unique_warnings&quot;: 0,   &quot;unique_errors&quot;: 332,   &quot;baseline_max_warnings&quot;: 0,   &quot;baseline_max_errors&quot;: 332,   &quot;passed&quot;: true }</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P1</td>
+              <td>Blocking</td>
+              <td class="num">6521 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>sec-ai-pytest-regression</code></td>
+              <td>Security</td>
+              <td><strong>Backend security boundaries, public_site &amp; AI Agent Readiness pytest</strong><br>
+                  <span class="muted">42 passed in 169.98s (0:02:49)</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P0</td>
+              <td>Blocking</td>
+              <td class="num">172154 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>fe-eslint-a11y</code></td>
+              <td>Accessibility</td>
+              <td><strong>Frontend ESLint + jsx-a11y (zero warnings)</strong><br>
+                  <span class="muted">0 errors, 0 warnings</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P2</td>
+              <td>Blocking</td>
+              <td class="num">15088 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>fe-typecheck</code></td>
+              <td>Testing And Api</td>
+              <td><strong>Frontend TypeScript checks</strong><br>
+                  <span class="muted">tsc passed</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P1</td>
+              <td>Blocking</td>
+              <td class="num">27857 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>sec-pnpm-audit</code></td>
+              <td>Security</td>
+              <td><strong>Frontend dependency audit (high/critical)</strong><br>
+                  <span class="muted">Dependency audit passed at --audit-level=high.</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P0</td>
+              <td>Blocking</td>
+              <td class="num">870 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>perf-bundle-budget</code></td>
+              <td>Performance</td>
+              <td><strong>Frontend JS/CSS gzip bundle budget</strong><br>
+                  <span class="muted">JS gzip=1,848,034 B (budget 1,900,000 B), CSS gzip=286,046 B (budget 320,000 B)</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P2</td>
+              <td>Advisory</td>
+              <td class="num">214 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>pwa-manifest-sw</code></td>
+              <td>Pwa</td>
+              <td><strong>PWA Web App Manifest &amp; Service Worker build check</strong><br>
+                  <span class="muted">name=&#x27;Lock-in Study Workspace&#x27;, display=&#x27;standalone&#x27;, icons=3, maskable=True, sw_exists=True</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P2</td>
+              <td>Advisory</td>
+              <td class="num">0 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>seo-public-files</code></td>
+              <td>Seo</td>
+              <td><strong>Public SEO &amp; discovery files present (robots.txt, sitemap.xml, llms.txt)</strong><br>
+                  <span class="muted">robots.txt=True, sitemap.xml=True, llms.txt=True</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P2</td>
+              <td>Blocking</td>
+              <td class="num">0 ms</td>
+            </tr>
+            
+            <tr>
+              <td><code>ai-agent-readiness-artifacts</code></td>
+              <td>Ai Agent Readiness</td>
+              <td><strong>Canonical AI Agent Readiness stack (Discovery, Search, Skills, MCP, WebMCP)</strong><br>
+                  <span class="muted">agent_discovery.py=True, agent_search.py=True, agent_skills.py=True, mcp_server.py=True, webmcp.js=True</span></td>
+              <td><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;color:#065f46;background:#d1fae5;text-transform:uppercase;">pass</span></td>
+              <td>P2</td>
+              <td>Blocking</td>
+              <td class="num">0 ms</td>
+            </tr>
+            
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Manual Infrastructure &amp; Physical Device Tasks (Not Mutated Automatically)</h2>
+      <ul>
+        <li><strong>Cloudflare DNS:</strong> Add DMARC (<code>_dmarc.lockin.ly</code>), CAA, DNSSEC, MTA-STS, TLS-RPT, and DNS-AID (<code>_mcp._tcp.lockin.ly</code>) records with owner approval.</li>
+        <li><strong>GitHub Secrets (Optional):</strong> Configure <code>PAGESPEED_API_KEY</code> for scheduled external Core Web Vitals checks.</li>
+        <li><strong>Physical Device Verification:</strong> Validate iPadOS 15.x Safari PDF rendering/pinch-zoom, iOS Safari standalone PWA safe-area/Web Push, and mid-range Android Chrome offline reading.</li>
+      </ul>
+    </section>
+  </div>
+</body>
+</html>

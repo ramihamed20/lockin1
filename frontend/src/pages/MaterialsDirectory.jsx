@@ -1,5 +1,6 @@
 import "../styles/route-workspace.css";
 import "../styles/study-flow.css";
+import "../styles/material-library.css";
 import { memo, useMemo, useState } from "react";
 import { hasProductRole } from "../lib/authz.js";
 import { PRODUCT_ROLES } from "../api/contracts.js";
@@ -13,8 +14,8 @@ import { Icon } from "../lib/icons.jsx";
 import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { LoadingPanel, EmptyState, ErrorPanel, Page } from "../components/ui/index.jsx";
 import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
-import { SubjectBanner } from "../components/learning/SubjectBanner.jsx";
-import { sheetCoverTone } from "../lib/sheetPresentation.js";
+import { SubjectCardArt } from "../components/learning/SubjectCardArt.jsx";
+import { subjectCardStyle } from "../lib/subjectCards.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { canAddSubjects } from "../components/learning/AddedSubjectsSettings.jsx";
 
@@ -45,7 +46,7 @@ export default function Materials({ user = null }) {
     : "";
   return <Page width="sheets" title={t("route.materials")} headingHandled>
     {showingPilot ? (
-      <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
+      <section className="catalog-directory catalog-sheet-directory library-index" aria-labelledby="cohort-materials-heading">
         <header className="visually-hidden"><h1 id="cohort-materials-heading" className="visually-hidden" dir="auto">{validPilot ? university : t("route.materials")}</h1></header>
         {validPilot && <CurriculumSwitch university={university} to="/materials" showingPilot />}
         {options.loading ? <LoadingPanel routePending /> : validPilot
@@ -67,11 +68,11 @@ function PilotMaterials({ destination }) {
   return <>
     {destination.question_sources.length > 0 && <Link className="btn btn-soft" to={`/questions?curriculum=${destination.id}`}>{t("route.questions")}</Link>}
     {destination.sheets && (loading ? <LoadingPanel variant="sheet-library" routePending /> : error ? <ErrorPanel message={error} />
-      : data.results.length ? data.results.map(subject => <section key={subject.slug}>
+      : data.results.length ? data.results.map(subject => <section className="library-pilot" style={subjectCardStyle(subject)} key={subject.slug}>
         <h2 dir="auto">{subject.title}</h2>
         <div className="sheet-grid catalog-sheet-grid">
           {subject.sheets.map(sheet => <Link className="sheet-card catalog-sheet-card" key={sheet.id} to={`/materials/extra/${destination.id}/${sheet.id}/workspace`}>
-            <strong dir="auto">{sheet.title}</strong>
+            <Icon name="file" size={22} aria-hidden="true" /><strong dir="auto">{sheet.title}</strong>
             <span>{t(sheet.edition === "lockin" ? "materials.lockinEdition" : "materials.edition.university")}</span>
           </Link>)}
         </div>
@@ -96,7 +97,7 @@ function PrimaryMaterials({ user, destination = null, university = "", selectedC
   if (error) return <ErrorPanel message={error} onRetry={reload} />;
 
   return (
-    <section className="catalog-directory catalog-sheet-directory" aria-labelledby="cohort-materials-heading">
+    <section className="catalog-directory catalog-sheet-directory library-index" aria-labelledby="cohort-materials-heading">
       <header className={admin ? "catalog-directory-header" : "visually-hidden"}>
         {selectedYear && <Link className="catalog-back-link" to="/materials"><Icon name="arrow-left" size={18} aria-hidden="true" /><span>{ar ? "كل السنوات" : "All years"}</span></Link>}
         <div className="catalog-directory-title"><h1 id="cohort-materials-heading" className={admin ? undefined : "visually-hidden"} dir="auto">{admin ? selectedYear ? materialYearLabel(selectedYear.cohort, ar) : ar ? "اختر السنة الدراسية" : "Choose academic year" : t("route.materials")}</h1></div>
@@ -154,22 +155,34 @@ function AcademicYearCard({ year, ar }) {
 const CatalogMaterialCard = memo(
   /** @param {{ material: any }} props */
   function CatalogMaterialCard({ material }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const to = `/materials/catalog/${material.slug}`;
-  const count = t("materials.sheetCount", { count: material.sheets?.length ?? material.sheetCount ?? 0 });
+  const total = Number(material.sheetCount ?? material.sheet_count ?? material.sheets?.length ?? 0);
+  const done = Number(material.completedSheets ?? material.completed_sheets ?? 0);
+  const pct = Number.isFinite(material.progressPercent)
+    ? Math.round(material.progressPercent)
+    : (total > 0 ? Math.round((done / total) * 100) : 0);
+  const count = t("materials.sheetCount", { count: total });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
+  const pctLabel = new Intl.NumberFormat(locale === "ar" ? "ar" : "en").format(pct);
   return (
-    <Link className="sheet-card catalog-sheet-card sheet-library-card" to={to}>
-      <span className="sheet-library-cover subject-banner" data-tone={sheetCoverTone(material)} aria-hidden="true">
-        <SubjectBanner material={material} />
-      </span>
+    <Link
+      className="sheet-card catalog-sheet-card sheet-library-card subject-library-card--colorful"
+      to={to}
+      style={subjectCardStyle(material)}
+    >
       <span className="sheet-library-body">
         <strong className="sheet-library-title" dir="auto">{material.title}</strong>
-        <span className="sheet-library-footer">
-          <span className="sheet-library-detail"><Icon name="layers" size={16} aria-hidden="true" /><span dir="auto">{meta}</span></span>
-          <span className="sheet-library-open" aria-hidden="true"><span>{t("materials.openMaterial")}</span><Icon name="chevron-right" size={17} /></span>
+        <span className="sheet-library-detail"><Icon name="layers" size={15} aria-hidden="true" /><span dir="auto">{meta}</span></span>
+      </span>
+      <span className="subject-library-progress">
+        <span className="subject-library-pct" dir="ltr">{pctLabel}%</span>
+        <span className="subject-library-bar" aria-hidden="true">
+          <span style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
         </span>
       </span>
+      <span className="sheet-library-open" aria-hidden="true"><Icon name="chevron-right" size={16} /></span>
+      <SubjectCardArt material={material} className="subject-library-art" />
     </Link>
   );
 });

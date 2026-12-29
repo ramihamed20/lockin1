@@ -8,7 +8,9 @@ jobs:
   preview:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Create standalone HTML from the actual Card files
         run: |
           python3 - <<'PY'
@@ -38,7 +40,7 @@ jobs:
               html = re.sub(r'href="(/(?!/)[^"]*)"', lambda m: 'href="https://lockin.ly'+m.group(1)+'"', html)
               (out / dest).write_text(html)
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Lock-in-Card-Offline
           path: offline-preview/*.html

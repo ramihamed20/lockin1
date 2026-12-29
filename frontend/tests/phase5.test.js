@@ -99,7 +99,7 @@ test("Phase 5 routes use server values and keep unsupported client authority dis
   assert.equal(isKnownNotificationRoute("https://untrusted.invalid/"), false);
   assert.equal(isKnownNotificationRoute("/operations/analytics"), true);
   const [app, notifications, inbox, layout, progress, achievements, ranked, operationsAdmin, adminControl, worker] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/pages/Notifications.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/notificationInbox.js", import.meta.url), "utf8"),
     readFile(new URL("../src/components/layout/index.jsx", import.meta.url), "utf8"),

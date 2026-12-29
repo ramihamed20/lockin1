@@ -1,7 +1,7 @@
 /* Shared visual refinement. Geometry and page flow stay in their owning stylesheets.
 
    V2: cards are fills with a faint edge, never a drawn frame plus a drop
-   shadow; runs of rows are divided by hairlines; controls are capsules; and
+   shadow; runs of rows are divided by hairlines; action controls are compact rectangles; and
    nothing lifts on hover (a press answers the finger instead, see the
    interaction layer). The three names below keep every rule in this file on
    that one model. */
@@ -60,6 +60,7 @@
     color: var(--text);
     background: var(--surface-2);
   }
+  .icon-btn { border-radius: var(--radius-sm); }
   .avatar-btn { border-radius: 50%; }
   .topbar .profile-menu-wrap .avatar-btn .user-avatar,
   .avatar-btn img { border-radius: 50%; }
@@ -90,10 +91,10 @@
   .btn {
     min-height: 40px;
     padding-inline: 18px;
-    border-radius: var(--radius-full);
+    border-radius: var(--radius-sm);
     letter-spacing: -0.005em;
   }
-  .btn.compact { min-height: 34px; padding-inline: 14px; border-radius: var(--radius-full); }
+  .btn.compact { min-height: 34px; padding-inline: 14px; border-radius: var(--radius-sm); }
   /* Lifecycle controls sit in the app layer; retain their larger touch target
      when this later system layer refines the shared button. */
   .pwa-launch-actions .btn { min-height: 48px; }

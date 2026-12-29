@@ -307,7 +307,11 @@ class ReviewAnswerLog(models.Model):
             models.Index(
                 fields=("user", "-answered_at"),
                 name="review_answer_recent_idx",
-            )
+            ),
+            models.Index(
+                fields=("user", "review_item", "-answered_at"),
+                name="review_answer_item_recent_idx",
+            ),
         ]
 
     def __str__(self) -> str:

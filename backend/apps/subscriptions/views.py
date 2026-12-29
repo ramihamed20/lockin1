@@ -1,7 +1,8 @@
 from uuid import UUID
 
 from django.utils import timezone
-from rest_framework import status
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -23,7 +24,17 @@ from .serializers import (
 from .services import refresh_subscription, schedule_cancellation, transition_subscription
 
 
+class CurrentSubscriptionResponseSerializer(serializers.Serializer[dict[str, object]]):
+    subscription = SubscriptionSerializer(allow_null=True)
+    free_access_v1_enabled = serializers.BooleanField()
+    access_tier = serializers.CharField()
+
+
 class CurrentSubscriptionView(APIView):
+    @extend_schema(
+        operation_id="subscriptions_current_retrieve",
+        responses={200: CurrentSubscriptionResponseSerializer},
+    )
     def get(self, request: Request) -> Response:
         from apps.entitlements.free_access_policy import (
             is_free_access_v1_enabled,
@@ -62,6 +73,11 @@ class CurrentSubscriptionView(APIView):
 
 
 class CancelSubscriptionView(APIView):
+    @extend_schema(
+        operation_id="subscriptions_current_cancel",
+        request=None,
+        responses={200: SubscriptionSerializer},
+    )
     def post(self, request: Request) -> Response:
         user = request.user
         if not isinstance(user, User):
@@ -81,6 +97,11 @@ class CancelSubscriptionView(APIView):
 class AdminSubscriptionTransitionView(APIView):
     permission_classes = [IsAdministrator]
 
+    @extend_schema(
+        operation_id="admin_subscriptions_transition",
+        request=AdminTransitionSerializer,
+        responses={200: SubscriptionSerializer},
+    )
     def post(self, request: Request, subscription_id: UUID) -> Response:
         serializer = AdminTransitionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

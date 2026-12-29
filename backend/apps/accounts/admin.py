@@ -3,7 +3,14 @@ from django.contrib.auth.admin import UserAdmin
 
 from platform_core.admin import ReadOnlyAdmin
 
-from .models import AccountDeletionRequest, AccountSecurityEvent, AccountSession, OneTimeToken, User
+from .models import (
+    AccountDeletionRequest,
+    AccountSecurityEvent,
+    AccountSession,
+    OneTimeToken,
+    QrLoginChallenge,
+    User,
+)
 
 
 @admin.register(User)
@@ -103,3 +110,11 @@ class AccountDeletionRequestAdmin(ReadOnlyAdmin):
     list_display = ("id", "user", "status", "requested_at", "confirmed_at", "completed_at")
     list_filter = ("status",)
     search_fields = ("user__email", "user__username")
+
+
+@admin.register(QrLoginChallenge)
+class QrLoginChallengeAdmin(ReadOnlyAdmin):
+    list_display = ("id", "status", "approved_user", "remember_me", "created_at", "expires_at")
+    list_filter = ("status", "remember_me")
+    search_fields = ("id", "approved_user__email")
+    exclude = ("token_hash", "requester_secret_hash")

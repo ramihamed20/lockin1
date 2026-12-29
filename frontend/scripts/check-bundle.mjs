@@ -43,10 +43,10 @@ const entryCssGzip = entryRows.filter((row) => row.type === ".css").reduce((sum,
 const budgets = {
   entryJsRaw: 320 * 1024,
   entryJsGzip: 115 * 1024,
-  entryCssRaw: 260 * 1024,
-  entryCssGzip: 55 * 1024,
-  // Lean app shell (~1.40 MiB) + 0.1.6 offline-first QR Card release (~1.10 MiB), down from 7.00 MiB.
-  precacheRaw: Math.round(2.75 * 1024 * 1024)
+  entryCssRaw: 220 * 1024,
+  entryCssGzip: 42 * 1024,
+  // Lean authenticated student shell (<1.65 MiB); public card/release/** assets load via runtime cache.
+  precacheRaw: Math.round(1.65 * 1024 * 1024)
 };
 
 console.log(`Total entry JS: ${kib(entryJsRaw)} KiB raw (budget ${kib(budgets.entryJsRaw)} KiB), ${kib(entryJsGzip)} KiB gzip (budget ${kib(budgets.entryJsGzip)} KiB)`);
@@ -85,6 +85,10 @@ if (existsSync(swPath)) {
   if (precacheBytes > budgets.precacheRaw) {
     throw new Error(`Workbox precache ${kib(precacheBytes)} KiB exceeds budget ${kib(budgets.precacheRaw)} KiB.`);
   }
+  const maxPrecacheEntries = 165;
+  if (precacheEntries.length > maxPrecacheEntries) {
+    throw new Error(`Workbox precache entry count ${precacheEntries.length} exceeds budget ${maxPrecacheEntries}.`);
+  }
 }
 
 // Report the complete emitted JS/CSS inventory as well as entry chunks.
@@ -94,6 +98,19 @@ for (const name of codeAssets) {
   const bytes = await readFile(join(assetDirectory, name));
   inventory.push({ name, raw: bytes.byteLength, gzip: gzipSync(bytes).byteLength });
 }
+
+// Guardrails for heavy route chunks optimized in 0.1.7.
+const routeChunkBudgets = [
+  { prefix: "CatalogFocusWorkspace-", ext: ".js", maxGzip: 150 * 1024 },
+  { prefix: "Settings-", ext: ".js", maxGzip: 15 * 1024 }
+];
+for (const rule of routeChunkBudgets) {
+  const match = inventory.find((row) => row.name.startsWith(rule.prefix) && row.name.endsWith(rule.ext));
+  if (match && match.gzip > rule.maxGzip) {
+    throw new Error(`Route chunk ${match.name} gzip size ${kib(match.gzip)} KiB exceeds budget ${kib(rule.maxGzip)} KiB.`);
+  }
+}
+
 function report(label, rows) {
   const raw = rows.reduce((total, row) => total + row.raw, 0);
   const gzip = rows.reduce((total, row) => total + row.gzip, 0);

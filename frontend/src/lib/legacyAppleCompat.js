@@ -6,28 +6,7 @@
  * - Preserves full modern visuals and rendering budgets on newer devices.
  * - Keeps the runtime footprint tiny so entry bundle budgets stay green.
  */
-function installPromiseWithResolvers() {
-  if (typeof Reflect.get(Promise, "withResolvers") === "function") return;
-  Object.defineProperty(Promise, "withResolvers", {
-    configurable: true,
-    writable: true,
-    value: function withResolvers() {
-      let resolve;
-      let reject;
-      const promise = new this((resolvePromise, rejectPromise) => {
-        if (resolve !== undefined || reject !== undefined) {
-          throw new TypeError("Promise capability already initialized");
-        }
-        resolve = resolvePromise;
-        reject = rejectPromise;
-      });
-      if (typeof resolve !== "function" || typeof reject !== "function") {
-        throw new TypeError("Invalid promise capability");
-      }
-      return { promise, resolve, reject };
-    }
-  });
-}
+import { installPdfPromiseCompatibility } from "../workspace/catalog/pdfCompatibility.js";
 
 function fallbackRandomUUID(cryptoObj) {
   const bytes = new Uint8Array(16);
@@ -147,7 +126,7 @@ export function installLegacyAppleCompat(win = typeof globalThis === "undefined"
   if (!win) return { legacyApple: false };
 
   // Promise.withResolvers (Safari < 17.4, i.e. all iOS/iPadOS 15 and 16).
-  installPromiseWithResolvers();
+  installPdfPromiseCompatibility();
 
   // Object.hasOwn (Safari < 15.4).
   if (typeof Object.hasOwn !== "function") {

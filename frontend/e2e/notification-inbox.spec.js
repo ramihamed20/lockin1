@@ -213,12 +213,29 @@ test("opening notifications focuses only the panel above the topbar and traps ke
   }
 
   // Clicking on the backdrop over the topbar dismisses notifications without triggering topbar controls.
-  const themeBefore = await page.evaluate(() => document.documentElement.dataset.theme || "");
-  const themeButton = page.locator(".topbar .icon-btn[aria-label*='theme' i]");
-  const themeButtonBox = await themeButton.boundingBox();
-  expect(themeButtonBox).not.toBeNull();
-  await page.mouse.click(themeButtonBox.x + themeButtonBox.width / 2, themeButtonBox.y + themeButtonBox.height / 2);
+  const search = page.locator(".topbar .global-search-desktop-input input");
+  const box = await search.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(panel).toHaveCount(0);
-  expect(await page.evaluate(() => document.documentElement.dataset.theme || "")).toBe(themeBefore);
+  await expect(page.locator(".global-search-panel--desktop")).toHaveCount(0);
 });
 
+
+test("global search keeps keyboard selection visible and restores focus on dismissal", async ({ page }) => {
+  await mockInbox(page, "ar");
+  await page.goto("/#/notifications");
+  const trigger = page.locator(".global-search-desktop-input input");
+  const dialog = page.locator(".global-search-panel--desktop");
+  await trigger.click();
+  await expect(dialog.locator("input")).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(dialog.locator(".is-active")).toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(dialog.locator(".icon-btn")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(dialog).toHaveCount(0);
+  await trigger.click();
+  await expect(dialog.locator("input")).toBeFocused();
+});

@@ -34,8 +34,7 @@ const FILES = [
   "src/components/auth/auth.css",
   "src/pages/catalog-focus-workspace.css",
   "src/pages/creator-studio.css",
-  "src/pages/lock-in-reference.css",
-  "src/pages/study-plan.css"
+  "src/pages/lock-in-reference.css"
 ];
 
 const HOVER_GUARD = ":hover:where(html.ix-hover *)";

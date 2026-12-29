@@ -285,6 +285,40 @@ class FundingReference(models.Model):
         return "FundingReference"
 
 
+class NightPurchase(models.Model):
+    """Unsettled study access; never a wallet ledger movement."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey("subscriptions.SubscriptionAccount", on_delete=models.PROTECT)
+    idempotency_key = models.CharField(max_length=100)
+    quote = models.JSONField()
+    expires_at = models.DateTimeField()
+    status = models.CharField(max_length=16, default="pending")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("account", "idempotency_key"), name="wallet_night_purchase_key"
+            ),
+            models.UniqueConstraint(
+                fields=("account",),
+                condition=Q(status="pending"),
+                name="wallet_night_pending_once",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=("pending", "paid", "rejected", "review_needed")),
+                name="wallet_night_status_valid",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("status", "expires_at"), name="wallet_night_status_exp_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Night purchase ({self.pk})"
+
+
 class TransferTopup(models.Model):
     """Requested deposit; supports manual approval and verified hybrid AutoPay."""
 
@@ -321,6 +355,10 @@ class TransferTopup(models.Model):
         max_length=64, null=True, blank=True, unique=True, editable=False
     )
     card_ciphertext = models.TextField(blank=True, default="", editable=False)
+    night_expires_at = models.DateTimeField(null=True, blank=True)
+    night_purchase = models.ForeignKey(
+        NightPurchase, null=True, blank=True, on_delete=models.PROTECT, related_name="cards"
+    )
     auto_verify_expires_at = models.DateTimeField(null=True, blank=True)
     evidence_required = models.BooleanField(default=False)
     carrier_evidence_required = models.BooleanField(default=False, db_default=False)
@@ -438,6 +476,10 @@ class TransferTopup(models.Model):
             models.Index(
                 fields=("channel", "status", "sender_digest", "amount_millimes"),
                 name="wallet3_topup_automatch_idx",
+            ),
+            models.Index(
+                fields=("account", "-created_at"),
+                name="wallet2_topup_account_hist_idx",
             ),
         ]
 

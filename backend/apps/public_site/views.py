@@ -12,6 +12,15 @@ from django.shortcuts import render
 from django.utils.safestring import SafeString, mark_safe
 from django.views.decorators.http import require_safe
 
+from .agent_headers import (
+    AGENT_SEARCH_META,
+    PUBLIC_AI_CATALOG_PATH,
+    PUBLIC_API_CATALOG_PATH,
+    apply_discovery_link_headers,
+    ensure_vary_accept,
+    markdown_front_matter,
+    wants_markdown,
+)
 from .catalog import public_cohorts, public_pricing
 from .content import (
     BRAND_ALIASES,
@@ -231,6 +240,106 @@ def _schema(
     )
 
 
+def _render_page_markdown(
+    *,
+    key: str,
+    language: str,
+    page: dict[str, Any],
+    canonical: str,
+    tools: list[dict[str, Any]],
+    learning_articles: list[dict[str, Any]],
+    pricing: dict[str, Any] | None,
+    cohorts: dict[str, list[str]] | None,
+    official_facts: dict[str, Any] | None,
+    founder_visible: bool,
+) -> str:
+    front_matter = markdown_front_matter(
+        title=str(page.get("title") or page.get("heading") or BRAND_NAME),
+        description=str(page.get("description") or page.get("lead") or BRAND_DESCRIPTION),
+        canonical=canonical,
+        language=language,
+    )
+    lines: list[str] = [
+        f"# {page.get('heading', BRAND_NAME)}",
+        "",
+        str(page.get("lead", "")).strip(),
+    ]
+    if pricing and not pricing.get("unavailable"):
+        lines.extend(
+            ["", "## " + ("الخطط والأسعار" if language == "ar" else "Plans & Pricing"), ""]
+        )
+        offers = pricing.get("offers", [])
+        if offers:
+            for offer in offers:
+                scope = ", ".join(offer.get("scope", []))
+                scope_suffix = f" ({scope})" if scope else ""
+                lines.append(
+                    f"- **{offer['title']}**: {offer['amount']} {offer['currency']}{scope_suffix}"
+                )
+        else:
+            lines.append(
+                "لا توجد خطط مدفوعة منشورة حاليًا."
+                if language == "ar"
+                else "No paid subscription plans are currently published."
+            )
+    if key == "universities" and cohorts is not None:
+        lines.extend(
+            ["", "## " + ("المسارات المفتوحة" if language == "ar" else "Open study paths"), ""]
+        )
+        if cohorts:
+            for program, entries in cohorts.items():
+                lines.append(f"### {program}")
+                for entry in entries:
+                    lines.append(f"- {entry}")
+                lines.append("")
+        else:
+            lines.append(
+                "لا توجد دفعات مفتوحة للتسجيل حاليًا."
+                if language == "ar"
+                else "There are currently no cohorts open for registration."
+            )
+    if learning_articles:
+        lines.extend(
+            ["", "## " + ("المقالات التعليمية" if language == "ar" else "Learning articles"), ""]
+        )
+        for item in learning_articles:
+            lines.append(f"- [{item['label']}]({ORIGIN}{item['path']}): {item['lead']}")
+    if tools:
+        lines.extend(
+            ["", "## " + ("استكشف الأدوات" if language == "ar" else "Explore the tools"), ""]
+        )
+        for item in tools:
+            lines.append(f"- [{item['label']}]({ORIGIN}{item['path']}): {item['lead']}")
+    for block in page.get("blocks", []):
+        lines.extend(["", f"## {block['heading']}", "", str(block["text"]).strip()])
+    if key == "founder" and founder_visible:
+        label = "حساب المؤسس على LinkedIn" if language == "ar" else "Founder's LinkedIn profile"
+        lines.extend(["", f"- [{label}]({FOUNDER_LINKEDIN})"])
+    if page.get("sources"):
+        lines.extend(
+            [
+                "",
+                "## " + ("المراجع والقراءة الإضافية" if language == "ar" else "References"),
+                "",
+            ]
+        )
+        for source in page["sources"]:
+            lines.append(f"- [{source['label']}]({source['url']})")
+    if official_facts:
+        lines.extend(
+            [
+                "",
+                "## " + ("الحقائق الرسمية" if language == "ar" else "Official Lock-in facts"),
+                "",
+                f"- Official domain: {official_facts['domain']}",
+                f"- Official Telegram: {official_facts['telegram']}",
+                f"- Support email: {official_facts['support_email']}",
+                f"- Last verified: {official_facts['verified_on']}",
+            ]
+        )
+    return front_matter + "\n".join(lines).strip() + "\n"
+
+
 def render_page(
     request: HttpRequest, key: str, language: str, *, preview: bool = False
 ) -> HttpResponse:
@@ -298,7 +407,23 @@ def render_page(
             and key in data.get("related_keys", [])
         ]
         related_keys = tuple(dict.fromkeys([*related_keys, *learning_links]))
-    context = {
+    learning_articles: list[dict[str, Any]] = (
+        [
+            {
+                **_link(article, language),
+                "lead": public_feature_text(
+                    (editions[article].published if article in editions else {}).get(
+                        "lead", data["lead"]
+                    )
+                ),
+            }
+            for article, data in pages(language).items()
+            if key == "learn" and article.startswith("learn-") and _visible(article, editions)
+        ]
+        if found
+        else []
+    )
+    context: dict[str, Any] = {
         "key": key,
         "language": language,
         "ar": language == "ar",
@@ -334,20 +459,7 @@ def render_page(
         else "",
         "image": IMAGES.get(page.get("image", "")),
         "tools": tools,
-        "learning_articles": [
-            {
-                **_link(article, language),
-                "lead": public_feature_text(
-                    (editions[article].published if article in editions else {}).get(
-                        "lead", data["lead"]
-                    )
-                ),
-            }
-            for article, data in pages(language).items()
-            if key == "learn" and article.startswith("learn-") and _visible(article, editions)
-        ]
-        if found
-        else [],
+        "learning_articles": learning_articles,
         "is_learning_article": found and key.startswith("learn-"),
         "markdown_url": page_path(key, language).rstrip("/") + ".md"
         if found
@@ -366,6 +478,9 @@ def render_page(
         else "",
     }
     catalog_unavailable = False
+    pricing: dict[str, Any] | None = None
+    cohorts: dict[str, list[str]] | None = None
+    official_facts: dict[str, Any] | None = None
     if found and key == "pricing":
         pricing = public_pricing(language)
         context["pricing"] = pricing
@@ -375,12 +490,45 @@ def render_page(
         context["cohorts"] = cohorts
         catalog_unavailable = cohorts is None
     if found and key == "about":
-        context["official_facts"] = {
+        official_facts = {
             "verified_on": FACTS_VERIFIED_ON,
             "domain": ORIGIN + "/",
             "telegram": TELEGRAM,
             "support_email": settings.PUBLIC_SITE_SUPPORT_EMAIL,
         }
+        context["official_facts"] = official_facts
+    context["agent_search_meta"] = AGENT_SEARCH_META
+    context["api_catalog_url"] = ORIGIN + PUBLIC_API_CATALOG_PATH
+    context["ai_catalog_url"] = ORIGIN + PUBLIC_AI_CATALOG_PATH
+
+    if found and not preview and wants_markdown(request):
+        md_body = _render_page_markdown(
+            key=key,
+            language=language,
+            page=page,
+            canonical=ORIGIN + page_path(key, language),
+            tools=tools,
+            learning_articles=learning_articles,
+            pricing=pricing,
+            cohorts=cohorts,
+            official_facts=official_facts,
+            founder_visible=_visible("founder", editions),
+        )
+        response = HttpResponse(md_body, status=200, content_type="text/markdown; charset=utf-8")
+        response.headers["X-Robots-Tag"] = "noindex, follow" if indexable else NOINDEX
+        response.headers["Cache-Control"] = (
+            "private, no-store"
+            if not indexable or catalog_unavailable
+            else "public, max-age=0, must-revalidate"
+        )
+        response.headers["Content-Language"] = language
+        ensure_vary_accept(response)
+        apply_discovery_link_headers(
+            response,
+            extra_links=(f'<{ORIGIN + page_path(key, language)}>; rel="canonical"',),
+        )
+        return response
+
     response = render(request, "public_site/page.html", context, status=200 if found else 404)
     response.headers["X-Robots-Tag"] = INDEX if indexable else NOINDEX
     response.headers["Cache-Control"] = (
@@ -389,6 +537,9 @@ def render_page(
         else "public, max-age=0, must-revalidate"
     )
     response.headers["Content-Language"] = language
+    if found and not preview:
+        ensure_vary_accept(response)
+        apply_discovery_link_headers(response)
     return response
 
 

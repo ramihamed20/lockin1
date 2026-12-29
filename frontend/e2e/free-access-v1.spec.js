@@ -205,3 +205,61 @@ for (const locale of ["ar", "en"]) {
     }
   });
 }
+
+test("Arabic sheet cards show plain metadata and open the edition picker", async ({ page }) => {
+  await mockFreeAccessApp(page, { locale: "ar" });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/#/materials/catalog/anatomy");
+  const cards = page.locator(".sheet-library-card");
+  await expect(cards).toHaveCount(2);
+  await expect(page.locator(".library-tools, .sheet-library-subject")).toHaveCount(0);
+  await expect(cards.first()).not.toContainText("التشريح العام");
+  for (const selector of [".sheet-library-pages", ".free-badge-pill", ".locked-badge-pill"]) {
+    const label = cards.locator(selector).first();
+    await expect(label).toBeVisible();
+    await expect(label).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(label).toHaveCSS("box-shadow", "none");
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const open = cards.locator(".sheet-library-open");
+  await expect(open).toHaveText("افتح الشيت");
+  await expect(open.locator("span")).toBeVisible();
+  await expect(open).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(open).toHaveCSS("min-height", "44px");
+  await open.click();
+  await expect(page.locator(".catalog-edition-option")).toHaveAttribute("href", "#/materials/catalog/anatomy/sheets/sheet-1/workspace");
+  const editionOpen = page.locator(".catalog-edition-open");
+  await expect(editionOpen.locator("span")).toBeVisible();
+  await expect(editionOpen).toHaveText("فتح");
+  await expect(editionOpen).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(editionOpen).toHaveCSS("min-height", "44px");
+});
+
+test("material loading reserves the return link and respects reduced motion", async ({ page }) => {
+  await mockFreeAccessApp(page, { locale: "ar" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/v1/catalog/materials*", async route => {
+    await pending;
+    await route.fallback();
+  });
+  await page.goto("/#/materials/catalog/anatomy");
+  const placeholder = page.locator(".material-placeholder-back");
+  try {
+    await expect(placeholder).toBeVisible();
+    await expect(placeholder).toHaveCSS("min-height", "44px");
+    await expect(placeholder.locator(".material-placeholder-arrow")).toHaveCSS("animation-name", "none");
+  } finally {
+    release();
+  }
+  const back = page.locator(".catalog-back-link");
+  await expect(back).toHaveAttribute("href", "#/materials");
+  await back.hover();
+  await expect(back).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(back).toHaveCSS("box-shadow", "none");
+  await expect(back).toHaveCSS("animation-name", "none");
+  await back.click();
+  await expect(page).toHaveURL(/#\/materials$/);
+});

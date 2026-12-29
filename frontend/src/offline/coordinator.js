@@ -1,6 +1,6 @@
 import { request } from "../api/client.js";
 import { offlineDatabase } from "./database.js";
-import { downloadOfflineItem, fetchOfflineManifest, hasActiveReaderLoads, isOfflineItemStored, isOfflineItemRemoved, mayAutoDownload } from "./downloads.js";
+import { clearOfflineDownloads, downloadOfflineItem, fetchOfflineManifest, hasActiveReaderLoads, isOfflineItemStored, isOfflineItemRemoved, mayAutoDownload } from "./downloads.js";
 import { saveVerifiedLease, offlineAccessStatus } from "./lease.js";
 import { isReaderGestureActive } from "./preparedReader.js";
 import { flushPendingOperations, pendingOfflineOperations } from "./queue.js";
@@ -16,6 +16,17 @@ export const DEFAULT_OFFLINE_PREFERENCES = Object.freeze({
   network: "any",
   types: { sheet: true, summary: true, active_study: false, questions: false }
 });
+
+const NON_REVOCATION_403_CODES = new Set(["not_authenticated", "authentication_failed", "csrf_failed"]);
+
+export function shouldRevokeOfflineContent(error) {
+  if (!error || error.status !== 403) return false;
+  const code = String(error.code || "").toLowerCase();
+  if (code && NON_REVOCATION_403_CODES.has(code)) return false;
+  const message = String(error.message || "");
+  if (/\bcsrf\b/i.test(message)) return false;
+  return true;
+}
 
 export async function readOfflinePreferences(userId) {
   const stored = await offlineDatabase.get(userId, "preferences") || {};
@@ -395,6 +406,14 @@ export async function synchronizeOffline(userId, onState = () => {}, { force = t
     await reconcileAfterFlush(userId, flushed.acknowledged, assertCurrent);
     assertCurrent();
     if (leaseError) {
+      if (shouldRevokeOfflineContent(leaseError)) {
+        await clearOfflineDownloads(userId, { logout: true }).catch(() => undefined);
+        // Keep the prior signed lease only while unsynchronized student work
+        // still needs it for the server's sync grace window.
+        if (flushed.remaining.length === 0) {
+          await offlineDatabase.deleteScoped(userId, "lease", assertCurrent).catch(() => undefined);
+        }
+      }
       // Access may have ended after work was recorded. The previous signed
       // lease still proves that work for the sync grace window. A successful
       // upload must be shown as such even though no new content can be issued.

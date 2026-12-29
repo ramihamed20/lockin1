@@ -1,3 +1,5 @@
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.request import Request
@@ -6,6 +8,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import User
 from apps.accounts.permissions import IsAdministrator
+from platform_core.api.pagination import paginate_queryset, parse_limit_offset
 
 from .selectors import active_grants_for_user
 from .serializers import EntitlementGrantSerializer, ManualGrantSerializer
@@ -13,15 +16,29 @@ from .services import entitlement_decision, grant_manual_entitlement
 
 
 class MyEntitlementsView(APIView):
+    DEFAULT_PAGE_SIZE = 100
+    MAX_PAGE_SIZE = 200
+
+    @extend_schema(operation_id="entitlements_me_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         user = request.user
         if not isinstance(user, User):
             raise NotFound()
-        grants = active_grants_for_user(user=user)
-        return Response({"results": EntitlementGrantSerializer(grants, many=True).data})
+        limit, offset = parse_limit_offset(
+            request, default_limit=self.DEFAULT_PAGE_SIZE, max_limit=self.MAX_PAGE_SIZE
+        )
+        qs = active_grants_for_user(user=user).order_by("-starts_at", "-granted_at", "-id")
+        grants, page_meta = paginate_queryset(qs, limit=limit, offset=offset)
+        return Response(
+            {
+                "results": EntitlementGrantSerializer(grants, many=True).data,
+                **page_meta,
+            }
+        )
 
 
 class MyEntitlementDecisionView(APIView):
+    @extend_schema(operation_id="entitlements_me_retrieve", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request, entitlement_code: str) -> Response:
         user = request.user
         if not isinstance(user, User):

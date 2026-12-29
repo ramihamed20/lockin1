@@ -439,12 +439,6 @@
 
   /* --- Toggle switches ------------------------------------------------ */
 
-  .auto-toggle[aria-pressed="true"],
-  .auto-toggle.on {
-    background: var(--color-primary);
-    color: var(--button-text);
-  }
-
   .auto-toggle:not(.on):not([aria-pressed="true"]) {
     box-shadow: none;
   }
@@ -648,9 +642,7 @@
   :root .app-shell--rail .sidebar .nav-btn:hover,
   :root .app-shell--rail .sidebar .nav-btn.active,
   :root .app-shell--rail .sidebar .nav-btn[aria-current="page"],
-  :root .app-shell--rail .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"],
-  :root .app-shell--rail .sidebar .rail-expand,
-  :root .app-shell--rail .sidebar .rail-expand:hover {
+  :root .app-shell--rail .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"] {
     background: transparent !important;
     background-color: transparent !important;
     background-image: none !important;
@@ -674,21 +666,8 @@
   z-index: 100000;
 }
 
-/* Expanded navigation follows the clean tablet rail: no coloured pill,
-   gradient, glow or press brightness behind any destination icon. */
-:root .mobile-drawer .drawer-navigation .nav-btn,
-:root .mobile-drawer .drawer-navigation .nav-btn:is(:hover, :active, .active, [aria-current="page"], [data-motion6-drawer-choice], [data-ix-pressed]) {
-  background: transparent !important;
-  background-image: none !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  filter: none !important;
-}
+/* Drawer row selection is owned by the shared navigation drawer styles. */
 :root .mobile-drawer .drawer-navigation .nav-btn > svg {
   filter: none !important;
   box-shadow: none !important;
-}
-:root .mobile-drawer .drawer-navigation .nav-btn:is(.active, [aria-current="page"], [data-motion6-drawer-choice]) {
-  color: var(--accent-text, var(--color-primary));
-  font-weight: 650;
 }

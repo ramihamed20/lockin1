@@ -61,6 +61,8 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
   const inputId = useId();
   const listboxId = useId();
   const desktopInputRef = useRef(null);
+  const mobileTriggerRef = useRef(null);
+  const restoringFocus = useRef(false);
   const dialogInputRef = useRef(null);
   const mobileInputRef = useRef(null);
   const triggerRef = useRef(null);
@@ -122,8 +124,13 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
     setOpen(false);
     setActiveIndex(-1);
     setError("");
-    if (restoreFocus) window.requestAnimationFrame(() => desktopInputRef.current?.focus());
-  }, []);
+    setQuery("");
+    if (restoreFocus) {
+      restoringFocus.current = true;
+      (isCompact ? mobileTriggerRef : desktopInputRef).current?.focus({ preventScroll: true });
+      restoringFocus.current = false;
+    }
+  }, [isCompact]);
 
   const focusActiveInput = useCallback(() => {
     window.requestAnimationFrame(() => {
@@ -132,9 +139,12 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
   }, [isCompact]);
 
   const openSearch = useCallback(() => {
-    setOpen(true);
-    focusActiveInput();
-  }, [focusActiveInput]);
+    if (!restoringFocus.current) setOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (open) focusActiveInput();
+  }, [open, focusActiveInput]);
 
   useEffect(() => onOpenChange?.(open), [onOpenChange, open]);
 
@@ -208,8 +218,14 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
   }, [normalizedQuery, open, query, t]);
 
   useEffect(() => {
-    setActiveIndex(results.length ? 0 : -1);
-  }, [normalizedQuery, results.length]);
+    setActiveIndex(open && results.length ? 0 : -1);
+  }, [normalizedQuery, open, results.length]);
+
+  useEffect(() => {
+    if (open && activeIndex >= 0) {
+      document.getElementById(inputId + "-result-" + activeIndex)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeIndex, inputId, open]);
 
   useEffect(() => {
     if (!open || isCompact) return undefined;
@@ -249,13 +265,29 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
     navigate(result.destination);
   }
 
-  function handleKeyDown(event) {
+  function handleDialogKey(event) {
+    if (event.key === "Tab") {
+      const dialog = event.currentTarget.closest('[role="dialog"]');
+      if (!dialog) return;
+      const field = dialog.querySelector("input");
+      const dismiss = dialog.querySelector(".icon-btn");
+      event.preventDefault();
+      (event.target === field ? dismiss : field)?.focus();
+    }
     if (event.key === "Escape") {
       event.preventDefault();
-      close({ restoreFocus: !isCompact });
+      close({ restoreFocus: true });
       return;
     }
-    if (!results.length) return;
+  }
+
+  function handleKeyDown(event) {
+    if (!open) {
+      if (event.key === "Enter" || event.key === "ArrowDown") openSearch();
+      return;
+    }
+    handleDialogKey(event);
+    if (event.defaultPrevented || !results.length) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setActiveIndex((current) => current < 0 ? 0 : (current + 1) % results.length);
@@ -278,7 +310,7 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
     "aria-activedescendant": activeIndex >= 0 ? `${inputId}-result-${activeIndex}` : undefined,
     role: "combobox",
     autoComplete: "off",
-    onChange: (event) => setQuery(event.target.value.slice(0, 120)),
+    onChange: (event) => { openSearch(); setQuery(event.target.value.slice(0, 120)); },
     onKeyDown: handleKeyDown
   };
 
@@ -303,6 +335,8 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
             className={`global-search-result ${selected ? "is-active" : ""}`}
             type="button"
             role="option"
+            tabIndex={-1}
+            onKeyDown={handleDialogKey}
             aria-selected={selected}
             onMouseMove={() => setActiveIndex(index)}
             onFocus={() => setActiveIndex(index)}
@@ -339,7 +373,7 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
             <Icon name="search" size={18} />
             <input ref={dialogInputRef} {...fieldProps} />
           </label>
-          <button className="icon-btn" type="button" onClick={() => close()} aria-label={t("common.close")}><Icon name="x" size={18} /></button>
+          <button className="icon-btn" type="button" onKeyDown={handleDialogKey} onClick={() => close({ restoreFocus: true })} aria-label={t("common.close")}><Icon name="x" size={18} /></button>
         </div>
         <div className="global-search-dialog-body">
           {status}
@@ -361,7 +395,7 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
           <Icon name="search" size={18} />
           <input ref={mobileInputRef} {...fieldProps} />
         </label>
-        <button className="icon-btn" type="button" onClick={() => close()} aria-label={t("common.close")}><Icon name="x" size={19} /></button>
+        <button className="icon-btn" type="button" onKeyDown={handleDialogKey} onClick={() => close({ restoreFocus: true })} aria-label={t("common.close")}><Icon name="x" size={19} /></button>
       </div>
       <div className="global-search-mobile-results">
         {status}
@@ -374,10 +408,10 @@ export function GlobalSearch({ onOpenChange, operationsSession = null }) {
     <div className="global-search">
       <label className={`search-box global-search-desktop-input${open ? " is-open" : ""}`} ref={triggerRef}>
         <Icon name="search" size={18} />
-        <input ref={desktopInputRef} {...fieldProps} onFocus={openSearch} />
+        <input ref={desktopInputRef} {...fieldProps} onFocus={openSearch} onClick={openSearch} />
         <kbd className="global-search-shortcut" aria-hidden="true">/</kbd>
       </label>
-      <button className={`icon-btn topbar-search-action global-search-mobile-trigger${open ? " is-open" : ""}`} type="button" onClick={openSearch} aria-label={t("common.search")} aria-expanded={open} aria-controls={listboxId}>
+      <button ref={mobileTriggerRef} className={`icon-btn topbar-search-action global-search-mobile-trigger${open ? " is-open" : ""}`} type="button" onClick={openSearch} aria-label={t("common.search")} aria-expanded={open} aria-controls={listboxId}>
         <Icon name="search" size={19} />
       </button>
     </div>

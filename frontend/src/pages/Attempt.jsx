@@ -76,15 +76,17 @@ export default function Attempt() {
     resumeRevision.current = Number(detail.data.resume_client_revision || 0);
   }, [detail.data]);
 
+  const reloadAttempt = detail.reload;
+
   useEffect(() => {
     if (!attemptId) return undefined;
     return subscribeConnection((connection) => {
       if (connection.status !== "connected") return;
       void flushAttemptChanges(attemptId, assessmentsApi).then(({ pending }) => {
-        if (!pending) detail.reload();
+        if (!pending) reloadAttempt();
       });
     });
-  }, [attemptId, detail]);
+  }, [attemptId, reloadAttempt]);
 
   useEffect(() => {
     if (!attemptId || attempt?.status !== "active" || activityStarted.current) return undefined;

@@ -62,10 +62,13 @@
     border-radius: 50%;
     background: var(--muted);
   }
-  .app-shell--rail .rail-expand { width: 44px; height: 44px; }
   /* The streak returns as a small reading at the rail's foot once there is
      room for it (tall layouts below); short rails keep every destination. */
   .app-shell--rail .streak-mini {
+    background: transparent;
+    border: 0;
+    min-height: 44px;
+    cursor: pointer;
     display: none;
     flex: 0 0 auto;
     justify-items: center;
@@ -169,29 +172,7 @@
   .app-shell--rail .drawer-scroll::-webkit-scrollbar { width: 6px; }
   .app-shell--rail .drawer-scroll::-webkit-scrollbar-button { display: none; }
   .app-shell--rail .drawer-scroll::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--muted) 35%, transparent); }
-  .app-shell--rail .drawer-navigation { display: grid; gap: 18px; padding-block-start: 14px; }
-  .app-shell--rail .drawer-nav-group { display: grid; gap: 4px; }
-  .app-shell--rail .drawer-nav-group .nav-section-label {
-    margin: 0 10px 2px;
-    color: var(--soft);
-    font-size: 0.75rem;
-    font-weight: 650;
-    text-transform: none;
-  }
-  .app-shell--rail .drawer-nav-items { display: grid; gap: 2px; }
-  .app-shell--rail .drawer-navigation .nav-btn {
-    position: relative;
-    min-height: 44px;
-    gap: 12px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 10px;
-    box-shadow: none;
-    font-size: 0.9375rem;
-  }
-  .app-shell--rail .drawer-navigation .nav-btn > svg { width: 20px; flex: 0 0 20px; }
-  .app-shell--rail .drawer-navigation .nav-btn > span:not(.drawer-active-dot) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .app-shell--rail .drawer-navigation .nav-coming-soon-label { display: inline; margin-inline-start: auto; font-size: 0.6875rem; }
+
 }
 /* The rail carries only the primary destinations (lib/constants.js), so every
    rail layout has room for a name under each icon: it reads without hovering
@@ -199,8 +180,6 @@
 @media (min-width: 640px) and (min-height: 560px) {
   .app-shell--rail { --shell-sidebar-width: 88px; grid-template-columns: 88px minmax(0, 1fr); }
   .app-shell--rail .sidebar { padding-inline: 6px; }
-  /* One full-width column, so the brand and the menu button share the icons'
-     centre line; an auto column sat at the row's start, 13px off it. */
   .app-shell--rail .sidebar-brand-row { grid-template-columns: minmax(0, 1fr); width: 100%; gap: 10px; }
   .app-shell--rail .sidebar .nav-list { margin-block-start: 12px; gap: 4px; }
   .app-shell--rail .sidebar .nav-btn {
@@ -209,29 +188,6 @@
     min-height: 56px;
     padding: 7px 4px;
   }
-  /* The menu button opens every other destination, so it is named like one. */
-  .app-shell--rail .rail-expand {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    width: 100%;
-    height: auto;
-    min-height: 52px;
-    padding: 6px 4px;
-    border-radius: var(--radius-md);
-    color: var(--muted);
-  }
-  .app-shell--rail .rail-expand > span {
-    font-size: 0.65625rem;
-    font-weight: var(--weight-medium);
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-  }
-  .app-shell--rail .rail-expand:hover { color: var(--text); }
-  /* Store, Plans and Settings sit under a divider after the primary five. */
-  .app-shell--rail .sidebar .nav-entry[data-group="More"] .nav-section-label { display: block; margin-block: 6px; }
   .app-shell--rail .sidebar .nav-btn > span {
     display: block;
     max-width: 100%;
@@ -249,14 +205,6 @@
   .app-shell--rail .nav-soon-dot { inset-block-start: 6px; inset-inline-end: 18px; }
   .app-shell--rail .streak-mini { display: grid; }
   .rail-tooltip { display: none; }
-}
-/* A tablet held upright has far more height than the destinations need, so
-   they breathe further down the rail instead of leaving its lower half empty.
-   The gap is capped: spread evenly, an iPad put ~100px between neighbours,
-   splitting related destinations (Store, Plans) and lengthening every scan.
-   Landscape keeps them stacked at the top. */
-@media (min-width: 640px) and (min-height: 560px) and (orientation: portrait) {
-  .app-shell--rail .sidebar .nav-list { align-content: start; row-gap: clamp(4px, (100dvh - 640px) / 16, 28px); }
 }
 /* Hub sections: Materials, Review and Progress show their sections as one
    segmented control at the top of the page. Links, each its own route. */
@@ -306,47 +254,72 @@
    independent of the pressed link, so rapid reversals retarget in place. */
 .hub-tabs--materials {
   --hub-segment-direction: 1;
+  --hub-gap: 4px;
+  --hub-inset: 5px;
   position: relative;
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(100%, 540px);
-  gap: 3px;
-  padding: 4px;
+  width: min(100%, 640px);
+  gap: var(--hub-gap);
+  padding: var(--hub-inset);
   overflow: visible;
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--surface-2) 88%, transparent);
+  border-radius: 21px;
+  background: var(--surface-2);
   border: 1px solid var(--separator);
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / .05);
+  box-shadow: 0 4px 14px -10px rgb(12 22 50 / .24);
 }
 [dir="rtl"] .hub-tabs--materials { --hub-segment-direction: -1; }
 .hub-materials-indicator {
   position: absolute;
   z-index: -1;
-  inset-block: 4px;
-  inset-inline-start: 4px;
-  width: calc((100% - 14px) / 3);
-  border-radius: 15px;
-  background: var(--surface);
-  box-shadow: 0 2px 6px rgb(0 0 0 / .09), 0 0 0 1px var(--separator);
+  inset-block: var(--hub-inset);
+  inset-inline-start: var(--hub-inset);
+  width: calc((100% - 2 * var(--hub-inset) - 2 * var(--hub-gap)) / 3);
+  border-radius: 16px;
+  background: linear-gradient(135deg, #3066e0, #2148ba);
+  box-shadow: inset 0 1px 0 #ffffff35, 0 3px 7px -4px #12348999;
   pointer-events: none;
-  transform: translateX(calc(var(--hub-segment-direction) * var(--hub-active-index, 0) * (100% + 3px)));
-  transition: transform 240ms cubic-bezier(.22, 1, .36, 1);
+  transform: translateX(calc(var(--hub-segment-direction) * var(--hub-active-index, 0) * (100% + var(--hub-gap))));
+  transition: transform 220ms cubic-bezier(.22, 1, .36, 1);
+}
+.hub-tabs--materials:has([href="#/paper-workspace"].is-current) .hub-materials-indicator {
+  background: linear-gradient(135deg, #b85b09, #914008);
+}
+.hub-tabs--materials:has([href="#/materials/summaries"].is-current) .hub-materials-indicator {
+  background: linear-gradient(135deg, #7546db, #532bb2);
 }
 .hub-tabs--materials .hub-tab {
   min-width: 0;
-  min-height: 44px;
-  padding: 5px 6px;
-  gap: 6px;
-  font-size: var(--text-sm);
-  border-radius: 15px;
+  min-height: 52px;
+  padding: 8px 6px;
+  gap: 9px;
+  font-size: .95rem;
+  font-weight: 600;
+  border-radius: 16px;
 }
-.hub-tabs--materials .hub-tab svg { flex: none; }
-.hub-tabs--materials .hub-tab span { min-width: 0; white-space: normal; text-align: center; line-height: 1.2; }
-.hub-tabs--materials .hub-tab.is-current { color: var(--text); background: transparent; box-shadow: none; }
-@media (max-width: 374px) {
-  .hub-tabs--materials .hub-tab { gap: 3px; font-size: var(--text-xs); }
-  .hub-tabs--materials .hub-tab svg { width: 14px; height: 14px; }
+.hub-tabs--materials .hub-tab svg { flex: none; width: 22px; height: 22px; }
+.hub-tabs--materials .hub-tab span { min-width: 0; white-space: normal; text-align: center; line-height: 1.35; }
+.hub-tabs--materials .hub-tab.is-current {
+  color: white;
+  font-weight: 700;
+  background: transparent;
+  box-shadow: none;
+}
+.hub-tabs--materials .hub-tab.is-current > svg { --icon-ink: white; color: white; stroke: white; }
+.hub-tabs--materials .hub-tab:focus-visible { outline: 2px solid var(--text); }
+@media (hover: hover) {
+  .hub-tabs--materials .hub-tab:not(.is-current):hover { background: var(--surface); }
+}
+@media (max-width: 620px) {
+  .hub-tabs--materials .hub-tab {
+    flex-direction: column;
+    min-height: 66px;
+    gap: 5px;
+    padding: 8px 2px;
+    font-size: .875rem;
+  }
+  .hub-tabs--materials .hub-tab svg { width: 24px; height: 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hub-materials-indicator { transition: none; }
@@ -380,8 +353,118 @@
   .app-shell--rail .topbar .global-search + * { margin-inline-start: auto; }
 }
 
+/* Lock-in Visual Refresh: quiet 4-theme dot picker and 1-tap AR/EN chip in Topbar */
+.topbar-theme-dots {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+@media (min-width: 900px) {
+  .topbar-theme-dots { display: inline-flex; }
+}
+.topbar-theme-dot {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: var(--radius-full);
+  border: 2px solid transparent;
+  background: var(--surface);
+  cursor: pointer;
+  transition: transform var(--motion-fast), border-color var(--motion-fast);
+}
+.topbar-theme-dot:hover { transform: scale(1.12); }
+.topbar-theme-dot.is-active { border-color: var(--text); transform: scale(1.1); }
+.topbar-theme-dot[data-theme-dot="night"] { background: #141926; box-shadow: inset 0 0 0 2px #f1c04f; }
+.topbar-theme-dot[data-theme-dot="day"] { background: #ffffff; box-shadow: inset 0 0 0 3px #5b4bd6; }
+.topbar-theme-dot[data-theme-dot="dawn"] { background: #f4f3ef; box-shadow: inset 0 0 0 3px #1f7a78; }
+.topbar-theme-dot[data-theme-dot="sunset"] { background: #f5f2f2; box-shadow: inset 0 0 0 3px #a8356f; }
+
+.topbar-lang-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition: color var(--motion-fast), border-color var(--motion-fast);
+}
+.topbar-lang-chip:hover { color: var(--text); border-color: var(--border-strong); }
+
+/* Hide duplicate mobile drawer trigger on tablet/desktop viewports where the rail is visible. */
+@media (min-width: 640px) and (min-height: 560px) {
+  .app-shell--rail .topbar .mobile-menu {
+    display: none;
+  }
+}
+
+/* Dashboard top bar: loaded eagerly with the shell so the search pill stays a
+   bar from the first painted frame (including lazy-route loading) instead of
+   flashing as a magnifying-glass icon until dashboard.css arrives. */
+.topbar.study-bar {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.5vw, 14px);
+}
+.topbar.study-bar .global-search-desktop-input,
+.topbar.study-bar .global-search-mobile-trigger {
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: none;
+  width: auto;
+  height: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: 15px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.topbar.study-bar .global-search-mobile-trigger {
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: start;
+  gap: 9px;
+  padding-inline: 12px;
+}
+.topbar.study-bar .global-search-mobile-trigger::after {
+  content: attr(aria-label);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.topbar.study-bar .global-search-desktop-input:focus-within {
+  outline: 2px solid var(--accent-text);
+}
+@media (min-width: 900px), (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .app-shell--rail .topbar.study-bar .global-search-desktop-input {
+    position: static;
+    top: auto;
+    inset-inline-start: auto;
+    translate: none;
+    flex: 1 1 0%;
+    width: auto;
+    max-width: 560px;
+  }
+  .app-shell--rail .topbar.study-bar .global-search + * {
+    margin-inline-start: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-shell--rail .sidebar * { animation: none; scroll-behavior: auto; }
-  .hub-tab { transition: none; }
+  .hub-tab, .topbar-theme-dot { transition: none; }
 }
 }

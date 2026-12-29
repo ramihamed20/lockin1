@@ -12,6 +12,7 @@ import { prefersReducedMotion } from "../../lib/motion.js";
 import { clampSplitPercent, splitResizeKeyDelta } from "./splitSizing.js";
 import { addSplitPane, mapSplitPanes, quickSplitPlacement, resizeSplitPane, splitGridGeometry, splitPaneIds } from "./splitLayout.js";
 import { X } from "lucide-react";
+import { isConstrainedAppleDevice } from "../../lib/legacyAppleCompat.js";
 import "../../styles/study-flow.css";
 import "./workspace-split.css";
 
@@ -19,6 +20,7 @@ export const KEPT_WORKSPACE_PANES = 4;
 export const MAX_VISIBLE_WORKSPACE_SHEETS = 4;
 
 function effectiveKeptWorkspacePanes() {
+  if (isConstrainedAppleDevice()) return 2;
   const memory = Number(/** @type {any} */ (globalThis.navigator)?.deviceMemory);
   if (Number.isFinite(memory) && memory > 0) {
     if (memory <= 2) return 2;
@@ -53,6 +55,9 @@ if (typeof window !== "undefined") {
 export function WorkspaceKeepAlive({ user = null, Workspace }) {
   useEffect(() => {
     void import("./pdfJsAdapter.js").then(({ loadPdfLibrary }) => loadPdfLibrary()).catch(() => {});
+    return () => {
+      void import("./pdfJsAdapter.js").then(({ releaseSharedPdfWorker }) => releaseSharedPdfWorker()).catch(() => {});
+    };
   }, []);
   const location = useLocation();
   const navigate = useNavigate();

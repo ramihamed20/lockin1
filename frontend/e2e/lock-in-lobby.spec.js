@@ -72,8 +72,7 @@ test("sidebar opens the standalone Lockin screen", async ({ page }) => {
   await connect(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/dashboard");
-  await page.locator(".sidebar .rail-expand").click();
-  await page.locator(".mobile-drawer.open").getByRole("link", { name: "Lock-in Mode" }).click();
+  await page.locator(".sidebar").getByRole("link", { name: "Lock-in Mode" }).click();
   await expect(page.getByRole("heading", { name: "Lock-in Mode" })).toBeVisible();
   await expect(page.locator(".app-shell")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "End Lockin", exact: true })).toBeVisible();

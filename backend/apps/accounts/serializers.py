@@ -5,14 +5,14 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models.functions import Lower
 from rest_framework import serializers
 
-from apps.education.models import StudentCohort
+from apps.education.selectors import selectable_cohorts
 from apps.education.serializers import StudentCohortSerializer
 from platform_core.api.serializers import StrictSerializer
 
 from .avatars import AvatarPayload, avatar_payload
-from .models import AccountSession, User
+from .models import AccountSession, User, UserPasskey
 from .roles import MANAGED_ROLES, Role, get_user_roles
-from .services import normalize_email
+from .services import normalize_email, normalize_otp_digits
 
 
 def validate_username(value: str, *, user: User | None = None) -> str:
@@ -56,7 +56,7 @@ class RegistrationSerializer(StrictSerializer):
     username = serializers.CharField(
         min_length=3, max_length=30, trim_whitespace=True, required=False
     )
-    full_name = serializers.CharField(max_length=150, trim_whitespace=True)
+    full_name = serializers.CharField(min_length=2, max_length=150, trim_whitespace=True)
     email = serializers.EmailField(max_length=254)
     password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=1024)
     password_confirm = serializers.CharField(
@@ -64,7 +64,7 @@ class RegistrationSerializer(StrictSerializer):
     )
     preferred_language = serializers.ChoiceField(choices=User.Language.choices)
     cohort_id = serializers.PrimaryKeyRelatedField(
-        queryset=StudentCohort.objects.filter(is_active=True).exclude(code="year-3"),
+        queryset=selectable_cohorts(),
         source="cohort",
     )
     accept_policies = serializers.BooleanField(write_only=True)
@@ -82,7 +82,12 @@ class RegistrationSerializer(StrictSerializer):
             raise serializers.ValidationError(
                 {"accept_policies": ["Policy acceptance is required."]}
             )
-        attrs["password"] = _validate_new_password(str(attrs["password"]))
+        candidate_user = User(
+            email=str(attrs["email"]),
+            full_name=str(attrs.get("full_name", "")),
+            username=str(attrs["username"]) if attrs.get("username") else None,
+        )
+        attrs["password"] = _validate_new_password(str(attrs["password"]), user=candidate_user)
         return attrs
 
 
@@ -102,26 +107,67 @@ class VerificationCodeSerializer(StrictSerializer):
 
     A code this short is only meaningful for one account, so the address is
     part of the request rather than something the code alone could identify.
+    Arabic-Indic numerals are normalized to ASCII digits before validation.
     """
 
     email = serializers.EmailField(max_length=254)
-    code = serializers.RegexField(r"^\d{6}$", trim_whitespace=True)
+    code = serializers.CharField(max_length=16, trim_whitespace=True)
 
     def validate_email(self, value: str) -> str:
         return normalize_email(value)
 
+    def validate_code(self, value: str) -> str:
+        digits = normalize_otp_digits(value)
+        if len(digits) != 6 or not digits.isascii() or not digits.isdigit():
+            raise serializers.ValidationError("Enter a valid 6-digit verification code.")
+        return digits
 
-class PasswordResetConfirmSerializer(TokenSerializer):
+
+class PasswordResetVerifyCodeSerializer(StrictSerializer):
+    email = serializers.EmailField(max_length=254)
+    code = serializers.CharField(max_length=16, trim_whitespace=True)
+
+    def validate_email(self, value: str) -> str:
+        return normalize_email(value)
+
+    def validate_code(self, value: str) -> str:
+        digits = normalize_otp_digits(value)
+        if len(digits) != 6 or not digits.isascii() or not digits.isdigit():
+            raise serializers.ValidationError("Enter a valid 6-digit verification code.")
+        return digits
+
+
+class PasswordResetConfirmSerializer(StrictSerializer):
+    """Supports legacy single-use link tokens, direct 6-digit OTP codes, and HttpOnly OTP grants."""
+
+    token = serializers.CharField(max_length=256, trim_whitespace=True, required=False, default="")
+    email = serializers.EmailField(max_length=254, required=False, default="")
+    code = serializers.CharField(max_length=16, trim_whitespace=True, required=False, default="")
     new_password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=1024)
     new_password_confirm = serializers.CharField(
         write_only=True, trim_whitespace=False, max_length=1024
     )
 
+    def validate_email(self, value: str) -> str:
+        return normalize_email(value) if value else ""
+
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        token = str(attrs.get("token") or "").strip()
+        email = str(attrs.get("email") or "").strip()
+        raw_code = str(attrs.get("code") or "").strip()
+        has_grant_cookie = bool(self.context.get("has_grant_cookie"))
+        if not token and not (has_grant_cookie and not raw_code):
+            digits = normalize_otp_digits(raw_code)
+            if not email or len(digits) != 6 or not digits.isascii() or not digits.isdigit():
+                raise serializers.ValidationError(
+                    {"code": ["Enter a valid 6-digit verification code."]}
+                )
+            attrs["code"] = digits
         if attrs["new_password"] != attrs["new_password_confirm"]:
             raise serializers.ValidationError({"new_password_confirm": ["Passwords do not match."]})
+        candidate_user = self.context.get("grant_user") or (User(email=email) if email else None)
         attrs["new_password"] = _validate_new_password(
-            str(attrs["new_password"]), field="new_password"
+            str(attrs["new_password"]), user=candidate_user, field="new_password"
         )
         return attrs
 
@@ -144,6 +190,140 @@ class OAuthStartSerializer(StrictSerializer):
     # defaulted: a client that never states a position must not be read as
     # having consented, and must not be read as having declined in silence.
     accept_policies = serializers.BooleanField()
+    request_phone = serializers.BooleanField(required=False, default=False)
+
+
+class OAuthStartResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    authorization_url = serializers.URLField()
+
+
+class OAuthProviderStatusResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    providers = serializers.DictField(child=serializers.BooleanField())
+    google_client_id = serializers.CharField(allow_blank=True)
+    passkeys = serializers.BooleanField()
+
+
+class TelegramPendingSignupResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    pending = serializers.BooleanField()
+    provider = serializers.CharField()
+    display_name = serializers.CharField(allow_blank=True)
+    username = serializers.CharField(allow_blank=True)
+    has_verified_phone = serializers.BooleanField()
+    phone_masked = serializers.CharField(allow_blank=True)
+    preferred_language = serializers.ChoiceField(choices=User.Language.choices)
+    expires_at = serializers.DateTimeField()
+
+
+class TelegramCompleteSignupSerializer(StrictSerializer):
+    email = serializers.EmailField(max_length=254)
+    full_name = serializers.CharField(min_length=2, max_length=150, trim_whitespace=True)
+    username = serializers.CharField(min_length=3, max_length=30, trim_whitespace=True)
+    cohort_id = serializers.PrimaryKeyRelatedField(
+        queryset=selectable_cohorts(),
+        source="cohort",
+    )
+    preferred_language = serializers.ChoiceField(choices=User.Language.choices, default="en")
+    accept_policies = serializers.BooleanField(write_only=True)
+
+    def validate_email(self, value: str) -> str:
+        return normalize_email(value)
+
+    def validate_username(self, value: str) -> str:
+        return validate_username(value)
+
+    def validate_accept_policies(self, value: bool) -> bool:
+        if value is not True:
+            raise serializers.ValidationError("Policy acceptance is required.")
+        return value
+
+
+class TelegramCompleteSignupResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    status = serializers.CharField()
+    email = serializers.EmailField()
+    email_delivery = serializers.CharField(allow_blank=True)
+
+
+class TelegramLinkStartSerializer(StrictSerializer):
+    preferred_language = serializers.ChoiceField(choices=User.Language.choices, default="en")
+    request_phone = serializers.BooleanField(required=False, default=False)
+    current_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        default="",
+        allow_blank=True,
+        trim_whitespace=False,
+        max_length=1024,
+    )
+
+
+class TelegramUnlinkSerializer(StrictSerializer):
+    current_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        default="",
+        allow_blank=True,
+        trim_whitespace=False,
+        max_length=1024,
+    )
+
+
+class ConnectedProviderDetailSerializer(serializers.Serializer[dict[str, Any]]):
+    configured = serializers.BooleanField()
+    linked = serializers.BooleanField()
+    linked_at = serializers.DateTimeField(allow_null=True)
+    last_used_at = serializers.DateTimeField(allow_null=True)
+    display_name = serializers.CharField(allow_blank=True, required=False)
+    username = serializers.CharField(allow_blank=True, required=False)
+    email = serializers.CharField(allow_blank=True, required=False)
+    phone_verified = serializers.BooleanField(required=False)
+    phone_masked = serializers.CharField(allow_blank=True, required=False)
+    phone_source = serializers.CharField(allow_blank=True, required=False)
+    can_unlink = serializers.BooleanField(required=False)
+
+
+class ConnectedAccountsResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    email = serializers.DictField()
+    passkeys = serializers.DictField()
+    providers = serializers.DictField(child=ConnectedProviderDetailSerializer())
+    recent_auth = serializers.DictField()
+    usable_auth_method_count = serializers.IntegerField()
+
+
+class GoogleOneTapSerializer(StrictSerializer):
+    credential = serializers.CharField(max_length=4096, trim_whitespace=True)
+    preferred_language = serializers.ChoiceField(choices=User.Language.choices, default="ar")
+    remember_me = serializers.BooleanField(default=True)
+    accept_policies = serializers.BooleanField()
+
+
+class UserPasskeySerializer(serializers.ModelSerializer[UserPasskey]):
+    class Meta:
+        model = UserPasskey
+        fields = ("id", "device_label", "backup_state", "created_at", "last_used_at")
+        read_only_fields = fields
+
+
+class PasskeyRegisterVerifySerializer(StrictSerializer):
+    challenge_id = serializers.UUIDField()
+    credential = serializers.DictField()
+    device_label = serializers.CharField(
+        max_length=120, required=False, default="", allow_blank=True
+    )
+
+
+class PasskeyLoginOptionsSerializer(StrictSerializer):
+    email = serializers.CharField(
+        max_length=254, required=False, default="", allow_blank=True, trim_whitespace=True
+    )
+    remember_me = serializers.BooleanField(default=True)
+
+    def validate_email(self, value: str) -> str:
+        return value.strip().lower() if value else ""
+
+
+class PasskeyLoginVerifySerializer(StrictSerializer):
+    challenge_id = serializers.UUIDField()
+    credential = serializers.DictField()
 
 
 class UserSerializer(serializers.ModelSerializer[User]):
@@ -228,7 +408,7 @@ class ProfileUpdateSerializer(StrictSerializer):
     theme_preference = serializers.ChoiceField(choices=User.ThemePreference.choices, required=False)
     dynamic_theme = serializers.BooleanField(required=False)
     cohort_id = serializers.PrimaryKeyRelatedField(
-        queryset=StudentCohort.objects.filter(is_active=True).exclude(code="year-3"),
+        queryset=selectable_cohorts(),
         source="cohort",
         required=False,
     )
@@ -274,7 +454,12 @@ class ProfileAvatarUploadSerializer(StrictSerializer):
 
 class PasswordChangeSerializer(StrictSerializer):
     current_password = serializers.CharField(
-        write_only=True, trim_whitespace=False, max_length=1024
+        write_only=True,
+        trim_whitespace=False,
+        max_length=1024,
+        required=False,
+        allow_blank=True,
+        default="",
     )
     new_password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=1024)
     new_password_confirm = serializers.CharField(
@@ -283,7 +468,14 @@ class PasswordChangeSerializer(StrictSerializer):
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         user = self.context.get("user")
-        if not isinstance(user, User) or not user.check_password(str(attrs["current_password"])):
+        if not isinstance(user, User) or not (
+            user.check_password(str(attrs["current_password"]))
+            or (
+                not user.has_usable_password()
+                and self.context.get("allow_passwordless") is True
+                and not attrs["current_password"]
+            )
+        ):
             raise serializers.ValidationError(
                 {"current_password": ["The current password is incorrect."]}
             )
@@ -303,12 +495,24 @@ class PasswordChangeSerializer(StrictSerializer):
 class EmailChangeRequestSerializer(StrictSerializer):
     new_email = serializers.EmailField(max_length=254)
     current_password = serializers.CharField(
-        write_only=True, trim_whitespace=False, max_length=1024
+        write_only=True,
+        trim_whitespace=False,
+        max_length=1024,
+        required=False,
+        allow_blank=True,
+        default="",
     )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         user = self.context.get("user")
-        if not isinstance(user, User) or not user.check_password(str(attrs["current_password"])):
+        if not isinstance(user, User) or not (
+            user.check_password(str(attrs["current_password"]))
+            or (
+                not user.has_usable_password()
+                and self.context.get("allow_passwordless") is True
+                and not attrs["current_password"]
+            )
+        ):
             raise serializers.ValidationError(
                 {"current_password": ["The current password is incorrect."]}
             )
@@ -354,3 +558,15 @@ class RoleUpdateSerializer(StrictSerializer):
         if len(value) != len(set(value)):
             raise serializers.ValidationError("Roles cannot be duplicated.")
         return {Role(role) for role in value}
+
+
+class QrLoginStartSerializer(StrictSerializer):
+    remember_me = serializers.BooleanField(required=False, default=True)
+
+
+class QrLoginChallengeIdSerializer(StrictSerializer):
+    challenge_id = serializers.UUIDField()
+
+
+class QrLoginTokenSerializer(StrictSerializer):
+    token = serializers.CharField(min_length=16, max_length=256, trim_whitespace=True)

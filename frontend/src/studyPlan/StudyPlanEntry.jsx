@@ -1,3 +1,4 @@
+import { useSkeletonVisibility } from "../hooks/useSkeletonVisibility.js";
 import "../styles/route-study-plan.css";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { studyPlanApi } from "../api/studyPlan.js";
@@ -84,7 +85,8 @@ export default function StudyPlanEntry({ user }) {
     };
   }, [user, attempt]);
 
-  if (state.status === "loading") {
+  const showSkeleton = useSkeletonVisibility(state.status === "loading");
+  if (showSkeleton) {
     return <LoadingPanel />;
   }
 

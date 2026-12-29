@@ -5,8 +5,8 @@ import { createOriginalCompanionPlayer } from "../../lib/originalCompanion.js";
 import { shouldUseLivingCompanion } from "../../lib/livingCompanionPolicy.js";
 
 export const companionCharacters = {
-  boy: { still: new URL("../../assets/study-companion/boy.png", import.meta.url).href },
-  girl: { still: new URL("../../assets/study-companion/girl.png", import.meta.url).href }
+  boy: { still: new URL("../../assets/study-companion/boy.webp", import.meta.url).href },
+  girl: { still: new URL("../../assets/study-companion/girl.webp", import.meta.url).href }
 };
 
 // V2 is limited to local development, explicit staging builds and E2E fixtures.

@@ -116,13 +116,22 @@ class ReviewBankView(APIView):
 
 
 class ReviewBankSubjectView(APIView):
+    MAX_PAGE_SIZE = 200
+
     def get(self, request: Request, subject_key: str) -> Response:
-        items = list(active_review_items(user=_user(request), subject_key=subject_key))
+        from platform_core.api.pagination import paginate_queryset, parse_limit_offset
+
+        limit, offset = parse_limit_offset(
+            request, default_limit=self.MAX_PAGE_SIZE, max_limit=self.MAX_PAGE_SIZE
+        )
+        queryset = active_review_items(user=_user(request), subject_key=subject_key)
+        items, page_meta = paginate_queryset(queryset, limit=limit, offset=offset)
         return Response(
             {
                 "subject_key": subject_key,
                 "subject_label": items[0].subject_label_snapshot if items else None,
                 "count": len(items),
+                **page_meta,
                 "results": [review_item_payload(item) for item in items],
             }
         )

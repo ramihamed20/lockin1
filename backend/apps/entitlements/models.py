@@ -109,6 +109,11 @@ class EntitlementGrant(models.Model):
                 name="entitlement_access_check_idx",
             ),
             models.Index(
+                fields=("user", "ends_at"),
+                condition=Q(status="active"),
+                name="entitlement_user_active_idx",
+            ),
+            models.Index(
                 fields=("source_type", "source_id", "status"),
                 name="entitlement_source_state_idx",
             ),

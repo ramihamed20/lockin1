@@ -1,7 +1,9 @@
 from io import BytesIO
+from typing import Any, overload
+from uuid import UUID
 
 from django.conf import settings
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.parsers import JSONParser
 
 
@@ -22,3 +24,31 @@ class BoundedJSONParser(JSONParser):
         if len(payload) > limit:
             raise PayloadTooLarge()
         return super().parse(BytesIO(payload), media_type=media_type, parser_context=parser_context)
+
+
+@overload
+def parse_int_param(raw: Any, field: str, *, default: int) -> int: ...
+
+
+@overload
+def parse_int_param(raw: Any, field: str, *, default: None = None) -> int | None: ...
+
+
+def parse_int_param(raw: Any, field: str, *, default: int | None = None) -> int | None:
+    if raw is None or raw == "":
+        return default
+    if isinstance(raw, bool):
+        raise ValidationError({field: f"Invalid integer for {field}."})
+    try:
+        return int(raw)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError({field: f"Invalid integer for {field}."}) from exc
+
+
+def parse_uuid_param(raw: Any, field: str) -> UUID | None:
+    if raw is None or raw == "":
+        return None
+    try:
+        return UUID(str(raw))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise ValidationError({field: f"Invalid UUID for {field}."}) from exc

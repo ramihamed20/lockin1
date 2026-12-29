@@ -373,6 +373,29 @@ def revoke_manual_entitlement(*, grant_id: UUID, actor: User, reason_code: str) 
     return _revoke_locked(grant=grant, reason_code=normalized_reason, actor=actor)
 
 
+_ENTITLEMENT_CACHE_EPOCH = 0
+_USER_GRANTS_CACHE_ATTR = "_lockin_effective_grants_cache"
+
+
+def bump_entitlement_cache_epoch(*_args: object, **_kwargs: object) -> None:
+    """Invalidate per-User live entitlement caches after any grant/subscription write."""
+    global _ENTITLEMENT_CACHE_EPOCH
+    _ENTITLEMENT_CACHE_EPOCH += 1
+
+
+def _live_effective_grants_for_user(user: User, current: datetime) -> list[EntitlementGrant]:
+    cached = user.__dict__.get(_USER_GRANTS_CACHE_ATTR)
+    if cached is not None and cached[0] == _ENTITLEMENT_CACHE_EPOCH:
+        return [
+            grant
+            for grant in cached[1]
+            if grant.starts_at <= current and (grant.ends_at is None or grant.ends_at > current)
+        ]
+    grants = list(effective_grants_for_user(user=user, at=current))
+    user.__dict__[_USER_GRANTS_CACHE_ATTR] = (_ENTITLEMENT_CACHE_EPOCH, grants)
+    return grants
+
+
 def entitlement_decision(
     *, user: User, entitlement_code: str, at: datetime | None = None
 ) -> EntitlementDecision:
@@ -391,7 +414,16 @@ def entitlement_decision(
         return EntitlementDecision(
             code=code, allowed=True, reason="free_access_window", expires_at=free_until
         )
-    grants = effective_grants_for_user(user=user, at=current).filter(entitlement__code=code)
+    if at is None:
+        grants = [
+            candidate
+            for candidate in _live_effective_grants_for_user(user, current)
+            if candidate.entitlement.code == code
+        ]
+    else:
+        grants = list(
+            effective_grants_for_user(user=user, at=current).filter(entitlement__code=code)
+        )
     grant = None
     for candidate in grants:
         scope = candidate.configuration or {}

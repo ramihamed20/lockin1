@@ -87,7 +87,7 @@ test("the token page returns to its own route when it strips the token", () => {
 });
 
 test("every token route the app mounts is reachable by the type it passes", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
   const tokenPage = readFileSync(new URL("../src/components/auth/TokenActionPage.jsx", import.meta.url), "utf8");
 
   const routes = app.match(/\["\/confirm-email", "\/reset-password"\]/);
@@ -116,14 +116,15 @@ test("the Google button states the consent it sends, on login and on create-acco
   const beginSocial = source.split("async function beginSocial")[1].split("async function handleSubmit")[0];
   assert.doesNotMatch(beginSocial, /form\.acceptPolicies/);
   // The create-account form still submits the checkbox it collects.
-  assert.match(source, /authApi\.register\(\{[^}]*acceptPolicies: form\.acceptPolicies/);
+  assert.match(source, /authApi\.register\(\{[^}]*acceptPolicies: (?:form|signupFormState)\.acceptPolicies/);
 
-  // The notice is rendered with the button, is announced with it, and links to
-  // both policies it claims the reader is accepting. While Google is switched
-  // off the button is described by the sentence saying so instead.
-  assert.match(source, /aria-describedby=\{googleUnavailable \? "auth-social-unavailable" : "auth-social-consent"\}/);
-  assert.match(source, /id="auth-social-consent"[\s\S]*?auth\.socialConsentPrefix/);
-  assert.match(source, /auth\.socialConsentPrefix[\s\S]*?to="\/terms"[\s\S]*?to="\/privacy"/);
+  // Only immutable staging builds preview an unavailable Google provider.
+  assert.ok(source.includes('const STAGING_GOOGLE_PREVIEW = /^staging-[0-9a-f]{40}$/.test(import.meta.env.VITE_APP_VERSION || "");'));
+  assert.match(source, /const googleAvailable = providers\.google === true;/);
+  assert.match(source, /const showGoogle = googleAvailable \|\| STAGING_GOOGLE_PREVIEW;/);
+  assert.match(source, /\{showGoogle && \(/);
+  assert.match(source, /onClick=\{\(\) => beginSocial\("google"\)\}\s+disabled=\{busy \|\| !googleAvailable\}/);
+  assert.match(beginSocial, /if \(provider === "google" && providers\.google !== true\) return;/);
 
   // The email-and-password form keeps its own explicit acceptance checkbox.
   assert.match(source, /className="auth-v2-check auth-v2-policy"[\s\S]*?checked=\{form\.acceptPolicies\}/);
@@ -136,7 +137,7 @@ test("the provider consent notice is written in both locales", async () => {
     assert.equal(catalogue.split(`"${key}":`).length - 1, 2, `${key} must exist in both locales`);
   }
   // The English notice has to name what continuing agrees to.
-  assert.match(catalogue, /"auth\.socialConsentPrefix": "By continuing with Google you agree to/);
+  assert.match(catalogue, /"auth\.socialConsentPrefix": "By continuing with Google, you agree to/);
 });
 
 test("a provider sign-in with no account here is offered registration, not a closed platform", () => {
@@ -156,7 +157,7 @@ test("Google sign-in prevents multiple in-flight start requests", () => {
   const handler = source.split("async function beginSocial")[1].split("async function resendVerification")[0];
   assert.match(handler, /if \(socialRequest\.current \|\| submitting\.current \|\| loading\) return;/);
   assert.ok(handler.indexOf("socialRequest.current = request;") < handler.indexOf("authApi.startOAuth"));
-  assert.match(handler, /if \(socialRequest\.current !== request\) return;\s*window\.location\.assign/);
+  assert.match(handler, /if \(socialRequest\.current !== request \|\| flowGenerationRef\.current !== gen\) return;\s*window\.location\.assign/);
   assert.match(handler, /catch \(nextError\) \{[\s\S]*?socialRequest\.current = null;/);
 });
 
@@ -168,8 +169,8 @@ test("the username step submits the username alone, never a name beside it", () 
 
   // While a username is required, the name is withheld and only the username
   // is sent; the name is offered only once the username step is behind us.
-  assert.match(source, /username: requiresUsername \? form\.username\.trim\(\) : undefined/);
-  assert.match(source, /fullName: !requiresUsername && requiresName \? form\.name\.trim\(\) : undefined/);
+  assert.match(source, /username: requiresUsername \? completeForm\.username\.trim\(\) : undefined/);
+  assert.match(source, /fullName: !requiresUsername && requiresName \? completeForm\.name\.trim\(\) : undefined/);
   // Nothing builds a display string out of the two identities together.
   assert.doesNotMatch(source, /form\.name\s*\+/);
   assert.doesNotMatch(source, /\$\{form\.name\}[^`]*\$\{form\.username\}/);
@@ -212,7 +213,7 @@ test("the OAuth outcome catalogue carries a message for every backend error code
 // Signing out ends work in progress, so it asks first. The dialog is the shared
 // ConfirmDialog, not a second dialog system and not window.confirm.
 test("logging out is confirmed through the shared dialog before the API is called", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
 
   assert.match(app, /(?:import \{ ConfirmDialog \} from|const ConfirmDialog = lazyWithRecovery\(\(\) => import\()\s*"\.\/components\/shared\/ConfirmDialog\.jsx"/);
   assert.doesNotMatch(app, /window\.confirm|globalThis\.confirm/);
@@ -237,7 +238,7 @@ test("logging out is confirmed through the shared dialog before the API is calle
   assert.match(cancelLogout, /setLogoutConfirmOpen\(false\)/);
 
   // The dialog is rendered on all three surfaces that can start a sign-out.
-  assert.equal((app.match(/\{logoutConfirmDialog\}/g) || []).length, 3);
+  assert.equal((app.match(/^\s*\{logoutConfirmDialog\}/gm) || []).length, 3);
   assert.match(app, /busy=\{loggingOut\}/);
 });
 
@@ -304,7 +305,7 @@ test("the manifest asks for the standards-compliant launch behaviour only", asyn
 // heap as it was when the reader left, including a user whose session may have
 // ended since. That copy is not evidence of a session.
 test("a bfcache restore of an authenticated view revalidates silently without remounting it", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
 
   const handler = app.split("function revalidateRestoredSession")[1].split("window.addEventListener")[0];
   // Only a genuine restore, and only when protected content is on screen: an
@@ -323,7 +324,7 @@ test("a bfcache restore of an authenticated view revalidates silently without re
 });
 
 test("a successful sign-out replaces the protected entry instead of stacking one", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
 
   const confirmLogout = app.split("const confirmLogout")[1].split("const logoutConfirmDialog")[0];
   assert.match(confirmLogout, /const signedOut = await handleLogout\(\)/);
@@ -352,7 +353,7 @@ test("the no-store middleware is registered and scoped to the API only", async (
 
 // Losing a session mid-visit is a different event from arriving without one.
 test("a session that ends mid-visit explains itself instead of just vanishing", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
   const client = readFileSync(new URL("../src/api/client.js", import.meta.url), "utf8");
   const authPage = readFileSync(new URL("../src/components/auth/AuthPage.jsx", import.meta.url), "utf8");
 
@@ -370,12 +371,12 @@ test("a session that ends mid-visit explains itself instead of just vanishing", 
   assert.doesNotMatch(client, /response\.status === 403\)\s*notifyUnauthorized/);
 
   // The reason is shown on the only screen left, through the existing alert.
-  assert.match(app, /notice=\{sessionNotice\}/);
+  assert.match(app, /notice=\{sessionNotice(?:\s*\|\||\})/);
   assert.match(authPage, /notice = "", onDismissNotice = null/);
   assert.match(authPage, /className="form-alert error auth-v2-session-notice" role="status" dir="auto"/);
   // It clears once the reader acts, so it cannot follow them around.
-  assert.match(authPage, /onDismissNotice\?\.\(\);\s*\n\s*setMode\(nextMode\)/);
-  assert.match(authPage, /onDismissNotice\?\.\(\);\s*\n\s*setError\(null\)/);
+  assert.match(authPage, /function changeMode\(nextMode\) \{[\s\S]*?onDismissNotice\?\.\(\);[\s\S]*?setMode\(nextMode\)/);
+  assert.match(authPage, /onDismissNotice\?\.\(\);\s*\n\s*setErrorState\(null\)/);
 });
 
 test("the session-expired notice is written in both locales", async () => {
@@ -387,7 +388,7 @@ test("the session-expired notice is written in both locales", async () => {
 });
 
 test("a short browser restart restores the non-secret session UI before silent validation", () => {
-  const app = readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = (readFileSync(new URL("../src/App.jsx", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8"));
 
   assert.match(app, /const SESSION_USER_SNAPSHOT_KEY = "lock-in\.session-user"/);
   assert.match(app, /const \[user, setUser\] = useState\(readSessionUserSnapshot\)/);

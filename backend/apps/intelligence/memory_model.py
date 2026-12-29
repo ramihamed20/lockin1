@@ -104,6 +104,10 @@ class ComputedConceptState:
     review_interval_days: int
     consecutive_independent_passes: int
     model_version: str
+    # Separated memory retention (FSRS-5 power-law forgetting curve) so
+    # inactivity strictly decreases retention rather than drifting toward 0.50.
+    retrievability: float = 1.0
+    effective_retention_score: float | None = None
 
 
 def _clamp(value: float, lo: float = 0.0, hi: float = 1.0) -> float:
@@ -234,6 +238,12 @@ def compute_concept_state(
     review_interval_days = REVIEW_SPACING_DAYS[interval_idx]
     next_review_at = last_assessed_at + timedelta(days=review_interval_days)
 
+    from apps.review.scheduling_v2 import fsrs5_retrievability
+
+    stability_proxy = max(1.0, float(review_interval_days))
+    retrievability = round(fsrs5_retrievability(days_since_last, stability_proxy), 4)
+    effective_retention = round(composite * retrievability, 4) if composite is not None else None
+
     return ComputedConceptState(
         scores=scores,
         alphas=alphas,
@@ -249,4 +259,6 @@ def compute_concept_state(
         review_interval_days=review_interval_days,
         consecutive_independent_passes=consecutive_passes,
         model_version=config.model_version,
+        retrievability=retrievability,
+        effective_retention_score=effective_retention,
     )

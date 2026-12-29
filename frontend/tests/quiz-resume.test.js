@@ -24,7 +24,7 @@ test("answering a quiz remains inside the normal shell with an explicit Question
   const [shell, attempt, styles] = await Promise.all([
     readFile(projectFile("src/components/layout/index.jsx"), "utf8"),
     readFile(projectFile("src/pages/Attempt.jsx"), "utf8"),
-    readFile(projectFile("src/styles.css"), "utf8")
+    readFile(projectFile("src/styles/route-questions.css"), "utf8")
   ]);
 
   assert.doesNotMatch(shell, /is-answering/);

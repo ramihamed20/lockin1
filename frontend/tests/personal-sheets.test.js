@@ -10,7 +10,7 @@ const student = { id: "student-1", role: "student" };
 
 const [workspace, app, keepAliveHost, materials, component] = await Promise.all([
   readWorkspaceSource(),
-  readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+  Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
   readFile(new URL("../src/workspace/catalog/WorkspaceKeepAlive.jsx", import.meta.url), "utf8"),
   readFile(new URL("../src/pages/Materials.jsx", import.meta.url), "utf8"),
   readFile(new URL("../src/components/learning/PersonalSheets.jsx", import.meta.url), "utf8")

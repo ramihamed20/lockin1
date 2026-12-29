@@ -141,7 +141,7 @@ test("the single static startup signature is available before React and offline"
     readFile(new URL("../index.html", import.meta.url), "utf8"),
     readFile(new URL("../public/startup.css", import.meta.url), "utf8"),
     readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/components/shared/index.jsx", import.meta.url), "utf8")
+    readFile(new URL("../src/components/shared/StartupStates.jsx", import.meta.url), "utf8")
   ]);
   const opening = inlineBrandMotion(html);
 

@@ -9,7 +9,7 @@ const [memoryPage, kgAdmin, cqAdmin, apiClient, appJsx, navJs, studioAreasJs, op
     readFile(new URL("../src/features/admin/KnowledgeGraphAdmin.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/features/admin/ContentQualityAdmin.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/api/intelligence.js", import.meta.url), "utf8"),
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/features/admin/navigation.js", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/studioAreas.js", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8"),

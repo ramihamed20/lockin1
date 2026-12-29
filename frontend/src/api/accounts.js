@@ -9,7 +9,8 @@ import { normalizeCohort, normalizeSessionResponse, normalizeUser } from "./cont
 
 const OAUTH_AUTHORIZATION_ORIGINS = Object.freeze({
   google: "https://accounts.google.com",
-  apple: "https://appleid.apple.com"
+  apple: "https://appleid.apple.com",
+  telegram: "https://oauth.telegram.org"
 });
 
 export function isTrustedOAuthAuthorizationUrl(provider, value) {
@@ -52,7 +53,7 @@ export function toAppUser(user) {
   };
 }
 
-function userFromPayload(payload, fallbackMessage) {
+export function userFromPayload(payload, fallbackMessage) {
   const source = payload && typeof payload === "object" ? payload : null;
   const user = toAppUser(source && "user" in source ? source.user : null);
   if (!user) throw new ApiError(500, payload, fallbackMessage, "invalid_response");
@@ -114,7 +115,7 @@ export const accountsApi = {
   async oauthProviders() {
     const payload = await request("/auth/oauth/providers");
     const source = payload && typeof payload === "object"
-      ? /** @type {{providers?: unknown}} */ (payload)
+      ? /** @type {{providers?: unknown, google_client_id?: unknown, passkeys?: unknown}} */ (payload)
       : null;
     const providers = source?.providers && typeof source.providers === "object"
       ? /** @type {Record<string, unknown>} */ (source.providers)
@@ -122,21 +123,31 @@ export const accountsApi = {
     if (!providers) {
       throw new ApiError(500, payload, "The sign-in provider status was incomplete.", "invalid_response");
     }
-    return { google: providers.google === true, apple: providers.apple === true };
+    return {
+      google: providers.google === true,
+      apple: false,
+      telegram: providers.telegram === true,
+      googleClientId: typeof source.google_client_id === "string" ? source.google_client_id : "",
+      passkeys: source.passkeys !== false
+    };
   },
 
-  async startOAuth(provider, { intent, preferredLanguage, remember, acceptPolicies }) {
+  async startOAuth(provider, { intent, preferredLanguage, remember, acceptPolicies, requestPhone = false }) {
     if (!(provider in OAUTH_AUTHORIZATION_ORIGINS)) {
       throw new ApiError(400, null, "This sign-in provider is not supported.", "unsupported_provider");
     }
+    const body = {
+      intent,
+      preferred_language: preferredLanguage,
+      remember_me: Boolean(remember),
+      accept_policies: Boolean(acceptPolicies)
+    };
+    if (provider === "telegram" && requestPhone) {
+      body.request_phone = true;
+    }
     const payload = await request(`/auth/oauth/${provider}/start`, {
       method: "POST",
-      body: {
-        intent,
-        preferred_language: preferredLanguage,
-        remember_me: Boolean(remember),
-        accept_policies: Boolean(acceptPolicies)
-      }
+      body
     });
     const authorizationUrl = payload && typeof payload === "object"
       ? /** @type {{authorization_url?: unknown}} */ (payload).authorization_url
@@ -145,6 +156,56 @@ export const accountsApi = {
       throw new ApiError(500, payload, "The sign-in redirect was invalid.", "invalid_oauth_redirect");
     }
     return authorizationUrl;
+  },
+
+  async getTelegramPendingSignup() {
+    return request("/auth/oauth/telegram/pending");
+  },
+
+  async completeTelegramSignup({ email, fullName, username, cohortId, preferredLanguage, acceptPolicies }) {
+    return request("/auth/oauth/telegram/complete-signup", {
+      method: "POST",
+      body: {
+        email,
+        full_name: fullName,
+        username,
+        cohort_id: cohortId,
+        preferred_language: preferredLanguage,
+        accept_policies: Boolean(acceptPolicies)
+      }
+    });
+  },
+
+  async getConnectedAccounts() {
+    return request("/account/connected-accounts");
+  },
+
+  async startConnectedAccountLink(provider, { preferredLanguage = "en", requestPhone = false, currentPassword = "" } = {}) {
+    if (!["google", "telegram"].includes(provider)) throw new ApiError(400, null, "Unsupported provider.", "unsupported_provider");
+    const body = { preferred_language: preferredLanguage, current_password: currentPassword, ...(provider === "telegram" ? { request_phone: Boolean(requestPhone) } : {}) };
+    const payload = await request(`/account/connected-accounts/${provider}/link/start`, { method: "POST", body });
+    const authorizationUrl = payload && typeof payload === "object"
+      ? /** @type {{authorization_url?: unknown}} */ (payload).authorization_url : null;
+    if (typeof authorizationUrl !== "string" || !isTrustedOAuthAuthorizationUrl(provider, authorizationUrl)) {
+      throw new ApiError(500, payload, "The sign-in redirect was invalid.", "invalid_oauth_redirect");
+    }
+    return authorizationUrl;
+  },
+
+  startTelegramLink(options = {}) {
+    return accountsApi.startConnectedAccountLink("telegram", options);
+  },
+
+  async unlinkConnectedAccount(provider, { currentPassword = "" } = {}) {
+    if (!["google", "telegram"].includes(provider)) throw new ApiError(400, null, "Unsupported provider.", "unsupported_provider");
+    return request(`/account/connected-accounts/${provider}`, {
+      method: "DELETE",
+      body: currentPassword ? { current_password: currentPassword } : {}
+    });
+  },
+
+  unlinkTelegram(options = {}) {
+    return accountsApi.unlinkConnectedAccount("telegram", options);
   },
 
   async verifyEmailCode({ email, code }) {
@@ -174,7 +235,6 @@ export const accountsApi = {
       method: "POST",
       body: { token, new_password: password, new_password_confirm: passwordConfirm }
     }),
-
   async login({ email, password, remember }) {
     const payload = await request("/auth/login", {
       method: "POST",
@@ -265,33 +325,7 @@ export const accountsApi = {
     }
     return source.sessions;
   },
-  revokeSession: (sessionId) => request(`/account/sessions/${sessionId}`, { method: "DELETE" }),
-  getDeletionStatus: () => request("/account/deletion"),
-  async startGoogleDeletion(action) {
-    if (action !== "request" && action !== "cancel") {
-      throw new ApiError(400, null, "Invalid deletion action.", "invalid_request");
-    }
-    const payload = await request(`/account/deletion/google/${action}`, { method: "POST", body: {} });
-    const authorizationUrl = payload && typeof payload === "object"
-      ? /** @type {{authorization_url?: unknown}} */ (payload).authorization_url
-      : null;
-    if (typeof authorizationUrl !== "string" || !isTrustedOAuthAuthorizationUrl("google", authorizationUrl)) {
-      throw new ApiError(500, payload, "The sign-in redirect was invalid.", "invalid_oauth_redirect");
-    }
-    return authorizationUrl;
-  },
-  requestDeletion: (currentPassword) =>
-    request("/account/deletion", {
-      method: "POST",
-      body: { current_password: currentPassword }
-    }),
-  confirmDeletion: (token) =>
-    request("/account/deletion/confirm", { method: "POST", body: { token } }),
-  cancelDeletion: (currentPassword) =>
-    request("/account/deletion", {
-      method: "DELETE",
-      body: { current_password: currentPassword }
-    })
+  revokeSession: (sessionId) => request(`/account/sessions/${sessionId}`, { method: "DELETE" })
 };
 
 accountsApi.completeWelcome = async function completeWelcome({ mascotPreference = undefined, themePreference = undefined, dynamicTheme = undefined, preferredLanguage = undefined } = {}) {

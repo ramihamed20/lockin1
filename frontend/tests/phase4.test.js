@@ -68,7 +68,7 @@ test("the legacy Focus route stays retired while Materials enters the production
   assert.equal(canAccessRoute(student, "/focus/version"), false);
   assert.equal(canAccessRoute(student, "/focus/version/extra"), false);
   const [app, dashboard, learningObject, worker] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/pages/Dashboard.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/LearningObjectStudy.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/service-worker.js", import.meta.url), "utf8")

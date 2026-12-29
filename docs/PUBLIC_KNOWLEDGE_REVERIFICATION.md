@@ -1,3 +1,30 @@
+## 27 December 2026 — Drawer activity calendar
+
+Reviewed the exact changes to the watched calendar helper and its tests. The
+existing progress calendar calculation is unchanged; the new drawer helper
+selects the seven dates ending on the server's today and marks recorded days
+from the server's qualified-day list. Missing or uncovered dates remain
+unknown; duplicate and future records do not produce phantom activity. This
+preserves the published progress claim in both languages: recorded activity,
+not a guarantee of grades or ranking. The existing progress tests and new
+drawer calendar tests passed (53 targeted frontend tests total). The previous
+normalized LF digests matched before refreshing the two watched files.
+Browser execution and physical-device verification remain required.
+
+## 27 December 2026 — Staging Google layout preview
+
+Reviewed the exact AuthPage diff against the verified 0.1.7 source. The disabled
+Google button is rendered only for immutable staging builds when the provider
+is not configured. Actual authorization still requires provider availability and
+the existing backend sign-in flow; production hides an unconfigured Google
+provider as before. The account, need-account and account-security entries
+remain accurate in Arabic and English: study data stays account-scoped, access
+remains permission-gated, and no public provider availability claim was added.
+The auth unit suite (52 passed) and focused account OAuth/connected-account
+backend suite (53 passed, 2 skipped on SQLite) were run. Reviewed the prior
+verified digest and refreshed only AuthPage to `6d03dc26f03fcbfc2b3ec51aee21bb4842dfd23b9f5af0943995435350b0f049`
+(normalized LF SHA-256). Browser and full CI verification remain required.
+
 ## 15 December 2026 — Review browser startup synchronization evidence
 
 Compared the complete watched `frontend/e2e/review-bank.spec.js` at `0d33e825` and `b5fe2d7c`. Removing the single helper import and eleven added readiness waits reproduces the prior file byte-for-byte. The helper only waits for the actual root inert state to clear and the startup overlay to disappear; it does not alter application state or suppress motion. All original review assertions, mocked API data, actions and conditions remain intact. Reviewed the review feature and find-mistakes, saved-mistakes, repeat-mistake, mastered-question and empty-review help claims. No production review code, grading, persistence, eligibility, scheduling, published copy or availability changed.
@@ -512,3 +539,6 @@ Reviewed the source-only diff from ac9df59e: wheel interpolation now advances by
 
 ### Google OAuth start reliability — 19 December 2026
 Reviewed the AuthPage source delta against the previously registered digest and compared the published Arabic and English entries `account`, `need-account`, and `account-security`. The changes only suppress duplicated or stale OAuth-start requests, preserve provider consent and return the controls to an actionable state after an error or restored navigation. Account access, password and recovery advice, public availability and verification dates remain unchanged. Isolated executable checks passed for duplicate suppression, error recovery and successful handoff, and the updated frontend regression assertions cover both form and Google submission guards. Only the AuthPage source digest is refreshed. Full CI and runtime browser verification remain required; no live deployment is claimed.
+
+### Review Bank E2E locator alignment — 25 December 2026
+Reviewed the single-line delta in `frontend/e2e/review-bank.spec.js` (`dashboard starts the existing daily review route directly`) against the Lock-in Visual Refresh Dashboard (`289ca635`): the test now targets the Visual Refresh Review summary link (`data-testid="dashboard-review-link"`) while preserving the exact `#/review/daily` route attribute and Review Bank question heading assertions. Published Arabic and English Review Bank copy (`review`, `find-mistakes`, `saved-mistakes`, `repeat-mistake`), routes, and verification dates remain unchanged. Full CI browser verification remains required.

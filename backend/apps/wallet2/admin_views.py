@@ -57,6 +57,8 @@ from .models import (
     WalletEntry,
     WalletRestrictionEvent,
 )
+from .night_mode import state as night_state
+from .night_mode import toggle as toggle_night
 from .refunds import complete_wallet_refund
 from .settlements import (
     bank_review_rows,
@@ -65,6 +67,7 @@ from .settlements import (
     unclaimed_bank_credits,
 )
 from .transfers import (
+    approve_libyana_topup_telegram,
     approve_transfer,
     live_manual_cards_enabled,
     reject_libyana_topup_telegram,
@@ -131,6 +134,7 @@ class AdminActionSerializer(serializers.Serializer[Any]):
     action = serializers.ChoiceField(
         choices=(
             "reveal_card",
+            "confirm_night_card",
             "review_card",
             "reject_card",
             "review_transfer",
@@ -159,6 +163,7 @@ class AdminActionSerializer(serializers.Serializer[Any]):
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         required = {
             "reveal_card": {"topup_id"},
+            "confirm_night_card": {"topup_id"},
             "review_card": {"topup_id", "amount_millimes"},
             "reject_card": {"topup_id", "reason"},
             "review_transfer": {"topup_id", "reference", "amount_millimes"},
@@ -180,7 +185,7 @@ class AdminActionSerializer(serializers.Serializer[Any]):
 
 
 class GatewaySwitchSerializer(serializers.Serializer[Any]):
-    action = serializers.ChoiceField(choices=("toggle_autopay",))
+    action = serializers.ChoiceField(choices=("toggle_autopay", "toggle_night"))
     enabled = serializers.BooleanField(required=True)
     reason = serializers.CharField(min_length=8, max_length=300, required=True)
     attested = serializers.BooleanField(required=True)
@@ -291,7 +296,7 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
 
         libyana_topups = (
             TransferTopup.objects.filter(channel=TransferTopup.Channel.LIBYANA)
-            .select_related("account")
+            .select_related("account__primary_user", "night_purchase")
             .order_by("-created_at", "-id")
         )
         pending_payments = libyana_topups.filter(
@@ -341,6 +346,12 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
                     "status": t.status,
                     "approval_mode": t.approval_mode or "manual",
                     "is_card": bool(t.card_digest),
+                    "night_card": t.night_expires_at is not None,
+                    "username": t.account.primary_user.username if t.account.primary_user else "",
+                    "night_purchase_status": t.night_purchase.status if t.night_purchase else None,
+                    "night_direct_confirm": bool(
+                        t.night_expires_at and live_manual_cards_enabled()
+                    ),
                     "reviewed_by": str(t.reviewed_by_id) if t.reviewed_by_id else None,
                     "owner_id": str(t.account.primary_user_id),
                     "amount_millimes": str(t.amount_millimes),
@@ -361,6 +372,7 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
             {
                 "can_manage": has_operational_capability(user, "payments.manage"),
                 "autopay_switch": get_autopay_switch_state(),
+                "night_mode": {**night_state(), "can_toggle": user.is_superuser},
                 "receiving_phone": receiving_phone_state(),
                 "actor_id": str(user.pk),
                 "devices": [
@@ -444,6 +456,8 @@ class WalletGatewayReviewView(WalletAdminPrivateView):
             raise ValidationError({"detail": "Invalid emergency switch action."})
         d = switch_serializer.validated_data
         try:
+            if d["action"] == "toggle_night":
+                return no_store({"night_mode": toggle_night(actor=user, enabled=d["enabled"])})
             state = set_autopay_emergency_switch(
                 actor=user,
                 enabled=d["enabled"],
@@ -698,7 +712,7 @@ class WalletAdminPilotView(WalletAdminPrivateView):
         if not serializer.is_valid():
             raise ValidationError({"detail": "Invalid financial action."})
         d = serializer.validated_data
-        live_card_actions = ("reveal_card", "review_card", "reject_card")
+        live_card_actions = ("reveal_card", "review_card", "reject_card", "confirm_night_card")
         live_card_allowed = d["action"] in live_card_actions and live_manual_cards_enabled()
         if (
             wallet_production_environment()
@@ -720,6 +734,28 @@ class WalletAdminPilotView(WalletAdminPrivateView):
                     claim_id=d["claim_id"], actor_id=user.pk, reason=d["reason"]
                 )
                 return no_store({"entry_id": str(entry.pk)})
+            if d["action"] == "confirm_night_card":
+                if (
+                    not live_card_allowed
+                    or not TransferTopup.objects.filter(
+                        pk=d["topup_id"], night_expires_at__isnull=False
+                    ).exists()
+                ):
+                    raise ValidationError("Night card unavailable.")
+                item, changed = approve_libyana_topup_telegram(
+                    actor_id=user.pk,
+                    topup_id=d["topup_id"],
+                    reason="Operator confirmed redemption and exact face value.",
+                    source="wallet2.admin_panel",
+                )
+                if changed:
+                    transaction.on_commit(
+                        lambda: sync_libyana_topup_telegram_resolved(
+                            topup_id=item.pk, outcome="approve", reviewer=user.username or ""
+                        ),
+                        robust=True,
+                    )
+                return no_store({"id": str(item.pk), "status": item.status})
             if d["action"] == "reveal_card":
                 code = reveal_libyana_card(actor_id=user.pk, topup_id=d["topup_id"])
                 return no_store({"code": code})

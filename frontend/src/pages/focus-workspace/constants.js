@@ -1,5 +1,5 @@
 /** Constants shared by the Focus workspace page and its parts. */
-import { ArrowRight, Brush, Circle, Eraser, Feather, Hand, Highlighter, Image as ImageIcon, MessageSquare, Minus, MousePointer2, Pencil, PenLine, PenTool, Shapes, Square, RectangleHorizontal, Triangle, Sparkles, Type } from "lucide-react";
+import { ArrowRight, Brush, Circle, Eraser, Feather, Hand, Highlighter, Image as ImageIcon, MessageSquare, Minus, MousePointer2, Pencil, PenLine, PenTool, Shapes, Square, TextSelect, RectangleHorizontal, Triangle, Sparkles, Type } from "lucide-react";
 import { ERASER_MODE, PEN_PROFILE } from "../../workspace/ink/strokeModel.js";
 import { TRANSIENT_INK_KIND } from "../../workspace/ink/transientInk.js";
 import { WORKSPACE_ZOOM } from "../../workspace/config.js";
@@ -26,7 +26,7 @@ export const FAVORITE_COLORS_KEY = "lock-in.catalog-workspace.favorite-colors.v1
 export const WORKSPACE_SETTINGS_KEY = "lock-in.catalog-workspace.settings.v1";
 export const FINGER_SCROLL_HINT_KEY = "lock-in.catalog-workspace.finger-scroll-hint.v1";
 // Eight built-in inks plus room for saved custom colours across sheets.
-export const MAX_PALETTE_COLORS = 32;
+export const MAX_PALETTE_COLORS = 64;
 export const ZOOM_OVERSHOOT_RATIO = .22;
 export const NO_ANNOTATIONS = Object.freeze([]);
 export const ZOOM_SETTLE_MS = 220;
@@ -36,6 +36,7 @@ export const STATUS_MESSAGE_MS = 6_000;
 /** @type {Array<[string, string, import("lucide-react").LucideIcon]>} */
 export const TOOL_ITEMS = [
   ["hand", "focus.tool.pan", Hand],
+  ["pdfText", "focus.pdfSelect", TextSelect],
   ["pen", "focus.tool.pen", PenLine],
   ["pencil", "focus.pencil", Pencil],
   ["highlighter", "focus.highlight", Highlighter],
@@ -57,7 +58,8 @@ export const PRIMARY_WRITE_TOOLS = [
   ["eraser", "focus.eraser", Eraser, ""],
   ["select", "focus.lasso", MousePointer2, ""],
   ["hand", "focus.tool.hand", Hand, ""],
-  ["shapes", "focus.shapes", Shapes, "is-tablet-secondary"]
+  ["shapes", "focus.shapes", Shapes, "is-tablet-secondary"],
+  ["pdfText", "focus.pdfSelect", TextSelect, "is-tablet-secondary"]
 ];
 // Tools that draw with a colour and a width; their button carries a swatch of both.
 export const SWATCH_TOOLS = new Set(["pen", "pencil", "highlighter", "shapes"]);

@@ -3,6 +3,8 @@ from typing import Any
 from uuid import UUID
 
 from django.core.files.uploadedfile import UploadedFile
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -102,6 +104,10 @@ class AnnotationShareCollectionView(APIView):
 
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
+    @extend_schema(
+        operation_id="catalog_documents_annotation_shares_list",
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def get(self, request: Request, document_id: UUID) -> Response:
         user, document = _document(request, document_id)
         moderator = shares.can_moderate(user)

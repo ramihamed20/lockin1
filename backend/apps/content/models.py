@@ -401,7 +401,11 @@ class CatalogDocument(models.Model):
             models.Index(
                 fields=("material_slug", "sheet_slug", "is_active"),
                 name="content_catalog_lookup_idx",
-            )
+            ),
+            models.Index(
+                fields=("material_slug", "is_active"),
+                name="content_catalog_mat_active_idx",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -427,6 +431,12 @@ class CatalogWorkspaceSnapshot(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=("user", "document"), name="content_catalog_workspace_unique"
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=("user", "-updated_at"),
+                name="content_workspace_recent_idx",
             )
         ]
 

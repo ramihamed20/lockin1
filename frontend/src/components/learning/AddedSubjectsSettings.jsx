@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "../settings/SettingsPanel.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { catalogWorkspaceApi } from "../../api/catalogWorkspace.js";
 import { ErrorPanel, LoadingPanel } from "../ui/index.jsx";
@@ -20,6 +21,7 @@ export default function AddedSubjectsSettings() {
   const [state, setState] = useState(null);
   const [history, setHistory] = useState([]);
   const [loadError, setLoadError] = useState("");
+  useSettingsLoading(!state && !loadError);
   const [remove, setRemove] = useState("");
   const [add, setAdd] = useState("");
   const [note, setNote] = useState("");

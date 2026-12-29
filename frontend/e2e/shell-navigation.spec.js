@@ -3,13 +3,13 @@ import { fulfillAccessContract } from "./fixtures/productionApi.js";
 
 /** Small navigation affordances that were missing rather than broken. */
 
-async function mockStudent(page, materialCount = 0) {
+async function mockStudent(page, materialCount = 0, locale = "en") {
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     // The gated routes need the access contract answered before they render.
     if (await fulfillAccessContract(route, pathname)) return;
     if (pathname === "/api/v1/auth/session") {
-      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ user: { id: "nav", email: "nav@example.test", full_name: "Nav Student", preferred_language: "en", status: "active", is_email_verified: true, roles: ["student"], date_joined: "2026-01-01T00:00:00Z" } }) });
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ user: { id: "nav", email: "nav@example.test", full_name: "Nav Student", preferred_language: locale, status: "active", is_email_verified: true, roles: ["student"], date_joined: "2026-01-01T00:00:00Z" } }) });
       return;
     }
     if (pathname === "/api/v1/operations/session") {
@@ -52,6 +52,8 @@ test("the bottom bar marks the dashboard current on both of its routes", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/dashboard");
   await expect(page.locator(".bottom-nav")).toBeVisible();
+  await expect(page.locator(".bottom-nav button")).toHaveCount(0);
+  await expect(page.locator('.bottom-nav a[href="#/progress"]')).toBeVisible();
   await expect(page.locator(".bottom-nav a[aria-current='page']")).toHaveCount(1);
   await expect(page.locator(".bottom-nav a[aria-current='page']")).toContainText("Dashboard");
 });
@@ -64,6 +66,13 @@ test("the sidebar names each destination group once", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/");
   await expect(page.locator(".sidebar")).toBeVisible();
+  await expect(page.locator(".sidebar .rail-expand")).toHaveCount(0);
+  await expect(page.locator(".sidebar .nav-list")).toHaveCSS("overflow-y", "auto");
+  for (const path of ["study-plan", "bookmarks", "achievements", "settings"]) {
+    const link = page.locator('.sidebar a[href="#/' + path + '"]');
+    await link.scrollIntoViewIfNeeded();
+    await expect(link).toBeInViewport();
+  }
   const headings = await page.locator(".sidebar .nav-section-label").allTextContents();
   expect(headings.length).toBeGreaterThan(0);
   expect(new Set(headings).size, `duplicate group headings: ${headings.join(", ")}`).toBe(headings.length);
@@ -118,15 +127,15 @@ test("Account is absent from navigation menus while Profile remains available", 
       await expect(drawer.locator(".drawer-profile")).toHaveCount(0);
       await expect(drawer.locator("a[href='#/profile']")).toHaveCount(0);
       await expect(drawer.getByText("student@example.test")).toHaveCount(0);
-      // What the drawer is for still works, and nothing was left behind: the
-      // navigation is the first thing in the scroll area, with no orphan gap.
+      // The streak follows the navigation.
       await expect(drawer.getByRole("navigation", { name: "Mobile navigation destinations" })).toBeVisible();
       await expect(drawer.getByRole("link", { name: "Settings" })).toBeVisible();
       await expect(drawer.getByRole("button", { name: "Log out" })).toBeVisible();
       const gap = await drawer.evaluate((element) => {
         const scroll = element.querySelector(".drawer-scroll");
         const nav = scroll.querySelector(".drawer-navigation");
-        return Math.round(nav.getBoundingClientRect().top - scroll.getBoundingClientRect().top);
+        const streak = scroll.querySelector(".drawer-streak-card");
+        return Math.round(streak.getBoundingClientRect().top - nav.getBoundingClientRect().bottom);
       });
       expect(gap).toBeLessThanOrEqual(24);
       await page.getByRole("button", { name: "Close navigation" }).click();
@@ -264,4 +273,135 @@ test("long materials directory animates visible cards and opens the drawer befor
     await page.getByRole("button", { name: "Close navigation" }).click();
     await expect(page.locator(".mobile-drawer")).toBeHidden();
   }
+});
+
+for (const [name, viewport, locale] of [
+  ["iphone", { width: 390, height: 844 }, "en"],
+  ["android-rtl", { width: 360, height: 640 }, "ar"],
+  ["short-phone", { width: 320, height: 430 }, "en"],
+  ["ipad", { width: 768, height: 1024 }, "en"],
+  ["desktop", { width: 1440, height: 900 }, "en"],
+]) {
+  test(`rebuilt drawer preserves live calendar, routes and appearance on ${name}`, async ({ page }, testInfo) => {
+    await mockStudent(page, 0, locale);
+    await page.route("**/api/v1/progression/streak", route => route.fulfill({ json: {
+      current_days: 1,
+      longest_days: 5,
+      calendar: { start: "2026-12-01", today: "2026-12-27", qualified_days: ["2026-12-21", "2026-12-25", "2026-12-27"] },
+    } }));
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#/settings");
+    const drawer = page.locator("#mobile-drawer");
+    // Wait for the actual responsive shell: the auth bootstrap can render
+    // neither trigger yet, so a synchronous visibility probe races desktop.
+    const trigger = page.locator(".sidebar .streak-mini:visible, .mobile-menu:visible");
+    await expect(trigger).toHaveCount(1);
+    await trigger.click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator(".drawer-close")).toBeFocused();
+    await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+    const links = drawer.locator(".drawer-main-group a");
+    await expect(links).toHaveCount(6);
+    const paths = await links.evaluateAll(items => items.map(item => item.getAttribute("href")));
+    expect(paths).toEqual(["#/materials", "#/questions", "#/review", "#/study-plan", "#/bookmarks", "#/progress"]);
+    expect(await links.evaluateAll(items => items.map(item => item.querySelector("svg").dataset.lockinIcon)))
+      .toEqual(["study", "questions", "review", "plan", "saved", "progress"]);
+    const extra = drawer.locator(".drawer-navigation");
+    await expect(drawer.locator(".drawer-scroll")).toHaveCSS("overflow-y", "auto");
+    await expect(page.locator("html")).toHaveCSS("overflow-y", "hidden");
+    await expect(page.locator(".drawer-backdrop")).toHaveCSS("touch-action", "none");
+    await expect(extra.locator('a[href="#/settings"]')).toHaveAttribute("aria-current", "page");
+    await expect(extra.locator('a[href="#/wallet"], a[href="#/subscription"]')).toHaveCount(1);
+    for (const path of ["analysis", "ranked", "notifications", "achievements"]) {
+      await expect(extra.locator(`a[href="#/${path}"]`)).toBeVisible();
+    }
+    await expect(drawer.locator(".drawer-streak-day")).toHaveCount(7);
+    await expect.poll(() => drawer.locator(".drawer-streak-day").evaluateAll(items => items.map(item => item.dataset.active))).toEqual(["true", "false", "false", "false", "true", "false", "true"]);
+    expect(await drawer.locator(".drawer-streak-count").evaluate(node => node.scrollHeight <= node.clientHeight)).toBe(true);
+    if (locale === "en") await expect(drawer.locator(".drawer-streak-count")).toHaveText("1 day");
+    await expect(drawer.locator(".drawer-planned-group [aria-disabled=true]")).toHaveCount(2);
+    await expect(drawer.locator(".drawer-planned-group a")).toHaveCount(0);
+    const bounds = await drawer.boundingBox();
+    expect(bounds.width).toBeLessThanOrEqual(384);
+    expect(Math.abs(bounds.width - Math.min(viewport.width * .9, 384))).toBeLessThan(2);
+    const heights = await links.evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    const themes = drawer.locator(".drawer-theme-options button");
+    await expect(themes).toHaveCount(4);
+    for (const theme of ["dawn", "day", "sunset", "night"]) {
+      const choice = drawer.locator(`[data-theme-option="${theme}"]`);
+      await choice.click();
+      await expect(choice).toHaveAttribute("aria-checked", "true");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      if (name === "iphone") await page.screenshot({ path: testInfo.outputPath(`drawer-${theme}.png`) });
+    }
+    await drawer.locator(".drawer-logout").scrollIntoViewIfNeeded();
+    await expect(drawer.locator(".drawer-logout")).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "night");
+    await expect(trigger).toHaveCount(1);
+    await trigger.click();
+    await expect(drawer.locator(".drawer-navigation")).toBeVisible();
+    await drawer.locator('a[href="#/ranked"]').click();
+    await expect(page).toHaveURL(/#\/ranked$/);
+    await expect(drawer).toBeHidden();
+  });
+}
+
+// Keep the first focus target temporarily hidden, as it can be while the
+// drawer's motion layer commits its RTL geometry. The production modal must
+// acquire focus once the close control becomes visible, without test-side focus.
+test("RTL drawer acquires keyboard focus when its close control becomes visible", async ({ page }) => {
+  await mockStudent(page, 0, "ar");
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#/settings");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const trigger = page.locator(".mobile-menu:visible");
+  await expect(trigger).toBeVisible();
+  const delayedVisibility = await page.addStyleTag({ content: "#mobile-drawer.open .drawer-close { visibility: hidden !important; }" });
+  await trigger.click();
+  const drawer = page.locator("#mobile-drawer");
+  const close = drawer.locator(".drawer-close");
+  await expect(drawer).toBeVisible();
+  await expect(close).toBeHidden();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await delayedVisibility.evaluate(element => element.remove());
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(drawer.locator(".drawer-logout")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("scrolling the open drawer and its backdrop leaves the page in place", async ({ page }) => {
+  await mockStudent(page, 0, "en");
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#/settings");
+  await page.locator(".mobile-menu").click();
+  const drawer = page.locator("#mobile-drawer");
+  await expect(drawer.locator(".drawer-close")).toBeFocused();
+  await expect(drawer.locator(".drawer-more-trigger")).toHaveCount(0);
+  const list = drawer.locator(".drawer-scroll");
+  const initial = await page.evaluate(() => scrollY);
+  await page.mouse.move(120, 230);
+  await page.mouse.wheel(0, 2400);
+  await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  await page.mouse.wheel(0, 500);
+  await page.mouse.move(385, 230);
+  await page.mouse.wheel(0, 500);
+  await expect(drawer.locator(".drawer-logout")).toBeInViewport();
+  expect(await page.evaluate(() => scrollY)).toBe(initial);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(initial);
 });

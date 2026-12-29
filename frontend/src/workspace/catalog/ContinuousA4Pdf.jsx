@@ -13,6 +13,7 @@ import { visiblePdfPages } from "./visiblePdfPages.js";
 import { recordWorkspacePdfLoadTiming } from "./workspacePerformance.js";
 import { composeWorkspacePages } from "./virtualPages.js";
 import { horizontalPageSlotWidth } from "./horizontalPageLayout.js";
+import { isConstrainedAppleDevice } from "../../lib/legacyAppleCompat.js";
 
 export const A4_PAGE_WIDTH = 595;
 export const A4_PAGE_RATIO = 297 / 210;
@@ -309,6 +310,8 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
         canvas.height = 0;
       }
       renderedRef.current = { documentProxy: null, qualityScale: 0 };
+      releasePdfPageResources(loadedPageRef.current);
+      loadedPageRef.current = null;
       return undefined;
     }
     if (renderController.suspended) return undefined;
@@ -1099,7 +1102,12 @@ export function ContinuousA4Pdf({
           const sourceReady = window.performance.now();
           sourceMs = Math.round(sourceReady - libraryReady);
           const sharedWorker = getSharedPdfWorker(pdfjs);
-          const openWith = (src) => pdfjs.getDocument(sharedWorker ? { ...src, worker: sharedWorker } : src);
+          const openWith = (src) => {
+            const rangeOpts = "url" in src
+              ? { disableAutoFetch: true, disableStream: false, rangeChunkSize: 262144 }
+              : {};
+            return pdfjs.getDocument(sharedWorker ? { ...rangeOpts, ...src, worker: sharedWorker } : { ...rangeOpts, ...src });
+          };
           loadingTask = openWith(source);
           try {
             nextDocument = await loadingTask.promise;
@@ -1184,7 +1192,13 @@ export function ContinuousA4Pdf({
             const merged = new Map([...geometry, ...extra]);
             const applyWhenSettled = () => {
               if (cancelled) return;
-              if (scrollingRef.current || renderControllerRef.current.suspended) {
+              if (renderControllerRef.current.suspended) {
+                merged.forEach((size, pageNumber) => {
+                  pendingPageGeometryRef.current.set(pageNumber, size);
+                });
+                return;
+              }
+              if (scrollingRef.current) {
                 geometryFrame = window.requestAnimationFrame(applyWhenSettled);
                 return;
               }
@@ -1206,17 +1220,36 @@ export function ContinuousA4Pdf({
           };
           geometryFrame = window.requestAnimationFrame(() => void measureRemaining().catch(() => undefined));
         }
-        if (!onlineOnly && !usingStoredBytes && rememberOpenedPdf) {
-          const capture = () => {
-            if (!cancelled) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
+        if (!onlineOnly && !usingStoredBytes && rememberOpenedPdf && !isConstrainedAppleDevice()) {
+          let captureTimer = 0;
+          let captureIdle = 0;
+          const scheduleCapture = (delayMs) => {
+            const runCapture = () => {
+              captureTimer = 0;
+              captureIdle = 0;
+              if (cancelled) return;
+              if (gestureActiveRef.current || renderControllerRef.current.suspended) {
+                captureTimer = window.setTimeout(() => scheduleCapture(4000), 4000);
+                return;
+              }
+              void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
+            };
+            if (typeof window.requestIdleCallback === "function") {
+              captureIdle = window.requestIdleCallback(runCapture, { timeout: delayMs });
+            } else {
+              // Safari/iOS lacks requestIdleCallback; use a real idle delay instead of
+              // requestAnimationFrame so initial byte-range rendering is never preempted
+              // by pdfDocument.getData() downloading the entire PDF on frame 1.
+              captureTimer = window.setTimeout(runCapture, delayMs);
+            }
           };
-          if (typeof window.requestIdleCallback === "function") {
-            const idle = window.requestIdleCallback(capture, { timeout: 1500 });
-            cancelOfflineCapture = () => window.cancelIdleCallback(idle);
-          } else {
-            const frame = window.requestAnimationFrame(capture);
-            cancelOfflineCapture = () => window.cancelAnimationFrame(frame);
-          }
+          scheduleCapture(8000);
+          cancelOfflineCapture = () => {
+            if (captureTimer) window.clearTimeout(captureTimer);
+            if (captureIdle && typeof window.cancelIdleCallback === "function") {
+              window.cancelIdleCallback(captureIdle);
+            }
+          };
         }
       } catch (error) {
         if (!cancelled) {
@@ -1320,6 +1353,14 @@ export function ContinuousA4Pdf({
       if (renderControllerRef.current.suspended) pendingNearbyPagesRef.current = nextPages;
       else commitNearbyPages(nextPages);
     }, { root: stage, rootMargin: isHorizontal ? "0px 160%" : "160% 0px", threshold: 0 });
+    let geometryRaf = 0;
+    const scheduleCurrentFromGeometry = () => {
+      if (geometryRaf) return;
+      geometryRaf = window.requestAnimationFrame(() => {
+        geometryRaf = 0;
+        updateCurrentFromGeometry();
+      });
+    };
     const pageObserver = new window.IntersectionObserver((entries) => {
       entries.forEach((entry) => {
         const key = Number(/** @type {HTMLElement} */ (entry.target).dataset.workspacePage);
@@ -1327,9 +1368,9 @@ export function ContinuousA4Pdf({
         else intersectingPages.delete(key);
       });
       // Observer entries may describe the frame before a zoom or a fast pan.
-      // Only publish a page after checking its current position in the stage.
-      updateCurrentFromGeometry();
-    }, { root: stage, threshold: [0, .02, .05, .1, .15, .3, .5, .75, .9] });
+      // Coalesce geometry reads to at most once per animation frame.
+      scheduleCurrentFromGeometry();
+    }, { root: stage, threshold: [0, 0.1, 0.5, 0.9] });
     pageElementsRef.current.forEach((element) => {
       renderObserver.observe(element);
       pageObserver.observe(element);
@@ -1339,6 +1380,7 @@ export function ContinuousA4Pdf({
     documentRoot.addEventListener("workspace:zoomgeometrysettled", updateCurrentFromGeometry);
     documentRoot.addEventListener("workspace:zoomgeometrysettled", notifyViewportSettled);
     return () => {
+      if (geometryRaf) window.cancelAnimationFrame(geometryRaf);
       viewportListeners.delete(updateCurrentFromGeometry);
       documentRoot.removeEventListener("workspace:zoomgeometrysettled", notifyViewportSettled);
       renderObserver.disconnect();

@@ -1,7 +1,8 @@
 from typing import cast
 
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -17,7 +18,32 @@ from .serializers import LiveRankingQuerySerializer, RankingProfileSerializer
 from .services import build_snapshot, get_or_create_profile
 
 
+class CurrentRankingResponseSerializer(serializers.Serializer[dict[str, object]]):
+    code = serializers.CharField()
+    entries = serializers.ListField(child=serializers.DictField())
+    viewer_entry = serializers.DictField(allow_null=True, required=False)
+
+
+class RankingBuildResponseSerializer(serializers.Serializer[dict[str, object]]):
+    id = serializers.UUIDField()
+    status = serializers.CharField()
+    generated_at = serializers.DateTimeField()
+
+
 class CurrentRankingView(APIView):
+    @extend_schema(
+        operation_id="rankings_current_retrieve",
+        parameters=[
+            OpenApiParameter(
+                name="code",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Ranking definition code (defaults to learning_all_time).",
+            )
+        ],
+        responses={200: CurrentRankingResponseSerializer},
+    )
     def get(self, request: Request) -> Response:
         user = cast(User, request.user)
         return Response(
@@ -38,10 +64,19 @@ class LiveRankingView(APIView):
 
 
 class RankingProfileView(APIView):
+    @extend_schema(
+        operation_id="rankings_profile_retrieve",
+        responses={200: RankingProfileSerializer},
+    )
     def get(self, request: Request) -> Response:
         user = cast(User, request.user)
         return Response(RankingProfileSerializer(get_or_create_profile(user=user)).data)
 
+    @extend_schema(
+        operation_id="rankings_profile_update",
+        request=RankingProfileSerializer,
+        responses={200: RankingProfileSerializer},
+    )
     def put(self, request: Request) -> Response:
         profile = get_or_create_profile(user=cast(User, request.user))
         serializer = RankingProfileSerializer(profile, data=request.data)
@@ -51,6 +86,11 @@ class RankingProfileView(APIView):
 
 
 class RankingBuildView(APIView):
+    @extend_schema(
+        operation_id="rankings_snapshot_build",
+        request=None,
+        responses={200: RankingBuildResponseSerializer},
+    )
     def post(self, request: Request, code: str) -> Response:
         user = cast(User, request.user)
         if not user_has_role(user, Role.ADMINISTRATOR):

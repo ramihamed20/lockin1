@@ -16,6 +16,7 @@ from apps.education.permissions import IsCreatorOrAdministrator
 from apps.education.policies import can_view_academic_node
 from apps.review.selectors import latest_mistakes
 from apps.review.serializers import mistake_event_payload
+from platform_core.api.exceptions import rule_error_to_api_exception
 
 from .attempt_services import (
     AttemptClosedError,
@@ -97,11 +98,9 @@ def _user(request: Request) -> User:
 
 
 def _rule_error(error: QuizRuleError | AttemptRuleError) -> APIException:
-    message = str(error)
-    lowered = message.lower()
-    if lowered.startswith("you cannot") or lowered.startswith("only administrators"):
-        return PermissionDenied(message)
-    return QuizRejected(message) if isinstance(error, QuizRuleError) else AttemptRejected(message)
+    return rule_error_to_api_exception(
+        error, QuizRejected if isinstance(error, QuizRuleError) else AttemptRejected
+    )
 
 
 def _quiz_input(*, actor: User, data: dict[str, Any]) -> QuizInput:

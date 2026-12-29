@@ -14,7 +14,7 @@ from typing import Any
 from django.utils import timezone
 
 from .ai_models import AIModelRegistry
-from .ai_quota import get_model_quota_snapshot
+from .ai_quota import get_models_quota_snapshots
 
 CIRCUIT_COOLDOWN_SECONDS = 90
 
@@ -346,8 +346,10 @@ def select_candidate_models(
         max_input_tokens__gte=max(1, estimated_input_tokens),
     )
 
+    models = list(qs)
+    quota_snapshots = get_models_quota_snapshots(models)
     scored: list[tuple[tuple[int, int, int, int, int, float, int, float], AIModelRegistry]] = []
-    for model in qs:
+    for model in models:
         caps = set(model.capabilities or [])
         if req_cap not in caps:
             continue
@@ -355,7 +357,7 @@ def select_candidate_models(
             continue
         if not is_circuit_healthy(model):
             continue
-        snap = get_model_quota_snapshot(model)
+        snap = quota_snapshots[model.model_id]
         if snap["rpm_remaining_local"] <= 0 or snap["rpd_remaining_local"] <= 0:
             continue
         if snap["tpm_remaining_local"] < estimated_input_tokens:

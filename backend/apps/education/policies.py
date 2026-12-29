@@ -31,26 +31,45 @@ def is_assessment_administrator(user: User) -> bool:
     return is_administrator(user) or has_operational_capability(user, Capability.ASSESSMENTS_MANAGE)
 
 
+_COHORT_PATHS_CACHE_EPOCH = 0
+_USER_COHORT_PATHS_ATTR = "_lockin_allowed_cohort_paths_cache"
+
+
+def bump_cohort_paths_cache_epoch(*_args: object, **_kwargs: object) -> None:
+    """Invalidate per-User cohort path caches after cohort/added-subject writes."""
+    global _COHORT_PATHS_CACHE_EPOCH
+    _COHORT_PATHS_CACHE_EPOCH += 1
+
+
 def allowed_cohort_node_paths(*, user: User) -> tuple[str, ...] | None:
     """Return allowed cohort academic node path prefixes, or None when unrestricted.
 
     Returns an empty tuple (fail-closed) when cohort enforcement is active and the user has
     no active cohort or no mapped content nodes.
     """
-    if not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
+    enforced = bool(getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False))
+    if not enforced:
         return None
     if not bool(getattr(user, "is_authenticated", False)):
         return ()
     if is_content_administrator(user) or is_assessment_administrator(user):
         return None
+    cache_key = (_COHORT_PATHS_CACHE_EPOCH, user.cohort_id)
+    cached = user.__dict__.get(_USER_COHORT_PATHS_ATTR)
+    if cached is not None and cached[0] == cache_key:
+        result: tuple[str, ...] | None = cached[1]
+        return result
     cohort = user.cohort
     if cohort is None or not cohort.is_active:
+        user.__dict__[_USER_COHORT_PATHS_ATTR] = (cache_key, ())
         return ()
     cohort_paths = list(cohort.content_nodes.values_list("path", flat=True))
     from apps.content.added_subjects import added_subjects
 
     added_paths = list(added_subjects(user).values_list("source_node__path", flat=True))
-    return tuple(dict.fromkeys([*cohort_paths, *added_paths]))
+    resolved = tuple(dict.fromkeys([*cohort_paths, *added_paths]))
+    user.__dict__[_USER_COHORT_PATHS_ATTR] = (cache_key, resolved)
+    return resolved
 
 
 def can_view_academic_path(*, user: User, academic_path: str) -> bool:

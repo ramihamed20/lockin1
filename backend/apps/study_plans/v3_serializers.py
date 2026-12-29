@@ -195,6 +195,7 @@ class V3RevisionRollbackSerializer(StrictSerializer):
 
 
 class V3FeasibilityPreviewSerializer(StrictSerializer):
+    availability = V3AvailabilityWriteSerializer(required=False)
     mode = serializers.ChoiceField(
         choices=StudyPlan.Mode.choices, required=False, default=StudyPlan.Mode.NORMAL
     )

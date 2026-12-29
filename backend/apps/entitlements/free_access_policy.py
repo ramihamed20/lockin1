@@ -176,10 +176,12 @@ def resolve_free_sheet_ids_for_subjects(
     subjects: Iterable[CatalogSubject],
     *,
     at: datetime | None = None,
+    ordered_sheets_by_subject: dict[UUID, list[UUID]] | None = None,
 ) -> dict[UUID, set[UUID]]:
     """Batch-resolve free LearningObject IDs for a collection of CatalogSubjects.
 
-    Uses at most 3 queries total regardless of subject count (zero N+1 queries).
+    Uses at most 3 queries total regardless of subject count (zero N+1 queries),
+    or at most 2 queries when ``ordered_sheets_by_subject`` is supplied by the caller.
     """
 
     subject_list = list(subjects)
@@ -196,7 +198,11 @@ def resolve_free_sheet_ids_for_subjects(
             subject_id__in=subject_ids
         ).prefetch_related("sheet_rules")
     }
-    ordered_sheets = _published_sheets_by_subject_ids(subject_list)
+    ordered_sheets = (
+        ordered_sheets_by_subject
+        if ordered_sheets_by_subject is not None
+        else _published_sheets_by_subject_ids(subject_list)
+    )
 
     resolved: dict[UUID, set[UUID]] = {}
     for subject in subject_list:

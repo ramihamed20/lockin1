@@ -260,11 +260,13 @@
   :root[data-theme] .workspace-v2 .workspace-v2-page-dock-pills .desk-overview {display:none !important}
 }
 /* A short moving baseline follows the existing measured tool indicator. */
-:root[data-theme] .workspace-v2 .focus-desk .workspace-v2-tool-list > .workspace-v2-tool-indicator::after {
+:root[data-theme] .workspace-v2 .focus-desk .workspace-tool-dock:not(.is-vertical) .workspace-v2-tool-list > .workspace-v2-tool-indicator::after {
   content:"";
   position:absolute;
   inset: auto 28% 1px;
+  width:auto;
   height:2px;
+  translate:none;
   background:var(--desk-gold);
   border-radius:2px;
 }

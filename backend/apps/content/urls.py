@@ -36,6 +36,7 @@ from .learn_from_others_views import (
     LearnFromOthersOptionsView,
     LearnFromOthersQuestionAnswerView,
     LearnFromOthersQuestionsView,
+    LearnFromOthersSheetQuestionsView,
     LearnFromOthersSheetsView,
 )
 from .page_coverage import AdminPageCoverageView
@@ -226,7 +227,7 @@ urlpatterns = [
     ),
     path(
         "catalog/learn-from-others/<uuid:destination_id>/questions/<str:source>/<uuid:sheet_id>",
-        LearnFromOthersQuestionsView.as_view(),
+        LearnFromOthersSheetQuestionsView.as_view(),
         name="learn-from-others-sheet-questions",
     ),
     path(

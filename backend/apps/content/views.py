@@ -32,6 +32,7 @@ from apps.questions.answering import (
 )
 from apps.questions.models import Question, QuestionAnswer, QuestionVersion
 from apps.xp.models import XpBalance
+from platform_core.api.exceptions import rule_error_to_api_exception
 
 from .active_study_readiness import effective_settings, readiness_payload
 from .added_subjects import (
@@ -125,11 +126,7 @@ def _user(request: Request) -> User:
 
 
 def _rule_error(error: ContentRuleError) -> APIException:
-    message = str(error)
-    lowered = message.lower()
-    if lowered.startswith("you cannot") or lowered.startswith("only administrators"):
-        return PermissionDenied(message)
-    return ContentRejected(message)
+    return rule_error_to_api_exception(error, ContentRejected)
 
 
 def _catalog_document(
@@ -548,7 +545,18 @@ class CatalogMaterialListView(APIView):
             }
         written_counts = published_question_counts({sheet_id for _, sheet_id in eligible_written})
         full_access = has_full_study_access(user)
-        free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(branches)
+        ordered_sheets_by_subject: dict[UUID, list[UUID]] = {
+            subject.id: list(
+                dict.fromkeys(
+                    doc.version.learning_object_id
+                    for doc in documents_by_subject.get(subject.id, [])
+                )
+            )
+            for subject in branches
+        }
+        free_sheets_by_subject = resolve_free_sheet_ids_for_subjects(
+            branches, ordered_sheets_by_subject=ordered_sheets_by_subject
+        )
         results = []
         for subject in branches:
             documents = documents_by_subject.get(subject.id, [])

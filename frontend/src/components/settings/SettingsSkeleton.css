@@ -1,0 +1,57 @@
+@layer system {
+  .loading-panel.loading-panel--settings { animation: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .loading-panel .settings-skeleton .skeleton {
+      animation: settings-pulse 1.15s ease-in-out infinite alternate;
+    }
+    @keyframes settings-pulse {
+      from { background-color: var(--loading-fill); }
+      to { background-color: color-mix(in srgb, var(--text) 18%, var(--surface)); }
+    }
+  }
+  .settings-skeleton {
+    display: grid;
+    gap: 16px;
+    inline-size: min(100%, 680px);
+    margin-inline: auto;
+    min-inline-size: 0;
+  }
+  .settings-skeleton .sk-row, .settings-skeleton .sk-group {
+    background: var(--settings-fill, var(--surface));
+    border-radius: var(--radius-md);
+  }
+  .settings-skeleton .sk-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 16px;
+  }
+  .settings-skeleton .sk-icon { inline-size: 40px; block-size: 40px; border-radius: 11px; }
+  .settings-skeleton .sk-row-profile .sk-icon { inline-size: 52px; block-size: 52px; border-radius: 50%; }
+  .settings-skeleton .sk-row-device { min-block-size: 116px; }
+  .settings-skeleton .sk-row-device .sk-icon { block-size: 64px; }
+  .settings-skeleton .sk-label { flex: 1; display: grid; gap: 10px; }
+  .settings-skeleton .sk-line { inline-size: 74%; block-size: 14px; }
+  .settings-skeleton .sk-row:nth-child(even) .sk-line { inline-size: 55%; }
+  .settings-skeleton .sk-short { inline-size: 45%; block-size: 10px; }
+  .settings-skeleton .sk-end { inline-size: 12px; block-size: 16px; }
+  .settings-skeleton .sk-toggle { inline-size: 48px; block-size: 28px; border-radius: 24px; }
+  .settings-skeleton .sk-amount { inline-size: 62px; block-size: 18px; }
+  .settings-skeleton .sk-grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-skeleton .sk-group .sk-actions { padding: 0 16px 16px; }
+  .settings-skeleton .sk-tile, .settings-skeleton .sk-plan { block-size: 104px; border-radius: 12px; }
+  .settings-skeleton .sk-providers .sk-tile { block-size: 146px; }
+  .settings-skeleton .sk-icons { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .settings-skeleton .sk-icons .sk-tile { block-size: 60px; inline-size: min(60px, 100%); }
+  .settings-skeleton .sk-portrait { block-size: 220px; border-radius: 20px; }
+  .settings-skeleton .sk-title { inline-size: 36%; block-size: 16px; }
+  .settings-skeleton .sk-field, .settings-skeleton .sk-search { block-size: 48px; }
+  .settings-skeleton .sk-submit { block-size: 46px; inline-size: 44%; justify-self: end; }
+  .settings-skeleton .sk-message { block-size: 140px; }
+  @media (max-width: 599px) {
+    .settings-skeleton .sk-providers { grid-template-columns: 1fr; }
+  }
+  @media (min-width: 640px) {
+    .settings-skeleton .sk-themes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+}

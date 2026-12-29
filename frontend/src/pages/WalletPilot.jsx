@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "../lib/icons.jsx";
+import "../styles/student-cards.css";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Copy, History, Plus, RefreshCw, Send, Wallet, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, Copy, Plus, RefreshCw, Send, X } from "lucide-react";
 import { walletApi, walletLiveEnabled } from "../api/wallet.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
-import { Skeleton, SkeletonButton, SkeletonText } from "../components/ui/index.jsx";
+import { useSkeletonVisibility } from "../hooks/useSkeletonVisibility.js";
+import { LoadingPanel } from "../components/ui/index.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
+import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
 import { normalizeWalletDigits, walletAmount, walletMillimes } from "./walletMoney.js";
-import WalletTopupSuccess from "./WalletTopupSuccess.jsx";
 import "./wallet-pilot.css";
+
+const WalletTopupSuccess = lazyWithRecovery(() => import("./WalletTopupSuccess.jsx"));
 
 const langs = {
   ar: {
@@ -85,19 +90,22 @@ function claimCelebration(id) {
 export default function WalletPilot() {
   const { locale, direction } = useI18n();
   const ar = locale === "ar";
-  const t = walletLiveEnabled ? {
+  const t = { ...(walletLiveEnabled ? {
     ...langs[ar ? "ar" : "en"],
     preview: ar ? "رصيد المحفظة" : "Wallet balance",
     transferStart: ar ? "إنشاء طلب شحن" : "Create top-up request",
     transferTest: ar ? "حوّل فقط إلى الرقم الظاهر بعد إنشاء الطلب." : "Transfer only to the displayed number after creating a request.",
     libyanaHint: ar ? "أدخل 13 رقمًا من كرت ليبيانا وقيمته. الطلب يخضع للتحقق اليدوي." : "Enter the 13-digit card and its face value. Requests require manual review.",
-  } : langs[ar ? "ar" : "en"];
+  } : langs[ar ? "ar" : "en"]),
+    nightPending: ar ? "قُبل الكرت مؤقتًا للدراسة، بانتظار التحقق من الشحن." : "Card temporarily accepted for study access, pending redemption.",
+  };
   const [searchParams] = useSearchParams();
   const { state: checkoutState } = useLocation();
   const navigate = useNavigate();
   const fromCheckout = Boolean(checkoutState?.walletCheckoutSelection);
   const transferSelected = searchParams.get("topup") === "libyana";
   const summary = useAsyncData(signal => walletApi.summary(signal), [], { keepPreviousData: true, retainOnError: true });
+  const loading = useSkeletonVisibility(summary.loading);
   const data = summary.data;
   const [panel, setPanel] = useState(transferSelected ? "topup" : "");
   const [method, setMethod] = useState(transferSelected ? "libyanaTransfer" : "");
@@ -241,12 +249,12 @@ export default function WalletPilot() {
     setBusy(true);
     setMessage("");
     try {
-      await walletApi.action(cardAttempt.current.body, cardAttempt.current.key);
+      const result = await walletApi.action(cardAttempt.current.body, cardAttempt.current.key);
       cardAttempt.current = null;
       setCode("");
       setCardValue("");
       setPanel("");
-      setMessage("cardPending");
+      setMessage(result?.night_accepted ? "nightPending" : "cardPending");
       summary.reload();
     } catch (error) {
       if ([400, 403, 404, 409].includes(error?.status)) cardAttempt.current = null;
@@ -274,33 +282,27 @@ export default function WalletPilot() {
     } finally { running.current = false; setBusy(false); }
   }
 
+  if (loading) return <LoadingPanel variant="wallet" />;
   return <section className="page wallet-pilot wallet-student" dir={direction} aria-labelledby="wallet-heading">
     <header className="wallet-pilot-header">
       <h1 id="wallet-heading">{t.title}</h1>
       <Link className="btn btn-primary" to="/subscription" state={checkoutState} aria-disabled={busy || uncertain} onClick={event => { if (busy || uncertain) event.preventDefault(); }}>{t.subscriptions}<ChevronRight className="wallet-chevron" size={16} aria-hidden="true" /></Link>
     </header>
-    {summary.loading && <>
-      <span className="visually-hidden" role="status">{t.loading}</span>
-      <div className="wallet-hero" aria-hidden="true">
-        <div className="wallet-hero-top"><Skeleton className="wallet-skeleton-label" /><Skeleton shape="circle" className="wallet-skeleton-refresh" /></div>
-        <Skeleton className="wallet-skeleton-amount" />
-        <div className="wallet-hero-actions"><SkeletonButton /><Skeleton className="wallet-skeleton-label" /></div>
-      </div>
-      <div className="wallet-panel" aria-hidden="true">
-        <Skeleton className="wallet-skeleton-label" /><Skeleton className="wallet-skeleton-code" /><SkeletonButton />
-      </div>
-      <div className="wallet-panel" aria-hidden="true">
-        <Skeleton className="wallet-skeleton-label" /><SkeletonText lines={2} />
-      </div>
-    </>}
     {summary.error && <section className="wallet-panel" role="alert"><p>{data && shouldPoll ? t.statusRetry : t.loadError}</p><button className="btn btn-soft" onClick={summary.reload}>{t.retry}</button>{walletLiveEnabled && <Link className="btn btn-soft" to="/subscription">{t.subscriptions}</Link>}</section>}
     {data && <>
       <section className="wallet-hero" aria-label={t.balance}>
         <div className="wallet-hero-top">
-          <span className="wallet-hero-label"><Wallet size={21} aria-hidden="true" />{t.balance}</span>
+          <span className="wallet-hero-label"><Icon name="coins" size={26} />{t.balance}</span>
           <button className="wallet-icon-button" type="button" aria-label={t.refresh} aria-busy={summary.refreshing} disabled={summary.refreshing || busy} onClick={summary.reload}><RefreshCw className="wallet-refresh-icon" size={18} aria-hidden="true" /></button>
         </div>
-        <strong className="wallet-amount" dir="ltr">{walletAmount(data.balance_millimes, ar)}</strong>
+        <div className="wallet-balance-row">
+          <strong className="wallet-amount" dir="ltr">{walletAmount(data.balance_millimes, ar)}</strong>
+          <span className="wallet-art" aria-hidden="true"><i /></span>
+        </div>
+        {BigInt(data.night_available_millimes || 0) > 0n && <p>
+          {ar ? "رصيد مؤقت للاشتراك فقط: " : "Temporary subscription credit only: "}
+          <bdi>{walletAmount(data.night_available_millimes, ar)}</bdi>
+        </p>}
         <div className="wallet-hero-actions">
           <button ref={topupButton} className="btn btn-primary" type="button" aria-expanded={panel === "topup"} disabled={!data.can_redeem || busy || uncertain} onClick={() => openPanel("topup")}>
             <Plus className="wallet-action-turn wallet-topup-turn" size={18} aria-hidden="true" />{t.topup}
@@ -310,7 +312,7 @@ export default function WalletPilot() {
       </section>
 
       {panel === "topup" && <section className="wallet-panel wallet-reveal">
-        <div className="wallet-panel-title"><h2>{t.methods}</h2><button className="wallet-icon-button" aria-label={t.close} type="button" onClick={closePanel} disabled={busy}><X size={18} aria-hidden="true" /></button></div>
+        <div className="wallet-panel-title"><h2><Icon name="coins" />{t.methods}</h2><button className="wallet-icon-button" aria-label={t.close} type="button" onClick={closePanel} disabled={busy}><X size={18} aria-hidden="true" /></button></div>
         <div className="wallet-brands" role="group" aria-label={t.methods}>
           {[[ "libyana", "/icons/libyana-mark.svg"], ["libyanaTransfer", "/icons/libyana-mark.svg"], ["lockin", "/icons/lockin-logo-transparent.svg"]]
             .filter(([value]) => value === "libyanaTransfer" ? data.can_libyana_transfer : value !== "libyana" || data.libyana_demo_cards_enabled || data.can_request_libyana_card)
@@ -350,7 +352,7 @@ export default function WalletPilot() {
       </section>}
 
       {data.wallet_code && <section className="wallet-panel wallet-transfer-card">
-        <div className="wallet-panel-title"><h2>{t.walletCode}</h2></div>
+        <div className="wallet-panel-title"><h2><Icon name="qr-code" />{t.walletCode}</h2></div>
         <div className="wallet-code-row">
           <code dir="ltr">{data.wallet_code}</code>
           <button type="button" className="wallet-icon-button" aria-label={message === "copied" ? t.copied : t.copy} title={t.copy} onClick={async () => {
@@ -375,7 +377,7 @@ export default function WalletPilot() {
         role={["sendError", "redeemError", "unknown"].includes(message) ? "alert" : "status"}>{t[message]}</p>}
 
       {!!libyanaTopups.length && <section className="wallet-panel" aria-labelledby="wallet-topup-requests">
-        <div className="wallet-panel-title"><h2 id="wallet-topup-requests">{t.topupRequests}</h2></div>
+        <div className="wallet-panel-title"><h2 id="wallet-topup-requests"><Icon name="list-checks" />{t.topupRequests}</h2></div>
         <ul className="wallet-list" aria-live="polite">
           {libyanaTopups.map(item => <li key={item.id}>
             <div><strong>{topupStatus(item, t)}</strong><small>{dateFormat.format(new Date(item.created_at))}</small></div>
@@ -385,7 +387,7 @@ export default function WalletPilot() {
       </section>}
 
       <section className="wallet-panel">
-        <div className="wallet-panel-title"><h2><History size={19} aria-hidden="true" />{t.history}</h2></div>
+        <div className="wallet-panel-title"><h2><Icon name="clock" />{t.history}</h2></div>
         {!data.entries.length ? <p className="wallet-empty">{t.empty}</p> : <ul className="wallet-list">
           {data.entries.map(item => {
             const incoming = item.direction === "credit";
@@ -401,11 +403,15 @@ export default function WalletPilot() {
         </ul>}
       </section>
     </>}
-    {celebrations[0] && <WalletTopupSuccess key={celebrations[0].id} {...celebrations[0]} ar={ar} direction={direction}
-      onContinue={() => {
-        setCelebrations(queue => queue.slice(1));
-        if (fromCheckout && celebrations.length === 1) navigate("/subscription", { state: checkoutState });
-      }} />}
+    {celebrations[0] && (
+      <Suspense fallback={null}>
+        <WalletTopupSuccess key={celebrations[0].id} {...celebrations[0]} ar={ar} direction={direction}
+          onContinue={() => {
+            setCelebrations(queue => queue.slice(1));
+            if (fromCheckout && celebrations.length === 1) navigate("/subscription", { state: checkoutState });
+          }} />
+      </Suspense>
+    )}
     <ConfirmDialog open={review} title={t.confirm} message={walletAmount(amountMinor, ar) + " · " + recipient} confirmLabel={t.confirm}
       cancelLabel={t.cancel} busy={busy} onCancel={closeReview} confirmVariant="primary"
       onConfirm={() => void run({ action: "send_credit", recipient_code: recipient, amount_millimes: String(amountMinor) })} />

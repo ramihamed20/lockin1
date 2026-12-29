@@ -21,14 +21,17 @@ server {
     client_max_body_size ${LOCKIN_MAX_BODY_SIZE};
 
     add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://www.youtube-nocookie.com; img-src 'self' blob: https://i.ytimg.com; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; style-src-elem 'self'; worker-src 'self' blob:" always;
-    add_header Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()" always;
+    add_header Permissions-Policy "camera=(self), geolocation=(), microphone=(), payment=(), usb=()" always;
     add_header Referrer-Policy "no-referrer" always;
     set $lockin_robots "noindex, nofollow, noarchive";
     add_header X-Robots-Tag $lockin_robots always;
+    set $lockin_link "";
+    add_header Link $lockin_link always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Cross-Origin-Opener-Policy "same-origin" always;
     add_header Cross-Origin-Resource-Policy "same-origin" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
 
     location = /healthz {
         access_log off;
@@ -51,6 +54,34 @@ server {
         proxy_buffering off;
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
+    }
+
+    location ^~ /_internal/object-cache/ {
+        internal;
+        alias /app/media/object-cache/;
+        sendfile on;
+        tcp_nopush on;
+    }
+
+    # Cap unauthenticated webhook payloads at the ingress layer (application
+    # limit is 64 KiB) so oversized bodies never occupy Gunicorn workers.
+    location /api/v1/billing/webhooks/ {
+        client_max_body_size 128k;
+
+        proxy_pass http://lockin_backend;
+        proxy_set_header Host $host;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_hide_header Strict-Transport-Security;
+        proxy_http_version 1.1;
+        proxy_buffering on;
+        proxy_buffers 8 16k;
+        proxy_buffer_size 16k;
+        proxy_max_temp_file_size 0;
+        proxy_read_timeout 30s;
+        proxy_send_timeout 30s;
     }
 
     location /api/ {
@@ -123,7 +154,7 @@ server {
         gzip_vary on;
         gzip_proxied any;
         add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://www.youtube-nocookie.com; img-src 'self' blob: https://i.ytimg.com; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; style-src-elem 'self'; worker-src 'self' blob:" always;
-        add_header Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()" always;
+        add_header Permissions-Policy "camera=(self), geolocation=(), microphone=(), payment=(), usb=()" always;
         add_header Referrer-Policy "no-referrer" always;
         add_header X-Robots-Tag $lockin_robots always;
         add_header X-Content-Type-Options "nosniff" always;
@@ -145,7 +176,7 @@ server {
         gzip_proxied any;
         expires max;
         add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://www.youtube-nocookie.com; img-src 'self' blob: https://i.ytimg.com; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; style-src-elem 'self'; worker-src 'self' blob:" always;
-        add_header Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()" always;
+        add_header Permissions-Policy "camera=(self), geolocation=(), microphone=(), payment=(), usb=()" always;
         add_header Referrer-Policy "no-referrer" always;
         add_header X-Robots-Tag $lockin_robots always;
         add_header X-Content-Type-Options "nosniff" always;
@@ -166,7 +197,7 @@ server {
         gzip_proxied any;
         # Nginx drops server-level add_header directives in any location that defines its own add_header.
         add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://www.youtube-nocookie.com; img-src 'self' blob: https://i.ytimg.com; manifest-src 'self'; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; style-src-elem 'self'; worker-src 'self' blob:" always;
-        add_header Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()" always;
+        add_header Permissions-Policy "camera=(self), geolocation=(), microphone=(), payment=(), usb=()" always;
         add_header Referrer-Policy "no-referrer" always;
         add_header X-Robots-Tag $lockin_robots always;
         add_header X-Content-Type-Options "nosniff" always;
@@ -192,6 +223,9 @@ server {
     # App-first entry: retain the existing SPA, hash routes and OAuth query.
     location = / {
         set $lockin_robots "noindex, follow";
+        set $lockin_link '<https://lockin.ly/.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json", <https://lockin.ly/.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", <https://lockin.ly/api/v1/public/openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json", <https://lockin.ly/llms.txt>; rel="service-doc"; type="text/plain"';
+        error_page 418 = @agent_markdown;
+        if ($http_accept ~* "text/markdown") { return 418; }
         try_files /index.html =404;
         expires -1;
     }
@@ -200,6 +234,31 @@ server {
     location = /en/ { return 308 /en/home/$is_args$args; }
 
     location ~ ^/(?:(?:en/)?(?:about|founder|medicine|dentistry|features|pricing|how-it-works|universities|learn(?:/[a-z0-9-]+)?|study-tools(?:/[a-z0-9-]+)?|faq|updates|contact)(?:/index\.html|/)?$) {
+        set $lockin_robots "";
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    # Public AI Agent Readiness discovery, Search for Agents, Agent Skills, and MCP.
+    location ~ ^/\.well-known/(?:security\.txt|api-catalog|ai-catalog\.json|ard\.json|agent-skills/(?:index\.json|[a-z0-9-]+/SKILL\.md)|mcp/server-card\.json|mcp\.json|search)$ {
+        set $lockin_robots "";
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    location = /mcp {
+        set $lockin_robots "";
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    location = /auth.md {
         set $lockin_robots "";
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
@@ -310,6 +369,9 @@ server {
         gzip_vary on;
         gzip_proxied any;
         set $lockin_robots "index, follow, max-image-preview:large";
+        set $lockin_link '<https://lockin.ly/.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json", <https://lockin.ly/.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", <https://lockin.ly/api/v1/public/openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json", <https://lockin.ly/llms.txt>; rel="service-doc"; type="text/plain"';
+        error_page 418 = @agent_markdown;
+        if ($http_accept ~* "text/markdown") { return 418; }
         try_files /home/index.html =404;
         expires -1;
     }
@@ -320,6 +382,9 @@ server {
         gzip_vary on;
         gzip_proxied any;
         set $lockin_robots "index, follow, max-image-preview:large";
+        set $lockin_link '<https://lockin.ly/.well-known/api-catalog>; rel="api-catalog"; type="application/linkset+json", <https://lockin.ly/.well-known/ai-catalog.json>; rel="ai-catalog"; type="application/ai-catalog+json", <https://lockin.ly/api/v1/public/openapi.json>; rel="service-desc"; type="application/vnd.oai.openapi+json", <https://lockin.ly/llms.txt>; rel="service-doc"; type="text/plain"';
+        error_page 418 = @agent_markdown;
+        if ($http_accept ~* "text/markdown") { return 418; }
         try_files /en/home/index.html =404;
         expires -1;
     }
@@ -338,6 +403,15 @@ server {
     location / {
         try_files $uri $uri/ @public_not_found;
         expires -1;
+    }
+
+    location @agent_markdown {
+        set $lockin_robots "";
+        set $lockin_link "";
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header X-Forwarded-For $remote_addr;
     }
 
     location @public_not_found {

@@ -1,3 +1,6 @@
+import { Icon } from "../../lib/icons.jsx";
+import "../../styles/student-cards.css";
+import planArt from "../../assets/study-cards/plan.svg";
 import { PRODUCT_ROLES } from "../../api/contracts.js";
 import { hasProductRole } from "../../lib/authz.js";
 import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,7 +19,7 @@ import { sp3Text } from "./studyPlanV3Copy.js";
 import StudyPlanSettings, { availabilityDraft, availabilityInput, OutsideStudyFields } from "./StudyPlanSettings.jsx";
 import "./study-plan-v3.css";
 
-const starmoAvatar = new URL("../../assets/study-companion/boy.png", import.meta.url).href;
+const starmoAvatar = new URL("../../assets/study-companion/boy.webp", import.meta.url).href;
 
 // Heavy sub-views split into separate chunks so opening Today stays lean.
 const PlanWizardModal = lazyWithRecovery(() => import("./PlanWizardModal.jsx"));
@@ -36,7 +39,7 @@ function CatalogPlanMaterials({ user, onClose, children }) {
   if (!selected.length && (loading || error)) {
     return <div className="sp3-overlay" role="dialog" aria-modal="true" aria-label="Study plan">
       <div className="sp3-card">
-        {loading ? <LoadingPanel /> : <button type="button" className="btn btn-soft" onClick={reload}>Retry / إعادة المحاولة</button>}
+        {loading ? <LoadingPanel variant="list" /> : <button type="button" className="btn btn-soft" onClick={reload}>Retry / إعادة المحاولة</button>}
         <button type="button" className="btn btn-soft" onClick={onClose}>Close / إغلاق</button>
       </div>
     </div>;
@@ -362,7 +365,7 @@ export default function StudyPlanV3({
         className={`sp3-task ${done ? "completed" : ""} ${task.pinned ? "pinned" : ""}`}
       >
         <div className="sp3-task-head">
-          <span className="sp3-task-symbol" aria-hidden="true">{done ? "✓" : "◷"}</span>
+          <span className="sp3-task-symbol" aria-hidden="true"><Icon name={done ? "check" : "clock"} /></span>
           <div className="sp3-task-description" style={{ minWidth: 0 }}>
             <h3 className="sp3-task-title">{task.title}</h3>
             <div className="sp3-meta-row" style={{ marginTop: 4 }}>
@@ -500,7 +503,7 @@ export default function StudyPlanV3({
               <button type="button" className="sp3-starmo-trigger"
                 aria-label={tr("assistantBtn")} aria-haspopup="dialog" aria-expanded={assistantOpen}
                 onClick={() => setAssistantOpen(true)}>
-                <img src={starmoAvatar} alt="" />
+                <img src={starmoAvatar} alt="" loading="lazy" decoding="async" />
                 <span>{tr("assistantBtn")}</span>
               </button>
             <button type="button" className="btn btn-primary" onClick={() => setWizardOpen(true)}>
@@ -533,6 +536,13 @@ export default function StudyPlanV3({
             <div>
               <strong>{tr("rescueTitle")}</strong>
               <p className="sp3-reason" style={{ marginTop: 4 }}>{tr("rescueBody")}</p>
+              {Number(summary.schedule_health?.unscheduled_required_minutes) > 0 && (
+                <p className="sp3-reason">
+                  {locale === "ar" ? "مهام أساسية لم تُجدول بعد:" : "Required work not yet scheduled:"}
+                  {" "}{new Intl.NumberFormat(locale).format(summary.schedule_health.unscheduled_required_minutes)}
+                  {" "}{locale === "ar" ? "دقيقة" : "min"}
+                </p>
+              )}
             </div>
             <button type="button" className="btn btn-soft compact" onClick={() => selectTab("settings")}>
               {tr("rescueAdjustBtn")}
@@ -586,12 +596,7 @@ export default function StudyPlanV3({
               }}
               onClick={() => selectTab(key)}
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className="sp3-tab-icon">
-                {key === "today" ? <><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></> :
-                  key === "plan" ? <><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-12 5h2m3 0h2"/></> :
-                  key === "analytics" ? <><path d="M4 20V4m0 16h16M9 16v-5m5 5V7m5 9V4"/></> :
-                  <><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/><circle cx="12" cy="12" r="8"/></>}
-              </svg>
+              <Icon className="sp3-tab-icon" name={{ today: "sun", plan: "calendar", analytics: "analytics", settings: "settings" }[key]} />
               <span>{label}</span>
             </button>
           ))}
@@ -602,19 +607,7 @@ export default function StudyPlanV3({
           <section className="sp3-today" aria-label={tr("tabToday")}>
             {emptyWorkspace ? (
               <div className="sp3-welcome">
-                <svg className="sp3-welcome-art" viewBox="0 0 160 128" aria-hidden="true" focusable="false">
-                  <circle cx="80" cy="64" r="57" fill="currentColor" opacity=".1" />
-                  <g transform="translate(34 20) rotate(-8 46 43)">
-                    <rect width="92" height="86" rx="13" fill="var(--surface)" stroke="currentColor" strokeOpacity=".25" strokeWidth="2" />
-                    <path d="M0 13Q0 0 13 0H79Q92 0 92 13V26H0Z" fill="currentColor" />
-                    <path d="M23 -4V11M69 -4V11" stroke="var(--text)" strokeWidth="5" strokeLinecap="round" />
-                    {[0,1,2].map((row) => [0,1,2,3].map((col) => (
-                      <rect key={row * 4 + col} x={12 + col * 19} y={35 + row * 16} width="12" height="10" rx="3" fill="currentColor" opacity={row === 1 && col === 2 ? 1 : .16} />
-                    )))}
-                  </g>
-                  <circle cx="126" cy="96" r="20" fill="currentColor" stroke="var(--surface)" strokeWidth="3" />
-                  <path d="m116 96 7 7 13-15" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+                <img className="sp3-welcome-art" src={planArt} alt="" />
                 <div className="sp3-welcome-copy">
                   <span className="sp3-eyebrow">{formatIsoDay(todayData?.today || calStart)}</span>
                   <h2>{tr("workspaceWelcome")}</h2>
@@ -641,22 +634,22 @@ export default function StudyPlanV3({
             )}
             <div className="sp3-kpis sp3-today-kpis">
               <div className="sp3-kpi">
-                <small>{tr("summaryPlanned")}</small>
+                <small><Icon name="calendar" size={17} />{tr("summaryPlanned")}</small>
                 <strong>{summary.planned_minutes ?? 0} {tr("minutesUnit")}</strong>
               </div>
               <div className="sp3-kpi" data-testid="sp3-actual-study-kpi">
-                <small>{tr("summaryActualStudy")}</small>
+                <small><Icon name="clock" size={17} />{tr("summaryActualStudy")}</small>
                 <strong>{summary.actual_study_minutes ?? 0} {tr("minutesUnit")}</strong>
               </div>
               <div className="sp3-kpi">
-                <small>{tr("summaryCompleted")}</small>
+                <small><Icon name="check" size={17} />{tr("summaryCompleted")}</small>
                 <strong>
                   {summary.completed_tasks ?? 0} / {summary.total_tasks ?? 0}
                 </strong>
               </div>
               {((summary.additional_pages_count ?? 0) > 0 || (summary.additional_study_minutes ?? 0) > 0) ? (
                 <div className="sp3-kpi" data-testid="sp3-additional-study-kpi">
-                  <small>{tr("summaryAdditionalStudy")}</small>
+                  <small><Icon name="plus" size={17} />{tr("summaryAdditionalStudy")}</small>
                   <strong>
                     {(summary.additional_pages_count ?? 0) > 0
                       ? `+${summary.additional_pages_count} ${tr("pagesUnit")}`
@@ -665,7 +658,7 @@ export default function StudyPlanV3({
                 </div>
               ) : (
                 <Link to="/review/daily" className="sp3-kpi" style={{ textDecoration: "none", color: "inherit" }}>
-                  <small>{tr("summaryReviews")}</small>
+                  <small><Icon name="list-checks" size={17} />{tr("summaryReviews")}</small>
                   <strong>{todayData?.due_reviews_count ?? 0}</strong>
                 </Link>
               )}
@@ -834,7 +827,7 @@ export default function StudyPlanV3({
                 </div>
               </div>
               {calLoading && (!calData || calendarFresh.current.key !== calStart) ? (
-                <LoadingPanel />
+                <LoadingPanel variant="list" />
               ) : (calData?.days || []).length === 0 ? (
                 <p className="sp3-reason">{tr("noCalendarItems")}</p>
               ) : (
@@ -872,7 +865,7 @@ export default function StudyPlanV3({
                       <option value="deferred">{tr("state_deferred")}</option>
                     </select>
                   </div>
-                  {poolLoading && poolData.results.length === 0 ? <LoadingPanel /> :
+                  {poolLoading && poolData.results.length === 0 ? <LoadingPanel variant="list" /> :
                     poolData.results.length === 0 ? <p className="sp3-reason">{tr("recoverTasksEmpty")}</p> :
                     poolData.results.map((item) => (
                       <article key={item.id} className="sp3-task">
@@ -898,7 +891,7 @@ export default function StudyPlanV3({
 
         {/* TAB 3: ANALYTICS (lazy-loaded) */}
         {activeTab === "analytics" && (
-          <Suspense fallback={<LoadingPanel />}>
+          <Suspense fallback={<LoadingPanel variant="list" />}>
             <AnalyticsPanel />
           </Suspense>
         )}
@@ -1055,7 +1048,7 @@ export default function StudyPlanV3({
 
         {/* Lazy-loaded Plan Creation Wizard */}
         {wizardOpen && (
-          <Suspense fallback={<LoadingPanel />}>
+          <Suspense fallback={<LoadingPanel variant="list" />}>
             <CatalogPlanMaterials user={user} onClose={() => setWizardOpen(false)}>
             {(authorizedMaterials) => (
             <PlanWizardModal

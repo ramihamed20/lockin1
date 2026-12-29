@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "../components/settings/SettingsPanel.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { feedbackApi } from "../api/feedback.js";
 import { ErrorPanel, LoadingPanel } from "../components/ui/index.jsx";
@@ -14,6 +15,7 @@ export default function FeedbackSettings() {
   const [message, setMessage] = useState("");
   const [items, setItems] = useState(null);
   const [loadError, setLoadError] = useState(null);
+  useSettingsLoading(items === null && !loadError);
   const [sending, setSending] = useState(false);
   const [formError, setFormError] = useState("");
   const [sent, setSent] = useState(false);

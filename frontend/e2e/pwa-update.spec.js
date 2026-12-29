@@ -412,17 +412,30 @@ test.describe("PWA updates", () => {
 });
 
 
-test("both Card editions work offline before their first visit and switch releases together", async ({ browser, baseURL }) => {
+test("public Card editions stay out of student PWA precache while remaining accessible online", async ({ browser, baseURL }) => {
   test.setTimeout(60_000);
   const cardEdge = await startEdge(new URL(baseURL).origin);
   const context = await browser.newContext({ reducedMotion: "reduce" });
   try {
     const app = await context.newPage();
-    // Install the real build without loading either Card or any detail image.
     await app.goto(cardEdge.origin + "/release-notes.json");
     await app.evaluate(() => navigator.serviceWorker.register("/service-worker.js").then(() => true));
     await app.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
     await seedOfflineData(app);
+
+    const precachedCardUrls = await app.evaluate(async () => {
+      const names = await caches.keys();
+      const found = [];
+      for (const name of names) {
+        const cache = await caches.open(name);
+        const keys = await cache.keys();
+        for (const req of keys) {
+          if (req.url.includes("/card/release/")) found.push(req.url);
+        }
+      }
+      return found;
+    });
+    expect(precachedCardUrls).toEqual([]);
 
     const first = await context.newPage();
     const second = await context.newPage();
@@ -444,7 +457,6 @@ test("both Card editions work offline before their first visit and switch releas
       await expect(page.locator("script[src]")).toHaveAttribute("src", new RegExp(token));
     };
 
-    await context.setOffline(true);
     await openCard(first, "/home/");
     const current = await tokenOn(first);
     expect(current).toMatch(/^[a-f0-9]{16}$/);
@@ -452,52 +464,30 @@ test("both Card editions work offline before their first visit and switch releas
     await first.locator("#pomodoro summary").click();
     await expect(first.locator("#pomodoro details")).toHaveAttribute("open", "");
     await assertAssets(first, current);
-    const annotationSrc = (page) => page.locator('img[src$="/visuals/annotation.webp"]').getAttribute("src");
-    const widthOf = async (page) => page.evaluate(async (src) => {
-      const image = new Image();
-      image.src = src;
-      await image.decode();
-      return image.naturalWidth;
-    }, await annotationSrc(page));
-    const annotationWidth = await widthOf(first);
+
     await openCard(second, "/en/home/#reader");
     expect(await tokenOn(second)).toBe(current);
     await expect(second.locator("#reader")).toHaveAttribute("data-current", "");
     await assertAssets(second, current);
 
-    await context.setOffline(false);
-    const next = cardEdge.deployCard(current);
-    await app.evaluate(async () => (await navigator.serviceWorker.ready).update());
-    await expect.poll(() => app.evaluate(async () =>
-      Boolean((await navigator.serviceWorker.getRegistration())?.waiting)), { timeout: 30_000 }).toBe(true);
-    expect(await tokenOn(first)).toBe(current);
-    await app.evaluate(async () => {
-      const registration = await navigator.serviceWorker.getRegistration();
-      await new Promise((resolve) => {
-        navigator.serviceWorker.addEventListener("controllerchange", () => resolve(undefined), { once: true });
-        registration.waiting.postMessage({ type: "SKIP_WAITING" });
-      });
-    });
-
+    // Subsequent offline launches of visited QR presentation pages must stay complete.
     await context.setOffline(true);
+    await openCard(first, "/home/");
+    expect(await tokenOn(first)).toBe(current);
+    await expect(first.locator(".feature-details")).toHaveCount(9);
+    await first.locator("#pomodoro summary").click();
+    await expect(first.locator("#pomodoro details")).toHaveAttribute("open", "");
+    await assertAssets(first, current);
+
+    await openCard(second, "/en/home/#reader");
     expect(await tokenOn(second)).toBe(current);
-    const previousAsset = await second.locator('img[src*="/card/release/"]').first().getAttribute("src");
-    expect(await second.evaluate(async (path) =>
-      (await fetch(path, { cache: "reload" })).ok, previousAsset)).toBe(true);
-    for (const [page, route] of [[first, "/home/"], [second, "/en/home/"]]) {
-      await openCard(page, route);
-      expect(await tokenOn(page)).toBe(next);
-      await assertAssets(page, next);
-      await expect(page.locator("html")).toHaveAttribute("data-card-e2e-release", "next");
-      await expect(page.locator("html")).toHaveCSS("--card-e2e-release", "next");
-    }
-    expect(await widthOf(first)).not.toBe(annotationWidth);
+    await expect(second.locator("#reader")).toHaveAttribute("data-current", "");
+    await assertAssets(second, current);
+    await context.setOffline(false);
+
     expect(await readOfflineData(app)).toEqual({
       cache: "downloaded pdf", record: "annotation", marker: "kept"
     });
-    await context.setOffline(false);
-    await openCard(first, "/home/?src=qr");
-    expect(await tokenOn(first)).toBe(next);
   } finally {
     await context.close();
     await cardEdge.close();

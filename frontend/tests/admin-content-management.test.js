@@ -7,7 +7,7 @@ const api = await readFile(new URL("../src/api/adminControl.js", import.meta.url
 const operations = await readFile(new URL("../src/pages/OperationsAdmin.jsx", import.meta.url), "utf8");
 const attempt = await readFile(new URL("../src/pages/Attempt.jsx", import.meta.url), "utf8");
 const review = await readFile(new URL("../src/pages/Review.jsx", import.meta.url), "utf8");
-const styles = await readFile(new URL("../src/styles.css", import.meta.url), "utf8");
+const styles = await readFile(new URL("../src/styles/route-admin.css", import.meta.url), "utf8");
 const exclusionField = await readFile(new URL("../src/pages/admin/ExclusionField.jsx", import.meta.url), "utf8");
 const studioAreas = await readFile(new URL("../src/lib/studioAreas.js", import.meta.url), "utf8");
 

@@ -81,7 +81,7 @@ test("the route error boundary resets on navigation and reports what it catches"
   const { readFile } = await import("node:fs/promises");
   const [boundary, app] = await Promise.all([
     readFile(new URL("../src/components/ErrorBoundary.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8")
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n"))
   ]);
   assert.match(boundary, /previousProps\.resetKey !== this\.props\.resetKey/);
   assert.match(boundary, /reportClientError\("error", error, \{ hash, pathname \}\)/);

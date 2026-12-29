@@ -93,7 +93,7 @@ test("Lock In exposes the server-backed active workspace and no coming-soon rout
     readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/components/layout/index.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/LockInMode.jsx", import.meta.url), "utf8"),
-    readFile(new URL("../src/styles.css", import.meta.url), "utf8"),
+    readFile(new URL("../src/styles/route-lockin.css", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/Dashboard.jsx", import.meta.url), "utf8")
   ]);
 

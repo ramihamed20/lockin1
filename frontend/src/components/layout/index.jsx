@@ -1,5 +1,7 @@
 import "../../styles/route-shell.css";
 import "../../styles/rail.css";
+import "./navigation.css";
+import "../../styles/student-back.css";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -16,8 +18,11 @@ import { subscribeViewport } from "../../lib/viewport.js";
 import { useScrollOverflow } from "../../hooks/useScrollOverflow.js";
 import { useSidebarDensity } from "../../hooks/useSidebarDensity.js";
 import { useI18n } from "../I18nProvider.jsx";
+import { pageIcons } from "../../lib/pageIcons.js";
 import { routeMetadata } from "../../lib/routeMetadata.js";
-import { formatNumber, greetingKey } from "../../lib/i18n.js";
+import { formatDate, formatNumber } from "../../lib/i18n.js";
+import { recentActivityDays } from "../../lib/progressCalendar.js";
+import { useNotificationInbox } from "../notifications/NotificationInboxProvider.jsx";
 import { NavItem, RadioGroup, RadioOption, Skeleton, SkeletonText } from "../ui/index.jsx";
 import { UserAvatar } from "../shared/UserAvatar.jsx";
 import { NotificationBell } from "../notifications/NotificationBell.jsx";
@@ -59,6 +64,7 @@ function roleNavigationItems(user, operationsSession) {
 
 // The dashboard answers to two paths, so matching "/" on equality alone left
 // /dashboard with no highlighted nav item and no aria-current anywhere.
+const hasStudentReturn = pathname => /^\/(?:study-plan(?:\/.*)?|store\/?|wallet\/?)$/.test(pathname);
 const DASHBOARD_PATHS = new Set(["/", "/dashboard"]);
 
 function navigationWarmHandlers(path) {
@@ -76,10 +82,8 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
   const location = useLocation();
   const { t } = useI18n();
   const scrollRef = useScrollOverflow();
-  // The rail carries the primary destinations and a few standalone pages; hub
-  // sections are tabs on their page and everything else is one tap away in More.
   const visibleItems = [...navItems.filter((item) => item.primary), ...(rail ? railExtraItems : []), ...roleNavigationItems(user, operationsSession)];
-  const activeKey = visibleItems.find((item) => isNavigationItemActive(location.pathname, item.path))?.path || "";
+  const activeKey = visibleItems.find((item) => isNavigationItemActive(location.pathname, item.path, { hubs: !rail }))?.path || "";
   useGlide(scrollRef, "[aria-current='page']", activeKey);
   let currentGroup = "";
   return (
@@ -87,21 +91,19 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
       {visibleItems.map((item) => {
         const showGroup = item.group !== currentGroup;
         currentGroup = item.group;
-        const active = isNavigationItemActive(location.pathname, item.path);
+        const active = activeKey === item.path;
         const feature = getFeatureForNavigationPath(item.path);
         const comingSoon = isFeatureComingSoon(feature);
         return (
           <div className="nav-entry" key={item.path} data-group={item.group}>
             {showGroup && <span className="nav-section-label">{t(item.groupKey || `group.${item.group.toLowerCase()}`)}</span>}
-            <NavItem to={item.path} current={active} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} aria-label={comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} title={rail ? undefined : comingSoon ? t("features.navigationLabel", { feature: t(item.labelKey || item.label) }) : t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={onNavigate} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
-              {/* The refined rail has no room for words, so a coming-soon entry keeps
-                  its own icon (four identical placeholders were indistinguishable)
-                  and carries a small marker instead. */}
-              {comingSoon && !rail ? <LockinIcon name="coming-soon" size={19} /> : <Icon name={item.icon} size={19} />}
-              {comingSoon && rail && <i className="nav-soon-dot" aria-hidden="true" />}
+            {comingSoon ? <div role="link" aria-disabled="true" className="nav-btn nav-btn--coming-soon" data-feature-id={feature.id} data-feature-status="coming-soon">
+              <StudyNavIcon item={item} size={20} /><span>{t(item.labelKey || item.label)}</span>
+              <small className="nav-coming-soon-label">{t("features.comingSoon")}</small><i className="nav-soon-dot" aria-hidden="true" />
+            </div> : <NavItem to={item.path} current={active} className={active ? "nav-btn active" : "nav-btn"} aria-label={t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={onNavigate} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id}>
+              <StudyNavIcon item={item} size={20} />
               <span>{t(item.labelKey || item.label)}</span>
-              {comingSoon && <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>}
-            </NavItem>
+            </NavItem>}
           </div>
         );
       })}
@@ -156,10 +158,7 @@ export function DrawerThemeSelector({ activeTheme, onThemeChange, tabIndex }) {
   const { t } = useI18n();
   return (
     <section className="drawer-theme-selector" aria-label={t("common.appearance")}>
-      <div>
-        <p className="nav-section-label">{t("common.appearance")}</p>
-        <strong>{themeOptions.find((item) => item.id === activeTheme)?.label || "Theme"}</strong>
-      </div>
+      <p className="nav-section-label">{t("common.appearance")}</p>
       {/* One appearance is in use at a time, so this is a radio group. It used
           to be a row of independent toggles, which announced every theme as a
           pressed button and let two of them look chosen at once. */}
@@ -169,6 +168,7 @@ export function DrawerThemeSelector({ activeTheme, onThemeChange, tabIndex }) {
             key={option.id}
             value={option.id}
             className={activeTheme === option.id ? "active" : ""}
+            data-theme-option={option.id}
             aria-label={`Use ${option.label} theme`}
             tabIndex={tabIndex === -1 ? -1 : undefined}
           >
@@ -188,78 +188,83 @@ function drawerRoleLabel(user, t) {
   return t("shell.student");
 }
 
-function DrawerNavGroup({ label, items, pathname, tabIndex, onNavigate, children = null }) {
-  const { t } = useI18n();
+const studyPaths = ["/materials", "/questions", "/review", "/study-plan", "/bookmarks", "/progress"];
+
+function StudyNavIcon({ item, size }) {
+  if (isStudioRoute(item.path)) return <Icon name={item.icon} size={size} />;
+  const name = pageIcons[routeMetadata(item.path).key];
+  return name && name !== "missing" ? <LockinIcon name={name} size={size} /> : <Icon name={item.icon} size={size} />;
+}
+
+function DrawerNavGroup({ label = "", items, pathname, tabIndex, onNavigate, className = "", unread = 0 }) {
+  const { t, locale } = useI18n();
   const generatedId = useId();
   const labelId = `mobile-drawer-${generatedId.replace(/:/g, "")}`;
   return (
-    <section className="drawer-nav-group" aria-labelledby={labelId}>
-      <h3 className="nav-section-label" id={labelId}>{label}</h3>
+    <section className={`drawer-nav-group ${className}`.trim()} aria-labelledby={label ? labelId : undefined}>
+      {label && <h3 className="nav-section-label" id={labelId}>{label}</h3>}
       <div className="drawer-nav-items">
         {items.map((item) => {
-          // The drawer lists hub sections as entries of their own, so each
-          // entry matches only its own path here.
           const active = isNavigationItemActive(pathname, item.path, { hubs: false });
           const feature = getFeatureForNavigationPath(item.path);
           const comingSoon = isFeatureComingSoon(feature);
-          return (
-            <NavItem key={item.path} className={`nav-btn ${active ? "active" : ""} ${comingSoon ? "nav-btn--coming-soon" : ""}`.trim()} to={item.path} current={active} tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, item.path)} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id} data-feature-status={comingSoon ? feature.status : undefined}>
-              {comingSoon ? <LockinIcon name="coming-soon" size={19} /> : <Icon name={item.icon} size={19} />}
+          if (comingSoon) return (
+            <div key={item.path} className="nav-btn nav-btn--coming-soon" role="link" aria-disabled="true" data-feature-id={feature?.id} data-feature-status={feature.status}>
+              <StudyNavIcon item={item} size={21} />
               <span>{t(item.labelKey || item.label)}</span>
-              {comingSoon && <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>}
+              <small className="nav-coming-soon-label">{t("features.comingSoon")}</small>
+            </div>
+          );
+          return (
+            <NavItem key={item.path} className={`nav-btn ${active ? "active" : ""}`.trim()} to={item.path} current={active} tabIndex={tabIndex} onClick={(event) => onNavigate?.(event, item.path)} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id}>
+              <StudyNavIcon item={item} size={21} />
+              <span>{t(item.labelKey || item.label)}</span>
+              {item.path === "/notifications" && unread > 0 && <small className="drawer-unread" aria-label={t("notifications.unreadCount", { count: formatNumber(unread, {}, locale) })}>{unread > 99 ? `${formatNumber(99, {}, locale)}+` : formatNumber(unread, {}, locale)}</small>}
+              <Icon name="chevron-right" size={16} className="drawer-nav-chevron" aria-hidden="true" />
             </NavItem>
           );
         })}
-        {children}
       </div>
     </section>
   );
 }
 
-function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, onNavigate, onLogout, studio = false }) {
+function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, onNavigate, studio = false }) {
   const { t } = useI18n();
+  // Read the already-shared notification snapshot, without watching/loading a second feed.
+  const { unread } = useNotificationInbox("all", false);
   if (studio) {
     return (
       <nav className="drawer-navigation" aria-label={t("shell.mobileDestinations")}>
         <StudioNavList operationsSession={operationsSession} tabIndex={tabIndex} onNavigate={onNavigate} className="drawer-nav-items" />
-        <button className="nav-btn drawer-logout" type="button" tabIndex={tabIndex} onClick={onLogout}>
-          <Icon name="logout" size={19} />
-          <span>{t("common.logout")}</span>
-        </button>
       </nav>
     );
   }
-  const primaryItems = navItems.filter((item) => item.primary);
-  const secondaryItems = navItems.filter((item) => !item.primary);
-  // Scheduled features sit together at the end rather than between pages a
-  // student can actually open.
-  const plannedItems = secondaryItems.filter((item) => isFeatureComingSoon(getFeatureForNavigationPath(item.path)));
-  const exploreItems = [
-    ...secondaryItems.filter((item) => !plannedItems.includes(item)),
-    { path: "/notifications", label: "Notifications", labelKey: "nav.notifications", icon: "bell" },
-    { path: "/achievements", label: "Achievements", labelKey: "nav.achievements", icon: "award" },
-    { path: "/settings", label: "Settings", labelKey: "nav.settings", icon: "settings" }
+  const plannedItems = navItems.filter(item => isFeatureComingSoon(getFeatureForNavigationPath(item.path)));
+  const available = navItems.filter(item => !plannedItems.includes(item));
+  const mainItems = studyPaths.map(path => available.find(item => item.path === path)).filter(Boolean);
+  const additionalItems = [
+    { path: "/notifications", labelKey: "nav.notifications", icon: "bell" },
+    { path: "/settings", labelKey: "nav.settings", icon: "settings" },
+    { path: "/achievements", labelKey: "nav.achievements", icon: "award" },
+    ...available.filter(item => !studyPaths.includes(item.path))
   ];
   const workspaceItems = roleNavigationItems(user, operationsSession);
 
   return (
-    <nav className="drawer-navigation" aria-label={t("shell.mobileDestinations")}>
-      <DrawerNavGroup label={t("common.primary")} items={primaryItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
+    <nav className="drawer-navigation drawer-study" aria-label={t("shell.mobileDestinations")}>
+      <DrawerNavGroup className="drawer-main-group" items={mainItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
+      <DrawerNavGroup items={additionalItems} unread={unread} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
+      {plannedItems.length > 0 && <DrawerNavGroup className="drawer-planned-group" label={t("shell.planned")} items={plannedItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
       {workspaceItems.length > 0 && <DrawerNavGroup label={t("common.workspace")} items={workspaceItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
-      <DrawerNavGroup label={t("common.explore")} items={exploreItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />
-      {plannedItems.length > 0 && <DrawerNavGroup label={t("shell.planned")} items={plannedItems} pathname={pathname} tabIndex={tabIndex} onNavigate={onNavigate} />}
-      <button className="nav-btn drawer-logout" type="button" tabIndex={tabIndex} onClick={onLogout}>
-        <Icon name="logout" size={19} />
-        <span>{t("common.logout")}</span>
-      </button>
     </nav>
   );
 }
 
 // --- StreakCard ---
 
-export function StreakCard({ user, compact = false }) {
-  const { t } = useI18n();
+export function StreakCard({ user, compact = false, drawer = false, onShowStreak, expanded }) {
+  const { t, locale } = useI18n();
   const [state, setState] = useState({ loading: true, error: "", data: null });
   const userRef = useRef(user);
   userRef.current = user;
@@ -288,12 +293,30 @@ export function StreakCard({ user, compact = false }) {
     };
   }, []);
 
+  if (drawer) {
+    const raw = state.data?.current_days;
+    const days = Number.isInteger(raw) && raw >= 0 ? raw : null;
+    const period = recentActivityDays(state.data?.calendar);
+    const count = days === null ? "—" : formatNumber(days, {}, locale);
+    const display = days === null ? count : t("profile.daysValue", { count: days });
+    return (
+      <div className="streak-card drawer-streak-card" role="group" aria-label={t("streak.title")} aria-busy={state.loading || undefined}>
+        <div className="drawer-streak-heading"><Icon name="flame" size={22} /><strong>{t("streak.title")}</strong><b className="drawer-streak-count">{display}</b></div>
+        <div className="drawer-streak-days" aria-label={period ? undefined : t(state.loading ? "streak.loading" : "streak.unavailable")}>
+          {period ? period.map(day => (
+            <span key={day.key} className="drawer-streak-day" data-active={day.active === true ? "true" : day.active === false ? "false" : "unknown"} role="img" aria-label={`${formatDate(day.key, { month: "short", day: "numeric", timeZone: "UTC" }, locale)}: ${t(day.active === true ? "progress.stateActivity" : day.active === false ? "progress.stateNone" : "streak.unavailable")}`} />
+          )) : Array.from({ length: 7 }, (_, index) => <span key={index} className="drawer-streak-day" data-active="unknown" aria-hidden="true" />)}
+        </div>
+      </div>
+    );
+  }
+
   if (compact) {
     const days = state.data ? Number(state.data.current_days) || 0 : null;
     const style = /** @type {import("react").CSSProperties & { "--streak-tier-color": string }} */ ({ "--streak-tier-color": getStreakTier(days || 0).color });
-    return <div className={`streak-mini${days ? " streak-mini--active" : ""}`} role="group" aria-label={days === null ? t(state.loading ? "streak.loading" : "streak.unavailable") : t("streak.daysLabel", { count: days })} aria-busy={state.loading || undefined} style={style}>
+    return <button type="button" onClick={onShowStreak} aria-controls="mobile-drawer" aria-expanded={expanded} className={`streak-mini${days ? " streak-mini--active" : ""}`} aria-label={days === null ? t(state.loading ? "streak.loading" : "streak.unavailable") : t("streak.daysLabel", { count: days })} aria-busy={state.loading || undefined} style={style}>
       <Icon name="flame" size={18} /><strong aria-hidden="true">{days === null ? "—" : formatNumber(days)}</strong>
-    </div>;
+    </button>;
   }
 
   if (state.loading) {
@@ -326,8 +349,7 @@ function FreezeRow() {
 
 // --- Sidebar ---
 
-export function Sidebar({ user, operationsSession, studio = false, inert = false, onExpand, expanded = false }) {
-  const { t } = useI18n();
+export function Sidebar({ user, operationsSession, studio = false, inert = false, onShowStreak }) {
   const densityRef = useSidebarDensity();
   // Every normal route uses the icon rail; Creator Studio keeps its labelled
   // sidebar. Below the tablet boundary the sidebar is not shown at all.
@@ -358,10 +380,9 @@ export function Sidebar({ user, operationsSession, studio = false, inert = false
       <div className="sidebar-brand-row">
         <Brand />
         {studio && <span className="studio-badge">Studio</span>}
-        {rail && <button className="icon-btn rail-expand" type="button" onClick={onExpand} aria-label={t("shell.expandNavigation")} aria-expanded={expanded} aria-controls="mobile-drawer"><Icon name="menu" size={20} /><span aria-hidden="true">{t("common.more")}</span></button>}
       </div>
       {studio ? <StudioNavList operationsSession={operationsSession} /> : <NavList user={user} operationsSession={operationsSession} rail={rail} />}
-      {rail && <StreakCard user={user} compact />}
+      {rail && <StreakCard user={user} compact onShowStreak={onShowStreak} expanded={inert} />}
       {rail && tip && createPortal(<span className="rail-tooltip" aria-hidden="true" style={tip.style}>{tip.text}</span>, document.body)}
     </aside>
   );
@@ -388,15 +409,15 @@ export function BottomNav({ onMore, menuOpen, inert = false, studio = false, ope
         const active = isNavigationItemActive(location.pathname, item.path);
         return (
           <NavItem key={item.path} to={item.path} current={active} className={active ? "active" : ""} {...navigationWarmHandlers(item.path)}>
-            <Icon name={item.icon} size={20} />
+            <StudyNavIcon item={item} size={20} />
             <span>{t(item.labelKey || item.label)}</span>
           </NavItem>
         );
       })}
-      <button type="button" onClick={onMore} aria-label={t("common.more")} aria-expanded={menuOpen} aria-controls="mobile-drawer">
+      {studio && <button type="button" onClick={onMore} aria-label={t("common.more")} aria-expanded={menuOpen} aria-controls="mobile-drawer">
         <Icon name="menu" size={20} />
         <span>{t("common.more")}</span>
-      </button>
+      </button>}
     </nav>
   );
 }
@@ -418,13 +439,12 @@ export function HubTabs({ pathname }) {
   // entering. Warm only the sibling the student intends to open.
   if (!hub) return null;
   const activeIndex = Math.max(0, hub.sections.findIndex(section => section.path === pathname));
-  const materialIcons = ["book-open", "file", "notebook"];
   return (
     <nav className={`hub-tabs${isMaterialsHub ? " hub-tabs--materials" : ""}`} ref={isMaterialsHub ? undefined : navRef} aria-label={t("hub.sections")} style={isMaterialsHub ? cssVars({ "--hub-active-index": activeIndex }) : undefined}>
       {isMaterialsHub && <span className="hub-materials-indicator" aria-hidden="true" />}
-      {hub.sections.map((section, index) => {
+      {hub.sections.map(section => {
         const current = section.path === pathname;
-        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isMaterialsHub ? "hub-segment" : undefined} {...(!current ? navigationWarmHandlers(section.path) : {})}>{isMaterialsHub && <Icon name={materialIcons[index]} size={17} aria-hidden="true" />}<span>{t(section.labelKey)}</span></Link>;
+        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isMaterialsHub ? "hub-segment" : undefined} {...(!current ? navigationWarmHandlers(section.path) : {})}><StudyNavIcon item={section} size={18} /><span>{t(section.labelKey)}</span></Link>;
       })}
     </nav>
   );
@@ -501,7 +521,7 @@ function useLargeTitle(topbarRef, pathname) {
 }
 
 export function Topbar({ user, operationsSession = null, theme, onThemeChange, onLogout, onMenu, menuOpen, menuButtonRef, onDropdownOpenChange: _onDropdownOpenChange, storeCartCount = 0, lockBalance = 0, storeCommerceEnabled = false }) {
-  const { t, locale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const [profileMenuState, setProfileMenuState] = useState("closed");
   const [isPhone, setIsPhone] = useState(() => window.matchMedia(COMPACT_SHELL_QUERY).matches);
   const [profileMenuPosition, setProfileMenuPosition] = useState({ left: 12, top: 12 });
@@ -518,10 +538,9 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
   const suppressProfileClickRef = useRef(false);
   const location = useLocation();
   const isStoreRoute = location.pathname === "/store";
-  const isDashboardRoute = location.pathname === "/" || location.pathname === "/dashboard";
+  const showStudyBar = DASHBOARD_PATHS.has(location.pathname) || hasStudentReturn(location.pathname);
   const studioArea = STUDIO_AREAS.find(([key]) => key === studioAreaFromPath(location.pathname));
   const currentRoute = routeMetadata(location.pathname, t);
-  const localizedGreeting = t(greetingKey());
   const profileMenuOpen = profileMenuState !== "closed";
 
   const updateProfileMenuPosition = useCallback(() => {
@@ -859,28 +878,49 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
 
   return (
     <>
-    <header className={`topbar ${isStoreRoute ? "store-topbar" : ""}`} ref={topbarRef}>
+    <header className={`topbar ${showStudyBar ? "study-bar" : ""} ${isStoreRoute && storeCommerceEnabled ? "store-topbar" : ""}`} ref={topbarRef}>
       <button className="icon-btn mobile-menu" ref={menuButtonRef} onClick={onMenu} aria-label={t("shell.openNavigation")} aria-expanded={menuOpen} aria-controls="mobile-drawer">
         <Icon name="menu" />
       </button>
       {studioArea ? (
         <div className="page-title">
-          <strong>{studioArea[1]}</strong>
+          <strong><Icon name={studioArea[3]} size={20} />{studioArea[1]}</strong>
           <p>Creator Studio</p>
         </div>
-      ) : isDashboardRoute ? (
+      ) : showStudyBar ? null : (
         <div className="page-title">
-          <strong>{localizedGreeting}</strong>
-        </div>
-      ) : (
-        <div className="page-title">
-          <strong>{currentRoute.shellLabel}</strong>
+          <strong><LockinIcon name={pageIcons[currentRoute.key]} size={21} />{currentRoute.shellLabel}</strong>
         </div>
       )}
       <GlobalSearch onOpenChange={setGlobalSearchOpen} operationsSession={operationsSession} />
-      <button className="icon-btn" onClick={() => onThemeChange(theme === "night" ? "day" : "night")} aria-label={t("shell.toggleTheme")}>
+      {!showStudyBar && <>
+      <div className="topbar-theme-dots" role="radiogroup" aria-label={t("common.appearance")}>
+        {themeOptions.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            role="radio"
+            aria-checked={theme === option.id}
+            className={`topbar-theme-dot${theme === option.id ? " is-active" : ""}`}
+            data-theme-dot={option.id}
+            aria-label={option.label}
+            title={option.label}
+            onClick={() => onThemeChange(option.id)}
+          />
+        ))}
+      </div>
+      <button
+        className="topbar-lang-chip"
+        type="button"
+        onClick={() => setLocale(locale === "ar" ? "en" : "ar")}
+        aria-label={locale === "ar" ? "Switch to English" : "التبديل إلى العربية"}
+      >
+        {locale === "ar" ? "EN" : "عربي"}
+      </button>
+      <button className="icon-btn topbar-theme-toggle" onClick={() => onThemeChange(theme === "night" ? "day" : "night")} aria-label={t("shell.toggleTheme")}>
         <Icon name={theme === "night" ? "sun" : "moon"} />
       </button>
+      </>}
       {isStoreRoute && storeCommerceEnabled && <>
         <div className="store-balance" aria-label={`${formatNumber(lockBalance, {}, locale)} LOCK`}>
           <Icon name="coins" size={18} />
@@ -1079,17 +1119,42 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   useEffect(() => {
     if (!drawerOpen) return undefined;
     const releaseScrollLock = acquireBodyScrollLock();
-    const focusTimer = window.setTimeout(() => drawerCloseRef.current?.focus({ preventScroll: true }), 0);
+    if (drawerTriggerRef.current?.classList.contains("streak-mini")) {
+      drawerRef.current?.querySelector(".drawer-streak-card")?.scrollIntoView({ block: "center", behavior: "instant" });
+    } else {
+      drawerRef.current?.querySelector(".drawer-scroll")?.scrollTo(0, 0);
+    }
+    // The modal can become non-inert before its motion layer is visible.
+    // A single timer can attempt focus while visibility is still hidden,
+    // particularly when the spring is rebased for RTL. Retry only until focus
+    // enters the dialog, and cancel the pending frame when it closes.
+    let focusFrame = 0;
+    const focusDeadline = performance.now() + 2000;
+    const focusDrawer = () => {
+      focusFrame = 0;
+      const drawer = drawerRef.current;
+      const button = drawerCloseRef.current;
+      if (!drawer || !button || drawer.contains(document.activeElement)) return;
+      if (window.getComputedStyle(button).visibility === "visible" && !button.closest("[inert]")) {
+        button.focus({ preventScroll: true });
+        if (drawer.contains(document.activeElement)) return;
+      }
+      if (performance.now() < focusDeadline) focusFrame = window.requestAnimationFrame(focusDrawer);
+    };
+    focusFrame = window.requestAnimationFrame(focusDrawer);
     const handleKeyDown = (event) => {
       if (event.key === "Escape") closeDrawer();
       if (event.key === "Tab") {
         const focusable = Array.from(
           drawerRef.current?.querySelectorAll("a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])") || []
-        );
+        ).filter(element => element.tabIndex >= 0 && !element.closest("[hidden], [inert]") && element.getClientRects().length > 0 && window.getComputedStyle(element).visibility === "visible");
         if (!focusable.length) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
+        if (!drawerRef.current?.contains(document.activeElement)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey && document.activeElement === first) {
           event.preventDefault();
           last.focus();
         } else if (!event.shiftKey && document.activeElement === last) {
@@ -1102,7 +1167,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
     return () => {
       const trigger = drawerTriggerRef.current;
       const shouldRestoreFocus = restoreDrawerFocusRef.current;
-      window.clearTimeout(focusTimer);
+      window.cancelAnimationFrame(focusFrame);
       releaseScrollLock();
       document.removeEventListener("keydown", handleKeyDown);
       drawerGestureRef.current = null;
@@ -1131,7 +1196,7 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
 
   return (
     <div {...navigationIntent} className={`app-shell ${keyboardOpen ? "keyboard-open" : ""} ${studio ? "" : "app-shell--rail"}`.trim()}>
-        <Sidebar user={user} operationsSession={operationsSession} studio={studio} inert={drawerOpen} onExpand={openDrawer} expanded={drawerOpen} />
+        <Sidebar user={user} operationsSession={operationsSession} studio={studio} inert={drawerOpen} onShowStreak={openDrawer} />
         <div className="content-frame" inert={drawerOpen ? "" : undefined} aria-hidden={drawerOpen || undefined}>
           <Topbar
             user={user}
@@ -1147,7 +1212,16 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             lockBalance={lockBalance}
             storeCommerceEnabled={storeCommerceEnabled}
           />
-          <main ref={mainRef} className="page-shell" id="main-content" tabIndex={-1} aria-label="Lock-in page content">{!studio && <HubTabs pathname={location.pathname} />}{children}</main>
+          <main ref={mainRef} className="page-shell" id="main-content" tabIndex={-1} aria-label="Lock-in page content">
+            {!studio && <HubTabs pathname={location.pathname} />}
+            {hasStudentReturn(location.pathname) && <div className="student-return">
+              <Link className="catalog-back-link" to="/">
+                <Icon name="arrow-left" size={18} aria-hidden="true" />
+                <span dir="auto">{t("nav.dashboard")}</span>
+              </Link>
+            </div>}
+            {children}
+          </main>
         </div>
         <BottomNav onMore={openDrawer} menuOpen={drawerOpen} inert={drawerOpen} studio={studio} operationsSession={operationsSession} />
         <div className={`dropdown-backdrop ${dropdownActive ? "open" : ""}`} />
@@ -1175,12 +1249,14 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
             </button>
           </div>
           <div className="drawer-scroll" ref={drawerScrollRef}>
-            <MobileDrawerNavigation studio={studio} user={user} operationsSession={operationsSession} pathname={location.pathname} tabIndex={drawerTabIndex} onNavigate={navigateFromDrawer} onLogout={() => { closeDrawer({ restoreFocus: false }); onLogout(); }} />
+            <MobileDrawerNavigation studio={studio} user={user} operationsSession={operationsSession} pathname={location.pathname} tabIndex={drawerTabIndex} onNavigate={navigateFromDrawer} />
+            {!studio && <StreakCard key={user?.id} user={user} drawer />}
             <DrawerThemeSelector activeTheme={theme} onThemeChange={onThemeChange} tabIndex={drawerTabIndex} />
-            {/* The same streak the sidebar shows, in the place the phone keeps
-                its navigation. It is the identical component, so it reads the
-                same here as it does on a tablet or a laptop. */}
-            {!studio && <StreakCard user={user} />}
+            <div className="drawer-footer">
+              <button className="nav-btn drawer-logout" type="button" tabIndex={drawerTabIndex} onClick={() => { closeDrawer({ restoreFocus: false }); onLogout(); }}>
+                <Icon name="logout" size={21} /><span>{t("common.logout")}</span>
+              </button>
+            </div>
           </div>
         </aside>
       </div>

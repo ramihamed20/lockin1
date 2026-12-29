@@ -19,6 +19,8 @@ async function server(page, locale) {
   await page.route("**/api/v1/auth/csrf", route => route.fulfill({ json: { csrf_token: "synthetic-csrf" } }));
   await page.route("**/api/v1/account/**", async route => {
     const req = route.request(); const path = new URL(req.url()).pathname;
+    if (path.endsWith("/connected-accounts")) return route.fulfill({ json: { email: {address: user.email, verified: true, has_password: true}, providers: {google: {configured: true, linked: true, email: user.email, can_unlink: true}, telegram: {configured: true, linked: false}}, passkeys: {count: 1} } });
+    if (path.endsWith("/passkeys")) return route.fulfill({json: {passkeys: [{id: "passkey-1", device_label: "iPhone Passkey"}]}});
     if (path.endsWith("/sessions")) return route.fulfill({ json: { sessions: sessions.filter(session => !state.revokes.includes(session.id)) } });
     if (path.includes("/sessions/") && req.method() === "DELETE") { state.revokes.push(path.split("/").at(-1)); return route.fulfill({ status: 204 }); }
     if (path.endsWith("/deletion/confirm")) { state.confirmations += 1; state.deletionStatus = "confirmed"; return route.fulfill({ json: { status: "confirmed", request: { policy_version: "test" } } }); }
@@ -50,11 +52,20 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       const nav = page.locator(".settings-v2-nav");
       await expect(nav.getByRole("searchbox")).toBeVisible({ timeout: 15000 });
       await page.screenshot({ path: `test-results/settings-preview/${config.name}-settings.png`, fullPage: true });
+      const tiles = await nav.locator(".settings-v2-icon").evaluateAll(icons => icons.map(icon => ({
+        size: icon.getBoundingClientRect().width,
+        row: icon.closest("button").getBoundingClientRect().height,
+        ink: getComputedStyle(icon.querySelector("svg")).color,
+        fill: getComputedStyle(icon).backgroundColor
+      })));
+      expect(new Set(tiles.map(tile => tile.fill)).size).toBe(tiles.length);
+      expect(tiles.every(tile => tile.row >= 60 && tile.size >= 38 && tile.ink === "rgb(255, 255, 255)")).toBe(true);
       await nav.getByRole("searchbox").fill("payment history");
       await expect(nav.locator("ul button")).toHaveCount(1);
       await nav.locator("ul button").click();
       await expect(page.locator("#settings-billing")).toBeVisible();
-      await expect(page.locator("#settings-billing-heading")).toBeFocused();
+      await expect(page.locator("#settings-payment-history-heading")).toBeFocused();
+      await expect(page).toHaveURL(/focus=payment-history/);
       if (config.width < 1100) {
         await page.locator(".settings-v2-back").click();
         await expect(nav.getByRole("searchbox")).toHaveValue("payment history");
@@ -92,24 +103,66 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `test-results/settings-preview/${config.name}-payments.png`, fullPage: true });
     });
-    test("notification channels are grouped and required security alerts stay enabled", async ({ page }) => {
+    test("student notification options are concise and server categories are hidden", async ({ page }) => {
       await server(page, config.locale);
+      let preferenceRequests = 0;
+      await page.route("**/api/v1/notifications/preferences", route => { preferenceRequests += 1; return route.fulfill({ json: [] }); });
       await page.goto("/#/settings?section=notifications");
       await waitForStartupReady(page);
-      const preferences = page.locator("#settings-notification-preferences");
-      await expect(preferences.locator(".settings-notification-category")).toHaveCount(0);
-      await preferences.locator(".settings-action-trigger").click();
-      await expect(page.locator(".settings-notification-category")).toHaveCount(2);
-      const switches = page.locator(".settings-notification-category").first().getByRole("switch");
-      await expect(switches.first()).toHaveAttribute("aria-checked", "true");
-      await switches.first().click();
-      await expect(switches.first()).toHaveAttribute("aria-checked", "false");
-      await expect(page.locator(".settings-notification-category").last().getByRole("switch")).toBeDisabled();
-      await expect(page.locator("#settings-reminder").getByRole("checkbox").first()).not.toBeChecked();
-      await expect(page.locator(".study-alert-advanced")).not.toHaveAttribute("open", "");
+      await expect(page.locator("#settings-notification-preferences")).toHaveCount(0);
+      await expect(page.locator("#settings-reminder").getByRole("switch").first()).not.toBeChecked();
+      await expect(page.locator("#settings-reminder").getByRole("switch")).toHaveCount(2);
+      await expect(page.locator('#settings-reminder :is(details, select, input[type="time"], button[aria-pressed])')).toHaveCount(0);
       await expect(page.locator("#settings-device-push")).not.toContainText(/Send a test notification|إرسال إشعار تجريبي/);
+      expect(preferenceRequests).toBe(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: `test-results/settings-preview/${config.name}-notifications.png`, fullPage: true });
+    });
+    test("security cards navigate directly to password, email and passkey management", async ({ page }) => {
+      await server(page, config.locale);
+      await page.goto("/#/settings?section=security");
+      await waitForStartupReady(page);
+      const connected = page.locator("#settings-connected-accounts");
+      await expect(connected.locator(".settings-provider-card")).toHaveCount(3);
+      await expect(connected.locator('[data-provider="google"] .settings-method-status')).toHaveAttribute("data-tone", "active");
+      await expect(connected.locator('[data-provider="telegram"] .settings-method-status')).toHaveAttribute("data-tone", "ready");
+      await expect(connected.locator('[data-provider="passkeys"] .settings-method-status')).toHaveAttribute("data-tone", "active");
+      await expect(connected.locator('[data-provider="email"] .settings-method-status')).toHaveAttribute("data-tone", "active");
+      await expect(connected.locator(".settings-provider-card--email")).toHaveCount(0);
+      await expect(connected.locator('[data-provider="email"] button[aria-haspopup="dialog"]')).toHaveCount(2);
+      await expect(connected.locator(".settings-provider-icon--telegram svg")).toHaveCSS("width", "44px");
+      await expect(connected.locator('[data-provider="passkeys"] .btn')).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      if (config.width < 1100) await expect(page.locator(".settings-v2-back")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await page.screenshot({ path: `test-results/settings-preview/${config.name}-credentials.png`, animations: "disabled" });
+      const buttonShapes = await connected.locator(".btn, .credential-links button").evaluateAll(buttons => buttons.map(button => ({
+        radius: parseFloat(getComputedStyle(button).borderTopLeftRadius),
+        height: button.getBoundingClientRect().height
+      })));
+      expect(buttonShapes.every(shape => shape.radius <= 12 && shape.height >= 44)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const email = page.locator("#settings-email");
+      await connected.getByRole("button", { name: config.locale === "ar" ? "تغيير البريد الإلكتروني" : "Change email" }).click();
+      await expect(email.locator('input[type="email"]')).toBeVisible();
+      await expect(page).toHaveURL(/focus=email/);
+      await page.screenshot({ path: `test-results/settings-preview/${config.name}-security.png`, fullPage: true });
+      await expect(email).toHaveRole("dialog");
+      await page.keyboard.press("Escape");
+      await expect(email).toHaveCount(0);
+      await connected.getByRole("button", { name: config.locale === "ar" ? "إدارة" : "Manage", exact: true }).click();
+      await expect(page.locator("#settings-passkeys-heading")).toBeVisible();
+      await expect(page).toHaveURL(/focus=passkeys/);
+      await expect(page.locator(".settings-square-action")).toHaveCount(2);
+    });
+    test("theme tiles replace app preview artwork and hide study character", async ({ page }) => {
+      await server(page, config.locale);
+      await page.goto("/#/settings?section=appearance");
+      await waitForStartupReady(page);
+      await expect(page.locator(".settings-theme-swatch")).toHaveCount(4);
+      await expect(page.locator("#settings-themes img")).toHaveCount(0);
+      await expect(page.locator("#settings-character")).toHaveCount(0);
+      await expect(page.locator("#settings-owned-themes")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: `test-results/settings-preview/${config.name}-appearance.png`, fullPage: true });
     });
     test("privacy exports data without opening deletion and security accepts an email change request", async ({ page }) => {
       const state = await server(page, config.locale);
@@ -126,15 +179,16 @@ for (const config of [{ name: "phone-ar", width: 320, height: 740, locale: "ar" 
       const password = page.locator("#settings-password");
       await expect(password.locator("input")).toHaveCount(0);
       await expect(email.locator("input")).toHaveCount(0);
-      await password.locator(".settings-action-trigger").click();
+      const editPassword = page.locator(".credential-links button").last();
+      await editPassword.click();
       await expect(password.locator("input")).toHaveCount(3);
       await password.locator("input").first().fill("discard-this-draft");
-      await password.locator(".settings-action-trigger").click();
+      await password.locator(".credential-cancel").click();
       await expect(password.locator("input")).toHaveCount(0);
-      await password.locator(".settings-action-trigger").click();
+      await editPassword.click();
       await expect(password.locator("input").first()).toHaveValue("");
-      await password.locator(".settings-action-trigger").click();
-      await email.locator(".settings-action-trigger").click();
+      await page.keyboard.press("Escape");
+      await page.locator(".credential-links button").first().click();
       await email.locator('input[type="email"]').fill("new@example.test");
       await email.locator('input[type="password"]').fill("synthetic-password");
       await email.locator("form").getByRole("button", { name: config.locale === "ar" ? /البريد/ : /email/i }).click();
@@ -284,3 +338,97 @@ for (const [locale, width, height] of [["ar", 390, 844], ["en", 1024, 768]]) {
     await expect(page.locator(".profile-companion-card")).toHaveCount(0);
   });
 }
+
+test("settings wait for the last device read and skip loading for ready content", async ({ page }) => {
+  await server(page, "en");
+  await page.setViewportSize({ width: 1280, height: 820 });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/v1/account/sessions", async route => {
+    await gate;
+    await route.fallback();
+  });
+  const passkeys = page.waitForResponse(response => response.url().endsWith("/account/passkeys"));
+  await page.goto("/#/settings?section=devices&focus=passkeys");
+  await waitForStartupReady(page);
+  await passkeys;
+  const detail = page.locator(".settings-v2-detail");
+  const skeleton = detail.locator(":scope > .loading-panel--settings");
+  await expect(skeleton).toBeVisible();
+  await expect(skeleton.locator('[data-layout="devices"] .sk-row-device')).toHaveCount(2);
+  await expect(page.locator("#settings-devices")).toBeHidden();
+  release();
+  await expect(page.locator("#settings-passkeys-heading")).toBeFocused();
+  await expect(skeleton).toHaveCount(0);
+  await expect(detail.locator(".settings-panel-content")).toHaveCSS("animation-name", "settings-v2-push");
+
+  await detail.evaluate(node => {
+    new MutationObserver(records => {
+      if (records.some(record => [...record.addedNodes].some(child => child.matches?.(".loading-panel")))) {
+        node.dataset.sawLoading = "yes";
+      }
+    }).observe(node, { childList: true, subtree: true });
+  });
+  await page.locator(".settings-v2-nav .settings-v2-icon--account").click();
+  await expect(page.locator("#settings-account")).toBeVisible();
+  await expect(detail).not.toHaveAttribute("data-saw-loading", "yes");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(detail.locator(".settings-panel-content")).toHaveCSS("animation-name", "none");
+});
+
+test("credential links retain text contrast in all built-in themes and a direct link opens the editor", async ({ page }) => {
+  await server(page, "ar");
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto("/#/settings?section=security&focus=email");
+  await waitForStartupReady(page);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.locator(".credential-cancel").click();
+  await expect(page).not.toHaveURL(/focus=email/);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const theme of ["day", "night", "dawn", "sunset"]) {
+    const contrast = await page.locator(".credential-links button").first().evaluate((button, theme) => {
+      document.documentElement.dataset.theme = theme;
+      const context = document.createElement("canvas").getContext("2d");
+      function luminance(color) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+        const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map(byte => {
+          const value = byte / 255;
+          return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      const style = getComputedStyle(button);
+      const text = luminance(style.color);
+      const background = luminance(style.backgroundColor);
+      return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
+    }, theme);
+    expect(contrast, theme).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+test("opening billing from the mobile list keeps a fast response from flashing", async ({ page }) => {
+  await server(page, "en");
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/#/settings");
+  await waitForStartupReady(page);
+  const detail = page.locator(".settings-v2-detail");
+  await detail.evaluate(node => {
+    const observer = new MutationObserver(() => {
+      const loader = node.querySelector('[data-layout="billing"]');
+      if (loader && !node.dataset.start) {
+        node.dataset.start = performance.now();
+        node.dataset.opacity = getComputedStyle(loader.parentElement).opacity;
+      }
+      if (!loader && node.dataset.start) {
+        node.dataset.duration = performance.now() - Number(node.dataset.start);
+        observer.disconnect();
+      }
+    });
+    observer.observe(node, { childList: true, subtree: true });
+  });
+  await page.locator(".settings-v2-nav .settings-v2-icon--billing").first().click();
+  await expect(page.locator("#settings-billing")).toBeVisible();
+  await expect(detail).toHaveAttribute("data-opacity", "1");
+  expect(Number(await detail.getAttribute("data-duration"))).toBeGreaterThanOrEqual(280);
+});

@@ -153,7 +153,7 @@ test("Phase 7 fails closed for invalid management identifiers and creator routes
 
 test("Phase 7 isolates management answer data and replaces the deferred creator routes", async () => {
   const [app, management, assessments, content] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/api/management.js", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/CreatorAssessments.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/CreatorContent.jsx", import.meta.url), "utf8")

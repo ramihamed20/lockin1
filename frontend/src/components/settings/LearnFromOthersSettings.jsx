@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "./SettingsPanel.jsx";
 import { Link } from "react-router-dom";
 import { useState } from "react";
 import { learnFromOthersApi } from "../../api/learnFromOthers.js";
@@ -14,6 +15,7 @@ export default function LearnFromOthersSettings({ userId }) {
     : "Select one or more colleges in your same specialty to view their published curricula without changing your primary university or year.";
 
   const { data, loading, error, reload } = useAsyncData(learnFromOthersApi.options, [userId]);
+  useSettingsLoading(loading);
   const [saved, setSaved] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");

@@ -290,13 +290,13 @@ test("mobile viewport drawer and bottom navigation remain smooth and leak-free",
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/");
 
-  const moreBtn = page.locator(".bottom-nav button[aria-controls='mobile-drawer']");
-  await moreBtn.waitFor();
-  await moreBtn.click();
-  await expect(moreBtn).toHaveAttribute("aria-expanded", "true");
+  const menuButton = page.locator(".topbar button[aria-controls='mobile-drawer']");
+  await menuButton.waitFor();
+  await menuButton.click();
+  await expect(menuButton).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#mobile-drawer")).toHaveClass(/open/);
 
   await page.keyboard.press("Escape");
-  await expect(moreBtn).toHaveAttribute("aria-expanded", "false");
+  await expect(menuButton).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator("#mobile-drawer")).not.toHaveClass(/open/);
 });

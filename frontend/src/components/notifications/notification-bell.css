@@ -70,6 +70,10 @@
     transform-origin: var(--notifications-origin-x, 10%) top;
   }
 
+  [dir="rtl"] .notification-view-all svg {
+    transform: scaleX(-1);
+  }
+
   .notification-panel-heading {
     grid-row: 1;
     display: flex;
@@ -481,3 +485,42 @@
   filter: drop-shadow(0 0 1px currentColor) drop-shadow(0 0 2px currentColor);
   stroke-width: 2.8;
 }
+
+/* Share category accents between the bell menu and the full inbox. */
+.notification-tone-account, .notification-item--account { --notification-tone: #a38afa; }
+.notification-tone-learning, .notification-item--learning { --notification-tone: #639cff; }
+.notification-tone-achievement, .notification-item--achievement { --notification-tone: var(--accent-text); }
+.notification-tone-community, .notification-item--community { --notification-tone: #32baa9; }
+.notification-tone-moderation, .notification-item--moderation { --notification-tone: var(--danger); }
+.notification-tone-platform, .notification-item--platform { --notification-tone: #e07bc0; }
+.notification-tone-billing, .notification-item--billing { --notification-tone: #4cb988; }
+
+:is(.notification-item, .notification-feed-row) {
+  --category-ink: color-mix(in srgb, var(--notification-tone) 55%, var(--text));
+}
+.notifications-dropdown .notification-item.unread,
+.notifications-inbox-refined .notification-feed-row[data-unread] {
+  background: color-mix(in srgb, var(--notification-tone) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--notification-tone) 22%, var(--separator));
+}
+.notifications-dropdown .notification-item-category,
+.notification-row .notification-item-meta > span:first-child {
+  color: var(--category-ink);
+  font-weight: 650;
+}
+:is(.notification-item, .notification-feed-row) .notification-status-dot {
+  background: var(--notification-tone);
+}
+.notifications-dropdown .notification-item-icon,
+.notification-feed-row .notification-category-icon {
+  display: grid;
+  place-items: center;
+  color: var(--category-ink);
+  border: 1px solid color-mix(in srgb, var(--notification-tone) 26%, transparent);
+  background: color-mix(in srgb, var(--notification-tone) 16%, var(--surface));
+  border-radius: 14px;
+  width: 40px;
+  height: 40px;
+}
+.notifications-dropdown .notification-item { grid-template-columns: 40px minmax(0, 1fr); }
+:is(.notification-item-icon, .notification-category-icon) svg { width: 23px; height: 23px; }

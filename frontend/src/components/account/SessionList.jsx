@@ -1,3 +1,4 @@
+import { useSettingsLoading } from "../settings/SettingsPanel.jsx";
 import { useEffect, useRef, useState } from "react";
 import { accountsApi } from "../../api/accounts.js";
 import { Icon } from "../../lib/icons.jsx";
@@ -11,6 +12,7 @@ export function SessionList({ onCurrentSessionRevoked, refreshKey = 0 }) {
   const { t, locale } = useI18n();
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
+  useSettingsLoading(loading);
   const [error, setError] = useState(null);
   const [pending, setPending] = useState(null);
   const [confirming, setConfirming] = useState(null);
@@ -60,9 +62,9 @@ export function SessionList({ onCurrentSessionRevoked, refreshKey = 0 }) {
 
   const visibleSessions = expanded ? sessions : sessions.slice(0, 4);
   const all = confirming?.id === "all";
-  return <div className="ui-group-block settings-v2-block account-security-panel">
+  return <div className="ui-group-block settings-v2-block account-security-panel" id="settings-sessions">
     <div className="settings-v2-group-head">
-      <h3 className="ui-group-title">{t("settings.sessions")}{!loading && !error && <span className="settings-device-count"> · {sessions.length}</span>}</h3>
+      <h3 className="ui-group-title" id="settings-sessions-heading" tabIndex={-1}>{t("settings.sessions")}{!loading && !error && <span className="settings-device-count"> · {sessions.length}</span>}</h3>
       <button className="icon-btn" type="button" onClick={() => void load()} disabled={loading || Boolean(pending)} aria-label={t("settings.sessionsRefresh")}><Icon name="reset" size={18} /></button>
     </div>
     {error && <p className="form-alert error" role="alert">{error.message}</p>}

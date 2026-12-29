@@ -34,6 +34,9 @@ export const TRANSIENT_DEFAULT_COLOR = Object.freeze({
   [TRANSIENT_INK_KIND.POINTER]: "#ff2d55"
 });
 
+// Bound continuous scribbling, including strokes held alive by subsequent taps.
+const MAX_STROKES = 64;
+const MAX_POINTS = 2048;
 const clamp01 = (value) => Math.min(1, Math.max(0, value));
 
 /** Opacity of a stroke: full until its `fadeAt`, then fading out. */
@@ -71,13 +74,22 @@ export function createTransientInk({ clock = now } = {}) {
       // `live` marks the one stroke under the pen; held strokes are not live.
       active = { kind, page, color, width, points: [], fadeAt: null, live: true };
       strokes.push(active);
+      if (strokes.length > MAX_STROKES) strokes.shift();
       if (point) active.points.push({ x: point.x, y: point.y, t: time });
       notify();
     },
     extend(points) {
       if (!active || !points?.length) return;
       const time = clock();
-      for (const point of points) active.points.push({ x: point.x, y: point.y, t: time });
+      for (const point of points) {
+        const last = active.points.at(-1);
+        if (last && point.x === last.x && point.y === last.y) continue;
+        // Thin older samples in place of losing the beginning of a long line.
+        if (active.points.length >= MAX_POINTS) {
+          active.points = active.points.filter((_, index) => index >= MAX_POINTS / 2 || index % 2 === 0);
+        }
+        active.points.push({ x: point.x, y: point.y, t: time });
+      }
       notify();
     },
     end() {

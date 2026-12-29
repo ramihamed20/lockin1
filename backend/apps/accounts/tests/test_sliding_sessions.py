@@ -16,6 +16,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.accounts.middleware import (
+    SESSION_IDLE_EXPIRES_AT,
     SESSION_REMEMBER,
     SESSION_SLID_AT,
     SESSION_STARTED_AT,
@@ -38,23 +39,38 @@ def _sign_in(*, remember: bool = False, email: str = "slider@example.com"):
         HTTP_X_CSRFTOKEN=csrf,
     )
     assert response.status_code == 200
-    return user, client
+    return user, client, response
 
 
 def test_sign_in_stamps_the_absolute_clock_and_the_remember_choice() -> None:
-    _, client = _sign_in(remember=True)
+    _, client, response = _sign_in(remember=True)
 
     session = client.session
     assert isinstance(session[SESSION_STARTED_AT], float)
     assert session[SESSION_REMEMBER] is True
+    assert session.get_expire_at_browser_close() is False
+    cookie = response.cookies["sessionid"]
+    assert int(cookie["max-age"]) > 0
+
+
+def test_remember_me_false_sets_browser_session_cookie_without_max_age() -> None:
+    _, client, response = _sign_in(remember=False, email="ephemeral@example.com")
+
+    session = client.session
+    assert session[SESSION_REMEMBER] is False
+    assert session.get_expire_at_browser_close() is True
+    cookie = response.cookies["sessionid"]
+    assert not cookie["max-age"]
+    assert not cookie["expires"]
 
 
 def test_activity_pushes_the_idle_window_forward() -> None:
-    _, client = _sign_in()
+    _, client, _ = _sign_in(remember=True, email="slide-remember@example.com")
     session = client.session
     # Pretend the last slide was long enough ago to be eligible again, and that
     # the session is most of the way through its idle window.
     session[SESSION_SLID_AT] = time.time() - 3_600
+    session[SESSION_IDLE_EXPIRES_AT] = time.time() + 60
     session.set_expiry(60)
     session.save()
     before = client.session.get_expiry_age()
@@ -62,16 +78,44 @@ def test_activity_pushes_the_idle_window_forward() -> None:
     assert client.get("/api/v1/auth/session").status_code == 200
 
     after = client.session.get_expiry_age()
-    idle_seconds, _ = session_windows(remember=False)
+    idle_seconds, _ = session_windows(remember=True)
     assert before <= 60
     assert after > before
     assert after == pytest.approx(idle_seconds, abs=5)
+    assert client.session.get_expire_at_browser_close() is False
+
+
+def test_non_remembered_session_slides_server_idle_deadline_and_stays_browser_cookie() -> None:
+    _, client, _ = _sign_in(remember=False, email="slide-browser@example.com")
+    session = client.session
+    session[SESSION_SLID_AT] = time.time() - 3_600
+    session[SESSION_IDLE_EXPIRES_AT] = time.time() + 60
+    session.save()
+
+    response = client.get("/api/v1/auth/session")
+    assert response.status_code == 200
+
+    idle_seconds, _ = session_windows(remember=False)
+    refreshed_idle = client.session[SESSION_IDLE_EXPIRES_AT] - time.time()
+    assert refreshed_idle == pytest.approx(idle_seconds, abs=5)
+    assert client.session.get_expire_at_browser_close() is True
+
+
+def test_non_remembered_session_expires_server_side_after_idle_window() -> None:
+    _, client, _ = _sign_in(remember=False, email="idle-expire@example.com")
+    session = client.session
+    session[SESSION_IDLE_EXPIRES_AT] = time.time() - 10
+    session.save()
+
+    response = client.get("/api/v1/auth/session")
+    assert response.status_code in {401, 403}
+    assert not client.session.items()
 
 
 def test_a_burst_of_requests_costs_one_session_write() -> None:
     """The throttle is what keeps sliding off the hot path."""
 
-    _, client = _sign_in(email="burst@example.com")
+    _, client, _ = _sign_in(email="burst@example.com")
     first = client.session[SESSION_SLID_AT]
 
     for _ in range(5):
@@ -83,7 +127,7 @@ def test_a_burst_of_requests_costs_one_session_write() -> None:
 
 def test_the_absolute_ceiling_ends_the_session_however_active_it_is(settings: Any) -> None:
     settings.ACCOUNT_SESSION_ABSOLUTE_AGE_SECONDS = 60
-    _, client = _sign_in(email="ceiling@example.com")
+    _, client, _ = _sign_in(email="ceiling@example.com")
     session = client.session
     # Signed in more than the ceiling ago, but continuously active since.
     session[SESSION_STARTED_AT] = time.time() - 120
@@ -97,13 +141,14 @@ def test_the_absolute_ceiling_ends_the_session_however_active_it_is(settings: An
 
 
 def test_sliding_never_extends_past_the_ceiling(settings: Any) -> None:
-    settings.ACCOUNT_SESSION_ABSOLUTE_AGE_SECONDS = 3_600
-    _, client = _sign_in(email="clamped@example.com")
+    settings.ACCOUNT_REMEMBER_SESSION_ABSOLUTE_AGE_SECONDS = 3_600
+    _, client, _ = _sign_in(remember=True, email="clamped@example.com")
     session = client.session
-    # Fifty minutes in: ten minutes of ceiling left, far less than the 12-hour
-    # idle window, so the idle window must be clamped down to it.
+    # Fifty minutes in: ten minutes of ceiling left, far less than the idle
+    # window, so the idle window must be clamped down to it.
     session[SESSION_STARTED_AT] = time.time() - 3_000
     session[SESSION_SLID_AT] = time.time() - 3_000
+    session[SESSION_IDLE_EXPIRES_AT] = time.time() + 1_800
     session.save()
 
     assert client.get("/api/v1/auth/session").status_code == 200
@@ -116,7 +161,7 @@ def test_the_session_list_follows_the_slide(settings: Any) -> None:
     """The reader-visible device list must not expire before the session does."""
 
     settings.ACCOUNT_SESSION_SLIDE_INTERVAL_SECONDS = 0
-    _, client = _sign_in(email="devicelist@example.com")
+    _, client, _ = _sign_in(email="devicelist@example.com")
     key = client.session.session_key
     AccountSession.objects.filter(session_key=key).update(
         expires_at=timezone.now() + timezone.timedelta(seconds=30)
@@ -153,7 +198,7 @@ def test_remember_me_uses_the_longer_pair_of_windows() -> None:
 
 
 def test_logout_still_ends_the_session_immediately() -> None:
-    _, client = _sign_in(email="logout-slide@example.com")
+    _, client, _ = _sign_in(email="logout-slide@example.com")
     csrf = client.get("/api/v1/auth/csrf").json()["csrf_token"]
 
     assert client.post("/api/v1/auth/logout", HTTP_X_CSRFTOKEN=csrf).status_code == 204
@@ -165,7 +210,7 @@ def test_suspension_still_invalidates_a_sliding_session() -> None:
     from apps.accounts.models import User
     from apps.accounts.services import set_account_status
 
-    user, client = _sign_in(email="suspended-slide@example.com")
+    user, client, _ = _sign_in(email="suspended-slide@example.com")
     admin = create_user(email="suspend-admin@example.com", is_superuser=True, is_staff=True)
 
     set_account_status(
@@ -181,7 +226,7 @@ def test_suspension_still_invalidates_a_sliding_session() -> None:
 def test_a_session_created_before_this_existed_is_adopted_not_expired() -> None:
     """A deploy must not sign everyone out."""
 
-    _, client = _sign_in(email="legacy-session@example.com")
+    _, client, _ = _sign_in(email="legacy-session@example.com")
     session = client.session
     del session[SESSION_STARTED_AT]
     del session[SESSION_SLID_AT]

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus, RefreshCw, Star, Trash2 } from "lucide-react";
+import { PenNibIcon } from "./PenNibIcon.jsx";
+import { Highlighter, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { cssVars } from "../../lib/utils.js";
 import { PEN_PROFILE_OPTIONS } from "./constants.js";
-import { MAX_FAVORITE_PENS } from "./favoritePens.js";
+import { MAX_FAVORITE_PENS, QUICK_PENS } from "./favoritePens.js";
 import { usePresence } from "./usePresence.js";
 import "./favorite-pens.css";
 
@@ -18,9 +19,9 @@ function favoriteName(t, favorite) {
 /**
  * The favorite pens strip. Tapping a favorite takes up that pen; tapping the
  * one in use opens Update and Remove. The plus saves the current pen.
- * @param {{ favorites: any[], activeIndex: number, canSave: boolean, onApply: (index: number) => void, onSave: () => void, onReplace: (index: number) => void, onRemove: (index: number) => void, className?: string, portalRef?: { current: HTMLElement | null } }} props
+ * @param {{ favorites: any[], activeIndex: number, canSave: boolean, onApply: (index: number) => void, onSave: () => void, onReplace: (index: number) => void, onRemove: (index: number) => void, onPin?: (index: number) => void, className?: string, portalRef?: { current: HTMLElement | null } }} props
  */
-export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave, onReplace, onRemove, className = "", portalRef = null }) {
+export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave, onReplace, onRemove, onPin, className = "", portalRef = null }) {
   const { t } = useI18n();
   const [menuIndex, setMenuIndex] = useState(null);
   const lastMenuIndexRef = useRef(null);
@@ -100,13 +101,15 @@ export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave,
   };
   const editor = (favorite, index) => <span {...menuPresence.attrs} ref={menuRef} className="workspace-favorite-pen-menu" role="menu" aria-label={favoriteName(t, favorite)}
       style={className.includes("is-toolbar") ? menuPosition || undefined : undefined}>
+      {onPin && index > 0 && className.includes("is-panel") && <button type="button" role="menuitem" onClick={() => { setMenuIndex(null); onPin(index); }}><Star size={15} />{t("focus.pinPen")}</button>}
       <button type="button" role="menuitem" onClick={() => { setMenuIndex(null); onReplace(index); triggerRef.current?.focus(); }}><RefreshCw size={15} aria-hidden="true" />{t("focus.updateFavoritePen")}</button>
       <button type="button" role="menuitem" className="is-danger" onClick={() => { setMenuIndex(null); onRemove(index); }}><Trash2 size={15} aria-hidden="true" />{t("focus.removeFavoritePen")}</button>
     </span>;
   const portalHost = portalRef?.current || document.fullscreenElement || document.body;
   return <div ref={rootRef} className={`workspace-favorite-pens${className ? ` ${className}` : ""}`} role="group" aria-label={t("focus.favoritePens")} onPointerDown={(event) => event.stopPropagation()}>
     {className.includes("is-toolbar") && <span className="workspace-favorite-pens-mark" title={t("focus.favoritePens")} aria-hidden="true"><Star size={15} fill="currentColor" /></span>}
-    {favorites.map((favorite, index) => {
+    {canSave && <span className="workspace-my-pens">{t("focus.myPens")} <b dir="ltr">{favorites.length} / {MAX_FAVORITE_PENS}</b></span>}
+    {favorites.slice(0, canSave ? MAX_FAVORITE_PENS : QUICK_PENS).map((favorite, index) => {
       const active = index === activeIndex;
       return <span key={`${favorite.tool}-${favorite.profile}-${favorite.color}-${index}`} className="workspace-favorite-pen-slot">
         <button
@@ -117,12 +120,15 @@ export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave,
           aria-pressed={active}
           aria-haspopup={active ? "menu" : undefined}
           aria-expanded={active ? menuIndex === index : undefined}
-          style={cssVars({ "--favorite-color": favorite.color, "--favorite-size": `${Math.round(5 + favorite.width * 1.1)}px`, "--favorite-opacity": favorite.opacity })}
+          style={cssVars({ "--favorite-color": favorite.color, "--favorite-size": `${Math.min(6, 1 + favorite.width * .5)}px`, "--favorite-opacity": favorite.opacity })}
           onClick={(event) => {
             if (active) openFavoriteMenu(index, event.currentTarget);
             else { setMenuIndex(null); onApply(index); }
           }}
-        ><i aria-hidden="true" /></button>
+        >
+          {favorite.tool === "highlighter" ? <Highlighter size={20} aria-hidden="true" /> : <PenNibIcon profile={favorite.profile} />}
+          <i aria-hidden="true" />
+        </button>
         {visibleMenuIndex === index && (className.includes("is-toolbar")
           ? createPortal(editor(favorite, index), portalHost)
           : editor(favorite, index))}

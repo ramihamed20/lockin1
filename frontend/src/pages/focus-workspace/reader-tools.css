@@ -1,0 +1,413 @@
+/* PDF.js lays out glyphs in page coordinates. The canvas below owns the ink. */
+.workspace-pdf-text {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: clip;
+  transform-origin: 0 0;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  --min-font-size: 1;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.workspace-pdf-text[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.workspace-pdf-text[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.workspace-pdf-text[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.workspace-pdf-text :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height, 0px));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.workspace-pdf-text span::selection { color: transparent; background: rgb(48 137 255 / 32%); }
+.workspace-pdf-text br::selection { background: transparent; }
+
+.workspace-pdf-copy {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  margin-inline: auto;
+  z-index: 24;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--fw3-popover-shadow);
+  font-size: .82rem;
+}
+.workspace-pdf-copy span { padding-inline: 8px; }
+.workspace-pdf-copy button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 12px;
+  min-height: 40px;
+  border: 0;
+  border-radius: 11px;
+  font: inherit;
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--on-accent);
+  background: var(--accent);
+  cursor: pointer;
+}
+.workspace-pdf-copy button:last-child { background: var(--surface-2); color: var(--text); }
+.workspace-pdf-copy button:disabled { opacity: .55; }
+
+/* Shared controls in the toolbar palette and the compact pen inspector. */
+.workspace-v2 .workspace-color-composer { display: grid; gap: 10px; }
+.workspace-v2 .workspace-quick-color-picker-row { flex: 1; min-width: 0; gap: 8px; }
+.workspace-v2 .workspace-quick-color-picker-row .workspace-quick-color-value {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: 600 .88rem ui-monospace, monospace;
+  text-transform: uppercase;
+  cursor: text;
+}
+.workspace-v2 .workspace-quick-color-value[aria-invalid="true"] { border-color: var(--danger); }
+.workspace-v2 .workspace-v2-colors .workspace-v2-custom-color-editor {
+  display: flex;
+  gap: 8px;
+  height: auto;
+  padding: 5px;
+  border-radius: 12px;
+}
+.workspace-v2 .workspace-v2-custom-color-editor button { width: 38px; height: 36px; }
+.workspace-v2 .workspace-color-ideas {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  flex: 0 0 100%;
+}
+.workspace-v2 .workspace-v2-custom-color-editor .workspace-color-ideas { order: 2; }
+.workspace-v2 .workspace-v2-colors .workspace-v2-custom-color-editor { flex-wrap: wrap; }
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v2-custom-color-editor .workspace-color-ideas button {
+  width: 100%;
+  padding: 0;
+  background: transparent;
+}
+.workspace-v2 .workspace-my-pens {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  font-size: .8rem;
+  color: var(--text);
+}
+.workspace-my-pens b { font-size: .72rem; color: var(--accent-text); }
+.workspace-v2 .workspace-favorite-pens.is-panel .workspace-my-pens { flex: 1 0 calc(100% - 50px); }
+.workspace-v2 .workspace-favorite-pens.is-panel .is-add {
+  order: -1;
+  background: var(--accent-soft);
+  border: 1px dashed var(--accent-border);
+  color: var(--accent-text);
+}
+.workspace-v2 .workspace-favorite-pens.is-panel .workspace-my-pens { order: -2; }
+.workspace-v2 .workspace-favorite-pens.is-panel .workspace-favorite-pen-slot { position: static; }
+.workspace-v2 .workspace-favorite-pens.is-panel .workspace-favorite-pen-menu {
+  inset: auto 0 100%;
+  margin-inline: auto;
+  width: fit-content;
+}
+.workspace-v2 .workspace-v8-settings .workspace-pen-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 12px;
+}
+.workspace-v2 .workspace-v8-settings .workspace-pen-shortcuts > * { box-shadow: none; }
+.workspace-pen-shortcuts strong {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: .88rem;
+}
+.workspace-pen-shortcuts strong svg { color: var(--fw3-accent-ink); }
+.workspace-pen-shortcuts small { grid-column: 1 / -1; color: var(--fw3-muted); line-height: 1.6; }
+.workspace-v2 .workspace-pen-shortcuts label {
+  display: grid;
+  gap: 5px;
+  font-size: .78rem;
+  color: var(--fw3-muted);
+}
+.workspace-v2 .workspace-pen-shortcuts select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding-inline: 5px;
+  border-radius: 10px;
+  border: 1px solid var(--fw3-border);
+  color: var(--fw3-text);
+  background: var(--fw3-surface-2);
+  font: inherit;
+}
+@container workspace-pane (max-width: 420px) {
+  .workspace-v2 .workspace-v8-settings .workspace-pen-shortcuts { grid-template-columns: 1fr; }
+  .workspace-pen-shortcuts label { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+}
+.workspace-v2 .workspace-color-ideas button {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  height: 38px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+}
+.workspace-v2 .workspace-color-ideas button::before {
+  display: block;
+  content: "";
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--fw3-swatch-edge);
+}
+.workspace-color-ideas button[aria-pressed="true"]::before { border-radius: 5px; }
+.workspace-v2 :is(.workspace-quick-color-save, .workspace-v2-custom-color-editor button):disabled { opacity: .46; }
+.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-favorite-pen-section {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v7-panel-body > :is(.workspace-ink-colors, .workspace-ink-profiles, .workspace-favorite-pen-section) {
+  padding-block: 2px;
+}
+.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v7-panel-body .workspace-favorite-pens.is-panel { row-gap: 0; }
+.workspace-size-presets {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 2px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--fw3-surface-2);
+}
+.workspace-v2 .workspace-size-presets button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  gap: 5px;
+  flex: 1;
+  min-height: 38px;
+  padding: 0 2px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 9px;
+  font-size: .76rem;
+  cursor: pointer;
+}
+.workspace-size-presets i {
+  width: var(--sample);
+  height: var(--sample);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: none;
+}
+.workspace-v2 .workspace-size-presets button[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+}
+.workspace-v2 .workspace-erase-mode .workspace-v2-icon-choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 58px;
+}
+.workspace-v2 .workspace-v7-panel-body .workspace-erase-mode button .workspace-v5-choice-label {
+  display: block;
+  font-size: .76rem;
+}
+.workspace-v2 .workspace-v7-panel-body .workspace-erase-mode > p {
+  display: block;
+  margin: 8px 2px 0;
+  font-size: .78rem;
+  line-height: 1.5;
+}
+.workspace-v2 .workspace-v2-eraser-hitbox {
+  background: rgb(255 255 255 / .36);
+  box-shadow: 0 0 0 1.25px white, 0 2px 6px rgb(0 0 0 / .2);
+}
+.workspace-v2 .workspace-v8-settings .workspace-v8-settings-tabs button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  padding-inline: 2px;
+  font-size: .75rem;
+}
+.workspace-v2 .workspace-v8-settings .workspace-v8-settings-tabs button[aria-selected="true"] svg {
+  color: var(--accent-text);
+}
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v2-tool-options-title .workspace-v7-preview-well:has(.is-pen, .is-highlighter, .is-pencil) {
+  display: grid;
+  place-items: center;
+  background: #fbfbfd;
+  border-radius: 8px;
+}
+.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v7-preview-well .workspace-v7-preview { display: block; width: 100%; height: 100%; }
+@keyframes focus-tools-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes focus-ink-pick {
+  0% { transform: scale(.82); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-v2 :is(.workspace-pdf-copy, .workspace-v8-settings-panel, .workspace-erase-mode > p) {
+    animation: focus-tools-enter 170ms var(--fw3-ease);
+  }
+  .workspace-v2 :is(.workspace-size-presets i, .workspace-v8-settings-tabs svg) {
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .workspace-v2 .workspace-size-presets button[aria-pressed="true"] i,
+  .workspace-v2 .workspace-v8-settings-tabs button[aria-selected="true"] svg {
+    animation: focus-ink-pick 200ms ease-out;
+  }
+}
+
+/* Keep the selected tool visible even when the chosen ink matches the bar.
+   The rail already follows the measured button in horizontal and side docks. */
+.workspace-v2 .workspace-v2-tool-indicator::after,
+.workspace-v2 .workspace-size-presets button::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 16px;
+  height: 2.5px;
+  border-radius: 2px;
+  translate: -50% 0;
+  background: var(--fw3-accent-ink);
+  pointer-events: none;
+}
+.workspace-v2 .workspace-tool-dock.is-vertical .workspace-v2-tool-indicator::after {
+  width: 2.5px;
+  height: 16px;
+  left: auto;
+  inset-inline-start: 2px;
+  top: 50%;
+  translate: 0 -50%;
+}
+.workspace-v2 .workspace-size-presets button::after { scale: 0 1; }
+.workspace-v2 .workspace-size-presets button[aria-pressed="true"]::after { scale: 1; }
+.workspace-v2 .workspace-size-presets svg { max-width: 100%; }
+.workspace-v2 .workspace-size-presets.is-highlighter svg { opacity: .76; }
+.workspace-v2 .workspace-v2-toolbar .workspace-v3-tool-button > svg,
+.workspace-v2 .workspace-favorite-pen > svg { filter: none; }
+
+/* A shared moving baseline keeps the nib and settings rows stationary. */
+.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-v4-pen-profiles,
+.workspace-v2 .workspace-v8-settings .workspace-v8-settings-tabs {
+  --segments: 5;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--segments), minmax(0, 1fr));
+  padding: 0;
+  gap: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+.workspace-v2 .workspace-v8-settings .workspace-v8-settings-tabs {
+  --segments: 4;
+  border-bottom: 1px solid var(--fw3-border);
+}
+.workspace-v2 :is(.workspace-v4-pen-profiles, .workspace-v8-settings-tabs):dir(rtl)::after { --reading-direction: -1; }
+.workspace-v2 :is(.workspace-v4-pen-profiles, .workspace-v8-settings-tabs)::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: calc(100% / var(--segments));
+  height: 2px;
+  background: linear-gradient(to right, transparent 24%, var(--fw3-accent-ink) 24% 76%, transparent 76%);
+  transform: translateX(calc(100% * var(--choice-index) * var(--reading-direction, 1)));
+  pointer-events: none;
+}
+:root[data-theme] .workspace-v2 .workspace-v8-settings .workspace-v8-settings-tabs button,
+:root[data-theme] .workspace-v2 .lockin-tool-inspector.is-compact-ink .workspace-v4-pen-profiles button,
+:root[data-theme] .workspace-v2 .workspace-favorite-pen-slot .workspace-favorite-pen {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+.workspace-v2 .workspace-v8-settings .workspace-v8-settings-tabs button[aria-selected="true"] {
+  color: var(--fw3-accent-ink);
+}
+.workspace-v2 .workspace-favorite-pen-slot .workspace-favorite-pen.is-active > svg { translate: 0 -4px; }
+.workspace-v2 .workspace-favorite-pen-slot .workspace-favorite-pen.is-active > i { scale: 1.45 1; }
+.workspace-v2 .workspace-v2-tool-options.is-compact-ink .workspace-favorite-pen-section {
+  padding-block: 0;
+  border-top: 1px solid var(--fw3-hairline);
+}
+.workspace-v2 .workspace-favorite-pen-section .workspace-favorite-pens.is-panel { width: 100%; }
+.workspace-v2 .workspace-v7-panel-body .workspace-v2-range-heading output { font-variant-numeric: tabular-nums; }
+.workspace-v2 .workspace-v8-settings .workspace-v8-settings-group { border-radius: 13px; }
+.workspace-v2 .workspace-v8-settings :is(.workspace-v2-settings-toggle, .workspace-v2-settings-action) small {
+  line-height: 1.55;
+  font-size: .76rem;
+}
+.workspace-v2 .workspace-v8-settings :is(.workspace-v2-settings-toggle, .workspace-v2-settings-action) strong {
+  font-size: .86rem;
+  line-height: 1.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-v2 :is(.workspace-v4-pen-profiles, .workspace-v8-settings-tabs)::after {
+    transition: transform 205ms var(--fwm-ease-out);
+  }
+  .workspace-v2 .workspace-size-presets button::after,
+  .workspace-v2 .workspace-favorite-pen-slot .workspace-favorite-pen > i {
+    transition: scale 165ms var(--fwm-ease-out);
+  }
+  .workspace-v2 .workspace-favorite-pen-slot .workspace-favorite-pen > svg,
+  .workspace-v2 .workspace-v4-pen-profiles .workspace-v4-nib {
+    transition: translate 190ms var(--fwm-ease-out), transform 190ms var(--fwm-ease-out), color 140ms ease;
+  }
+  .workspace-v2 :is(.workspace-v3-tool-button, .workspace-size-presets button, .workspace-color-ideas button) {
+    transition: scale 150ms var(--fwm-ease-out), color 140ms ease;
+  }
+  .workspace-v2 :is(.workspace-v3-tool-button, .workspace-size-presets button, .workspace-color-ideas button):active {
+    scale: .94;
+    transition-duration: 75ms;
+  }
+}

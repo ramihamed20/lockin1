@@ -930,3 +930,242 @@ html.ix-hover .paper-option:hover:not(:disabled) { border: 0; background: var(--
   color: var(--accent-text, var(--primary));
   background: color-mix(in srgb, var(--primary) 12%, var(--surface));
 }
+
+/* Vibrant 3D colorful subject cards on Materials directory (matching IMG_2612) */
+.catalog-sheet-directory .catalog-sheet-grid[data-materials-render-grid] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.catalog-sheet-grid[data-materials-render-grid] > .sheet-library-card.subject-library-card--colorful {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 136px;
+  padding: 15px 15px 14px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 22px;
+  color: #ffffff;
+  text-align: start;
+  text-decoration: none;
+  background:
+    radial-gradient(ellipse 85% 65% at 15% 0%, var(--sc-glow, rgb(165 180 252 / 0.32)), transparent 62%),
+    linear-gradient(135deg, var(--sc-start, #5558ec) 0%, var(--sc-end, #312eb0) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 10px 24px -10px var(--sc-shadow, rgb(49 46 176 / 0.52));
+  transition: filter var(--motion-fast);
+}
+@media (hover: hover) {
+  .catalog-sheet-grid[data-materials-render-grid] > .sheet-library-card.subject-library-card--colorful:hover {
+    filter: brightness(1.06);
+  }
+}
+.subject-library-card--colorful .sheet-library-body {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  max-width: 82%;
+}
+.subject-library-card--colorful .sheet-library-title {
+  margin: 0;
+  color: #ffffff;
+  font-size: clamp(1rem, 2.2vw, 1.18rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+}
+.subject-library-card--colorful .sheet-library-detail {
+  color: rgb(255 255 255 / 0.86);
+  font-size: 12px;
+  font-weight: 500;
+}
+.subject-library-progress {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: auto;
+  padding-inline-end: 60px;
+}
+.subject-library-pct {
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.subject-library-bar {
+  width: 46px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.30);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.subject-library-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #ffffff;
+}
+.subject-library-art {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: -10px;
+  inset-inline-end: -10px;
+  width: 92px;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 8px 14px rgb(8 14 48 / 0.28));
+}
+@media (min-width: 720px) {
+  .catalog-sheet-directory .catalog-sheet-grid[data-materials-render-grid] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .catalog-sheet-grid[data-materials-render-grid] > .sheet-library-card.subject-library-card--colorful {
+    min-height: 152px;
+    padding: 18px 18px 16px;
+  }
+  .subject-library-art {
+    width: 104px;
+  }
+}
+@media (max-width: 639px) {
+  .catalog-sheet-directory .catalog-sheet-grid[data-materials-render-grid] {
+    gap: 10px;
+  }
+  .catalog-sheet-grid[data-materials-render-grid] > .sheet-library-card.subject-library-card--colorful {
+    min-height: 126px;
+    padding: 14px 13px 13px;
+    border-radius: 20px;
+  }
+  .subject-library-art {
+    width: 86px;
+    inset-block-end: -12px;
+    inset-inline-end: -10px;
+  }
+  .subject-library-bar {
+    width: 38px;
+  }
+}
+
+/* Extracted from styles.css (Wave 2 route-level CSS split) */
+@layer app {
+/* ===== PDF STUDY WORKSPACE OVERLAY ===== */
+
+/* These structural wrappers are transparent to the original desktop flex layout.
+   The phone breakpoint below turns them into deliberate grid rows. */
+
+/* Page index indicator on the left side of pages */
+
+/* ===== PDF STUDY SIDEBAR TOOLBAR ===== */
+
+/* Snapping / Docking configurations */
+
+/* Collapsed Circular Bubble State */
+
+.sidebar-collapsed-trigger:hover:where(html.ix-hover *) {
+  background: var(--bg-hover);
+}
+
+/* Drag grip handle style */
+
+.sidebar-drag-handle:hover:where(html.ix-hover *) {
+  opacity: 1;
+}
+
+/* Collapse trigger button (Chevron) */
+
+.sidebar-collapse-trigger:hover:where(html.ix-hover *) {
+  background: var(--bg-hover);
+  color: var(--color-text-primary);
+}
+
+/* Toggle tab (for Mobile Slide Up sheet toggle) */
+
+.sidebar-toggle-tab:hover:where(html.ix-hover *) {
+  color: var(--color-text-primary);
+  background: var(--bg-hover);
+  width: 48px;
+  right: -48px;
+}
+
+/* ===== STYLUS / PALM-REJECTION STATUS BADGE ===== */
+
+@keyframes slide-in-shelf {
+  0% {
+    width: 0;
+    opacity: 0;
+    margin-left: 0;
+    padding-left: 0;
+    border-left-color: transparent;
+  }
+
+  100% {
+    width: 56px;
+    opacity: 1;
+    margin-left: 12px;
+    padding-left: 12px;
+  }
+}
+
+/* The button itself is the full hit target; this inner span is the
+   small visible dot, so the touch target grows without the palette looking
+   oversized. */
+
+/* ===== PDF WORKSPACE RESPONSIVENESS ===== */
+/* iPad (portrait, 768px+) and desktop keep the collapsible left sidebar
+   defined above untouched. Below 768px (phones), the toolbar becomes a
+   floating bottom sheet instead of a left-edge drawer. */
+@media (max-width: 768px) {
+
+  /* The handle becomes a drag tab centered above the sheet, matching the
+     same "attached to the edge, peeks out when collapsed" trick used on
+     desktop - just rotated onto the vertical axis. */
+
+  .sidebar-toggle-tab:hover:where(html.ix-hover *) {
+    width: 68px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+
+  /* Tools row scrolls horizontally so all four tools stay reachable
+     one-handed without eating the sheet's vertical space. */
+}
+
+
+}
+
+@layer system {
+/* --- Paper Workspace ------------------------------------------------------- */
+
+/* Setup is a short settings sheet: a label above each choice, the choice in
+   one plain group, and Start as the capsule. The session keeps its layout;
+   its boxes lose the heavy borders and the gold glow, its facts read as one
+   segmented row, and its labels are sentence case. */
+
+/* The list's rows touch (their hairline separates them); the picked subject is
+   one row whose icon needs the same 14px from its label as a sheet row's. */
+
+/* The clock is a number: it takes the width it needs, so it can never slide
+   under the ring beside it in either direction. */
+
+/* The page range is set LTR so "6 – 12" keeps its order; it still lines up
+   with its label on the reading side. */
+
+/* The Paper checkpoint answers in the same rows as every other question:
+   filled, unframed, a round letter, colour only for the state. */
+
+}

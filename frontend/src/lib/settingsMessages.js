@@ -1,5 +1,6 @@
 export const settingsMessages = {
   "en": {
+    "settings.ownedThemes": "Owned themes",
     "settings.companion": "Study companion",
     "settings.hint.companion": "Choose Starmo or Starsea, see XP and try emotes.",
     "settings.keywords.companion": "study companion Starmo Starsea XP emotes رفيق الدراسة مساعد ستارمو ستارسيا",
@@ -19,7 +20,7 @@ export const settingsMessages = {
     "settings.hint.devices": "See where you are signed in and manage each session.",
     "settings.hint.billing": "Your plan and complete payment history.",
     "settings.hint.privacy": "Download your data or request account deletion.",
-    "settings.hint.appearance": "Themes, language, study character and app icon.",
+    "settings.hint.appearance": "Themes, language and app icon.",
     "settings.hint.notifications": "Device alerts, study reminders and notification categories.",
     "settings.hint.offline": "Downloads and studying without internet.",
     "settings.hint.subjects": "Manage the additional subjects in your study space.",
@@ -32,7 +33,7 @@ export const settingsMessages = {
     "settings.keywords.devices": "sessions phone tablet ipad laptop computer أجهزة هاتف ايباد لابتوب جلسات",
     "settings.keywords.billing": "payment history receipt refund subscription سجل دفع اشتراك فاتورة استرداد",
     "settings.keywords.privacy": "export delete account data privacy حذف حساب بيانات خصوصية تنزيل",
-    "settings.keywords.appearance": "theme character icon language arabic english تخصيص مظهر ثيم شخصية ايقونة لغة عربي انجليزي",
+    "settings.keywords.appearance": "theme icon language arabic english تخصيص مظهر ثيم ايقونة لغة عربي انجليزي",
     "settings.keywords.notifications": "push reminder alerts time اشعارات تنبيهات تذكير وقت",
     "settings.keywords.offline": "storage downloads cache مساحة تخزين تنزيل تحميل اوفلاين",
     "settings.keywords.subjects": "subjects materials مواد",
@@ -106,6 +107,7 @@ export const settingsMessages = {
     "reminder.hint": "Saved to your account. Enable device notifications to receive reminders when Lockin is closed; delivery needs device support, permission and a valid sign-in."
   },
   "ar": {
+    "settings.ownedThemes": "الثيمات المملوكة",
     "settings.companion": "رفيق الدراسة",
     "settings.hint.companion": "اختيار Starmo أو Starsea، نقاط التقدم والحركات.",
     "settings.keywords.companion": "study companion Starmo Starsea XP emotes رفيق الدراسة مساعد ستارمو ستارسيا",
@@ -125,7 +127,7 @@ export const settingsMessages = {
     "settings.hint.devices": "اعرف أين سجّلت دخولك وتحكّم في كل جلسة.",
     "settings.hint.billing": "باقتك وسجل عمليات الدفع بالكامل.",
     "settings.hint.privacy": "نزّل بياناتك أو اطلب حذف حسابك.",
-    "settings.hint.appearance": "الثيم واللغة وشخصية الدراسة وأيقونة التطبيق.",
+    "settings.hint.appearance": "الثيم واللغة وأيقونة التطبيق.",
     "settings.hint.notifications": "إشعارات الجهاز وتذكيرات الدراسة وأنواع التنبيهات.",
     "settings.hint.offline": "التنزيلات والدراسة دون إنترنت.",
     "settings.hint.subjects": "إدارة المواد الإضافية في مساحتك الدراسية.",
@@ -138,7 +140,7 @@ export const settingsMessages = {
     "settings.keywords.devices": "sessions phone tablet ipad laptop computer أجهزة هاتف ايباد لابتوب جلسات",
     "settings.keywords.billing": "payment history receipt refund subscription سجل دفع اشتراك فاتورة استرداد",
     "settings.keywords.privacy": "export delete account data privacy حذف حساب بيانات خصوصية تنزيل",
-    "settings.keywords.appearance": "theme character icon language arabic english تخصيص مظهر ثيم شخصية ايقونة لغة عربي انجليزي",
+    "settings.keywords.appearance": "theme icon language arabic english تخصيص مظهر ثيم ايقونة لغة عربي انجليزي",
     "settings.keywords.notifications": "push reminder alerts time اشعارات تنبيهات تذكير وقت",
     "settings.keywords.offline": "storage downloads cache مساحة تخزين تنزيل تحميل اوفلاين",
     "settings.keywords.subjects": "subjects materials مواد",

@@ -20,7 +20,7 @@ test("manual Libyana checkout sends only the selected plan and recharge codes", 
 
 test("subscription access is centralized and expired accounts retain safe routes", () => {
   const guard = source("../src/components/auth/ProtectedRoute.jsx");
-  const app = source("../src/App.jsx");
+  const app = source("../src/App.jsx") + "\n" + source("../src/AuthenticatedApp.jsx");
   const provider = source("../src/lib/SubscriptionSessionContext.jsx");
   const expired = source("../src/components/subscription/ExpiredAccess.jsx");
 

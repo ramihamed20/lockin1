@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowDownLeft, ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, CreditCard, Layers, LoaderCircle, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Ticket, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowLeft, ArrowRight, BookOpen, Check, CreditCard, Layers, LoaderCircle, ReceiptText, RotateCcw, ShieldCheck, Sparkles, Ticket, Wallet } from "lucide-react";
 import { walletApi } from "../api/wallet.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { useI18n } from "../components/I18nProvider.jsx";
@@ -26,7 +26,7 @@ function quoteAction(quote) {
   return body;
 }
 
-export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, payments, subscription, catalogOffers, planCopy }) {
+export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, payments, subscription, catalogOffers, planCopy, onOtherPaymentMethods }) {
   const { locale, direction } = useI18n();
   const ar = locale === "ar";
   const t = (arText, enText) => ar ? arText : enText;
@@ -86,6 +86,9 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
   const otherPlans = catalogOffers.filter(({ plan }) => !quotedPlans.has(plan.id));
   const total = BigInt(quote?.amount_millimes ?? 0);
   const balance = BigInt(summary?.balance_millimes ?? 0);
+  const nightBalance = BigInt(summary?.night_available_millimes ?? 0);
+  const canNight = quote && nightBalance >= total && total > 0n &&
+    ["new", "trial_conversion", "installments", "trial_installments"].includes(quote.mode);
   const walletShare = method === "wallet" ? total : method === "split" ? walletMillimes(contribution) : 0n;
   const codesShare = walletShare < total ? total - walletShare : 0n;
   const usingCodes = method !== "wallet";
@@ -222,6 +225,32 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
     }
   }
 
+  async function useNightCredit() {
+    if (!canNight || running.current || !window.confirm(t(
+      "تفعيل وصول مؤقت للدراسة؟ سيتم الدفع تلقائيًا إذا نجحت تعبئة الكروت، وإلغاء الوصول إذا رُفضت.",
+      "Activate temporary study access? Payment completes if the cards are redeemed; rejection removes temporary access."
+    ))) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await walletApi.action({
+        ...quoteAction(quote), action: "night_purchase", night_mode: quote.mode,
+      }, generateIdempotencyKey());
+      if (!["pending", "paid"].includes(result.status)) throw new Error("Night access unavailable");
+      setSelection("");
+      goTo(0);
+      setRefresh(value => value + 1);
+      onPaid();
+    } catch {
+      setError(t("تعذر تأكيد الوصول المؤقت. حدّث الصفحة للتحقق.", "Temporary access could not be confirmed. Refresh to check."));
+      setRefresh(value => value + 1);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
   async function updateRefund() {
     if (!refundClaim || running.current) return;
     const claim = refundClaim;
@@ -261,8 +290,7 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
     <header className="checkout-hero">
       <div>
         <h1 id="preview-checkout-heading">{refunds ? t("الاسترداد", "Refunds") : t("الاشتراكات", "Subscriptions")}</h1>
-        <p>{refunds ? t("قدّم طلبًا أو تابع حالة استرداد سابق.", "Submit a request or track an existing refund.")
-          : t("اختر الاشتراك اللي يناسب دراستك.", "Find the right plan for your studies.")}</p>
+
       </div>
       <div className="checkout-hero-actions">
         {refunds ? <button className="btn btn-soft" type="button" disabled={busy} onClick={() => showRefunds(false)}><Back size={17} aria-hidden="true" />{t("الاشتراكات", "Subscriptions")}</button>
@@ -294,6 +322,11 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
         {subscription?.current_period_ends_at && <time dateTime={subscription.current_period_ends_at}>{date(subscription.current_period_ends_at)}</time>}
       </div>}
 
+      {summary?.night_purchase && <section className="checkout-step-panel" role="status">
+        <h2>{t("وصول مؤقت بانتظار شحن الكروت", "Temporary access pending card redemption")}</h2>
+        <p>{summary.night_purchase.title} · {t("حتى", "Until")} {new Date(summary.night_purchase.expires_at).toLocaleString(locale)}</p>
+        <Link className="btn btn-primary" to="/dashboard">{t("العودة للدراسة", "Back to studying")}</Link>
+      </section>}
       {loadError ? <div className="checkout-step-panel" role="alert"><p>{t("تعذّر تحميل العروض.", "Unable to load subscription offers.")}</p><button className="btn btn-soft" onClick={() => setRefresh(value => value + 1)}>{t("أعد المحاولة", "Retry")}</button></div>
         : !summary ? <p className="checkout-step-panel" role="status">{t("جارٍ تحميل الاشتراكات…", "Loading subscriptions…")}</p>
         : receipt ? <div className="checkout-grid checkout-animate">
@@ -331,24 +364,24 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
                 const installment = item.schedule_millimes;
                 const tag = quoteTag(item);
                 const title = plan?.[0] || item.title;
-                const description = plan?.[1] || item.description || (item.term_ends_at ? t("الوصول حتى ", "Access until ") + date(item.term_ends_at) : "");
-                return <article className="checkout-plan" key={quoteKey(item)}>
-                  <div className="checkout-plan-top">
-                    <span className="checkout-plan-icon"><BookOpen size={20} aria-hidden="true" /></span>
-                    {tag && <span className="checkout-plan-tag">{tag}</span>}
-                  </div>
-                  <div><h3>{title}</h3>{description && <p>{description}</p>}</div>
-                  <div className="checkout-plan-bottom">
-                    <strong dir="ltr">{money(item.amount_millimes)}</strong>
+                const description = item.term_ends_at ? t("حتى ", "Until ") + date(item.term_ends_at) : plan?.[1] || item.description || "";
+                return <button className="checkout-plan checkout-plan-choice" type="button" key={quoteKey(item)}
+                  onClick={() => selectPlan(item)} aria-label={t("اختيار ", "Choose ") + title + (installment ? t(" بالأقساط", " in installments") : "")}>
+                  <span className="checkout-plan-copy">
+                    <strong>{title}</strong>
+                    {description && <small>{description}</small>}
+                    {/^dentistry_(pre_midterm|post_midterm|full_year)$|^benghazi_dentistry_(midterm|final)$/.test(item.plan_code) && <small>{t("شيتات + أسئلة", "Sheets + questions")}</small>}
+                    {tag && <small className="checkout-plan-tag">{tag}</small>}
+                  </span>
+                  <span className="checkout-plan-bottom">
+                    <strong><bdi>{money(item.amount_millimes)}</bdi></strong>
                     {installment && <small>{t("القسط الأول · الإجمالي", "First payment · Total")} <bdi>{money(item.total_millimes)}</bdi></small>}
-                  </div>
-                  <button type="button" className="btn btn-soft" onClick={() => selectPlan(item)} aria-label={t("اختيار ", "Choose ") + title + (installment ? t(" بالأقساط", " in installments") : "")}>
-                    {t("اختيار الاشتراك", "Choose plan")}<ChevronRight className="checkout-chevron" size={16} aria-hidden="true" />
-                  </button>
-                </article>;
+                  </span>
+                  <Forward className="checkout-plan-arrow" size={18} aria-hidden="true" />
+                </button>;
               })}</div>}
-            {!!otherPlans.length && <section className="checkout-catalog" aria-labelledby="checkout-catalog-heading">
-              <div className="checkout-heading-row"><h2 id="checkout-catalog-heading">{t("باقي الاشتراكات", "Other plans")}</h2></div>
+            {!!otherPlans.length && <details className="checkout-catalog">
+              <summary>{t("باقي الاشتراكات", "Other plans")} <span>{otherPlans.length}</span></summary>
               <div className="checkout-plans">{otherPlans.map(({ plan, version, price }) => {
                 const [title, description] = planCopy[plan.code]?.[locale] || [version.title, version.description];
                 const priceLabel = new Intl.NumberFormat(locale === "ar" ? "ar-LY-u-nu-latn" : "en-LY", {
@@ -365,7 +398,8 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
                   <div className="checkout-plan-bottom"><strong><bdi>{priceLabel}</bdi></strong></div>
                 </article>;
               })}</div>
-            </section>}
+            </details>}
+            {onOtherPaymentMethods && <button className="btn btn-soft checkout-other-methods" type="button" disabled={busy || uncertain} onClick={onOtherPaymentMethods}>{t("طرق الدفع الأخرى", "Other payment methods")}</button>}
           </section>}
 
           {quote && step > 0 && <div className="checkout-grid checkout-animate" key={step}>
@@ -391,7 +425,7 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
                   <input inputMode="decimal" dir="ltr" value={contribution} placeholder="0.000" maxLength={10} onChange={event => setContribution(event.target.value)} />
                 </label>}
                 {usingCodes ? <div className="checkout-code-fields">
-                  <p><Ticket size={17} aria-hidden="true" />{t("استخدم كرت ليبيانا تجريبي من 13 رقمًا أو كود Lock-in.", "Use a 13-digit Libyana preview card or a prepaid Lock-in code.")}</p>
+                  <p><Ticket size={17} aria-hidden="true" />{t("أدخل كرت ليبيانا من 13 رقمًا أو رمز Lock-in.", "Enter a 13-digit Libyana card or prepaid Lock-in code.")}</p>
                   {codes.map((code, index) => <label className="field" key={index}><span>{t("الكرت أو الكود", "Card or code")} {index + 1}</span>
                     <input type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={29} required value={code}
                       onChange={event => setCodes(codes.map((item, i) => i === index ? normalizeWalletDigits(event.target.value.trim()).toUpperCase() : item))} />
@@ -406,13 +440,15 @@ export default function SubscriptionWalletCheckout({ onPaid, onRefundChanged, pa
                 {walletShare > balance && <p className="form-alert error" role="status">{t("رصيد المحفظة أقل من المبلغ المختار.", "Your wallet balance is below the selected amount.")}</p>}
               </div>
               {!!error && <p className="form-alert error" role="alert">{error}</p>}
+              {canNight && <button className="btn btn-soft" type="button" disabled={busy} onClick={useNightCredit}>
+                {t("تفعيل الاشتراك مؤقتًا بالكروت المعلقة", "Activate with pending cards")}
+              </button>}
               <div className="checkout-actions">
                 <button className="btn btn-soft" type="button" onClick={() => goTo(0)}><Back size={17} aria-hidden="true" />{t("رجوع", "Back")}</button>
                 <button className="btn btn-primary" type="submit" disabled={!ready}>{t("مراجعة الفاتورة", "Review invoice")}<Forward size={17} aria-hidden="true" /></button>
               </div>
             </form> : <form className="checkout-step-panel checkout-form" onSubmit={pay} aria-busy={busy}>
               <h2 tabIndex={-1} ref={heading}>{t("راجع تفاصيل الدفع", "Review your payment")}</h2>
-              <p>{t("راجع الاشتراك وتوزيع المبلغ قبل تأكيد العملية.", "Check the plan and payment breakdown before confirming.")}</p>
               {quote.paid_starts_at && <p>{t("بداية الاشتراك المدفوع", "Paid access starts")} <bdi>{date(quote.paid_starts_at)}</bdi></p>}
               {quote.schedule_millimes && <div className="checkout-schedule">
                 <strong>{t("جدول الأقساط", "Installment schedule")}</strong>

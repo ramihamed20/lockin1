@@ -500,3 +500,64 @@ html.ix-hover .dash-state:hover {
 @media (max-width:639px) {
   .dashboard .continue-sheet-cover > strong { font-size: 52px; margin-block: auto 2px; }
 }
+
+@layer system {
+/* --- Dashboard ------------------------------------------------------------- */
+
+/* State cards: one value, one label, at most one short note. The grid is
+   decided by the width the cards actually get (the sidebar takes a different
+   share at each size), not by the window:
+     narrow   2 columns - Level across the top, then two rows of two
+     medium   3 columns - Level and Streak, then Review, Completed, Saved
+     wide     6 columns - one row, Level twice as wide for its progress bar
+   Every layout fills its rows, so no card is left stretched or alone, and no
+   width ever needs a sideways scroll. */
+.dash-states {
+  container: dash-states / inline-size;
+  min-width: 0;
+}
+
+.dash-states-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dash-states-item {
+  display: flex;
+  min-width: 0;
+}
+
+.dash-states-item--wide {
+  grid-column: span 2;
+}
+
+@container dash-states (min-width: 480px) {
+  .dash-states-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container dash-states (min-width: 860px) {
+  .dash-states-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+/* Level's note and bar sit at the card's foot, so the value and label line
+   up with the cards beside it. */
+
+/* A review queue with work in it is the one number that asks for action. */
+
+
+/* --- Dashboard: no recent sheets yet ---------------------------------------- */
+
+/* Beside the scene the card stretches to the picture's height. Empty, that was
+   one line of text at the top of a tall blank panel; the message now sits in
+   the middle of the space it owns, with the list's own mark above it. */
+
+}

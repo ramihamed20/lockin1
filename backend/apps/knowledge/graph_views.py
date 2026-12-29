@@ -146,7 +146,10 @@ class _KnowledgeAdminView(APIView):
 
 
 class AdminCanonicalConceptCollectionView(_KnowledgeAdminView):
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        operation_id="operations_admin_knowledge_concepts_list",
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def get(self, request: Request) -> Response:
         qs = CanonicalConcept.objects.annotate(
             alias_count=Count("aliases", distinct=True),

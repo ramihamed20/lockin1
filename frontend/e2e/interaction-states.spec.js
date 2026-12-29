@@ -379,8 +379,8 @@ test.describe("touch", () => {
       await page.goto("/#" + path);
       await waitForStartupReady(page);
       const drawer = page.locator("#mobile-drawer");
-      const more = page.locator(".bottom-nav button", { hasText: "More" });
-      await more.waitFor();
+      const menuTrigger = page.locator(".topbar .mobile-menu");
+      await menuTrigger.waitFor();
       await expect(drawer).toHaveCSS("visibility", "hidden");
       await page.evaluate(() => {
         window.__drawerOpeningTime = null;
@@ -401,7 +401,7 @@ test.describe("touch", () => {
         window.__drawerOpeningStart = null;
         requestAnimationFrame(sample);
       });
-      await more.tap();
+      await menuTrigger.tap();
       await expect.poll(() => page.evaluate(() => window.__drawerOpeningTime)).not.toBeNull();
       durations.push(await page.evaluate(() => window.__drawerOpeningTime));
       await expect(drawer).toHaveCSS("visibility", "visible");
@@ -420,7 +420,7 @@ test.describe("touch", () => {
     await page.goto("/#/");
     await waitForStartupReady(page);
     const drawer = page.locator("#mobile-drawer");
-    await page.locator(".bottom-nav button", { hasText: "More" }).tap();
+    await page.locator(".topbar .mobile-menu").tap();
     await expect.poll(() => drawer.evaluate(el => {
       const transform = getComputedStyle(el).transform;
       return transform === "none" ? 0 : Math.abs(new DOMMatrixReadOnly(transform).m41);
@@ -451,7 +451,7 @@ test.describe("touch", () => {
     await page.goto("/#/");
     await waitForStartupReady(page);
     const drawer = page.locator("#mobile-drawer");
-    await page.locator(".bottom-nav button", { hasText: "More" }).tap();
+    await page.locator(".topbar .mobile-menu").tap();
     await expect(drawer).toHaveCSS("visibility", "visible");
     await expect.poll(() => drawer.evaluate(el => {
       const transform = getComputedStyle(el).transform;
@@ -480,7 +480,7 @@ test.describe("touch", () => {
     await mockStudent(page);
     await page.goto("/#/");
     await waitForStartupReady(page);
-    await page.locator(".bottom-nav button", { hasText: "More" }).tap();
+    await page.locator(".topbar .mobile-menu").tap();
     const drawer = page.locator("#mobile-drawer");
     await expect(drawer).toHaveClass(/open/);
     await page.evaluate(() => {
@@ -519,7 +519,7 @@ test.describe("touch", () => {
     await mockStudent(page);
     await page.goto("/#/");
     await waitForStartupReady(page);
-    await page.locator(".bottom-nav button", { hasText: "More" }).tap();
+    await page.locator(".topbar .mobile-menu").tap();
     const drawer = page.locator("#mobile-drawer");
     test.skip(await page.locator("html").getAttribute("data-lockin-motion-version") !== "6.0", "Requires the staging Motion 6 build");
     await expect(drawer).toHaveClass(/open/);
@@ -553,7 +553,7 @@ test.describe("touch", () => {
     await mockStudent(page);
     await page.goto("/#/");
     await waitForStartupReady(page);
-    await page.locator(".bottom-nav button", { hasText: "More" }).tap();
+    await page.locator(".topbar .mobile-menu").tap();
 
     const drawer = page.locator("#mobile-drawer");
     await expect(drawer).toHaveClass(/open/);
@@ -563,7 +563,7 @@ test.describe("touch", () => {
     await expect(drawer).not.toHaveClass(/open/);
     await expect(drawer).toHaveCSS("visibility", "hidden");
 
-    await page.locator(".bottom-nav button", { hasText: "More" }).tap();
+    await page.locator(".topbar .mobile-menu").tap();
     await drawer.getByRole("link", { name: "Ranked" }).tap();
     await expect(page).toHaveURL(/#\/ranked$/);
     await expect(drawer).not.toHaveClass(/open/);

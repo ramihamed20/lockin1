@@ -1,6 +1,6 @@
 import { DocumentSearchPanel } from "../../workspace/catalog/DocumentSearchPanel.jsx";
 import { MY_SUMMARY_RELEASED } from "../../workspace/summary/useSheetSummaries.js";
-import { Languages, Bookmark, Brain, Download, Eye, EyeOff, FileText, Hand, Image as ImageIcon, Info, MessageSquare, NotebookPen, Plus, Search, Settings, Shapes, Share2, Sparkles, Trash2, Type, Users, X, Youtube, ZoomIn } from "lucide-react";
+import { Languages, Bookmark, Brain, Download, Eye, EyeOff, FileText, Hand, Image as ImageIcon, Info, MessageSquare, NotebookPen, Plus, Search, TextSelect, Settings, Shapes, Share2, Sparkles, Trash2, Type, Users, X, Youtube, ZoomIn } from "lucide-react";
 import { requestFocusVideo } from "../../workspace/catalog/focusVideo.js";
 import { requestSheetPicker } from "../../workspace/catalog/WorkspaceTabBar.jsx";
 import { NOTE_CARD_KINDS } from "../../workspace/catalog/noteCardLayout.js";
@@ -62,6 +62,7 @@ export function MoreMenu({ canBookmark = true, canExport = true, openTranslation
         {sheet.pdfUrl && <button type="button" data-workspace-action="search" onClick={() => setOpenSurface("search")} disabled={!searchDocumentProxy}><Search size={18} /><span><strong>{t("focus.searchDocument")}</strong>{documentSearch.matches.length > 0 && <small dir="auto">{documentSearch.query}</small>}</span></button>}
         <hr className="workspace-v9-menu-separator is-compact-separator" />
         {shareDocumentId && <button type="button" data-workspace-action="translate" onClick={() => { setOpenSurface(null); openTranslation(); }}><Languages size={18} /><span><strong>{t("sheetTranslation.title")}</strong><small>{t("sheetTranslation.hint")}</small></span></button>}
+        {sheet.pdfUrl && !whiteboard && <button type="button" data-workspace-action="pdfText" onClick={() => selectTool("pdfText")} disabled={!searchDocumentProxy}><TextSelect size={18} /><span><strong>{t("focus.pdfSelect")}</strong></span></button>}
         <button type="button" data-workspace-action="zoom-window" onClick={openZoomWindow}><ZoomIn size={18} /><span><strong>{t("focus.zoomWindow")}</strong><small>{t("focus.zoomWindowHint")}</small></span></button>
         <button type="button" className="is-phone-entry" onClick={() => chooseWritingTool("hand")}><Hand size={18} /><span><strong>{t("focus.tool.hand")}</strong></span></button>
         <button type="button" className="is-compact-entry" onClick={() => chooseWritingTool("shapes")}><Shapes size={18} /><span><strong>{t("focus.shapes")}</strong></span></button>

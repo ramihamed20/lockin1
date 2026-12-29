@@ -85,7 +85,7 @@ test("Paper Workspace is a subscription-protected Study route in the sidebar", a
   assert.ok(item);
   assert.equal(item.group, "Study");
   const [app, guard] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/components/auth/ProtectedRoute.jsx", import.meta.url), "utf8")
   ]);
   assert.match(app, /<Route path="\/paper-workspace" element=\{<PaperWorkspace user=\{user\} \/>\} \/>/);

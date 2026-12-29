@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { canAccessRoute } from "../../lib/authz.js";
 import { useSubscriptionSession } from "../../lib/SubscriptionSessionContext.jsx";
+import { useI18n } from "../I18nProvider.jsx";
 import { FullScreenState } from "../shared/index.jsx";
 import { isDefinitelyOffline, subscribeConnection } from "../../lib/connectionState.js";
 import { lazyWithRecovery } from "../../lib/lazyWithRecovery.js";
@@ -41,6 +42,7 @@ function sameOfflineState(a, b) {
 
 export function ProtectedRoute({ user, loading = false, operationsSession = null, operationsSessionPending = false }) {
   const location = useLocation();
+  const { t } = useI18n();
   const subscriptionSession = useSubscriptionSession();
   const subscriptionRequired = requiresSubscription(location.pathname, location.search);
   const [offlineState, setOfflineState] = useState(null);
@@ -107,7 +109,7 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
     };
   }, [checkOfflineLease, leaseExpiry]);
 
-  if (loading) return <FullScreenState message="Opening your study room..." />;
+  if (loading) return <FullScreenState message={t("auth.openingStudyRoom")} />;
   if (!user) return <Navigate to="/" replace state={{ from: location }} />;
   if (!canAccessRoute(user, location.pathname, operationsSession)) {
     // Capabilities arrive after the user on a restored session. Until they
@@ -136,7 +138,7 @@ export function ProtectedRoute({ user, loading = false, operationsSession = null
   // silently being refreshed; if the server says access is unavailable, the
   // normal expired-access state renders immediately afterward.
   if (subscriptionRequired && !subscriptionSession.ready && subscriptionSession.error) {
-    return <FullScreenState message={subscriptionSession.error || "Checking your Lock-in access…"} actionLabel={subscriptionSession.error ? "Try again" : ""} onAction={subscriptionSession.error ? subscriptionSession.refresh : null} />;
+    return <FullScreenState message={subscriptionSession.error || t("auth.checkingAccess")} actionLabel={subscriptionSession.error ? t("common.tryAgain") : ""} onAction={subscriptionSession.error ? subscriptionSession.refresh : null} />;
   }
   const freeAccessRoute = subscriptionSession.freeAccessV1Enabled && (
     location.pathname === "/"

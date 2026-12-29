@@ -52,10 +52,22 @@ def planning_review_summary(
     )
 
 
+def _due_review_states() -> tuple[str, ...]:
+    from django.conf import settings
+
+    if getattr(settings, "REVIEW_RESURFACE_DUE_HIDDEN_ENABLED", False):
+        return (ReviewItem.State.ACTIVE, ReviewItem.State.HIDDEN)
+    return (ReviewItem.State.ACTIVE,)
+
+
 def due_review_count(*, user: User, now: datetime) -> int:
-    """Count usable, active personal mistakes without exposing question content."""
+    """Count usable, due personal review items without exposing question content."""
     return (
-        ReviewItem.objects.filter(user=user, state=ReviewItem.State.ACTIVE, next_review_at__lte=now)
+        ReviewItem.objects.filter(
+            user=user,
+            state__in=_due_review_states(),
+            next_review_at__lte=now,
+        )
         .exclude(options_snapshot=[])
         .exclude(correct_option_ids_snapshot=[])
         .count()
@@ -65,7 +77,11 @@ def due_review_count(*, user: User, now: datetime) -> int:
 def latest_mistakes(*, user: User, limit: int = 4) -> QuerySet[MistakeEvent]:
     return (
         MistakeEvent.objects.filter(user=user)
-        .select_related("review_item", "review_item__subject")
+        .select_related(
+            "review_item",
+            "review_item__subject",
+            "review_item__last_question_version",
+        )
         .order_by("-answered_at", "-created_at", "id")[:limit]
     )
 
@@ -106,7 +122,11 @@ def with_answer_confidence(items: QuerySet[ReviewItem], *, user: User) -> QueryS
 def daily_review_items(*, user: User, now: datetime) -> QuerySet[ReviewItem]:
     """A bounded daily read uses the existing schedule and answer service."""
     items = (
-        ReviewItem.objects.filter(user=user, state=ReviewItem.State.ACTIVE, next_review_at__lte=now)
+        ReviewItem.objects.filter(
+            user=user,
+            state__in=_due_review_states(),
+            next_review_at__lte=now,
+        )
         .exclude(options_snapshot=[])
         .exclude(correct_option_ids_snapshot=[])
         .select_related("last_question_version")
@@ -175,7 +195,7 @@ def current_weekly_session(
     checked_at = now or timezone.now()
     return (
         WeeklyRecallSession.objects.filter(user=user, week_key=iso_week_key(checked_at))
-        .prefetch_related("questions__review_item")
+        .prefetch_related("questions__review_item__last_question_version")
         .first()
     )
 

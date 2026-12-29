@@ -23,20 +23,26 @@ export function ToolRange({ label, caption = label, value, displayValue = value,
   // of continuing the native range drag. Hold the pointer on the input and
   // calculate each touch/pen position, even a little beyond the slider ends.
   // Mouse and keyboard retain their native range behaviour.
-  const readPointerValue = (input, clientX) => {
-    const bounds = input.getBoundingClientRect();
+  const readPointerValue = (drag, clientX) => {
+    const { bounds, rtl } = drag;
     const thumbInset = 11; // 22px iOS thumb at the largest inspector size.
     const travel = Math.max(1, bounds.width - thumbInset * 2);
     const position = Math.max(0, Math.min(1, (clientX - bounds.left - thumbInset) / travel));
-    const portion = window.getComputedStyle(input).direction === "rtl" ? 1 - position : position;
+    const portion = rtl ? 1 - position : position;
     const snapped = min + Math.round((portion * (max - min)) / step) * step;
     return Math.max(min, Math.min(max, Number(snapped.toFixed(5))));
   };
   const beginPointerDrag = (event) => {
     if ((event.pointerType !== "touch" && event.pointerType !== "pen") || !event.isPrimary) return;
-    draggingPointer.current = { id: event.pointerId, lastValue: Number(value) };
+    // The captured range stays fixed for this gesture. Avoid a synchronous
+    // layout read between successive preview updates on high-rate pens.
+    draggingPointer.current = {
+      id: event.pointerId, lastValue: Number(value),
+      bounds: event.currentTarget.getBoundingClientRect(),
+      rtl: window.getComputedStyle(event.currentTarget).direction === "rtl"
+    };
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Synthetic pointers do not have native capture. */ }
-    const next = readPointerValue(event.currentTarget, event.clientX);
+    const next = readPointerValue(draggingPointer.current, event.clientX);
     if (next !== draggingPointer.current.lastValue) {
       draggingPointer.current.lastValue = next;
       onChange(next);
@@ -45,7 +51,7 @@ export function ToolRange({ label, caption = label, value, displayValue = value,
   const movePointerDrag = (event) => {
     const drag = draggingPointer.current;
     if (!drag || drag.id !== event.pointerId) return;
-    const next = readPointerValue(event.currentTarget, event.clientX);
+    const next = readPointerValue(drag, event.clientX);
     if (next === drag.lastValue) return;
     drag.lastValue = next;
     onChange(next);
@@ -118,7 +124,8 @@ function PenProfileChoice({ profile, label, active, color, onChoose }) {
 
 export function PenProfilePicker({ value, onChange, color }) {
   const { t } = useI18n();
-  return <div className="workspace-v4-pen-profiles" role="group" aria-label={t("focus.penType")}>
+  const index = PEN_PROFILE_OPTIONS.findIndex(([profile]) => profile === value);
+  return <div className="workspace-v4-pen-profiles" style={cssVars({ "--choice-index": Math.max(index, 0) })} role="group" aria-label={t("focus.penType")}>
     {PEN_PROFILE_OPTIONS.map(([optionValue, optionKey]) => <PenProfileChoice key={optionValue} profile={optionValue} label={t(optionKey)} active={value === optionValue} color={color} onChoose={() => onChange(optionValue)} />)}
   </div>;
 }

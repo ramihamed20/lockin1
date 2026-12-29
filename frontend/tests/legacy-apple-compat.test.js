@@ -156,6 +156,11 @@ test("Legacy Safari build targets, storage guards, QR fallback, CSS fallbacks, a
   const pushStorage = readSource("../src/pwa/pushStorage.js");
   assert.match(pushStorage, /typeof globalThis\.indexedDB === "undefined"/);
 
+  const qrScanner = readSource("../src/components/account/QrScannerModal.jsx");
+  assert.match(qrScanner, /loadImageSourceForCanvas/);
+  assert.match(qrScanner, /URL\.createObjectURL/);
+  assert.match(qrScanner, /playsInline/);
+
   const compatCss = readSource("../src/styles/legacy-apple-compat.css");
   assert.match(compatCss, /@supports not \(color: color-mix/);
   assert.match(compatCss, /html\[data-legacy-apple="true"\]/);

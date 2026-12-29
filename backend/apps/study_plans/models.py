@@ -323,6 +323,10 @@ class StudyPlanItem(models.Model):
                 fields=("user", "scheduled_date", "status"),
                 name="study_plan_user_date_idx",
             ),
+            models.Index(
+                fields=("user", "status", "scheduled_date"),
+                name="study_plan_user_stat_date_idx",
+            ),
         ]
 
     def __str__(self) -> str:

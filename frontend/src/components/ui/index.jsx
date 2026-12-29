@@ -1,9 +1,11 @@
+import SettingsSkeleton from "../settings/SettingsSkeleton.jsx";
 import { userErrorMessage, userFieldErrors } from "../../lib/userErrors.js";
 import { createContext, Suspense, useContext, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
 import { LockinIcon } from "../../lib/lockinIcons.jsx";
 import { usePageTitle } from "../../hooks/usePageTitle.js";
+import { pageIcons } from "../../lib/pageIcons.js";
 import { routeMetadata } from "../../lib/routeMetadata.js";
 import { translate } from "../../lib/i18n.js";
 import { useI18n } from "../I18nProvider.jsx";
@@ -38,7 +40,7 @@ export function Page({ title, subtitle = "", children, showHeading = false, head
     <PageIdentityContext.Provider value={true}>
       <PageHeadingContext.Provider value={Boolean(showHeading || headingHandled)}>
         <div className={width ? `page page--${width}` : "page"} ref={motionRegion.ref} data-motion-route={motionRegion.active || undefined} data-route-fallback={routeFallback || undefined}>
-          {showHeading && <header className="section-heading"><h1 dir="auto">{resolvedTitle}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</header>}
+          {showHeading && <header className="section-heading"><h1 dir="auto"><LockinIcon name={pageIcons[metadata.key]} size={24} />{resolvedTitle}</h1>{subtitle && <p dir="auto">{subtitle}</p>}</header>}
           {!showHeading && !headingHandled && <h1 className="visually-hidden" dir="auto">{resolvedTitle}</h1>}
           {children}
         </div>
@@ -122,18 +124,119 @@ function CardGridSkeleton({ count = 6, card = "standard" }) {
 }
 
 function DashboardSkeleton() {
-  // Same order as the screen it stands in for: Continue, the state row (Level
-  // twice as wide), then the latest mistakes, so nothing reflows on arrival.
-  const rows = Array.from({ length: 3 }, (_, index) => <div className="skeleton-list-row" key={index}><SkeletonAvatar /><SkeletonText lines={2} /></div>);
+  // Mirrors the current Dashboard silhouette so nothing reflows on arrival:
+  // Last Opened Sheet hero + Study Plan/Review pair, 2x2 Recent Subjects,
+  // Recent Mistakes card, and My Group card.
   return <div className="skeleton-page skeleton-page--dashboard">
-    <SkeletonCard className="skeleton-continue-card"><SkeletonText lines={2} /><SkeletonButton /></SkeletonCard>
-    <section className="skeleton-dashboard-stats">{Array.from({ length: 5 }, (_, index) => <SkeletonCard key={index} className={index === 0 ? "skeleton-stat is-wide" : "skeleton-stat"}><Skeleton className="skeleton-stat-value" /><Skeleton className="skeleton-stat-label" /></SkeletonCard>)}</section>
-    <SkeletonCard className="skeleton-list-card"><SkeletonText lines={1} />{rows}</SkeletonCard>
+    <div className="skeleton-dash-overview">
+      <SkeletonCard className="skeleton-continue-card skeleton-dash-hero">
+        <div className="skeleton-dash-hero-copy">
+          <Skeleton className="skeleton-dash-pill" />
+          <Skeleton className="skeleton-dash-hero-title" />
+          <Skeleton className="skeleton-dash-hero-sub" />
+          <Skeleton className="skeleton-dash-meter" />
+          <Skeleton className="skeleton-dash-cta" />
+        </div>
+        <Skeleton className="skeleton-dash-art skeleton-dash-art--lg" />
+      </SkeletonCard>
+      <div className="skeleton-dash-pair">
+        {Array.from({ length: 2 }, (_, index) => (
+          <SkeletonCard key={index} className="skeleton-dash-shortcut">
+            <div className="skeleton-dash-shortcut-copy">
+              <Skeleton className="skeleton-dash-card-title" />
+              <Skeleton className="skeleton-dash-card-sub" />
+              <Skeleton className="skeleton-dash-card-sub is-short" />
+            </div>
+            <Skeleton className="skeleton-dash-art" />
+          </SkeletonCard>
+        ))}
+      </div>
+    </div>
+
+    <section className="skeleton-dash-section">
+      <div className="skeleton-dash-section-head">
+        <Skeleton className="skeleton-section-heading" />
+        <Skeleton className="skeleton-dash-more" />
+      </div>
+      <div className="skeleton-dash-subjects">
+        {Array.from({ length: 4 }, (_, index) => (
+          <SkeletonCard key={index} className="skeleton-dash-subject">
+            <Skeleton className="skeleton-dash-card-title" />
+            <Skeleton className="skeleton-dash-meter is-short" />
+            <Skeleton className="skeleton-dash-art skeleton-dash-art--sm" />
+          </SkeletonCard>
+        ))}
+      </div>
+    </section>
+
+    <section className="skeleton-dash-section">
+      <div className="skeleton-dash-section-head">
+        <Skeleton className="skeleton-section-heading" />
+        <Skeleton className="skeleton-dash-more" />
+      </div>
+      <SkeletonCard className="skeleton-dash-mistake">
+        <div className="skeleton-dash-hero-copy">
+          <Skeleton className="skeleton-dash-pill" />
+          <Skeleton className="skeleton-dash-hero-title is-medium" />
+          <Skeleton className="skeleton-dash-cta is-sm" />
+        </div>
+        <Skeleton className="skeleton-dash-art" />
+      </SkeletonCard>
+    </section>
+
+    <SkeletonCard className="skeleton-dash-group">
+      <div className="skeleton-dash-group-head">
+        <Skeleton className="skeleton-dash-group-icon" />
+        <div className="skeleton-dash-group-text">
+          <Skeleton className="skeleton-dash-card-title" />
+          <Skeleton className="skeleton-dash-card-sub" />
+        </div>
+      </div>
+      <div className="skeleton-dash-group-pills">
+        <Skeleton className="skeleton-dash-pill" />
+        <Skeleton className="skeleton-dash-pill" />
+      </div>
+      <Skeleton className="skeleton-dash-cta is-sm" />
+      <Skeleton className="skeleton-dash-art" />
+    </SkeletonCard>
+  </div>;
+}
+
+function MaterialBackSkeleton() {
+  return <div className="material-placeholder-back" aria-hidden="true">
+    <Skeleton className="material-placeholder-arrow" />
+    <Skeleton className="material-placeholder-label" />
+  </div>;
+}
+
+function MaterialDetailSkeleton({ variant }) {
+  const subject = variant === "material-subject";
+  const personal = variant === "material-personal";
+  return <div className="skeleton-page material-placeholder" aria-hidden="true">
+    <MaterialBackSkeleton />
+    <SkeletonCard className="material-placeholder-hero">
+      <SkeletonText /><SkeletonAvatar />
+    </SkeletonCard>
+    {subject && <SkeletonCard className="material-placeholder-branch">
+      <SkeletonAvatar /><SkeletonText /><SkeletonAvatar />
+    </SkeletonCard>}
+    {!subject && <Skeleton className="material-placeholder-section" />}
+    <div className="material-placeholder-grid">
+      {Array.from({ length: subject ? 4 : personal ? 3 : 2 }, (_, index) => (
+        <SkeletonCard key={index} className="material-placeholder-card">
+          <div className="skeleton-card-heading"><SkeletonAvatar /><SkeletonText /></div>
+          {!personal && <div className="material-placeholder-actions">
+            {subject && <Skeleton className="skeleton-card-meta" />}<SkeletonButton />
+          </div>}
+        </SkeletonCard>
+      ))}
+    </div>
   </div>;
 }
 
 function SheetLibrarySkeleton() {
-  return <div className="skeleton-page skeleton-page--sheet-library"><SkeletonHeader /><Skeleton className="skeleton-sheet-branch" /><section className="skeleton-sheet-library-grid">{Array.from({ length: 4 }, (_, index) => <SkeletonCard className="skeleton-sheet-library-card" key={index}><Skeleton className="skeleton-sheet-library-cover" /><div className="skeleton-sheet-library-copy"><SkeletonText lines={3} /><div className="skeleton-sheet-library-footer"><Skeleton className="skeleton-sheet-library-meta" /><SkeletonAvatar /></div></div></SkeletonCard>)}</section></div>;
+  const { search } = useLocation();
+  return <div className="skeleton-page skeleton-page--sheet-library">{new URLSearchParams(search).has("year") && <MaterialBackSkeleton />}<section className="skeleton-sheet-library-grid">{Array.from({ length: 4 }, (_, index) => <SkeletonCard className="skeleton-sheet-library-card" key={index}><Skeleton className="skeleton-sheet-library-cover" /><div className="skeleton-sheet-library-copy"><SkeletonText lines={3} /><div className="skeleton-sheet-library-footer"><Skeleton className="skeleton-sheet-library-meta" /><SkeletonAvatar /></div></div></SkeletonCard>)}</section></div>;
 }
 
 function MaterialsListSkeleton({ sheets = false }) {
@@ -192,20 +295,62 @@ function ReviewSkeleton() {
 }
 
 /** Same hierarchy as the plan: day selector, today's tasks and weekly progress. */
+function StudentTabsSkeleton({ count }) {
+  return <SkeletonCard className="sk-student-tabs">
+    {Array.from({ length: count }, (_, i) => <div key={i}><Skeleton className="sk-tab-icon" /><Skeleton className="sk-tab-label" /></div>)}
+  </SkeletonCard>;
+}
+
+function StudentHeroSkeleton({ variant }) {
+  return <SkeletonCard className={`sk-student-hero sk-${variant}-hero`}>
+    <div className="sk-student-copy">
+      <Skeleton className="skeleton-kicker" />
+      <Skeleton className={variant === "wallet" ? "sk-balance" : "skeleton-title"} />
+      {variant === "study-plan" && <SkeletonText lines={2} />}
+      {variant !== "store" && <SkeletonButton />}
+    </div>
+    <Skeleton className="sk-student-art" />
+  </SkeletonCard>;
+}
+
 function StudyPlanSkeleton() {
-  return <div className="skeleton-page skeleton-page--study-plan">
+  return <div className="skeleton-page skeleton-page--study-plan" aria-hidden="true">
     <div className="skeleton-plan-heading"><SkeletonText lines={2} /><SkeletonButton /></div>
+    <StudentTabsSkeleton count={4} />
+    <StudentHeroSkeleton variant="study-plan" />
+    <div className="sk-plan-stats">
+      {[0, 1, 2, 3].map(i => <SkeletonCard key={i}><SkeletonText /></SkeletonCard>)}
+    </div>
     <SkeletonCard className="skeleton-plan-week">
       {Array.from({ length: 7 }, (_, index) => <div className="skeleton-plan-day" key={index}>
         <Skeleton className="skeleton-plan-day-label" /><Skeleton shape="circle" className="skeleton-plan-day-date" />
       </div>)}
     </SkeletonCard>
-    <div className="skeleton-plan-summary"><Skeleton className="skeleton-section-heading" /><Skeleton className="skeleton-plan-progress" /></div>
-    <SkeletonCard className="skeleton-plan-tasks">
-      {Array.from({ length: 4 }, (_, index) => <div className="skeleton-grouped-row" key={index}>
-        <Skeleton shape="circle" className="skeleton-plan-checkbox" />
-        <SkeletonText lines={2} />
-        <Skeleton className="skeleton-grouped-trailing" />
+  </div>;
+}
+
+function StoreSkeleton() {
+  return <div className="skeleton-page skeleton-page--store" aria-hidden="true">
+    <StudentHeroSkeleton variant="store" />
+    <StudentTabsSkeleton count={3} />
+    <div className="sk-store-grid">
+      {[0, 1, 2].map(i => <SkeletonCard className="sk-store-theme" key={i}>
+        <Skeleton className="sk-store-preview" />
+        <SkeletonText />
+        <div className="sk-store-actions"><SkeletonButton /><SkeletonButton /></div>
+      </SkeletonCard>)}
+    </div>
+  </div>;
+}
+
+function WalletSkeleton() {
+  return <div className="skeleton-page skeleton-page--wallet" aria-hidden="true">
+    <div className="skeleton-plan-heading"><Skeleton className="skeleton-title" /><SkeletonButton /></div>
+    <StudentHeroSkeleton variant="wallet" />
+    <SkeletonCard className="sk-wallet-history">
+      <Skeleton className="skeleton-title" />
+      {[0, 1, 2].map(i => <div className="skeleton-list-row" key={i}>
+        <SkeletonAvatar /><SkeletonText /><Skeleton className="sk-wallet-amount" />
       </div>)}
     </SkeletonCard>
   </div>;
@@ -252,6 +397,9 @@ function StandardSkeleton({ variant }) {
   if (variant === "admin-list") return <div className="skeleton-page"><SkeletonCard className="skeleton-list-card">{Array.from({ length: 5 }, (_, index) => <div className="skeleton-list-row" key={index}><SkeletonAvatar /><SkeletonText lines={2} /><SkeletonButton /></div>)}</SkeletonCard></div>;
   if (variant === "admin-form") return <div className="skeleton-page"><SkeletonCard><SkeletonText lines={2} />{Array.from({ length: 4 }, (_, index) => <div className="skeleton-list-row" key={index}><SkeletonText lines={2} /><SkeletonButton /></div>)}</SkeletonCard></div>;
   if (variant === "admin-overview") return <AdminOverviewSkeleton />;
+  if (variant === "wallet") return <WalletSkeleton />;
+  if (variant === "store") return <StoreSkeleton />;
+  if (variant === "settings") return <SettingsSkeleton />;
   if (variant === "list") return <GroupedListSkeleton />;
   if (variant === "review") return <ReviewSkeleton />;
   if (variant === "study-plan") return <StudyPlanSkeleton />;
@@ -264,6 +412,7 @@ function StandardSkeleton({ variant }) {
   if (variant === "result") return <QuizSkeleton result />;
   if (variant === "document") return <DocumentSkeleton />;
   if (variant === "material-list") return <MaterialsListSkeleton />;
+  if (["material-subject", "material-editions", "material-personal"].includes(variant)) return <MaterialDetailSkeleton variant={variant} />;
   if (variant === "sheet-library") return <SheetLibrarySkeleton />;
   if (variant === "card-list") return <MaterialsListSkeleton sheets />;
   if (variant === "sheet") return <SheetSkeleton />;
@@ -280,10 +429,15 @@ function loadingVariant(pathname) {
   if (/\/workspace|^\/focus\/|^\/paper-workspace$|^\/materials\/catalog\/[^/]+\/sheets\/[^/]+\/summary$/.test(pathname)) return "document";
   if (/\/results?\//.test(pathname)) return "result";
   if (/^\/questions\/(attempts|quizzes)\/|^\/questions\/categories\/mix$|^\/questions\/categories\/[^/]+\/subjects\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "quiz";
-  if (/^\/materials(?:\/catalog\/[^/]+)?$/.test(pathname)) return "sheet-library";
-  if (/^\/materials\/catalog\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "sheet";
+  if (pathname === "/materials") return "sheet-library";
+  if (/^\/materials\/catalog\/[^/]+$/.test(pathname)) return "material-subject";
+  if (/^\/materials\/catalog\/[^/]+\/mine$/.test(pathname)) return "material-personal";
+  if (/^\/materials\/catalog\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "material-editions";
   if (/^\/questions\/categories\/[^/]+\/subjects\/[^/]+$/.test(pathname)) return "card-list";
   if (/^\/questions\/categories\/[^/]+$/.test(pathname)) return "material-list";
+  if (pathname === "/store") return "store";
+  if (pathname === "/wallet") return "wallet";
+  if (pathname === "/settings") return "settings";
   if (pathname === "/review/bank") return "list";
   if (/^\/review(?:\/|$)/.test(pathname)) return "review";
   if (/^\/study-plan(?:\/|$)/.test(pathname)) return "study-plan";
@@ -300,11 +454,12 @@ export function LoadingPanel({ variant = "auto", routePending = false }) {
   const { t } = useI18n();
   const metadata = routeMetadata(location.pathname, t);
   const resolvedVariant = variant === "auto" ? loadingVariant(location.pathname.replace(/\/+$/, "") || "/") : variant;
+  const delayed = routePending && !["wallet", "settings", "store", "study-plan"].includes(resolvedVariant);
   const panel = (
     <section data-p2-route-unit={routePending || undefined} className={`loading-panel loading-panel--${resolvedVariant}`} aria-label={t("common.loading")} aria-busy="true" data-skeleton-system="cupertino">
-      {!routePending && <span className="visually-hidden" role="status">{t("common.loading")}</span>}
+      {!delayed && <span className="visually-hidden" role="status">{t("common.loading")}</span>}
       {!hasPageIdentity && <h1 className="visually-hidden">{metadata.h1}</h1>}
-      {routePending ? <DelayedRouteSkeleton key={startedAt} startedAt={startedAt} variant={resolvedVariant} label={t("common.loading")} /> : <StandardSkeleton variant={resolvedVariant} />}
+      {delayed ? <DelayedRouteSkeleton key={startedAt} startedAt={startedAt} variant={resolvedVariant} label={t("common.loading")} /> : <StandardSkeleton variant={resolvedVariant} />}
     </section>
   );
   if (!routePending) return panel;
@@ -343,8 +498,8 @@ export function RouteLoadingPage() {
   const path = pathname.replace(/\/+$/, "") || "/";
   const variant = loadingVariant(path);
   const frame = ROUTE_LOADING_FRAMES[path]
-    ?? (variant === "sheet-library" ? { width: "sheets", titleKey: "materials.coreCatalogTitle" } : null)
-    ?? (variant === "sheet" ? { width: "reading", titleKey: "materials.coreCatalogTitle" } : null)
+    ?? (variant === "material-subject" ? { width: "sheets", hideHeading: true } : null)
+    ?? (["material-editions", "material-personal"].includes(variant) ? { width: "reading", hideHeading: true } : null)
     ?? (variant === "document" ? { width: "", titleKey: path.endsWith("/summary") ? "materials.sheetSummary" : "route.focus" } : null)
     ?? (path.startsWith("/questions/") ? { width: "reading" } : null);
   return <Page width={frame?.width} title={frame?.titleKey ? t(frame.titleKey) : ""} motionStage="pending" routeFallback showHeading={Boolean(frame && !frame.hideHeading)}>

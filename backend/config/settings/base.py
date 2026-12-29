@@ -137,6 +137,10 @@ DATABASES = {
 }
 
 AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = [
+    "apps.accounts.authentication.LockinModelBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
 
 ACCOUNT_POLICY_VERSION = env("ACCOUNT_POLICY_VERSION", "2026.10")
 if ACCOUNT_POLICY_VERSION == "2026.12":
@@ -182,19 +186,22 @@ ACCOUNT_SESSION_SLIDE_INTERVAL_SECONDS = env_int("ACCOUNT_SESSION_SLIDE_INTERVAL
 ACCOUNT_LOGIN_WINDOW_SECONDS = env_int("ACCOUNT_LOGIN_WINDOW_SECONDS", 900)
 ACCOUNT_LOGIN_ATTEMPT_LIMIT = env_int("ACCOUNT_LOGIN_ATTEMPT_LIMIT", 5)
 ACCOUNT_LOGIN_ACCOUNT_ATTEMPT_LIMIT = env_int("ACCOUNT_LOGIN_ACCOUNT_ATTEMPT_LIMIT", 10)
-ACCOUNT_LOGIN_SOURCE_ATTEMPT_LIMIT = env_int("ACCOUNT_LOGIN_SOURCE_ATTEMPT_LIMIT", 30)
+# Per-account and per-(email, IP) budgets remain strict (5/10 per 15m). The
+# IP-only source ceiling is sized for shared campus Wi-Fi and carrier-grade NAT.
+ACCOUNT_LOGIN_SOURCE_ATTEMPT_LIMIT = env_int("ACCOUNT_LOGIN_SOURCE_ATTEMPT_LIMIT", 120)
 ACCOUNT_SENSITIVE_WINDOW_SECONDS = env_int("ACCOUNT_SENSITIVE_WINDOW_SECONDS", 900)
 ACCOUNT_SENSITIVE_REQUEST_LIMIT = env_int("ACCOUNT_SENSITIVE_REQUEST_LIMIT", 5)
-ACCOUNT_SENSITIVE_SOURCE_REQUEST_LIMIT = env_int("ACCOUNT_SENSITIVE_SOURCE_REQUEST_LIMIT", 30)
+ACCOUNT_SENSITIVE_SOURCE_REQUEST_LIMIT = env_int("ACCOUNT_SENSITIVE_SOURCE_REQUEST_LIMIT", 120)
 # OAuth starts allocate a short-lived state, not an account credential attempt.
 ACCOUNT_OAUTH_START_WINDOW_SECONDS = env_int("ACCOUNT_OAUTH_START_WINDOW_SECONDS", 900)
-ACCOUNT_OAUTH_START_PROVIDER_LIMIT = env_int("ACCOUNT_OAUTH_START_PROVIDER_LIMIT", 60)
-ACCOUNT_OAUTH_START_SOURCE_LIMIT = env_int("ACCOUNT_OAUTH_START_SOURCE_LIMIT", 60)
+ACCOUNT_OAUTH_START_PROVIDER_LIMIT = env_int("ACCOUNT_OAUTH_START_PROVIDER_LIMIT", 120)
+ACCOUNT_OAUTH_START_SOURCE_LIMIT = env_int("ACCOUNT_OAUTH_START_SOURCE_LIMIT", 120)
+ACCOUNT_PASSWORD_RESET_CODE_TTL_SECONDS = env_int("ACCOUNT_PASSWORD_RESET_CODE_TTL_SECONDS", 600)
 OPERATIONAL_DATA_RETENTION_DAYS = env_int("OPERATIONAL_DATA_RETENTION_DAYS", 30)
 OPERATIONS_SCHEDULER_POLL_SECONDS = env_int("OPERATIONS_SCHEDULER_POLL_SECONDS", 15)
 OPERATIONS_JOB_LEASE_SECONDS = env_int("OPERATIONS_JOB_LEASE_SECONDS", 7200)
 NOTIFICATION_SCHEDULER_INTERVAL_SECONDS = env_int("NOTIFICATION_SCHEDULER_INTERVAL_SECONDS", 60)
-ACCOUNT_EMAIL_DELIVERY_INTERVAL_SECONDS = env_int("ACCOUNT_EMAIL_DELIVERY_INTERVAL_SECONDS", 60)
+ACCOUNT_EMAIL_DELIVERY_INTERVAL_SECONDS = env_int("ACCOUNT_EMAIL_DELIVERY_INTERVAL_SECONDS", 10)
 SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS = env_int("SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS", 900)
 OPERATIONAL_CLEANUP_INTERVAL_SECONDS = env_int("OPERATIONAL_CLEANUP_INTERVAL_SECONDS", 3600)
 # Entitlement state now converges inside the transaction that changes a
@@ -206,6 +213,18 @@ ANALYTICS_REBUILD_INTERVAL_SECONDS = env_int("ANALYTICS_REBUILD_INTERVAL_SECONDS
 MOTIVATION_REBUILD_INTERVAL_SECONDS = env_int("MOTIVATION_REBUILD_INTERVAL_SECONDS", 86400)
 TRUSTED_PROXY_CIDRS = env_list("DJANGO_TRUSTED_PROXY_CIDRS")
 PUBLIC_APP_URL = env("PUBLIC_APP_URL", "http://127.0.0.1:5173")
+WEBAUTHN_RP_NAME = env("WEBAUTHN_RP_NAME", "Lock-in")
+WEBAUTHN_RP_ID = env("WEBAUTHN_RP_ID", "")
+WEBAUTHN_ALLOWED_ORIGINS = env_list("WEBAUTHN_ALLOWED_ORIGINS")
+WEBAUTHN_CHALLENGE_TTL_SECONDS = env_int("WEBAUTHN_CHALLENGE_TTL_SECONDS", 300)
+QR_LOGIN_CHALLENGE_TTL_SECONDS = env_int("QR_LOGIN_CHALLENGE_TTL_SECONDS", 120)
+QR_LOGIN_POLL_INTERVAL_MS = env_int("QR_LOGIN_POLL_INTERVAL_MS", 2500)
+ACCOUNT_QR_START_WINDOW_SECONDS = env_int("ACCOUNT_QR_START_WINDOW_SECONDS", 300)
+ACCOUNT_QR_START_SOURCE_LIMIT = env_int("ACCOUNT_QR_START_SOURCE_LIMIT", 30)
+ACCOUNT_QR_POLL_WINDOW_SECONDS = env_int("ACCOUNT_QR_POLL_WINDOW_SECONDS", 60)
+ACCOUNT_QR_POLL_SOURCE_LIMIT = env_int("ACCOUNT_QR_POLL_SOURCE_LIMIT", 60)
+ACCOUNT_QR_ACTION_WINDOW_SECONDS = env_int("ACCOUNT_QR_ACTION_WINDOW_SECONDS", 300)
+ACCOUNT_QR_ACTION_LIMIT = env_int("ACCOUNT_QR_ACTION_LIMIT", 30)
 GOOGLE_OAUTH_CLIENT_ID = env("GOOGLE_OAUTH_CLIENT_ID")
 GOOGLE_OAUTH_CLIENT_SECRET = secret_env("GOOGLE_OAUTH_CLIENT_SECRET")
 GOOGLE_OAUTH_REDIRECT_URI = env("GOOGLE_OAUTH_REDIRECT_URI")
@@ -214,6 +233,28 @@ APPLE_OAUTH_TEAM_ID = env("APPLE_OAUTH_TEAM_ID")
 APPLE_OAUTH_KEY_ID = env("APPLE_OAUTH_KEY_ID")
 APPLE_OAUTH_PRIVATE_KEY = secret_env("APPLE_OAUTH_PRIVATE_KEY")
 APPLE_OAUTH_REDIRECT_URI = env("APPLE_OAUTH_REDIRECT_URI")
+TELEGRAM_LOGIN_ENABLED = env_bool("TELEGRAM_LOGIN_ENABLED", False)
+TELEGRAM_CLIENT_ID = env("TELEGRAM_CLIENT_ID")
+TELEGRAM_CLIENT_SECRET = secret_env("TELEGRAM_CLIENT_SECRET")
+TELEGRAM_REDIRECT_URI = env("TELEGRAM_REDIRECT_URI")
+TELEGRAM_OIDC_ISSUER = env("TELEGRAM_OIDC_ISSUER", "https://oauth.telegram.org")
+TELEGRAM_OIDC_DISCOVERY_URL = env(
+    "TELEGRAM_OIDC_DISCOVERY_URL",
+    "https://oauth.telegram.org/.well-known/openid-configuration",
+)
+TELEGRAM_OIDC_AUTHORIZATION_URL = env(
+    "TELEGRAM_OIDC_AUTHORIZATION_URL",
+    "https://oauth.telegram.org/auth",
+)
+TELEGRAM_OIDC_TOKEN_URL = env(
+    "TELEGRAM_OIDC_TOKEN_URL",
+    "https://oauth.telegram.org/token",
+)
+TELEGRAM_OIDC_JWKS_URL = env(
+    "TELEGRAM_OIDC_JWKS_URL",
+    "https://oauth.telegram.org/.well-known/jwks.json",
+)
+ACCOUNT_RECENT_AUTH_MAX_AGE_SECONDS = env_int("ACCOUNT_RECENT_AUTH_MAX_AGE_SECONDS", 900)
 OAUTH_FLOW_TTL_SECONDS = env_int("OAUTH_FLOW_TTL_SECONDS", 600)
 OAUTH_HTTP_TIMEOUT_SECONDS = env_int("OAUTH_HTTP_TIMEOUT_SECONDS", 10)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Lock-in <no-reply@localhost>")
@@ -262,6 +303,15 @@ STORAGES = storages_setting(
 # turns it on.
 MANAGED_OBJECT_CACHE_DIR = env("MANAGED_OBJECT_CACHE_DIR", str(MEDIA_ROOT / "object-cache"))
 MANAGED_OBJECT_CACHE_MAX_BYTES = env_int("MANAGED_OBJECT_CACHE_MAX_BYTES", 0)
+# Feature-flagged Nginx X-Accel-Redirect offload for verified local object_cache
+# hits. Disabled by default so Django StreamingHttpResponse remains the fallback.
+FILES_X_ACCEL_REDIRECT_ENABLED = env_bool("FILES_X_ACCEL_REDIRECT_ENABLED", False)
+FILES_X_ACCEL_INTERNAL_PREFIX = env("FILES_X_ACCEL_INTERNAL_PREFIX", "/_internal/object-cache/")
+# Offload single-question written AI grading from HTTP workers to operations-scheduler.
+WRITTEN_PRACTICE_ASYNC_GRADING_ENABLED = env_bool("WRITTEN_PRACTICE_ASYNC_GRADING_ENABLED", False)
+# Spaced-repetition evolution feature flags (shadow/opt-in until owner activation).
+REVIEW_RESURFACE_DUE_HIDDEN_ENABLED = env_bool("REVIEW_RESURFACE_DUE_HIDDEN_ENABLED", False)
+REVIEW_SCHEDULER_VERSION = env("REVIEW_SCHEDULER_VERSION", "legacy_v1")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CONTENT_MAX_PDF_BYTES = env_int("CONTENT_MAX_PDF_BYTES", 50 * 1024 * 1024)
@@ -388,7 +438,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "platform_core.api.pagination.LockinPagination",
     "PAGE_SIZE": 25,
     "EXCEPTION_HANDLER": "platform_core.api.exceptions.lockin_exception_handler",
-    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_SCHEMA_CLASS": "platform_core.api.openapi.LockinAutoSchema",
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
 
@@ -397,6 +447,25 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Versioned API for the Lock-in university learning platform.",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "QuestionDifficultyEnum": ("easy", "medium", "hard"),
+        "CosmeticKindEnum": "apps.cosmetics.models.CosmeticProduct.Kind",
+        "CatalogProductStatusEnum": "apps.cosmetics.models.CosmeticProduct.Status",
+        "ExamKindEnum": "apps.study_plans.exam_models.ExamPeriod.Kind",
+        "ExamScheduleStatusEnum": "apps.study_plans.exam_models.ExamPeriod.Status",
+        "RefundReasonKindEnum": "apps.refunds.models.RefundClaim.Kind",
+        "LocaleLanguageEnum": ("ar", "en"),
+        "AssessmentModeEnum": "apps.assessments.models.QuizVersion.Mode",
+        "StudyPlanStartModeEnum": "apps.study_plans.v3_models.StudyPlan.Mode",
+        "ContentWorkflowStatusEnum": "apps.questions.models.Question.WorkflowStatus",
+        "SubscriptionStatusEnum": "apps.subscriptions.models.Subscription.Status",
+        "CommunityContextTypeEnum": "apps.community.models.LearningContextType",
+        "FocusContextTypeEnum": "apps.focus.models.FocusSession.ContextType",
+        "ModerationReportReasonEnum": "apps.moderation.models.Report.Reason",
+        "FeedbackCategoryEnum": "apps.feedback.models.FeedbackSuggestion.Category",
+        "NotificationCategoryEnum": "apps.notifications.models.Notification.Category",
+        "ScheduleGroupEnum": ("A", "B"),
+    },
 }
 
 LOGGING = {

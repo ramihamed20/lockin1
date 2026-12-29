@@ -23,17 +23,32 @@ export function NotificationInboxProvider({ children, userId }) {
       };
     }
 
+    let warmIdleId = null;
+    function cancelWarm() {
+      if (warmIdleId == null) return;
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(warmIdleId);
+      else window.clearTimeout(warmIdleId);
+      warmIdleId = null;
+    }
+
     function resume(force = false) {
       if (!userId || !active || document.visibilityState !== "visible" || !navigator.onLine) return;
       const refresh = inbox.checkSummary({ force: force || refreshOnResume });
       refreshOnResume = false;
-      // Warm the bell's shared feed before its first opening, even when the
-      // summary endpoint fails. Later summary revisions mark it stale; load
-      // deduplicates in-flight requests and leaves cached rows visible.
+      // Warm the bell's shared feed once the browser is idle so boot-time
+      // dashboard requests are not competing with the full notification list.
       void refresh.then(() => {
-        if (active && document.visibilityState === "visible" && navigator.onLine) {
-          void inbox.load("all");
-        }
+        if (!active || document.visibilityState !== "visible" || !navigator.onLine) return;
+        cancelWarm();
+        const runWarm = () => {
+          warmIdleId = null;
+          if (active && document.visibilityState === "visible" && navigator.onLine) {
+            void inbox.load("all");
+          }
+        };
+        warmIdleId = typeof window.requestIdleCallback === "function"
+          ? window.requestIdleCallback(runWarm, { timeout: 3500 })
+          : window.setTimeout(runWarm, 1800);
       });
     }
 
@@ -46,6 +61,7 @@ export function NotificationInboxProvider({ children, userId }) {
     window.addEventListener("online", onOnline);
     return () => {
       active = false;
+      cancelWarm();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("focus", onResume);

@@ -283,6 +283,22 @@ def test_invalid_stale_and_conflicting_webhooks_are_audited(
     )
     assert oversized.status_code == 413
 
+    from rest_framework.test import APIRequestFactory
+
+    from apps.provider_integrations.views import ProviderWebhookView
+
+    factory = APIRequestFactory()
+    chunked_request = factory.post(
+        "/api/v1/billing/webhooks/fake",
+        data=b"x" * (settings.PAYMENT_WEBHOOK_MAX_BYTES + 1),
+        content_type="application/json",
+        HTTP_X_LOCKIN_TIMESTAMP=str(timestamp),
+        HTTP_X_LOCKIN_SIGNATURE="0" * 64,
+    )
+    chunked_request.META.pop("CONTENT_LENGTH", None)
+    oversized_without_header = ProviderWebhookView.as_view()(chunked_request, provider="fake")
+    assert oversized_without_header.status_code == 413
+
     with django_capture_on_commit_callbacks(execute=True):
         assert _post_webhook(client, signed).status_code == 200
     conflict = _signed_webhook(

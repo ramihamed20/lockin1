@@ -32,6 +32,23 @@
    its character without four separate visual systems.
    ========================================================================== */
 
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/6010e7fd0dce5d52.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/04c730b4292731cc.woff2") format("woff2");
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 @layer tokens {
   :root {
     color-scheme: dark;
@@ -59,6 +76,12 @@
     --material: rgb(20 24 34 / 0.78);
     --material-thick: rgb(23 27 38 / 0.92);
     --material-filter: saturate(1.6) blur(22px);
+
+    /* Representative swatches used by the four-theme appearance control. */
+    --theme-accent-dawn: #1f7a78;
+    --theme-accent-day: #5b4bd6;
+    --theme-accent-sunset: #a8356f;
+    --theme-accent-night: #f1c04f;
 
     /* Accent — Lock-in gold */
     --accent: #f1c04f;
@@ -109,7 +132,7 @@
     --space-10: 40px;
 
     /* Type */
-    --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Noto Sans", "Noto Sans Arabic", "Helvetica Neue", Arial, sans-serif;
+    --font-body: "LockinArabic", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Noto Sans", "Noto Sans Arabic", "Helvetica Neue", Arial, sans-serif;
     --font-heading: var(--font-body);
     --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
     --text-xs: 0.75rem;

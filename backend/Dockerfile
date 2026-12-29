@@ -54,10 +54,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH=/home/lockin/.local/bin:$PATH
 
 # WeasyPrint renders the private HTML/CSS study reports through Pango.
+# Require the Alpine 3.24 fixes reported by the Staging image scan.
 RUN apk upgrade --no-cache \
     && apk add --no-cache \
         pango harfbuzz-subset fontconfig font-noto font-noto-arabic \
-        libffi zlib libjpeg-turbo openjpeg libwebp
+        libffi zlib libjpeg-turbo openjpeg libwebp \
+        'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' \
+        'ssl_client>=1.37.0-r35' 'glib>=2.88.4-r1' 'sqlite-libs>=3.54.1-r1'
 
 RUN addgroup -S -g 10001 lockin \
     && adduser -S -D -u 10001 -G lockin -h /home/lockin lockin

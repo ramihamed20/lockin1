@@ -94,9 +94,9 @@ class ExamDirectoryView(APIView):
         sheet_ids = {sheet.pk for sheets in grouped.values() for sheet in sheets}
         exams = published_question_counts(sheet_ids)
         legacy = set(
-            WrittenQuestion.objects.filter(is_published=True, subject__in=subjects).values_list(
-                "subject_id", flat=True
-            )
+            WrittenQuestion.objects.filter(is_published=True, subject__in=subjects)
+            .values_list("subject_id", flat=True)
+            .distinct()
         )
         practice = {
             (row["subject_id"], row["source_learning_object_id"]): row["count"]

@@ -1,9 +1,9 @@
 import { currentAppLocale } from "../lib/i18n.js";
 import { createPortal, flushSync } from "react-dom";
 import { localSaveError } from "../lib/userErrors.js";
-import { StudyDock } from "../components/lock-in/StudyDock.jsx";
-import { SheetTranslationPanel } from "../workspace/catalog/SheetTranslationPanel.jsx";
 import { lazy, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+const StudyDock = lazy(() => import("../components/lock-in/StudyDock.jsx").then((module) => ({ default: module.StudyDock })));
+const SheetTranslationPanel = lazy(() => import("../workspace/catalog/SheetTranslationPanel.jsx").then((module) => ({ default: module.SheetTranslationPanel })));
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -70,9 +70,9 @@ import { PERSONAL_MATERIAL, personalSheetsApi, personalWorkspaceApi } from "../a
 import { marksStorageSlug, snapshotFromReader } from "../workspace/catalog/annotationShare.js";
 import { useMarksSet } from "../workspace/catalog/useMarksSet.js";
 import { noteCardHeight, NOTE_CARD_WIDTH } from "../workspace/catalog/noteCardLayout.js";
-import { AnnotationSharePanel } from "../workspace/catalog/AnnotationSharePanel.jsx";
+const AnnotationSharePanel = lazy(() => import("../workspace/catalog/AnnotationSharePanel.jsx").then((module) => ({ default: module.AnnotationSharePanel })));
 import { usePlannedSourceNavigation } from "../workspace/knowledge/usePlannedSourceNavigation.js";
-import StartRescue from "../rescue/StartRescue.jsx";
+const StartRescue = lazy(() => import("../rescue/StartRescue.jsx"));
 import { RESCUE_ENABLED } from "../rescue/model.js";
 import { KNOWLEDGE_FIXTURE_TOOLS, STUDY_TOOLS_ENABLED, COMING_SOON_STUDY_TOOLS, availableStudyTools } from "../workspace/knowledge/model.js";
 import { useMcqExplainLinks } from "../workspace/knowledge/useMcqExplainLinks.js";
@@ -80,10 +80,12 @@ import { createKnowledgeStore } from "../workspace/knowledge/storage.js";
 import { knowledgeApi } from "../api/knowledge.js";
 const KnowledgeWorkspace = lazy(() => import("../workspace/knowledge/KnowledgeWorkspace.jsx"));
 const StudyCompanion = lazy(() => import("../workspace/assistance/StudyCompanion.jsx"));
-import { MySummaryDialog, SummaryReceiveCard, SummaryTextPanel } from "../workspace/summary/MySummary.jsx";
+const MySummaryDialog = lazy(() => import("../workspace/summary/MySummary.jsx").then((module) => ({ default: module.MySummaryDialog })));
+const SummaryReceiveCard = lazy(() => import("../workspace/summary/MySummary.jsx").then((module) => ({ default: module.SummaryReceiveCard })));
+const SummaryTextPanel = lazy(() => import("../workspace/summary/MySummary.jsx").then((module) => ({ default: module.SummaryTextPanel })));
 import { useSheetSummaries } from "../workspace/summary/useSheetSummaries.js";
 import { sheetSummariesApi } from "../api/sheetSummaries.js";
-import { buildSummaryPdf, SUMMARY_COLORS } from "../workspace/summary/summaryPdf.js";
+import { SUMMARY_COLORS } from "../workspace/summary/summaryFormat.js";
 import { useReadingSession } from "../hooks/useReadingSession.js";
 import { useAutomaticReadingTracker } from "../hooks/useAutomaticReadingTracker.js";
 import { subscribeConnection } from "../lib/connectionState.js";
@@ -185,10 +187,9 @@ import {
   scrollForHorizontalPageAnchor
 } from "../workspace/catalog/horizontalPageLayout.js";
 import { WORKSPACE_PAGE_BACKGROUNDS, addSummaryPages, composeWorkspacePages, createVirtualPageId, insertVirtualPage, isVirtualPageKey, removeSummaryPages, removeVirtualPage, sanitizeVirtualPages } from "../workspace/catalog/virtualPages.js";
-import { canvasesToPdf, renderWorkspacePage } from "../workspace/catalog/workspaceExport.js";
 import { canShareFile, createExportHandle, exportFileNameFor, formatFileSize, isAppleTouchDevice, shareExportFile, triggerDownload } from "../workspace/catalog/exportDelivery.js";
 import { loadPdfLibrary } from "../workspace/catalog/pdfJsAdapter.js";
-import { PageThumbnails } from "../workspace/catalog/PageThumbnails.jsx";
+const PageThumbnails = lazy(() => import("../workspace/catalog/PageThumbnails.jsx").then((module) => ({ default: module.PageThumbnails })));
 import { activeStudyResumePage } from "../workspace/catalog/visiblePdfPages.js";
 import WorkspaceTabBar from "../workspace/catalog/WorkspaceTabBar.jsx";
 import {
@@ -234,8 +235,8 @@ import { EmptyState, ErrorPanel, LoadingPanel, Page, RouteLoadingPage } from "..
 import { useI18n } from "../components/I18nProvider.jsx";
 import { formatDate } from "../lib/i18n.js";
 import { savedStudyProgress } from "../components/shared/ActiveStudyCustomization.jsx";
-import { PomodoroStudy } from "../components/shared/PomodoroStudy.jsx";
-import { ActiveStudyExitDialog } from "../components/shared/CheckpointExitDialog.jsx";
+const PomodoroStudy = lazy(() => import("../components/shared/PomodoroStudy.jsx").then((module) => ({ default: module.PomodoroStudy })));
+const ActiveStudyExitDialog = lazy(() => import("../components/shared/CheckpointExitDialog.jsx").then((module) => ({ default: module.ActiveStudyExitDialog })));
 import { acknowledgeFocusDocument, markFocusDocumentDirty, registerOpenFocusDocument } from "../offline/focusSync.js";
 import { readActiveStudyRun } from "../offline/activeStudy.js";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
@@ -256,6 +257,7 @@ import { SettingsPopover } from "./focus-workspace/SettingsPopover.jsx";
 import { ToolOptionsPanel } from "./focus-workspace/ToolOptionsPanel.jsx";
 import { QuickColorPicker } from "./focus-workspace/QuickColorPicker.jsx";
 import { AddMenu, CardEditor, ExportMenu, MoreMenu, PageBackgroundMenu, SearchMenu, StudyMenu, TextEditor } from "./focus-workspace/menus.jsx";
+import { readPenShortcuts, usePenButton } from "./focus-workspace/PenShortcuts.jsx";
 import { FavoritePens } from "./focus-workspace/FavoritePens.jsx";
 import { FAVORITE_PENS_CHANGE_EVENT, FAVORITE_PENS_KEY, FAVORITE_PEN_TOOLS, MAX_FAVORITE_PENS, loadFavoritePens, matchingFavoritePen, normalizeFavoritePen, saveFavoritePens } from "./focus-workspace/favoritePens.js";
 import { ZoomWindow } from "./focus-workspace/ZoomWindow.jsx";
@@ -273,6 +275,8 @@ import "./focus-workspace-menu-refresh.css";
 import "./focus-toolbar-rhythm.css";
 import "./focus-workspace/focus-visual-3.css";
 import "./focus-workspace/focus-motion.css";
+import { PdfCopyBar, PdfTextLayer, usePdfCopyPermission } from "./focus-workspace/PdfTextSelection.jsx";
+import "./focus-workspace/reader-tools.css";
 import "./focus-workspace/desk.css";
 
 /**
@@ -783,11 +787,16 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const [lassoMode, setLassoMode] = useState("freeform");
   const [scribbleToErase, setScribbleToErase] = useState(storedWorkspaceSettings.scribbleToErase === true);
   const [drawAndHold, setDrawAndHold] = useState(storedWorkspaceSettings.drawAndHold !== false);
+  const [returnToPen, setReturnToPen] = useState(storedWorkspaceSettings.returnToPen !== false);
+  const [shortcuts, setShortcuts] = useState(() => readPenShortcuts(storedWorkspaceSettings.shortcuts));
+  const returnTimer = useRef(null);
+  const lastWritingTool = useRef("pen");
+  const shortcutRef = useRef(null);
   const [eraserSize, setEraserSize] = useState(() => Math.max(6, Math.min(48, Number(storedWorkspaceSettings.eraserSize) || 8)));
   const [eraserMode, setEraserMode] = useState(() => ERASER_MODES.has(storedWorkspaceSettings.eraserMode) ? storedWorkspaceSettings.eraserMode : ERASER_MODE.PRECISION);
   const [circleToErase, setCircleToErase] = useState(storedCircleErase === true);
   const [recentColors, setRecentColors] = useState(loadRecentColors);
-  const [favoriteColors, setFavoriteColors] = useState(() => loadStringList(FAVORITE_COLORS_KEY, 5));
+  const [favoriteColors, setFavoriteColors] = useState(() => loadStringList(FAVORITE_COLORS_KEY, 12));
   const [customColorDraft, setCustomColorDraft] = useState(COLORS[0]);
   const [customColorEditorOpen, setCustomColorEditorOpen] = useState(false);
   // An already-open sheet must see colours saved from another retained reader.
@@ -796,7 +805,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const sync = (event) => {
       if (event.type === "storage" && event.key !== RECENT_COLORS_KEY && event.key !== FAVORITE_COLORS_KEY) return;
       const saved = loadRecentColors();
-      const favorites = loadStringList(FAVORITE_COLORS_KEY, 5);
+      const favorites = loadStringList(FAVORITE_COLORS_KEY, 12);
       setRecentColors((current) => same(current, saved) ? current : saved);
       setFavoriteColors((current) => same(current, favorites) ? current : favorites);
     };
@@ -868,6 +877,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (!paneActive) setRevealedCoverIds((current) => (current.size ? new Set() : current));
   }, [paneActive]);
   const [searchDocumentProxy, setSearchDocumentProxy] = useState(null);
+  const selectingPdf = activeTool === "pdfText" && paneActive && !whiteboard;
+  const pdfCopyAllowed = usePdfCopyPermission(searchDocumentProxy, selectingPdf);
   const [settingsTab, setSettingsTab] = useState("drawing");
   const [backupBusy, setBackupBusy] = useState(false);
   // idle | preparing | ready | failed. The finished file lives in
@@ -1528,8 +1539,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     try { window.localStorage.setItem(TOOL_MEMORY_KEY, JSON.stringify(toolMemoryRef.current)); } catch { /* Tool memory is a best-effort local preference. */ }
   }, [activeColor, activeTool, brushOpacity, brushSize, highlighterOpacity, penProfile, pencilOpacity, pressureSensitivity, shapeStyle, strokeSmoothing]);
   useEffect(() => {
-    try { window.localStorage.setItem(WORKSPACE_SETTINGS_KEY, JSON.stringify({ autoImproveHandwriting, scribbleToErase, drawAndHold, eraserSize, eraserMode, circleToErase, rememberLastPosition, rememberZoomLevel, showPageNumber, pageDirection, keepScreenAwake, shapeFill, shapeFillColor, shapeDashed, shapeSnapGrid, shapeAngle, includeWorkspacePages })); } catch { /* Workspace preferences remain available in memory. */ }
-  }, [autoImproveHandwriting, circleToErase, drawAndHold, eraserMode, eraserSize, keepScreenAwake, rememberLastPosition, rememberZoomLevel, scribbleToErase, showPageNumber, pageDirection, shapeFill, shapeFillColor, shapeDashed, shapeSnapGrid, shapeAngle, includeWorkspacePages]);
+    try { window.localStorage.setItem(WORKSPACE_SETTINGS_KEY, JSON.stringify({ autoImproveHandwriting, scribbleToErase, drawAndHold, eraserSize, eraserMode, returnToPen, shortcuts, circleToErase, rememberLastPosition, rememberZoomLevel, showPageNumber, pageDirection, keepScreenAwake, shapeFill, shapeFillColor, shapeDashed, shapeSnapGrid, shapeAngle, includeWorkspacePages })); } catch { /* Workspace preferences remain available in memory. */ }
+  }, [autoImproveHandwriting, circleToErase, drawAndHold, eraserMode, eraserSize, returnToPen, shortcuts, keepScreenAwake, rememberLastPosition, rememberZoomLevel, scribbleToErase, showPageNumber, pageDirection, shapeFill, shapeFillColor, shapeDashed, shapeSnapGrid, shapeAngle, includeWorkspacePages]);
   useEffect(() => () => {
     const gesture = gestureRef.current;
     if (gesture.pinchRafId !== null) cancelAnimationFrame(gesture.pinchRafId);
@@ -1679,6 +1690,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     // contact to native scrolling because that cancels the pointer stream when
     // the second finger arrives and fragments one pinch into many sessions.
     function preserveWorkspaceTouch(event) {
+      if (activeToolRef.current === "pdfText" && event.target.closest?.(".workspace-pdf-text span")) return;
       // Cancelling touchstart also cancels the compatibility click, so toolbars
       // and buttons rendered inside the document opt out. touchmove stays
       // cancelled for every target: a drag that begins on a control must not
@@ -2476,6 +2488,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // A revision probe is cheap enough to run while the reader is open. Full
   // state is downloaded only after either durable revision changes.
   useEffect(() => {
+    if (!paneActive) return undefined;
     let disposed = false;
     let running = false;
     const refreshServerState = async () => {
@@ -2528,7 +2541,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       window.removeEventListener("focus", refreshServerState);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [onDocumentChanged, pageCount, scheduleServerSync, updateAnnotations]);
+  }, [onDocumentChanged, pageCount, paneActive, scheduleServerSync, updateAnnotations]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -2713,7 +2726,17 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         }
         return;
       }
+      if (shortcutRef.current && !event.repeat && !event.defaultPrevented && ["F13", "F14"].includes(event.key)) {
+        event.preventDefault();
+        shortcutRef.current(event.key === "F13" ? shortcuts.single : shortcuts.double);
+        return;
+      }
       const commandKey = event.ctrlKey || event.metaKey;
+      if (event.key === "Escape" && activeToolRef.current === "pdfText" && !openSurface && !event.defaultPrevented) {
+        event.preventDefault();
+        selectToolRef.current?.("hand");
+        return;
+      }
       if (event.key === "Escape" && coverSelecting) {
         setCoverSelecting(false);
         setActiveTool("hand");
@@ -2828,7 +2851,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
     return () => { window.removeEventListener("keydown", handleKeyDown); window.removeEventListener("keyup", handleKeyUp); };
-  }, [accessiblePageCount, accessiblePageStart, activePageKey, coverSelecting, openSurface, page, paneActive, redoTool, runCommand, selectedAnnotations, sheet?.pdfUrl, undoTool, workspaceReady, readingMode, modeDialogOpen, activeQuiz, activeExitOpen, zoomWindow]);
+  }, [shortcuts, accessiblePageCount, accessiblePageStart, activePageKey, coverSelecting, openSurface, page, paneActive, redoTool, runCommand, selectedAnnotations, sheet?.pdfUrl, undoTool, workspaceReady, readingMode, modeDialogOpen, activeQuiz, activeExitOpen, zoomWindow]);
 
   // Ids that no longer exist (undone, deleted, restored over) fall out of the
   // selection; nothing else ends it behind the student's back.
@@ -3298,7 +3321,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       updateAnnotations(current => applyAnnotationCommand(current, command, "redo"));
       recordCommand(command);
       setSelectedIds(current => current.flatMap(id => replacements.has(id) ? replacements.get(id).map(fragment => fragment.id) : [id]));
-      return;
+      return true;
     }
     const hiddenIds = eraserSessionRef.current.getHiddenIds();
     if (!hiddenIds.length) {
@@ -3316,6 +3339,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (gestureRef.current.eraserPreviewRafId !== null) cancelAnimationFrame(gestureRef.current.eraserPreviewRafId);
     gestureRef.current.eraserPreviewRafId = null;
     liveStrokeCanvasRef.current?.clear();
+    return true;
   }
 
   function applyObjectTransformPreview(after) {
@@ -3390,6 +3414,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     lockStageForDrawing(event.pointerId);
     activateAnnotationPage(annotationPage);
     if (activeTool === "eraser") {
+      window.clearTimeout(returnTimer.current);
       gesture.mode = INTERACTION_STATE.ERASING;
       clearEraserPreview();
       if (eraserMode === ERASER_MODE.PRECISION) {
@@ -4310,11 +4335,42 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       || gesture.touches.has(gesture.drawingPointerId);
   }
 
+  const shortcutsEnabled = workspaceReady && paneActive && !readingMode && !modeDialogOpen && !activeQuiz && !activeExitOpen && (!openSurface || openSurface.startsWith("tool:"));
+  const handlePenButton = usePenButton(shortcutsEnabled, shortcuts, runPenAction);
+  shortcutRef.current = shortcutsEnabled ? runPenAction : null;
+
+  function runPenAction(action) {
+    const gesture = gestureRef.current;
+    if (!shortcutsEnabled || gesture.drawingPointerId !== null || gesture.touches.size || gesture.pan) return;
+    if (action === "toggle") {
+      selectTool(activeToolRef.current === "eraser" ? lastWritingTool.current : "eraser");
+    } else if (action === "cycle") {
+      if (favoritePens.length) applyFavoritePen((activeFavoritePen + 1) % favoritePens.length);
+      else { selectTool("pen"); setOpenSurface("tool:pen"); }
+    } else if (action === "undo") undoTool();
+    else if (action === "redo") redoTool();
+    else if (action === "next" || action === "previous") {
+      const keys = Array.from(stageRef.current?.querySelectorAll(".workspace-v2-a4-page") || [], element => Number(element.getAttribute("data-workspace-page")));
+      const index = keys.indexOf(activePageKey);
+      const target = keys[index + (action === "next" ? 1 : -1)];
+      if (index >= 0 && target != null) jumpToPagePosition(target);
+    }
+  }
+
+  useEffect(() => {
+    if (["pen", "pencil", "highlighter"].includes(activeTool)) lastWritingTool.current = activeTool;
+    return () => window.clearTimeout(returnTimer.current);
+  }, [activeTool, returnToPen, paneActive, openSurface, workspaceReady]);
+
   function beginWorkspacePointer(event) {
     if (!workspaceReady) return;
     // The tapped tool, even if React has not re-rendered since the tap.
-    const activeTool = activeToolRef.current;
-    if (event.button > 0) return;
+    const activeTool = activeToolRef.current === "pdfText" ? "hand" : activeToolRef.current;
+    if (handlePenButton(event) || event.button > 0) return;
+    if (activeToolRef.current === "pdfText" && event.target.closest?.(".workspace-pdf-text span")) {
+      interruptReaderMotion();
+      return;
+    }
     const gesture = gestureRef.current;
     if (isTouchLikePointer(event.pointerType)) {
       if (touchEndCleanupTimerRef.current) {
@@ -4891,6 +4947,14 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (gesture.mode === INTERACTION_STATE.ERASING) {
       for (const sample of eventSamples(event, gesture.annotationPage)) eraseAtPoint(sample, gesture.annotationPage);
       commitEraserGesture();
+      if (returnToPen && activeToolRef.current === "eraser") {
+        window.clearTimeout(returnTimer.current);
+        returnTimer.current = window.setTimeout(() => {
+          if (activeToolRef.current === "eraser" && gestureRef.current.drawingPointerId === null) {
+            selectToolRef.current?.(lastWritingTool.current);
+          }
+        }, 1500);
+      }
     }
     if (gesture.mode === INTERACTION_STATE.OBJECT_TRANSFORMING && transformRef.current?.pending) finishSelectionTap(event, transformRef.current);
     if (gesture.mode === INTERACTION_STATE.OBJECT_TRANSFORMING && transformRef.current?.after) {
@@ -5373,6 +5437,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       imageInputRef.current?.click();
       return;
     }
+    if (nextTool === "pdfText") {
+      setZoomWindow(null);
+      setOpenSurface(null);
+    }
     if (nextTool === activeToolRef.current) {
       if (CONFIGURABLE_TOOLS.has(nextTool)) {
         setOpenSurface((current) => current === `tool:${nextTool}` ? null : `tool:${nextTool}`);
@@ -5765,16 +5833,14 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (!normalized) return;
     const next = favoriteColors.includes(normalized)
       ? favoriteColors.filter((color) => color !== normalized)
-      : [normalized, ...favoriteColors].slice(0, 5);
+      : [normalized, ...favoriteColors].slice(0, 12);
     setFavoriteColors(next);
     try { window.localStorage.setItem(FAVORITE_COLORS_KEY, JSON.stringify(next)); } catch { /* Device preference only. */ }
     window.dispatchEvent(new Event(WORKSPACE_PALETTE_CHANGE_EVENT));
   }
 
   function commitCustomColor(color = customColorDraft) {
-    // The pen-inspector button passes a click event, while the quick '+' picker
-    // passes a hex string. Both paths save into one shared device palette.
-    const normalized = normalizeToolColor(typeof color === "string" ? color : customColorDraft);
+    const normalized = normalizeToolColor(color);
     if (!normalized) return;
     if (!paletteColors.includes(normalized) && paletteColors.length >= MAX_PALETTE_COLORS) return;
     const next = addSavedColor(recentColors, normalized, MAX_PALETTE_COLORS, COLORS);
@@ -6198,6 +6264,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           .map((item) => ({ pdfPage: item.afterPage, background: item.background, annotations: annotationsRef.current.filter((mark) => mark.page === item.id) }))
         : [];
       const progress = summaryProgress(summary);
+      const { buildSummaryPdf } = await import("../workspace/summary/summaryPdf.js");
       const blob = await buildSummaryPdf({
         summary: current,
         sheetTitle: sheet.title,
@@ -6701,6 +6768,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         const annotationsNow = annotationsRef.current;
         const total = pages.length;
         setExportState((current) => current.status === "preparing" ? { ...current, total } : current);
+        const { canvasesToPdf, renderWorkspacePage } = await import("../workspace/catalog/workspaceExport.js");
         const pageCanvases = async function* () {
           for (const item of pages) {
             if (run !== exportRunRef.current) throw Object.assign(new Error(t("focus.exportCancelled")), { name: "AbortError" });
@@ -6899,7 +6967,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const paletteColors = normalizeSavedPalette([...favoriteColors, ...COLORS, ...customColors], MAX_PALETTE_COLORS);
   // Most recently saved custom colours come first; all remain reachable by
   // horizontal swiping, with the '+' control pinned alongside the strip.
-  const quickColors = normalizeSavedPalette([...recentColors, ...favoriteColors, ...COLORS], MAX_PALETTE_COLORS);
+  const quickColors = normalizeSavedPalette([...favoriteColors, ...recentColors, ...COLORS], MAX_PALETTE_COLORS);
   const activeToolOpacity = activeTool === "highlighter" ? highlighterOpacity : activeTool === "pencil" ? pencilOpacity : brushOpacity;
   // What the Zoom Window writes with: the pen or highlighter in use (the
   // Pointer pen's glow does not belong in a magnified window, so it writes ink).
@@ -6918,7 +6986,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // The pen panel saves and manages favorites at every size; the tablet and
   // desktop toolbar shows the saved ones for one tap (a phone's toolbar is full).
   chromePortalRef.current = isMulti && overlayHost ? overlayHost : rootRef.current;
-  const favoritePensStrip = (placement) => <FavoritePens className={placement} portalRef={chromePortalRef} favorites={favoritePens} activeIndex={activeFavoritePen} canSave={placement === "is-panel" && FAVORITE_PEN_TOOLS.has(activeTool)} onApply={applyFavoritePen} onSave={saveFavoritePen} onReplace={replaceFavoritePen} onRemove={removeFavoritePen} />;
+  const favoritePensStrip = (placement) => <FavoritePens className={placement} portalRef={chromePortalRef} favorites={favoritePens} activeIndex={activeFavoritePen} canSave={placement === "is-panel" && FAVORITE_PEN_TOOLS.has(activeTool)} onApply={applyFavoritePen} onSave={saveFavoritePen} onReplace={replaceFavoritePen} onRemove={removeFavoritePen} onPin={(index) => persistFavoritePenSet([favoritePens[index], ...favoritePens.filter((_, i) => i !== index)])} />;
   const inkToolActive = ["pen", "pencil", "highlighter", "shapes"].includes(activeTool);
   // The lasso only offers colours while they have something to recolour.
   const showColorPalette = inkToolActive || (activeTool === "select" && selectedAnnotations.length > 0);
@@ -7010,8 +7078,10 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     // Every page overlay sits above a composited PDF canvas, so even an empty
     // one costs the compositor a page-sized layer while scrolling. Only pages
     // with marks or search matches, and the page being written on, need one.
-    if (!pageIsCurrent && !annotationsOnPage.length && !searchMatches) return null;
+    const textLayer = pdfCopyAllowed && !isVirtualPageKey(pageNumber) && <PdfTextLayer documentProxy={searchDocumentProxy} pageNumber={pageNumber} />;
+    if (!pageIsCurrent && !annotationsOnPage.length && !searchMatches) return textLayer;
     return <>
+      {textLayer}
       {searchMatches && <SearchHighlights matches={searchMatches} activeId={documentSearch.activeMatch?.id} />}
       <svg className={annotationLayerClass} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label={isVirtualPageKey(pageNumber) ? t("focus.blankPageAnnotations") : t("focus.annotationsForPage", { page: pageNumber })}>
         <AnnotationVisuals annotations={annotationsHidden ? NO_ANNOTATIONS : annotationsOnPage} prefix={`page-${pageNumber}`} includeHitTargets={activeTool === "select" && !annotationsHidden} pageAspect={pageAspect} revealedIds={revealedCoverIds} />
@@ -7069,6 +7139,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               <div className="workspace-v2-tool-list" ref={toolListRef} aria-label={t("focus.writingTools")} data-active-tool={activeTool}>
                 <span className="workspace-v2-tool-indicator" ref={toolIndicatorRef} aria-hidden="true" />
                 {PRIMARY_WRITE_TOOLS.map(([id, labelKey, ToolIcon, responsiveClass]) => {
+                  if (id === "pdfText" && (whiteboard || !sheet.pdfUrl)) return null;
                   const label = t(labelKey);
                   const expanded = activeTool === id && toolOptionsOpen === id;
                   const animatingColor = activeTool === id && colorAnimation.tool === id && colorAnimation.revision > 0;
@@ -7112,8 +7183,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
             </div>
             <input ref={imageInputRef} className="workspace-v2-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" disabled={!workspaceReady} onChange={addImage} tabIndex={-1} aria-hidden="true" />
             <div className="workspace-v2-toolbar-actions" aria-label={t("focus.workspaceControls")}>
-              {focusPayload?.session?.experience_version === 2 && <StudyDock payload={focusPayload} onChange={setFocusPayload} active={paneActive} portalRef={chromePortalRef} />}
-              {RESCUE_ENABLED && shareDocumentId && user?.id && rescueSource.managed_file_id && <StartRescue
+              {focusPayload?.session?.experience_version === 2 && <Suspense fallback={null}><StudyDock payload={focusPayload} onChange={setFocusPayload} active={paneActive} portalRef={chromePortalRef} /></Suspense>}
+              {RESCUE_ENABLED && shareDocumentId && user?.id && rescueSource.managed_file_id && <Suspense fallback={null}><StartRescue
                 key={user.id + "/" + shareDocumentId}
                 userId={user.id} source={rescueSource} page={page} pageLimit={accessiblePageCount}
                 ready={workspaceReady && pdfDocumentReady && paneActive && !modeDialogOpen && !activeQuiz && focusStatusChecked}
@@ -7128,7 +7199,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                   setKnowledgeNavigation({ requestId: globalThis.crypto.randomUUID(), tool: activity.task_type, question_id: activity.question_id });
                   return true;
                 }}
-              />}
+              /></Suspense>}
               {sheet.pdfUrl && <WorkspaceIconButton className="desk-shortcut" data-search-shortcut="" label={t("focus.searchDocument")} active={openSurface === "search"} aria-expanded={openSurface === "search"} aria-controls="workspace-search-popover" disabled={!workspaceReady || !searchDocumentProxy} onClick={(event) => { searchShortcutRef.current = event.currentTarget; setOpenSurface((current) => current === "search" ? null : "search"); }}><Search size={18} /></WorkspaceIconButton>}
               {!curriculum && !personal && !whiteboard && <WorkspaceIconButton className="desk-shortcut" label={bookmarked ? t("focus.removeFromBookmarks") : t("focus.saveToBookmarks")} aria-pressed={bookmarked} active={bookmarked} disabled={!workspaceReady || bookmarkBusy} onClick={toggleBookmark}><Bookmark size={18} fill={bookmarked ? "currentColor" : "none"} /></WorkspaceIconButton>}
               <WorkspaceIconButton label={sideOpen ? t("focus.closeNotes") : t("focus.openNotes")} className="workspace-v3-utility-button is-phone-overflow" active={sideOpen} aria-pressed={sideOpen} aria-expanded={sideOpen} aria-controls="workspace-notes-panel" data-workspace-tool="note" disabled={!workspaceReady} onClick={() => selectTool("note")}><MessageSquare size={19} strokeWidth={1.85} /></WorkspaceIconButton>
@@ -7161,9 +7232,12 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           <SearchMenu closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} coveredMatchIds={coveredMatchIds} documentSearch={documentSearch} hideSearchMatches={hideSearchMatches} openSurface={openSurface} popover={popover} showSearchMatch={showSearchMatch} t={t} workspaceReady={workspaceReady} />
           {workspaceReady && openSurface !== "search" && <SearchNavigator search={documentSearch} onShowMatch={showSearchMatch} onOpen={() => setOpenSurface("search")} onHideMatch={() => documentSearch.activeMatch && hideSearchMatches([documentSearch.activeMatch], true)} covered={Boolean(documentSearch.activeMatch && coveredMatchIds.has(documentSearch.activeMatch.id))} />}
 
-          <ToolOptionsPanel favoritesStrip={favoritePensStrip("is-panel")} activeColor={activeColor} activePenOption={activePenOption} activeTool={activeTool} activeToolLabel={activeToolLabel} activeToolOpacity={activeToolOpacity} brushSize={brushSize} changePenProfile={changePenProfile} chooseAnnotationColor={chooseAnnotationColor} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} commitCustomColor={commitCustomColor} customColorDraft={customColorDraft} customColorEditorOpen={customColorEditorOpen} customColorSet={customColorSet} deleteCustomColor={deleteCustomColor} displayedToolOptions={displayedToolOptions} drawAndHold={drawAndHold} eraserMode={eraserMode} eraserSize={eraserSize} favoriteColors={favoriteColors} inkToolActive={inkToolActive} lassoMode={lassoMode} pageAnnotations={pageAnnotations} paletteColors={paletteColors} penProfile={penProfile} recentColors={recentColors} selectedAnnotations={selectedAnnotations} setBrushSize={setBrushSize} setCircleToErase={setCircleToErase} setCustomColorDraft={setCustomColorDraft} setCustomColorEditorOpen={setCustomColorEditorOpen} setDrawAndHold={setDrawAndHold} setEraserMode={setEraserMode} setEraserSize={setEraserSize} setLassoMode={setLassoMode} setShapeAngle={setShapeAngle} setShapeDashed={setShapeDashed} setShapeFill={setShapeFill} setShapeFillColor={setShapeFillColor} setShapeSnapGrid={setShapeSnapGrid} setShapeStyle={setShapeStyle} shapeAngle={shapeAngle} shapeDashed={shapeDashed} shapeFill={shapeFill} shapeFillColor={shapeFillColor} shapeSnapGrid={shapeSnapGrid} shapeStyle={shapeStyle} showColorPalette={showColorPalette} t={t} toggleFavoriteColor={toggleFavoriteColor} toolOptionsOpen={toolOptionsOpen} toolOptionsRef={mergeRefs(toolOptionsRef, toolOptionsPresence.ref)} updateActiveToolOpacity={updateActiveToolOpacity} workspaceReady={workspaceReady} />
+          <ToolOptionsPanel pressureSensitivity={pressureSensitivity} setPressureSensitivity={setPressureSensitivity}
+            strokeSmoothing={strokeSmoothing} setStrokeSmoothing={setStrokeSmoothing} autoImproveHandwriting={autoImproveHandwriting}
+            returnToPen={returnToPen} setReturnToPen={setReturnToPen}
+            favoritesStrip={favoritePensStrip("is-panel")} activeColor={activeColor} activePenOption={activePenOption} activeTool={activeTool} activeToolLabel={activeToolLabel} activeToolOpacity={activeToolOpacity} brushSize={brushSize} changePenProfile={changePenProfile} chooseAnnotationColor={chooseAnnotationColor} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} commitCustomColor={commitCustomColor} customColorDraft={customColorDraft} customColorEditorOpen={customColorEditorOpen} customColorSet={customColorSet} deleteCustomColor={deleteCustomColor} displayedToolOptions={displayedToolOptions} drawAndHold={drawAndHold} eraserMode={eraserMode} eraserSize={eraserSize} favoriteColors={favoriteColors} inkToolActive={inkToolActive} lassoMode={lassoMode} pageAnnotations={pageAnnotations} paletteColors={paletteColors} penProfile={penProfile} recentColors={recentColors} selectedAnnotations={selectedAnnotations} setBrushSize={setBrushSize} setCircleToErase={setCircleToErase} setCustomColorDraft={setCustomColorDraft} setCustomColorEditorOpen={setCustomColorEditorOpen} setDrawAndHold={setDrawAndHold} setEraserMode={setEraserMode} setEraserSize={setEraserSize} setLassoMode={setLassoMode} setShapeAngle={setShapeAngle} setShapeDashed={setShapeDashed} setShapeFill={setShapeFill} setShapeFillColor={setShapeFillColor} setShapeSnapGrid={setShapeSnapGrid} setShapeStyle={setShapeStyle} shapeAngle={shapeAngle} shapeDashed={shapeDashed} shapeFill={shapeFill} shapeFillColor={shapeFillColor} shapeSnapGrid={shapeSnapGrid} shapeStyle={shapeStyle} showColorPalette={showColorPalette} t={t} toggleFavoriteColor={toggleFavoriteColor} toolOptionsOpen={toolOptionsOpen} toolOptionsRef={mergeRefs(toolOptionsRef, toolOptionsPresence.ref)} updateActiveToolOpacity={updateActiveToolOpacity} workspaceReady={workspaceReady} />
 
-          <SettingsPopover desktopMode={desktopMode} setDesktopMode={setDesktopMode} canExport={canExport} openNotes={() => selectTool("note")} activeVirtualPage={activeVirtualPage} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} annotationsHidden={annotationsHidden} applyRestoredBackup={applyRestoredBackup} autoImproveHandwriting={autoImproveHandwriting} backupBusy={backupBusy} backupInputRef={backupInputRef} changeDrawingInput={changeDrawingInput} changeVirtualPageBackground={changeVirtualPageBackground} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteBlankPage={deleteBlankPage} drawAndHold={drawAndHold} drawingInput={drawingInput} exportBusy={exportBusy} exportStudyDocument={exportStudyDocument} exportWorkspaceBackup={exportWorkspaceBackup} includeWorkspacePages={includeWorkspacePages} keepScreenAwake={keepScreenAwake} page={page} pageAnnotations={pageAnnotations} pdfDocumentReady={pdfDocumentReady} pendingImport={pendingImport} popover={popover} readWorkspaceBackup={readWorkspaceBackup} rememberLastPosition={rememberLastPosition} rememberZoomLevel={rememberZoomLevel} saveErrorReason={saveErrorReason} saveState={saveState} scribbleToErase={scribbleToErase} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setAutoImproveHandwriting={setAutoImproveHandwriting} setCircleToErase={setCircleToErase} setDrawAndHold={setDrawAndHold} setIncludeWorkspacePages={setIncludeWorkspacePages} setKeepScreenAwake={setKeepScreenAwake} setPendingImport={setPendingImport} setRememberLastPosition={setRememberLastPosition} setRememberZoomLevel={setRememberZoomLevel} setScribbleToErase={setScribbleToErase} setSelectedIds={setSelectedIds} setSettingsTab={setSettingsTab} setShowPageNumber={setShowPageNumber} settingsTab={settingsTab} sheet={sheet} showPageNumber={showPageNumber} t={t} wakeLockSupported={wakeLockSupported} workspaceReady={workspaceReady} />
+          <SettingsPopover shortcuts={shortcuts} setShortcuts={setShortcuts} returnToPen={returnToPen} setReturnToPen={setReturnToPen} desktopMode={desktopMode} setDesktopMode={setDesktopMode} canExport={canExport} openNotes={() => selectTool("note")} activeVirtualPage={activeVirtualPage} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} annotationsHidden={annotationsHidden} applyRestoredBackup={applyRestoredBackup} autoImproveHandwriting={autoImproveHandwriting} backupBusy={backupBusy} backupInputRef={backupInputRef} changeDrawingInput={changeDrawingInput} changeVirtualPageBackground={changeVirtualPageBackground} circleToErase={circleToErase} clearPageAnnotations={clearPageAnnotations} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteBlankPage={deleteBlankPage} drawAndHold={drawAndHold} drawingInput={drawingInput} exportBusy={exportBusy} exportStudyDocument={exportStudyDocument} exportWorkspaceBackup={exportWorkspaceBackup} includeWorkspacePages={includeWorkspacePages} keepScreenAwake={keepScreenAwake} page={page} pageAnnotations={pageAnnotations} pdfDocumentReady={pdfDocumentReady} pendingImport={pendingImport} popover={popover} readWorkspaceBackup={readWorkspaceBackup} rememberLastPosition={rememberLastPosition} rememberZoomLevel={rememberZoomLevel} saveErrorReason={saveErrorReason} saveState={saveState} scribbleToErase={scribbleToErase} setActiveTool={setActiveTool} setAnnotationsHidden={setAnnotationsHidden} setAutoImproveHandwriting={setAutoImproveHandwriting} setCircleToErase={setCircleToErase} setDrawAndHold={setDrawAndHold} setIncludeWorkspacePages={setIncludeWorkspacePages} setKeepScreenAwake={setKeepScreenAwake} setPendingImport={setPendingImport} setRememberLastPosition={setRememberLastPosition} setRememberZoomLevel={setRememberZoomLevel} setScribbleToErase={setScribbleToErase} setSelectedIds={setSelectedIds} setSettingsTab={setSettingsTab} setShowPageNumber={setShowPageNumber} settingsTab={settingsTab} sheet={sheet} showPageNumber={showPageNumber} t={t} wakeLockSupported={wakeLockSupported} workspaceReady={workspaceReady} />
   </> : null;
 
   return (
@@ -7177,6 +7251,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
             <span dir="auto">{marksSet.author ? t("marks.viewing", { author: marksSet.author }) : t("marks.viewingAnonymous")}</span>
           </button>}
 
+          {selectingPdf && <PdfCopyBar stageRef={stageRef} page={activeVirtualPageId ? null : page} allowed={pdfCopyAllowed}
+            onClose={() => selectTool("hand")} t={t} />}
           {!isMulti ? toolbarPopovers : paneActive && overlayHost ? createPortal(toolbarPopovers, overlayHost) : null}
           <div
             className={`workspace-v2-document-stage is-tool-${activeTool}`}
@@ -7199,6 +7275,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
             }}
             ref={stageRef}
             inert={workspaceReady ? undefined : ""}
+            onContextMenu={(event) => {
+              if (shortcutsEnabled && "pointerType" in event.nativeEvent && event.nativeEvent.pointerType === "pen" && (shortcuts.single !== "off" || shortcuts.double !== "off")) event.preventDefault();
+            }}
             onPointerDown={beginWorkspacePointer}
             onPointerMove={moveWorkspacePointer}
             onPointerUp={(event) => {
@@ -7225,7 +7304,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           </div>
           {!workspaceReady && <p className="workspace-v2-hydration-status" role="status">{t("focus.restoringSavedWork")}</p>}
           {!readingMode && (showPageNumber || readingModeAvailable || sheet.pdfUrl) && <div className={`workspace-v2-page-dock${pageNavigatorOpen ? " is-open" : ""}`} inert={workspaceReady ? undefined : ""}>
-            {thumbsPresence.mounted && searchDocumentProxy && <PageThumbnails
+            {thumbsPresence.mounted && searchDocumentProxy && <Suspense fallback={null}><PageThumbnails
               containerAttrs={thumbsPresence.attrs}
               pdf={searchDocumentProxy}
               total={Math.max(pageCount, searchDocumentProxy.numPages || 0)}
@@ -7234,7 +7313,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               labels={{ title: t("focus.pageThumbnails"), close: t("focus.closePageThumbnails"), page: (number) => t("focus.thumbnailPage", { page: number }), locked: (number) => t("focus.thumbnailLocked", { page: number }) }}
               onJump={(target) => { jumpToPagePosition(target); setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
               onClose={() => { setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
-            />}
+            /></Suspense>}
             {showPageNumber && <PageNavigator toggleZoomLock={toggleZoomLock} lockLabel={lockLabel} zoomLocked={zoomLocked} accessiblePageCount={accessiblePageCount} accessiblePageStart={accessiblePageStart} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} commitPageJump={commitPageJump} deleteBlankPage={deleteBlankPage} fitPdfWidth={fitPdfWidth} jumpToPagePosition={jumpToPagePosition} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} page={page} pageJumpDraft={pageJumpDraft} pageNavigatorOpen={pageNavigatorOpen} pageThumbsOpen={pageThumbsOpen} searchDocumentProxy={searchDocumentProxy} setPageJumpDraft={setPageJumpDraft} setPageThumbsOpen={setPageThumbsOpen} sheet={sheet} t={t} whiteboard={whiteboard} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
             <div className="workspace-v2-page-dock-pills">
               {showPageNumber && sheet.pdfUrl && !whiteboard && <WorkspaceIconButton className="desk-overview" label={t("focus.pageThumbnails")} aria-expanded={pageThumbsOpen} active={pageThumbsOpen} disabled={!searchDocumentProxy} onClick={() => {
@@ -7326,23 +7405,23 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         <button type="button" className={`workspace-v2-checkpoint-button${activeStudyButtonReady ? " is-ready" : ""}`} onClick={openActiveQuiz} disabled={activeStudyBusy || !activeStudyButtonReady} aria-label={activeStudyButtonReady ? t(activeStudy.stage.startsWith("final") ? "activeStudy.openFinal" : "activeStudy.openCheckpoint") : t("activeStudy.reachToUnlock", { page: accessiblePageCount })}>{!activeStudy.stage.startsWith("final") && activeStudy.number_of_parts > 1 && <span className="workspace-v9-step-part" aria-hidden="true">{t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page })}</span>}{activeStudyButtonReady ? <><CheckCircle2 size={20} /><span className="workspace-v2-checkpoint-copy">{t(activeStudy.stage.startsWith("final") ? "activeStudy.finalExam" : "activeStudy.checkpoint")}</span></> : <><CheckCircle2 size={20} /><span className="workspace-v2-checkpoint-copy">{t("activeStudy.reachPage", { page: accessiblePageCount })}</span></>}</button>
       </div>}
       {knowledgeVisited && shareDocumentId && user?.id && <Suspense fallback={null}><KnowledgeWorkspace key={`${user.id}/${shareDocumentId}`} userId={user.id} documentId={shareDocumentId} title={sheet.title} page={page} pageLimit={accessiblePageCount} onSaveState={setKnowledgeSaveStatus} navigation={knowledgeNavigation} visible={!readingMode && knowledgeOpen && paneActive} onClose={() => setKnowledgeOpen(false)} onRead={(target) => { if (target >= accessiblePageStart && target <= accessiblePageCount) jumpToPagePosition(target); }} /></Suspense>}
-      {studyMode === "active" && activeStudy?.study_mode === "pomodoro" && activeStudy?.status === "active" && <PomodoroStudy key={`${user?.id}:${activeStudy.id}`} userId={user?.id || ownerKey} run={activeStudy} page={page} virtualPage={activeVirtualPageId !== null} active={paneActive && workspaceReady && !modeDialogOpen && !activeExitOpen} blocked={Boolean(activeQuiz)} deferSetup={knowledgeOpen || marksOpen || sideOpen} busy={activeStudyBusy} onStartTest={openPomodoroQuiz} onOpenTest={openActiveQuiz} onSaveClock={(clock) => managedStudyApi.savePomodoroClock(activeStudy.id, clock)} />}
-      {!readingMode && translationOpen && shareDocumentId && paneActive && workspaceReady && !activeQuiz && !modeDialogOpen && <SheetTranslationPanel
-        documentId={shareDocumentId} page={page} onClose={() => { setTranslationOpen(false); rootRef.current?.querySelector('[data-workspace-surface="more"]')?.focus(); }} />}
-      {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && summaryPanelOpen && shownKeyboardSummaries.length > 0 && <SummaryTextPanel
+      {studyMode === "active" && activeStudy?.study_mode === "pomodoro" && activeStudy?.status === "active" && <Suspense fallback={null}><PomodoroStudy key={`${user?.id}:${activeStudy.id}`} userId={user?.id || ownerKey} run={activeStudy} page={page} virtualPage={activeVirtualPageId !== null} active={paneActive && workspaceReady && !modeDialogOpen && !activeExitOpen} blocked={Boolean(activeQuiz)} deferSetup={knowledgeOpen || marksOpen || sideOpen} busy={activeStudyBusy} onStartTest={openPomodoroQuiz} onOpenTest={openActiveQuiz} onSaveClock={(clock) => managedStudyApi.savePomodoroClock(activeStudy.id, clock)} /></Suspense>}
+      {!readingMode && translationOpen && shareDocumentId && paneActive && workspaceReady && !activeQuiz && !modeDialogOpen && <Suspense fallback={null}><SheetTranslationPanel
+        documentId={shareDocumentId} page={page} onClose={() => { setTranslationOpen(false); rootRef.current?.querySelector('[data-workspace-surface="more"]')?.focus(); }} /></Suspense>}
+      {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && summaryPanelOpen && shownKeyboardSummaries.length > 0 && <Suspense fallback={null}><SummaryTextPanel
         summaries={shownKeyboardSummaries} activeId={summaryPanelId} onActive={setSummaryPanelId} page={page}
         open={true} onToggle={() => setSummaryPanelOpen(false)}
-        pageText={sheetSummaries.pageText} onWrite={sheetSummaries.writePage} saveState={sheetSummaries.saveState} />}
+        pageText={sheetSummaries.pageText} onWrite={sheetSummaries.writePage} saveState={sheetSummaries.saveState} /></Suspense>}
       {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && jumpSummary && jumpTarget !== undefined && <button type="button" className="summary-jump"
         style={/** @type {any} */ ({ "--summary-accent": SUMMARY_COLORS[jumpSummary.color]?.accent })}
         onClick={() => jumpToPagePosition(jumpTarget)}>{activeSummaryPage ? <ArrowUp size={15} aria-hidden="true" /> : <ArrowDown size={15} aria-hidden="true" />}{t(activeSummaryPage ? "summary.goToSheetPage" : "summary.goToSummaryPage")}</button>}
-      {!readingMode && showSummaryReceive && paneActive && <SummaryReceiveCard busy={summaryBusy} onReceive={() => void receiveSummary(writingSummaries[0])} onDismiss={() => setSummaryReceiveDismissed(true)} />}
-      {summaryDialogOpen && <MySummaryDialog summaries={sheetSummaries.summaries} maxPerSheet={sheetSummaries.maxPerSheet} progressOf={summaryProgress} busy={summaryBusy}
+      {!readingMode && showSummaryReceive && paneActive && <Suspense fallback={null}><SummaryReceiveCard busy={summaryBusy} onReceive={() => void receiveSummary(writingSummaries[0])} onDismiss={() => setSummaryReceiveDismissed(true)} /></Suspense>}
+      {summaryDialogOpen && <Suspense fallback={null}><MySummaryDialog summaries={sheetSummaries.summaries} maxPerSheet={sheetSummaries.maxPerSheet} progressOf={summaryProgress} busy={summaryBusy}
         error={summaryError || (sheetSummaries.error && !sheetSummaries.loaded ? t("summary.loadFailed") : "")}
         onCreate={createSummary} onContinue={continueSummary} onUpdate={updateSummary} onDelete={deleteSummary} onReceive={receiveSummary}
-        onClose={() => { setSummaryDialogOpen(false); setSummaryError(""); }} />}
+        onClose={() => { setSummaryDialogOpen(false); setSummaryError(""); }} /></Suspense>}
       {modeDialogOpen && <StudyModeDialog customization={activeCustomization} setCustomization={setActiveCustomization} availability={selectedActiveStudyAvailability} difficulty={activeDifficulty} setDifficulty={(key) => { setActiveDifficulty(key); setActiveCustomization((current) => ({ ...current, studyMode: current.studyMode === "pomodoro" ? "pomodoro" : "standard" })); }} activeAvailable={activeStudyReady} restartProgress={savedStudyProgress(activeCustomization, selectedActiveStudyAvailability)} completed={(activeStudyAvailability?.difficulties || []).filter((item) => item.completed).map((item) => item.difficulty)} busy={activeStudyBusy || activeStudyAvailabilityLoading} checking={activeStudyAvailabilityLoading && !activeStudyBusy} error={activeStudyError} onNormal={chooseNormalStudy} onActive={(replaceExisting) => chooseActiveStudy(activeDifficulty, { replaceExisting })} onRestart={restartActiveStudy} activeOnly={readingMode || entryModePreference === "active"} onCancel={readingMode || studyMode !== null ? () => setModeDialogOpen(false) : undefined} />}
-      {shareDocumentId && <AnnotationSharePanel
+      {shareDocumentId && marksOpen && <Suspense fallback={null}><AnnotationSharePanel
         open={marksOpen}
         onClose={() => setMarksOpen(false)}
         documentId={shareDocumentId}
@@ -7356,9 +7435,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           return snapshotFromReader({ annotations: annotationsRef.current.filter((item) => !summaryPageIds.has(item.page)), notes: notesRef.current.filter((item) => !summaryPageIds.has(item.page)), virtualPages: virtualPagesRef.current.filter((item) => !item.summary) });
         }}
         onOpenCopy={({ sheetId }) => { setMarksOpen(false); onSelectMarks(sheetId); }}
-      />}
+      /></Suspense>}
       <ConfirmDialog open={deletePageConfirmOpen} title={t("focus.deleteBlankPageConfirm")} message={t("focus.deleteBlankPageUndo")} confirmLabel={t("common.delete")} onCancel={() => setDeletePageConfirmOpen(false)} onConfirm={() => deleteBlankPage({ confirmed: true })} />
-      <ActiveStudyExitDialog open={activeExitOpen} busy={activeStudyBusy} onSave={exitActiveStudyAndSave} onDiscard={exitActiveStudyWithoutSaving} onCancel={() => setActiveExitOpen(false)} />
+      {activeExitOpen && <Suspense fallback={null}><ActiveStudyExitDialog open={activeExitOpen} busy={activeStudyBusy} onSave={exitActiveStudyAndSave} onDiscard={exitActiveStudyWithoutSaving} onCancel={() => setActiveExitOpen(false)} /></Suspense>}
       {activeQuiz && activeStudy && <ActiveStudyQuiz key={activeQuiz.attempt_id} quiz={activeQuiz} answers={activeAnswers} setAnswers={setActiveAnswers} locked={activeLocked} result={activeResult} explainLinks={mcqExplain.links} explainAvailability={!readingMode && STUDY_TOOLS_ENABLED && !COMING_SOON_STUDY_TOOLS.includes("explain") ? mcqExplain.availability : ""} onExplain={openMistakeExplain} busy={activeStudyBusy} onSubmit={submitActiveQuiz} onDismiss={dismissActiveQuiz} onRetake={retakeActiveQuiz} onContinue={continueActiveStudyAnyway} onDiscard={(done) => discardActiveAttempt({ restart: false }, done)} onRestart={(done) => discardActiveAttempt({ restart: true }, done)} onOpenPage={activeStudy.study_mode === "pomodoro" ? openPageFromResult : undefined} />}
     </main>
   );

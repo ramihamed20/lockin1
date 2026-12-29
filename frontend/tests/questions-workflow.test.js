@@ -33,7 +33,7 @@ test("Questions offers cohort question sources and lists subjects under AI Sheet
 
 test("quiz launch bypasses attempt details and the player keeps grading server-authoritative", async () => {
   const [app, launch, attempt, result, catalogue] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/pages/QuizDetail.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/Attempt.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/AssessmentResult.jsx", import.meta.url), "utf8"),

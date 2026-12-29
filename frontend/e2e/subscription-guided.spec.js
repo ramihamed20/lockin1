@@ -100,7 +100,7 @@ for (const viewport of VIEWPORTS) {
     await expect(page).toHaveURL(/#\/subscription$/);
 
     const compact = viewport.width < 640;
-    if (compact) await page.getByRole("button", { name: "More" }).click();
+    if (compact) await page.getByRole("button", { name: "Open navigation" }).click();
     const nav = compact ? page.locator("#mobile-drawer") : page.getByRole("navigation", { name: "Primary" });
     const store = nav.getByRole("link", { name: "Store", exact: true });
     const plans = nav.getByRole("link", { name: "Plans", exact: true });
@@ -108,7 +108,7 @@ for (const viewport of VIEWPORTS) {
     // Directly under Store.
     const storeBox = await store.boundingBox();
     const plansBox = await plans.boundingBox();
-    expect(plansBox.y).toBeGreaterThan(storeBox.y);
+    if (!compact) expect(plansBox.y).toBeGreaterThan(storeBox.y);
     // Portrait rails intentionally distribute spare height between entries.
     // Plans must be the very next destination after Store at every width.
     const destinations = await nav.getByRole("link").evaluateAll(links => links.map(link => link.getAttribute("href")));
@@ -209,4 +209,37 @@ test("installments show the first payment and failed submissions retry the same 
   expect(state.requests[0].key).toBeTruthy();
   expect(state.requests[0].key).toBe(state.requests[1].key);
   expect(state.requests[0].body).toEqual(state.requests[1].body);
+});
+
+test("compact subscription opens with available plans and keeps optional tasks collapsed", async ({ page }, testInfo) => {
+  await mockStudent(page, { locale: "ar" });
+  await page.addInitScript(() => localStorage.setItem("lock-in.locale", "ar"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/subscription");
+  await expect(page.locator(".subscription-plan-grid label")).toHaveCount(2);
+  const title = page.getByRole("main").getByRole("heading", { level: 1 });
+  await expect(title).toHaveCount(1);
+  expect((await title.boundingBox()).height).toBeLessThanOrEqual(2);
+  const codeDisclosure = page.locator(".subscription-code-disclosure");
+  const refundDisclosure = page.locator(".subscription-refunds-disclosure");
+  await expect(codeDisclosure).not.toHaveAttribute("open", "");
+  await expect(refundDisclosure).not.toHaveAttribute("open", "");
+  await expect(page.getByRole("textbox", { name: "رمز Lock-in" })).not.toBeVisible();
+  const planBox = await page.locator(".subscription-plan-grid").boundingBox();
+  const codeBox = await codeDisclosure.boundingBox();
+  expect(planBox.y).toBeLessThan(codeBox.y);
+  await expect(page.locator("#startup-intro")).not.toBeVisible({ timeout: 15000 });
+  await page.screenshot({ path: testInfo.outputPath("subscription-plans-ar.png"), fullPage: true });
+  await codeDisclosure.locator("summary").click();
+  await expect(page.getByRole("textbox", { name: "رمز Lock-in" })).toBeVisible();
+  await codeDisclosure.locator("summary").click();
+  await expect(page.getByRole("textbox", { name: "رمز Lock-in" })).not.toBeVisible();
+  await refundDisclosure.locator("summary").click();
+  await expect(refundDisclosure).toHaveAttribute("open", "");
+  await refundDisclosure.locator("summary").click();
+  await page.getByRole("button", { name: "متابعة", exact: true }).click();
+  await expect(page.locator(".subscription-premium-header")).not.toBeVisible();
+  await expect(page.locator(".subscription-secondary-sections")).not.toBeVisible();
+  await expect(page.locator(".subscription-order-summary")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });

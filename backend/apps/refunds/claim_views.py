@@ -191,7 +191,11 @@ class FinanceRefundClaimReviewView(APIView):
     permission_classes = [HasOperationalCapability]
     required_capability = Capability.PAYMENTS_MANAGE
 
-    @extend_schema(request=ClaimReviewSerializer, responses=ClaimSerializer)
+    @extend_schema(
+        operation_id="operations_admin_refund_requests_review",
+        request=ClaimReviewSerializer,
+        responses=ClaimSerializer,
+    )
     def post(self, request: Request, claim_id: UUID) -> Response:
         serializer = ClaimReviewSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

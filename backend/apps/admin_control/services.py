@@ -834,6 +834,18 @@ def dispatch_notification_campaign(
         campaign.save(update_fields=("status", "updated_at"))
     delivered = 0
     failed = 0
+    email_disabled_user_ids: set[Any] = set()
+    if campaign.send_email and recipient_list:
+        from apps.notifications.models import NotificationPreference
+
+        email_disabled_user_ids = set(
+            NotificationPreference.objects.filter(
+                user_id__in=[recipient.id for recipient in recipient_list],
+                category=Notification.Category.PLATFORM,
+                channel=NotificationPreference.Channel.EMAIL,
+                enabled=False,
+            ).values_list("user_id", flat=True)
+        )
     for recipient in recipient_list:
         notification = None
         in_app_status = "not_requested"
@@ -853,14 +865,7 @@ def dispatch_notification_campaign(
                 )
                 in_app_status = "delivered" if notification is not None else "suppressed"
             if campaign.send_email:
-                from apps.notifications.models import NotificationPreference
-
-                email_disabled = NotificationPreference.objects.filter(
-                    user=recipient,
-                    category=Notification.Category.PLATFORM,
-                    channel=NotificationPreference.Channel.EMAIL,
-                    enabled=False,
-                ).exists()
+                email_disabled = recipient.id in email_disabled_user_ids
                 if email_disabled:
                     email_status = "suppressed"
                 elif not _email_is_configured():

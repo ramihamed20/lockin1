@@ -1146,3 +1146,380 @@
   }
 }
 }
+
+/* Extracted from styles.css (Wave 2 route-level CSS split) */
+@layer app {
+/* Plan & access */
+
+/* Shared theme thumbnails remain available in Settings. The first-run flow
+   no longer renders character artwork, but the established preference editor
+   still needs a truthful colour-only fallback when mascot visibility is off. */
+.theme-preview-empty {
+  display: block;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 24%, var(--surface-2)), var(--surface-1));
+}
+
+.theme-preview-empty--dawn { background: linear-gradient(135deg, #f8c982, #d98790); }
+.theme-preview-empty--day { background: linear-gradient(135deg, #9fd8ed, #b6e4c4); }
+.theme-preview-empty--sunset { background: linear-gradient(135deg, #e88872, #765ca4); }
+.theme-preview-empty--night { background: linear-gradient(135deg, #293754, #735d99); }
+
+/* The live answer to "what happened to my card". Tone carries the outcome;
+   the heading and body carry it again in words, because colour alone is not
+   an answer. */
+
+/* The action keeps its own width; squeezed by a long message it broke
+   "Renew subscription" onto two lines. */
+
+/* Recharge entry, shared by the guided checkout payment stage. */
+
+.expired-access {
+  min-height: min(72vh, 720px);
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+}
+
+.subscription-facts > div,
+.moderation-metadata > div,
+.subscription-confirm,
+.subscription-offer {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-3) 70%, transparent);
+}
+
+/* Premium purchase flow --------------------------------------------------- */
+
+/* The heading keeps enough room to stay on one line; when the access summary
+   would squeeze it (iPad portrait), the summary drops onto its own row instead
+   of the title breaking into a two-line block beside it. */
+
+/* Wide enough for a plan name beside its state pill, and allowed to drop onto
+   its own header row rather than be compressed into one. */
+
+/* `anywhere` also shrinks this cell's min-content width to a single character,
+   so "Free Trial" was broken one letter per line on an iPad. `break-word`
+   keeps the longest word as the floor and still prevents overflow. */
+
+/* Clears the sticky top bar when a checkout step scrolls into view. */
+
+/* Guided checkout: choose a plan, see its price and details, then pay. */
+
+.subscription-how ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  color: var(--muted);
+}
+
+/* iPad portrait and landscape: two plan columns keep every price visible
+   without the cards stretching into wide, hard-to-scan rows. */
+
+@media (max-width: 639px) {
+
+  .welcome-preference-row,
+  .subscription-secondary-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+
+}
+
+@layer system {
+/* --- Subscription ----------------------------------------------------------- */
+
+/* The plan you have, as one card: name and state, then its dates. */
+
+/* An information card, not a headline: it explains why the form is absent, so
+   it reads one step below the plan name above it (it had grown a 22px title,
+   larger than the plan itself). */
+
+/* Coming-soon plans are a section, not a card holding cards. */
+
+/* The payment record: one full-width disclosure row. */
+
+.skeleton-profile-v2 {
+  display: grid;
+  gap: 24px;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+/* The ID card's footprint: photo frame beside the details. */
+.skeleton-profile-v2 .skeleton-card.skeleton-profile-v2-card {
+  display: grid;
+  grid-template-columns: 94px minmax(0, 320px);
+  align-items: start;
+  gap: 16px;
+  min-height: 300px;
+  padding: 72px 20px 20px;
+  border-radius: 24px;
+}
+
+.skeleton-profile-v2 .skeleton-avatar--profile {
+  width: 94px;
+  height: 108px;
+  border-radius: 13px;
+}
+
+.skeleton-profile-v2 .skeleton-card {
+  min-height: 0;
+  padding: 16px;
+}
+
+.skeleton-profile-v2 .skeleton-heatmap {
+  width: min(440px, 100%);
+  height: 190px;
+}
+
+/* Dashboard placeholder: the state row measured like .dash-states (2, 3 or 6
+   columns by the width it gets, Level twice as wide), then the study column
+   beside a scene that fills the column's height, as the loaded page does. */
+.skeleton-page--dashboard {
+  display: grid;
+  gap: clamp(14px, 1.5vw, 20px);
+  container: skeleton-dash / inline-size;
+}
+
+.skeleton-dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@container skeleton-dash (min-width: 480px) {
+  .skeleton-dashboard-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@container skeleton-dash (min-width: 860px) {
+  .skeleton-dashboard-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+}
+
+.loading-panel .skeleton-card.skeleton-stat {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-height: 104px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+}
+
+.skeleton-stat.is-wide { grid-column: span 2; }
+.skeleton-stat-value { width: 44px; height: 26px; }
+.skeleton-stat-label { width: min(110px, 70%); height: 12px; }
+
+@keyframes v2-reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+
+}
+
+/* Subscription rebuild: the current plan and purchase flow own the first screen. */
+@layer system {
+  .subscription-rebuilt {
+    gap: clamp(12px, 2vw, 18px);
+    max-inline-size: 760px;
+    min-inline-size: 0;
+  }
+  .subscription-rebuilt .subscription-current-summary {
+    padding: 14px 16px;
+    gap: 5px 10px;
+    box-shadow: none;
+  }
+  .subscription-rebuilt .subscription-current-summary > strong {
+    font-size: var(--text-lg);
+  }
+  .subscription-rebuilt .subscription-current-summary .subscription-state {
+    padding: 4px 9px;
+    min-width: 0;
+    max-width: 100%;
+    justify-self: end;
+    font-size: var(--text-sm);
+  }
+  .subscription-rebuilt .subscription-current-summary .subscription-state-active small {
+    /* Dates are presented once, in the facts immediately below. */
+    display: none;
+  }
+  .subscription-rebuilt .subscription-v2-facts {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 126px), 1fr));
+    padding-block-start: 9px;
+    margin-block-start: 5px;
+    gap: 8px;
+  }
+  .subscription-rebuilt .subscription-v2-facts div {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .subscription-rebuilt .subscription-v2-facts dd {
+    font-size: var(--text-sm);
+  }
+  .subscription-rebuilt .subscription-access-note,
+  .subscription-rebuilt .subscription-free-summary p {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    margin: 3px 0 0;
+  }
+  .subscription-rebuilt .subscription-free-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .subscription-rebuilt .subscription-free-summary h2 {
+    margin: 0;
+    font-size: var(--text-xl);
+  }
+  .subscription-rebuilt .subscription-review-banner,
+  .subscription-rebuilt .subscription-saved-banner {
+    margin: 0;
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .subscription-rebuilt .subscription-review-banner :is(h2, p) {
+    margin-block: 0;
+  }
+  .subscription-rebuilt .subscription-guided-checkout {
+    gap: 14px;
+    min-width: 0;
+  }
+  .subscription-rebuilt .subscription-stepper {
+    gap: 4px;
+  }
+  .subscription-rebuilt .subscription-stepper button {
+    min-height: 44px;
+    gap: 5px;
+    padding: 6px;
+    font-size: var(--text-xs);
+  }
+  .subscription-rebuilt .subscription-stepper-index {
+    width: 22px;
+    height: 22px;
+  }
+  .subscription-rebuilt .subscription-plan-options {
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+  }
+  .subscription-rebuilt .subscription-plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .subscription-rebuilt .subscription-plan-options .subscription-plan-grid label {
+    min-height: 78px;
+    grid-template-columns: auto minmax(0, 1fr) minmax(66px, auto);
+    grid-template-rows: auto;
+    align-items: center;
+    padding: 12px;
+    gap: 10px;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    transition: border-color var(--motion-fast), background-color var(--motion-fast);
+  }
+  .subscription-rebuilt .subscription-plan-options .subscription-plan-grid label:active {
+    transform: none;
+  }
+  .subscription-rebuilt .subscription-plan-options .subscription-plan-grid label.selected {
+    border-color: var(--accent-border);
+    background: var(--interactive-selected);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .subscription-rebuilt .subscription-plan-options .subscription-plan-grid label:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .subscription-rebuilt .subscription-plan-grid input {
+    margin: 0;
+  }
+  .subscription-rebuilt .subscription-plan-copy {
+    min-width: 0;
+    gap: 2px;
+    overflow-wrap: anywhere;
+  }
+  .subscription-rebuilt .subscription-plan-copy strong { font-size: var(--text-md); }
+  .subscription-rebuilt .subscription-plan-copy small { font-size: var(--text-xs); }
+  .subscription-rebuilt .subscription-plan-price {
+    grid-column: 3;
+    align-self: center;
+    text-align: end;
+    justify-items: end;
+    min-width: 0;
+    max-inline-size: 128px;
+    overflow-wrap: anywhere;
+  }
+  .subscription-rebuilt .subscription-plan-price b {
+    font-size: var(--text-lg);
+    line-height: 1.2;
+  }
+  .subscription-rebuilt .subscription-plan-actions {
+    align-items: center;
+    justify-content: space-between;
+    flex-direction: row;
+    gap: 10px;
+    padding-block: 4px;
+  }
+  .subscription-rebuilt .subscription-selection-total {
+    display: grid;
+    gap: 1px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .subscription-rebuilt .subscription-selection-total span { font-size: var(--text-xs); color: var(--muted); }
+  .subscription-rebuilt .subscription-selection-total strong { font-size: var(--text-xl); }
+  .subscription-rebuilt .subscription-plan-actions .btn { flex: 1 1 auto; width: auto; min-width: 0; }
+  .subscription-rebuilt .subscription-order-summary {
+    padding: 14px;
+    gap: 8px 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    background: var(--surface);
+    border-color: var(--separator);
+  }
+  .subscription-rebuilt .subscription-order-plan h3 { font-size: var(--text-lg); }
+  .subscription-rebuilt .subscription-order-plan p { font-size: var(--text-sm); }
+  .subscription-rebuilt .subscription-order-price b { font-size: var(--text-xl); }
+  .subscription-rebuilt .subscription-order-price { justify-items: end; text-align: end; max-inline-size: 132px; overflow-wrap: anywhere; }
+  .subscription-rebuilt .subscription-upgrade-note,
+  .subscription-rebuilt .subscription-upgrade-math { font-size: var(--text-xs); margin-block-start: 4px; }
+  .subscription-rebuilt .subscription-secondary-sections { gap: 7px; }
+  .subscription-rebuilt .subscription-secondary summary,
+  .subscription-rebuilt .subscription-wallet-switch { min-height: 44px; }
+  .subscription-rebuilt .subscription-secondary > section {
+    margin: 0;
+    min-width: 0;
+    padding: 12px 0 0 !important;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+  }
+  .subscription-rebuilt .subscription-refunds-disclosure .policy-requests {
+    overflow-wrap: anywhere;
+  }
+  .subscription-rebuilt .subscription-code-disclosure .subscription-lockin-wallet input {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .subscription-rebuilt .subscription-code-disclosure .subscription-lockin-wallet h2 {
+    display: none;
+  }
+  .subscription-rebuilt .subscription-terms-footer { margin: 0; }
+  @media (max-width: 639px) {
+    .subscription-rebuilt .subscription-plan-options .subscription-plan-grid label { gap: 8px; padding: 10px; }
+    .subscription-rebuilt .subscription-plan-price { max-inline-size: 94px; }
+    .subscription-rebuilt .subscription-stepper button { flex-direction: row; justify-content: center; }
+    .subscription-rebuilt .subscription-stepper-index { display: none; }
+    .subscription-rebuilt .subscription-current-summary .subscription-state { justify-self: start; }
+  }
+  @media (max-width: 359px) {
+    .subscription-rebuilt .subscription-order-summary { grid-template-columns: minmax(0, 1fr); }
+    .subscription-rebuilt .subscription-order-price { justify-items: start; text-align: start; max-inline-size: none; }
+  }
+}
+
+@layer system {
+  .subscription-rebuilt .subscription-premium-header[hidden],
+  .subscription-rebuilt .subscription-secondary-sections[hidden] { display: none; }
+}

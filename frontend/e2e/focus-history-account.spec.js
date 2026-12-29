@@ -32,7 +32,7 @@ test("recent study links stay with their account through an authenticated identi
   await page.reload();
   await expect(page.locator(".dashboard")).toBeVisible();
   await expect(resume).toHaveCount(0);
-  await expect(page.locator(".continue-card").getByRole("link", { name: "Browse materials" })).toBeVisible();
+  await expect(page.locator(".continue-card").getByRole("link", { name: "Start studying" })).toHaveAttribute("href", "#/materials");
   account = "history-account-a";
   await page.reload();
   await expect(resume).toHaveCount(1);

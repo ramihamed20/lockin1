@@ -166,7 +166,7 @@ test("the study streak stays reachable at every tablet and desktop size", async 
     expect(reading.shown, `${viewport.name} streak visibility`).toBe(viewport.shown);
     expect(reading.label, `${viewport.name} drops the accessible label`).toMatch(/day study streak/);
 
-    await page.locator(".sidebar .rail-expand").click();
+    await page.locator(".sidebar .streak-mini").click();
     await expect(page.locator(".mobile-drawer.open .streak-card")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator(".mobile-drawer.open")).toHaveCount(0);

@@ -6,7 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -158,7 +158,18 @@ def sync_annotations(
         raise FocusAnnotationConflictError("Annotations changed. Reload them and try again.")
 
     changed: list[FocusAnnotation] = []
+    to_create: list[FocusAnnotation] = []
+    to_update: list[FocusAnnotation] = []
     saved_at = timezone.now()
+
+    mutation_ids = [mutation.annotation_id for mutation in annotations]
+    existing_by_id: dict[UUID, FocusAnnotation] = (
+        {item.id: item for item in FocusAnnotation.objects.filter(id__in=mutation_ids)}
+        if mutation_ids
+        else {}
+    )
+    created_in_batch: dict[UUID, FocusAnnotation] = {}
+
     for mutation in annotations:
         if page_count is not None and mutation.page_number > page_count:
             raise FocusValidationError("An annotation page is outside the document.")
@@ -167,24 +178,32 @@ def sync_annotations(
         color = validate_color(mutation.color)
         thickness = Decimal(mutation.thickness).quantize(Decimal("0.01"))
         opacity = Decimal(mutation.opacity).quantize(Decimal("0.001"))
-        existing = FocusAnnotation.objects.filter(
-            id=mutation.annotation_id,
-            collection=collection,
-        ).first()
+
+        existing = existing_by_id.get(mutation.annotation_id) or created_in_batch.get(
+            mutation.annotation_id
+        )
+        is_new = False
         if existing is None:
-            if FocusAnnotation.objects.filter(id=mutation.annotation_id).exists():
-                raise FocusValidationError("An annotation identifier is not available.")
             existing = FocusAnnotation(
                 id=mutation.annotation_id,
                 collection=collection,
                 revision=1,
+                created_at=saved_at,
+                updated_at=saved_at,
             )
+            created_in_batch[mutation.annotation_id] = existing
+            is_new = True
+        elif existing.collection_id != collection.id:
+            raise FocusValidationError("An annotation identifier is not available.")
         elif existing.deleted_at is not None:
             existing.deleted_at = None
-            existing.revision += 1
-            existing.save(update_fields=("deleted_at", "revision", "updated_at"))
+            # Preserve exact revision increment semantics (+2 when undeleting and updating).
+            existing.revision += 2
+            existing.updated_at = saved_at
         else:
             existing.revision += 1
+            existing.updated_at = saved_at
+
         existing.page_number = mutation.page_number
         existing.tool = mutation.tool
         existing.layer_key = mutation.layer_key
@@ -193,20 +212,55 @@ def sync_annotations(
         existing.color = color
         existing.thickness = thickness
         existing.opacity = opacity
-        existing.full_clean()
-        existing.save()
+        # collection is already row-locked above, and DB enforces Check/Unique
+        # constraints on bulk_create/bulk_update; excluding them eliminates 11
+        # per-stroke SQL probes while preserving full Python field validation.
+        existing.full_clean(
+            exclude=("collection",),
+            validate_unique=False,
+            validate_constraints=False,
+        )
+        if is_new:
+            to_create.append(existing)
+        elif existing not in to_update and existing not in to_create:
+            to_update.append(existing)
         changed.append(existing)
 
+    if to_create:
+        FocusAnnotation.objects.bulk_create(to_create)
+    if to_update:
+        FocusAnnotation.objects.bulk_update(
+            to_update,
+            fields=(
+                "deleted_at",
+                "revision",
+                "page_number",
+                "tool",
+                "layer_key",
+                "bounds",
+                "payload",
+                "color",
+                "thickness",
+                "opacity",
+                "updated_at",
+            ),
+        )
+
     deleted: list[str] = []
-    for annotation in FocusAnnotation.objects.select_for_update().filter(
-        id__in=deleted_ids,
-        collection=collection,
-        deleted_at__isnull=True,
-    ):
-        annotation.deleted_at = saved_at
-        annotation.revision += 1
-        annotation.save(update_fields=("deleted_at", "revision", "updated_at"))
-        deleted.append(str(annotation.id))
+    if deleted_ids:
+        deletable_qs = FocusAnnotation.objects.select_for_update().filter(
+            id__in=deleted_ids,
+            collection=collection,
+            deleted_at__isnull=True,
+        )
+        deletable_ids = list(deletable_qs.values_list("id", flat=True))
+        if deletable_ids:
+            FocusAnnotation.objects.filter(id__in=deletable_ids).update(
+                deleted_at=saved_at,
+                revision=F("revision") + 1,
+                updated_at=saved_at,
+            )
+            deleted = [str(item_id) for item_id in deletable_ids]
 
     if changed or deleted:
         collection.revision += 1

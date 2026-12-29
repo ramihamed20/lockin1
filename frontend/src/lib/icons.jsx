@@ -1,3 +1,4 @@
+import { LockinIcon } from "./lockinIcons.jsx";
 import { memo } from "react";
 import {
   Activity,
@@ -94,11 +95,29 @@ import {
   VolumeX,
   FolderOpen,
   Upload,
-  Check
+  Check,
+  QrCode,
+  Fingerprint,
+  Mail
 } from "lucide-react";
+
+// Use the same destination glyph in compact menus and larger surfaces.
+const concepts = new Map([
+  ["book-open", "study"], ["file-question", "questions"], ["help", "questions"],
+  ["calendar", "plan"], ["bookmark", "saved"], ["activity", "progress"],
+  ["home", "home"], ["user", "profile"], ["bell", "alerts"],
+  ["shopping-bag", "store"], ["coins", "wallet"], ["award", "achievement"],
+  ["settings", "settings"], ["analytics", "analysis"], ["notebook", "summary"],
+  ["trophy", "rank"], ["messages", "discussion"], ["lock", "locked"],
+  ["file", "paper"], ["list-checks", "assessment"], ["brain", "memory"],
+  ["shield-alert", "moderation"], ["bookmark-check", "saved"]
+]);
 
 const icons = {
   devices: Laptop,
+  "qr-code": QrCode,
+  fingerprint: Fingerprint,
+  mail: Mail,
   grip: GripVertical,
   "chevron-up": ChevronUp,
   "chevron-down": ChevronDown,
@@ -210,6 +229,17 @@ const MIRRORED_IN_RTL = new Set(["chevron-left", "chevron-right", "arrow-left", 
 
 /** @type {import("react").NamedExoticComponent<IconProps>} */
 export const Icon = memo(function Icon({ name, size = 20, strokeWidth = 1.9, ...props }) {
+  const concept = concepts.get(name);
+  if (concept && Number(size) >= 15 && Number.isFinite(Number(strokeWidth)) && !props.absoluteStrokeWidth && !props.children) {
+    return (
+      <LockinIcon
+        name={concept}
+        size={Number(size)}
+        strokeWidth={Number(strokeWidth)}
+        {...props}
+      />
+    );
+  }
   const Component = icons[name] || CircleHelp;
   // The flip itself is a stylesheet rule, so it follows the direction of the
   // element the icon actually sits in rather than a locale read at render time.

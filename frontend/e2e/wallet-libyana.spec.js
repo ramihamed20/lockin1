@@ -1,3 +1,4 @@
+import { checkStudentLoading } from "./helpers/studentLoading.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract, studentSession } from "./fixtures/productionApi.js";
 import { POLICY_VERSION } from "../src/lib/policyContent.js";
@@ -125,4 +126,44 @@ test("failed status read keeps the previous balance and cancellation never celeb
   await expect(page.getByText("Top-up request cancelled.")).toBeVisible();
   await expect(page.locator(".wallet-amount")).toHaveText("12.000 LYD");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("compact wallet plan choice shows the server price and opens payment at phone width", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  const state = await mockWallet(page, "en");
+  await page.goto("/#/subscription");
+  const choice = page.getByRole("button", { name: "Choose Test plan", exact: true });
+  await expect(choice).toBeVisible({ timeout: 20000 });
+  await expect(choice).toContainText("5.000 LYD");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(page.locator("#startup-intro")).not.toBeVisible({ timeout: 15000 });
+  await page.screenshot({ path: testInfo.outputPath("wallet-compact-plan.png"), fullPage: true });
+  await choice.click();
+  await expect(page.getByRole("heading", { name: "Choose how to pay" })).toBeFocused();
+  await expect(page.getByRole("radio", { name: /^Wallet Your available balance/ })).toBeChecked();
+  await page.getByRole("button", { name: "Review invoice" }).click();
+  await page.getByRole("button", { name: "Confirm payment" }).click();
+  await expect(page.getByRole("heading", { name: "Payment complete" })).toBeVisible();
+  expect(state.submissions[0]).toMatchObject({ action: "purchase", amount_millimes: "5000" });
+});
+
+test("wallet keeps its balance placeholder until the summary arrives", async ({ page }) => {
+  await mockWallet(page, "en");
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/v1/wallet-pilot", async route => {
+    await gate;
+    await route.fallback();
+  });
+  await page.goto("/#/wallet");
+  await expect(page.locator(".loading-panel--wallet .sk-balance")).toBeVisible();
+  await expect(page.locator(".wallet-student")).toHaveCount(0);
+  release();
+  await expect(page.locator(".wallet-student .wallet-hero")).toBeVisible();
+  await expect(page.locator(".loading-panel--wallet")).toHaveCount(0);
+});
+
+test("student loading shows wallet history and the dashboard bar", async ({ page }) => {
+  await mockWallet(page, "ar");
+  await checkStudentLoading(page, { path: "wallet", request: "wallet-pilot", ready: ".wallet-hero" });
 });

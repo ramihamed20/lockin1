@@ -47,7 +47,7 @@ test("raw server HTML and technical traces never reach user-facing error copy", 
 
 test("remediation architecture routes the production catalog and protects stale lazy routes", async () => {
   const [app, lazyRecovery, worker, vite] = await Promise.all([
-    readFile(new URL("../src/App.jsx", import.meta.url), "utf8"),
+    Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/lib/lazyWithRecovery.js", import.meta.url), "utf8"),
     readFile(new URL("../src/service-worker.js", import.meta.url), "utf8"),
     readFile(new URL("../vite.config.js", import.meta.url), "utf8")

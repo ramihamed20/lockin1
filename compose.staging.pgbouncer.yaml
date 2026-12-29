@@ -1,0 +1,46 @@
+# Opt-in PgBouncer transaction-pooling overlay for isolated staging validation.
+#
+# NOT enabled by default on single-VPS 0.1.7 (<1,000 CCU). Activate only when
+# staging/production connection pressure justifies pooling (>35 active DB conns
+# or >1 backend replica):
+#   docker compose -f compose.production.yaml -f compose.staging.yaml \
+#     -f compose.staging.pgbouncer.yaml up -d
+#
+# Compatibility notes (verified against Lock-in codebase):
+# - All Lock-in advisory locks use transaction-scoped pg_advisory_xact_lock()
+#   (compatible with transaction pooling).
+# - CONN_MAX_AGE=0 and DISABLE_SERVER_SIDE_CURSORS=1 are enforced below.
+
+services:
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.23.1-p3
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: ${POSTGRES_USER:-lockin}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      DB_NAME: ${POSTGRES_DB:-lockin}
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: "300"
+      DEFAULT_POOL_SIZE: "25"
+      RESERVE_POOL_SIZE: "5"
+      SERVER_IDLE_TIMEOUT: "300"
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits
+    networks:
+      - application
+
+  backend:
+    depends_on:
+      pgbouncer:
+        condition: service_started
+    environment:
+      POSTGRES_HOST: pgbouncer
+      POSTGRES_PORT: "5432"
+      POSTGRES_CONN_MAX_AGE: "0"
+      POSTGRES_DISABLE_SERVER_SIDE_CURSORS: "1"

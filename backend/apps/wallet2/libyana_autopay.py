@@ -224,7 +224,9 @@ def format_libyana_topup_telegram_text(topup: TransferTopup) -> str:
     if topup.card_digest:
         return "\n".join(
             (
-                "🔔 طلب شحن بكرت ليبيانا",
+                "🔔 طلب شحن بكرت ليبيانا — قبول ليلي مؤقت"
+                if topup.night_expires_at
+                else "🔔 طلب شحن بكرت ليبيانا",
                 f"Account: {topup.account.display_name}",
                 f"القيمة المصرح بها: {topup.amount_millimes // 1000}."
                 f"{topup.amount_millimes % 1000:03d} LYD",
@@ -232,8 +234,7 @@ def format_libyana_topup_telegram_text(topup: TransferTopup) -> str:
                 (
                     "اضغط عرض رقم الكرت، واشحنه فعليًا وتحقق من قيمته، ثم أكد النجاح هنا."
                     if production_libyana_sms_environment()
-                    else "بانتظار التحقق اليدوي في المركز المالي. "
-                    "رمز الكرت محفوظ مشفرًا وليس في Telegram."
+                    else "بانتظار التحقق اليدوي في المركز المالي. رمز الكرت محفوظ وليس في Telegram."
                 ),
             )
         )

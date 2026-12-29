@@ -1,65 +1,185 @@
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/6010e7fd0dce5d52.woff2") format("woff2");
+  font-weight: 400 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: "LockinArabic";
+  src: url("/card/04c730b4292731cc.woff2") format("woff2");
+  font-weight: 600 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0600-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 /* Auto-extracted route-scoped styles for route-auth. Preserves original @layer and cascade order. */
 @layer app {
 
 .public-info-page {
+  font-family: "LockinArabic", var(--font-body);
   display: grid;
   min-block-size: var(--app-viewport-height);
-  padding: max(24px, var(--safe-top)) max(18px, var(--safe-right)) max(24px, var(--safe-bottom)) max(18px, var(--safe-left));
-  place-items: center;
-  background: radial-gradient(circle at 10% 10%, var(--ambient-1), transparent 36%), var(--bg);
+  padding: max(28px, var(--safe-top)) max(20px, var(--safe-right)) max(32px, var(--safe-bottom)) max(20px, var(--safe-left));
+  place-items: start center;
+  background:
+    radial-gradient(640px 320px at 50% 0%, color-mix(in srgb, var(--primary) 6%, transparent), transparent 70%),
+    var(--bg);
+}
+
+.public-info-page :is(h1, h2, h3, p, button, input, select) {
+  font-family: inherit;
 }
 
 .public-info-card {
   width: min(100%, 720px);
-  padding: clamp(24px, 5vw, 44px);
+  padding: clamp(24px, 4.5vw, 44px);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: 20px;
   background: var(--surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 16px 40px -12px rgba(15, 23, 42, 0.08);
+}
+
+.public-info-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 
 .public-info-brand {
-  margin-bottom: 32px;
+  margin-bottom: 0;
+}
+
+.public-info-language {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.public-info-language select {
+  min-height: 34px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: 550 13.5px/1 "LockinArabic", var(--font-body);
+  cursor: pointer;
+}
+
+.public-info-lang-note {
+  margin-top: 10px !important;
+  font-size: 13px !important;
+  color: var(--muted);
 }
 
 .public-info-header {
   max-width: 65ch;
-  margin-bottom: 28px;
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
 }
 
 .public-info-header h1 {
-  font-size: var(--text-3xl);
+  margin: 0;
+  font-size: clamp(24px, 3vw, 30px);
+  font-weight: 650;
+  line-height: 1.25;
   letter-spacing: -0.025em;
 }
 
+.public-info-page[dir="rtl"] .public-info-header h1 {
+  letter-spacing: 0;
+}
+
 .public-info-header p {
-  margin: 10px 0 0;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.public-info-header a {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 12px;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .public-info-notice {
-  padding: 12px;
-  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
   color: var(--text) !important;
-  background: var(--surface-3);
+  background: var(--surface-2);
+  font-size: 14px;
+  line-height: 1.65;
 }
 
 .public-info-meta {
-  font-size: var(--text-sm);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.public-info-section {
+  margin-top: 22px;
+}
+
+.public-info-section h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.public-info-section p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.7;
 }
 
 .public-info-footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 22px;
+  gap: 6px 16px;
+  margin-top: 28px;
+  padding-top: 20px;
   border-top: 1px solid var(--border);
   color: var(--soft);
-  font-size: var(--text-sm);
+  font-size: 13.5px;
 }
 
 .public-info-footer a {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
   color: var(--muted);
-  font-weight: 700;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.public-info-footer a:hover:where(html.ix-hover *) {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 639px) {
+  .public-info-card {
+    padding: 20px 18px;
+    border-radius: 16px;
+  }
 }
 }
 .policy-notice { box-sizing: border-box; width: 100%; max-width: 760px; margin: 16px auto; padding: 18px; border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border)); border-radius: var(--radius-lg); background: var(--surface-2); }

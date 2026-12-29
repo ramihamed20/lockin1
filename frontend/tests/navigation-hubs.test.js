@@ -5,11 +5,11 @@ import test from "node:test";
 const { bottomNavPaths, hubForPath, hubMemberPaths, navHubs, navItems } = await import("../src/lib/constants.js");
 const { translate } = await import("../src/lib/i18n.js");
 
-test("the rail carries five primary destinations and the bottom bar four of them", () => {
+test("the rail carries five primary destinations and the bottom bar mirrors them", () => {
   const primary = navItems.filter((item) => item.primary).map((item) => item.path);
   assert.deepEqual(primary, ["/", "/materials", "/questions", "/review", "/progress"]);
   assert.ok(bottomNavPaths.every((path) => primary.includes(path)));
-  assert.equal(bottomNavPaths.length, 4);
+  assert.deepEqual(bottomNavPaths, primary);
 });
 
 test("every hub belongs to a primary destination and every hub entry names one", () => {
@@ -23,7 +23,7 @@ test("every hub belongs to a primary destination and every hub entry names one",
   }
 });
 
-test("scheduled features never sit in the rail", async () => {
+test("scheduled features never occupy a primary slot", async () => {
   const { isFeatureComingSoon, getFeatureForPath } = await import("../src/lib/featureAvailability.js");
   for (const item of navItems.filter((entry) => entry.primary)) {
     assert.equal(isFeatureComingSoon(getFeatureForPath(item.path)), false, item.path);
@@ -41,7 +41,7 @@ test("hub tabs appear only on their own section paths", () => {
 });
 
 test("every hub section is a real route with a label in both languages", async () => {
-  const app = await readFile(new URL("../src/App.jsx", import.meta.url), "utf8");
+  const app = await Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n"));
   for (const section of navHubs.flatMap((hub) => hub.sections)) {
     assert.match(app, new RegExp(`<Route path="${section.path}" `), section.path);
     for (const locale of ["en", "ar"]) assert.notEqual(translate(locale, section.labelKey), section.labelKey, `${locale} ${section.labelKey}`);

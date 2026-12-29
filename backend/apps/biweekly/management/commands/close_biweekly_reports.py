@@ -36,23 +36,42 @@ class Command(BaseCommand):
             users = users.filter(id=str(options["user_id"]))
         created = 0
         existing = 0
+        chunk: list[User] = []
+        report_types = tuple(BiweeklySnapshot.Type.values)
+
+        def _flush(batch: list[User]) -> None:
+            nonlocal created, existing
+            pending: list[tuple[User, datetime, datetime]] = []
+            for batch_user in batch:
+                period = most_recent_closed(batch_user, now)
+                if period is not None:
+                    pending.append((batch_user, period[0], period[1]))
+            if not pending:
+                return
+            existing_keys = set(
+                BiweeklySnapshot.objects.filter(
+                    user_id__in=[u.pk for u, _, _ in pending],
+                    period_start__in={start for _, start, _ in pending},
+                ).values_list("user_id", "report_type", "period_start")
+            )
+            for batch_user, start, end in pending:
+                for report_type in report_types:
+                    if (batch_user.pk, report_type, start) in existing_keys:
+                        existing += 1
+                        continue
+                    if not options["dry_run"]:
+                        create_snapshot(
+                            user=batch_user, report_type=report_type, start=start, end=end
+                        )
+                    created += 1
+
         for user in users.iterator(chunk_size=250):
-            # Each account runs its own cycle; one still in its first period has nothing to close.
-            period = most_recent_closed(user, now)
-            if period is None:
-                continue
-            start, end = period
-            for report_type in BiweeklySnapshot.Type.values:
-                if BiweeklySnapshot.objects.filter(
-                    user=user,
-                    report_type=report_type,
-                    period_start=start,
-                ).exists():
-                    existing += 1
-                    continue
-                if not options["dry_run"]:
-                    create_snapshot(user=user, report_type=report_type, start=start, end=end)
-                created += 1
+            chunk.append(user)
+            if len(chunk) >= 250:
+                _flush(chunk)
+                chunk = []
+        if chunk:
+            _flush(chunk)
         mode = "would create" if options["dry_run"] else "created"
         self.stdout.write(
             f"As of {now.astimezone(UTC).isoformat()}: {mode} {created}, existing {existing}."

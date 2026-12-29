@@ -985,14 +985,14 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-
 }
 
 /* Uniform, readable, low-contrast tiles in both dark and light palettes. */
-:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v7-panel-body :is(.workspace-v4-pen-profiles, .workspace-v2-icon-choices) button {
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v7-panel-body .workspace-v2-icon-choices button {
   color: var(--ins-muted);
   background: var(--ins-fill);
   border: 1px solid var(--ins-border);
   border-radius: 11px;
   box-shadow: none;
 }
-:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v7-panel-body :is(.workspace-v4-pen-profiles, .workspace-v2-icon-choices) button.is-active {
+:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v7-panel-body .workspace-v2-icon-choices button.is-active {
   color: var(--ins-accent-ink);
   background: var(--ins-active);
   border-color: var(--accent-border);
@@ -1005,7 +1005,7 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-toolbar :is(.workspace-v2-
 :root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v4-pen-profiles button.is-active .workspace-v4-nib {
   color: var(--ins-accent-ink);
 }
-html.ix-hover[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v7-panel-body :is(.workspace-v4-pen-profiles, .workspace-v2-icon-choices) button:hover:not(.is-active) {
+html.ix-hover[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector .workspace-v7-panel-body .workspace-v2-icon-choices button:hover:not(.is-active) {
   color: var(--ins-text);
   background: var(--ins-hover);
 }
@@ -1150,14 +1150,6 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-i
   scrollbar-width: thin;
   padding: 2px 12px 8px;
   border-radius: 0 0 18px 18px;
-}
-:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector.is-compact-ink .workspace-v7-panel-body > .workspace-v5-inspector-section {
-  padding-block: 5px;
-}
-:root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector.is-compact-ink .workspace-v7-adjust > .workspace-v2-tool-range + .workspace-v2-tool-range {
-  min-height: 56px;
-  padding-block-start: 2px;
-  box-shadow: none;
 }
 @media (max-width: 560px) {
   :root[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector {
@@ -1319,11 +1311,6 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-i
   max-height: calc(100% - var(--workspace-toolbar-height, 54px) - 16px);
 }
 
-@keyframes workspace-selection-ring {
-  from { outline-offset: 7px; scale: .86; }
-  to { outline-offset: 3px; scale: 1; }
-}
-
 @keyframes workspace-tool-engage {
   from { scale: .88; translate: 0 2px; }
   65% { scale: 1.09; translate: 0 -1px; }
@@ -1332,17 +1319,11 @@ html.ix-hover[data-theme] .workspace-v2 .workspace-v2-tool-options.lockin-tool-i
 
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-lockin-motion="reduced"]) .workspace-v2 {
-    & :is(.workspace-v3-tool-button.is-active, .workspace-v4-pen-profiles button[aria-pressed="true"]) > :is(svg, .workspace-v4-nib),
-    & .workspace-v3-quick-color[aria-pressed="true"] > span,
     & .workspace-tab.is-active > button[role="tab"] > svg {
       animation: workspace-tool-engage 270ms var(--fx-spring) both;
     }
 
-    & .workspace-v2-color-swatch[aria-pressed="true"]::before {
-      animation: workspace-selection-ring 210ms var(--fx-spring) both;
-    }
-
-    & :is(.workspace-v8-settings-panel, .workspace-v2-mode-card.is-active-study, .workspace-v2-checkpoint-dock, .workspace-tabs-picker-list) {
+    & :is(.workspace-v2-mode-card.is-active-study, .workspace-v2-checkpoint-dock, .workspace-tabs-picker-list) {
       animation: workspace-glass-content 210ms var(--fx-spring) both;
     }
 

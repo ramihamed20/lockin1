@@ -1,4 +1,6 @@
-import { BookOpen, Bookmark, Circle, Download, Eraser, Eye, FileText, Hash, Image as ImageIcon, MessageSquare, Monitor, PenLine, Power, Ruler, Sparkles, Trash2, Upload, X, ZoomIn } from "lucide-react";
+import { cssVars } from "../../lib/utils.js";
+import { PenShortcuts } from "./PenShortcuts.jsx";
+import { BookOpen, Bookmark, Ellipsis, Layers, Circle, Download, Eraser, Eye, FileText, Hash, Image as ImageIcon, MessageSquare, Monitor, PenLine, Power, Ruler, Sparkles, Trash2, Upload, X, ZoomIn } from "lucide-react";
 import { useState } from "react";
 import { DRAWING_INPUT, classifyStylusInput } from "../../workspace/input/gestureStateMachine.js";
 import { PAGE_BACKGROUND_CHOICES, SETTINGS_SECTIONS } from "./constants.js";
@@ -33,27 +35,36 @@ function StylusInputCheck({ drawingInput, onChange, t }) {
 /**
  * Workspace settings: drawing, canvas, view and other sections.
  */
-export function SettingsPopover({ desktopMode, setDesktopMode, canExport = true, openNotes, activeVirtualPage, activeVirtualPageId, addBlankPage, annotationsHidden, applyRestoredBackup, autoImproveHandwriting, backupBusy, backupInputRef, changeDrawingInput, changeVirtualPageBackground, circleToErase, clearPageAnnotations, closeSurfaceAndRestoreFocus, deleteBlankPage, drawAndHold, drawingInput, exportBusy, exportStudyDocument, exportWorkspaceBackup, includeWorkspacePages, keepScreenAwake, page, pageAnnotations, pdfDocumentReady, pendingImport, popover, readWorkspaceBackup, rememberLastPosition, rememberZoomLevel, saveErrorReason, saveState, scribbleToErase, setActiveTool, setAnnotationsHidden, setAutoImproveHandwriting, setCircleToErase, setDrawAndHold, setIncludeWorkspacePages, setKeepScreenAwake, setPendingImport, setRememberLastPosition, setRememberZoomLevel, setScribbleToErase, setSelectedIds, setSettingsTab, setShowPageNumber, settingsTab, sheet, showPageNumber, t, wakeLockSupported, workspaceReady }) {
+const tabIcons = { drawing: PenLine, canvas: Layers, view: Eye, other: Ellipsis };
+
+export function SettingsPopover({ shortcuts, setShortcuts, returnToPen, setReturnToPen, desktopMode, setDesktopMode, canExport = true, openNotes, activeVirtualPage, activeVirtualPageId, addBlankPage, annotationsHidden, applyRestoredBackup, autoImproveHandwriting, backupBusy, backupInputRef, changeDrawingInput, changeVirtualPageBackground, circleToErase, clearPageAnnotations, closeSurfaceAndRestoreFocus, deleteBlankPage, drawAndHold, drawingInput, exportBusy, exportStudyDocument, exportWorkspaceBackup, includeWorkspacePages, keepScreenAwake, page, pageAnnotations, pdfDocumentReady, pendingImport, popover, readWorkspaceBackup, rememberLastPosition, rememberZoomLevel, saveErrorReason, saveState, scribbleToErase, setActiveTool, setAnnotationsHidden, setAutoImproveHandwriting, setCircleToErase, setDrawAndHold, setIncludeWorkspacePages, setKeepScreenAwake, setPendingImport, setRememberLastPosition, setRememberZoomLevel, setScribbleToErase, setSelectedIds, setSettingsTab, setShowPageNumber, settingsTab, sheet, showPageNumber, t, wakeLockSupported, workspaceReady }) {
   return <>
     {workspaceReady && popover("settings").shown && <section {...popover("settings").props} id="workspace-settings-popover" className="workspace-v2-settings-popover workspace-v8-settings" role="dialog" aria-label={t("focus.workspaceSettings")} onPointerDown={(event) => event.stopPropagation()}>
       <header className="workspace-v8-settings-head"><strong>{t("focus.settings")}</strong><button type="button" aria-label={t("focus.closeWorkspaceSettings")} onClick={() => closeSurfaceAndRestoreFocus('[data-workspace-surface="more"]')}><X size={17} /></button></header>
-      <div className="workspace-v8-settings-tabs" role="tablist" aria-label={t("focus.settingsSections")}>
-        {SETTINGS_SECTIONS.map(({ id, label }) => <button key={id} id={`workspace-settings-tab-${id}`} type="button" role="tab" aria-selected={settingsTab === id} aria-controls="workspace-settings-panel" tabIndex={settingsTab === id ? 0 : -1} onClick={() => setSettingsTab(id)} onKeyDown={(event) => {
-          const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-          if (!step) return;
-          event.preventDefault();
-          const direction = window.getComputedStyle(event.currentTarget).direction === "rtl" ? -step : step;
-          const index = SETTINGS_SECTIONS.findIndex((section) => section.id === settingsTab);
-          const next = SETTINGS_SECTIONS[(index + direction + SETTINGS_SECTIONS.length) % SETTINGS_SECTIONS.length];
-          setSettingsTab(next.id);
-          window.requestAnimationFrame(() => document.getElementById(`workspace-settings-tab-${next.id}`)?.focus());
-        }}>{t(label)}</button>)}
+      <div className="workspace-v8-settings-tabs" style={cssVars({ "--choice-index": SETTINGS_SECTIONS.findIndex(({ id }) => id === settingsTab) })} role="tablist" aria-label={t("focus.settingsSections")}>
+        {SETTINGS_SECTIONS.map(({ id, label }) => {
+          const Icon = tabIcons[id];
+          return <button key={id} id={`workspace-settings-tab-${id}`} type="button" role="tab" aria-selected={settingsTab === id} aria-controls="workspace-settings-panel" tabIndex={settingsTab === id ? 0 : -1} onClick={() => setSettingsTab(id)} onKeyDown={(event) => {
+            const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+            if (!step && !["Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const direction = window.getComputedStyle(event.currentTarget).direction === "rtl" ? -step : step;
+            const index = SETTINGS_SECTIONS.findIndex((section) => section.id === settingsTab);
+            const next = event.key === "Home" ? SETTINGS_SECTIONS[0] : event.key === "End" ? SETTINGS_SECTIONS.at(-1)
+              : SETTINGS_SECTIONS[(index + direction + SETTINGS_SECTIONS.length) % SETTINGS_SECTIONS.length];
+            setSettingsTab(next.id);
+            const tab = /** @type {HTMLButtonElement | null} */ (event.currentTarget.parentElement?.querySelector(`#workspace-settings-tab-${next.id}`));
+            tab?.focus();
+          }}><Icon size={16} aria-hidden="true" />{t(label)}</button>;
+        })}
       </div>
       <div key={settingsTab} id="workspace-settings-panel" className="workspace-v2-settings-content workspace-v8-settings-panel" role="tabpanel" aria-labelledby={`workspace-settings-tab-${settingsTab}`}>
         {settingsTab === "drawing" && <>
           <div className="workspace-v8-settings-group">
             <SettingsToggle icon={PenLine} label={t("focus.applePencilMode")} description={t("focus.onlyThePencilDrawsFingers")} checked={drawingInput === DRAWING_INPUT.STYLUS_ONLY} onChange={(enabled) => changeDrawingInput(enabled ? DRAWING_INPUT.STYLUS_ONLY : DRAWING_INPUT.STYLUS_AND_FINGER)} />
+            <SettingsToggle icon={PenLine} label={t("focus.returnToPen")} description={t("focus.returnToPenHint")} checked={returnToPen} onChange={setReturnToPen} />
           </div>
+          <PenShortcuts shortcuts={shortcuts} onChange={setShortcuts} t={t} />
           <StylusInputCheck drawingInput={drawingInput} onChange={changeDrawingInput} t={t} />
           <div className="workspace-v8-settings-group">
             <SettingsToggle icon={Sparkles} label={t("focus.improveNewHandwriting")} description={t("focus.smoothNewPenAndPencil")} checked={autoImproveHandwriting} onChange={setAutoImproveHandwriting} />

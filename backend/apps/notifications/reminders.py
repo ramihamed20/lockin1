@@ -254,7 +254,8 @@ def dispatch_study_reminders(*, limit: int = 100) -> dict[str, int]:
         now = timezone.now()
         with transaction.atomic():
             reminder = (
-                StudyReminder.objects.select_for_update(skip_locked=True)
+                StudyReminder.objects.select_for_update(skip_locked=True, of=("self",))
+                .select_related("user")
                 .filter(enabled=True, next_due_at__lte=now)
                 .order_by("next_due_at", "user_id")
                 .first()
@@ -269,7 +270,7 @@ def dispatch_study_reminders(*, limit: int = 100) -> dict[str, int]:
                 and due.astimezone(ZoneInfo(reminder.timezone)).date() == local.date()
                 and not (reminder.paused_until and reminder.paused_until > now)
             )
-            active = User.objects.filter(pk=reminder.user_id, is_active=True).exists()
+            active = bool(reminder.user.is_active)
             briefing = _briefing(reminder, now) if timely and active else None
             if briefing:
                 _, created = create_notification(

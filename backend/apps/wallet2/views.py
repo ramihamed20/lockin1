@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, Throttled, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -39,6 +40,8 @@ from .installment_checkout import pay_next_installment
 from .libyana_autopay import staging_test_auto_credit_configured
 from .libyana_sms import normalize_libyana_phone
 from .models import GatewayDevice, PeerTransfer, TransferTopup, Wallet, WalletEntry
+from .night_mode import reserve as reserve_night_purchase
+from .night_mode import summary as night_summary
 from .peer_transfers import peer_transfers_enabled, send_credit
 from .quotes import checkout_quotes_with_reason
 from .refunds import consent_to_wallet_refund, withdraw_wallet_refund_consent
@@ -103,6 +106,7 @@ class ActionSerializer(serializers.Serializer[Any]):
         choices=(
             "redeem",
             "request_card",
+            "night_purchase",
             "request",
             "cancel",
             "send_credit",
@@ -136,6 +140,9 @@ class ActionSerializer(serializers.Serializer[Any]):
     )
     amount_millimes = serializers.RegexField(r"^[1-9][0-9]{0,17}$", max_length=18, required=False)
     topup_id = serializers.UUIDField(required=False)
+    night_mode = serializers.ChoiceField(
+        choices=("new", "trial_conversion", "installments", "trial_installments"), required=False
+    )
     plan_id = serializers.UUIDField(required=False)
     price_id = serializers.UUIDField(required=False)
 
@@ -160,6 +167,7 @@ class ActionSerializer(serializers.Serializer[Any]):
         fields = {
             "redeem": {"code"},
             "request_card": {"code", "amount_millimes"},
+            "night_purchase": {"plan_id", "price_id", "amount_millimes", "night_mode"},
             "request": {"channel", "amount_millimes"},
             "send_credit": {"recipient_code", "amount_millimes"},
             "cancel": {"topup_id"},
@@ -209,6 +217,11 @@ class ActionSerializer(serializers.Serializer[Any]):
         allowed = fields[attrs["action"]] | {"action"}
         if attrs["action"] == "request" and "sender_phone" in attrs:
             allowed |= {"sender_phone"}
+        if attrs["action"] == "night_purchase":
+            if attrs.get("night_mode") in ("trial_conversion", "trial_installments"):
+                allowed |= {"subscription_id", "expected_revision"}
+            if attrs.get("night_mode") in ("installments", "trial_installments"):
+                allowed.add("schedule_millimes")
         funding = {"card_codes", "wallet_contribution_millimes"}
         if set(attrs) & funding and attrs["action"] in {
             "purchase",
@@ -284,22 +297,59 @@ class WalletOperationView(WalletPrivateView):
 
 
 class WalletPilotView(WalletPrivateView):
+    DEFAULT_PAGE_SIZE = 50
+    MAX_PAGE_SIZE = 100
+
     def get(self, request: Request) -> Response:
+        from platform_core.api.pagination import paginate_queryset, parse_limit_offset
+
         user = _user(request)
         account = _account(user)
+        entries_limit, entries_offset = parse_limit_offset(
+            request,
+            default_limit=self.DEFAULT_PAGE_SIZE,
+            max_limit=self.MAX_PAGE_SIZE,
+            limit_param="entries_limit" if "entries_limit" in request.query_params else "limit",
+            offset_param="entries_offset" if "entries_offset" in request.query_params else "offset",
+        )
+        topups_limit, topups_offset = parse_limit_offset(
+            request,
+            default_limit=self.DEFAULT_PAGE_SIZE,
+            max_limit=self.MAX_PAGE_SIZE,
+            limit_param="topups_limit" if "topups_limit" in request.query_params else "limit",
+            offset_param="topups_offset" if "topups_offset" in request.query_params else "offset",
+        )
         # Read top-up state before balance so a committed credit can never be
         # returned alongside a wallet balance read before that credit posted.
-        topups = (
-            list(TransferTopup.objects.filter(account=account).order_by("-created_at", "-id")[:50])
-            if account
-            else []
-        )
+        if account:
+            topups, topups_pagination = paginate_queryset(
+                TransferTopup.objects.filter(account=account).order_by("-created_at", "-id"),
+                limit=topups_limit,
+                offset=topups_offset,
+            )
+        else:
+            topups = []
+            topups_pagination = {
+                "limit": topups_limit,
+                "offset": topups_offset,
+                "has_more": False,
+                "next_offset": None,
+            }
         wallet = Wallet.objects.filter(account=account).first() if account else None
-        entries = (
-            WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id")[:50]
-            if wallet
-            else []
-        )
+        if wallet:
+            entries, entries_pagination = paginate_queryset(
+                WalletEntry.objects.filter(wallet=wallet).order_by("-created_at", "-id"),
+                limit=entries_limit,
+                offset=entries_offset,
+            )
+        else:
+            entries = []
+            entries_pagination = {
+                "limit": entries_limit,
+                "offset": entries_offset,
+                "has_more": False,
+                "next_offset": None,
+            }
         bank_enabled = bank_statements_enabled()
         demo_cards = getattr(settings, "WALLET2_LIBYANA_DEMO_CARDS_ENABLED", False) is True
         has_inactive_account = (
@@ -392,6 +442,7 @@ class WalletPilotView(WalletPrivateView):
             )
         return Response(
             {
+                **night_summary(account),
                 "test_only": not wallet_production_environment(),
                 "refund_claims": refunds,
                 "bank_refunds_enabled": bank_refunds_enabled(),
@@ -433,6 +484,7 @@ class WalletPilotView(WalletPrivateView):
                     }
                     for e in entries
                 ],
+                "entries_pagination": entries_pagination,
                 "topups": [
                     {
                         "id": str(t.pk),
@@ -450,9 +502,11 @@ class WalletPilotView(WalletPrivateView):
                     }
                     for t in topups
                 ],
+                "topups_pagination": topups_pagination,
             }
         )
 
+    @sensitive_variables("data", "serializer", "request")
     def post(self, request: Request) -> Response:
         user = _user(request)
         _budget(request, user)
@@ -501,7 +555,37 @@ class WalletPilotView(WalletPrivateView):
                     amount_millimes=int(data["amount_millimes"]),
                     idempotency_key=key,
                 )
-                return Response({"topup_id": str(topup.pk), "status": topup.status})
+                return Response(
+                    {
+                        "topup_id": str(topup.pk),
+                        "status": topup.status,
+                        "night_accepted": bool(
+                            topup.night_expires_at
+                            and topup.night_expires_at > timezone.now()
+                            and topup.status == "pending"
+                        ),
+                    }
+                )
+            if data["action"] == "night_purchase":
+                order = reserve_night_purchase(
+                    account_id=account.pk,
+                    user=user,
+                    plan_id=data["plan_id"],
+                    price_id=data["price_id"],
+                    amount=int(data["amount_millimes"]),
+                    mode=data["night_mode"],
+                    key=key,
+                    subscription_id=data.get("subscription_id"),
+                    expected_revision=data.get("expected_revision"),
+                    schedule_millimes=data.get("schedule_millimes"),
+                )
+                return Response(
+                    {
+                        "night_purchase_id": str(order.pk),
+                        "status": order.status,
+                        "expires_at": order.expires_at.isoformat(),
+                    }
+                )
             if data["action"] == "redeem":
                 if getattr(settings, "ENVIRONMENT", "") != "testing" and len(data["code"]) == 13:
                     raise ValidationError({"detail": "Submit Libyana cards for manual review."})

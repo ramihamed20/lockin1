@@ -41,8 +41,8 @@
 @keyframes fwm-pop-in {
   from {
     opacity: 0;
-    translate: 0 -6px;
-    scale: 0.975;
+    translate: 0 -4px;
+    scale: 0.99;
   }
   to {
     opacity: 1;
@@ -67,8 +67,8 @@
 @keyframes fwm-inspector-in {
   from {
     opacity: 0;
-    translate: 0 -6px;
-    scale: 0.975;
+    translate: var(--panel-from, 0 -5px);
+    scale: 0.988;
   }
   to {
     opacity: 1;
@@ -85,8 +85,8 @@
   }
   to {
     opacity: 0;
-    translate: 0 -4px;
-    scale: 0.98;
+    translate: var(--panel-from, 0 -5px);
+    scale: 0.988;
   }
 }
 
@@ -332,8 +332,20 @@
      Uses individual CSS translate/scale properties so it composes cleanly with
      both centered (transform: translateX(-50%)) and JS-anchored/docked layouts. */
   .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector {
-    transform-origin: var(--workspace-popover-origin, 50%) top;
+    transform-origin: var(--workspace-notch-offset, 50%) top;
     animation: fwm-inspector-in var(--fwm-dur-enter) var(--fwm-ease-out) both;
+  }
+  .workspace-v2 .lockin-tool-inspector[data-notch-side="left"] {
+    --panel-from: -5px 0;
+    transform-origin: left var(--workspace-notch-offset, 50%);
+  }
+  .workspace-v2 .lockin-tool-inspector[data-notch-side="right"] {
+    --panel-from: 5px 0;
+    transform-origin: right var(--workspace-notch-offset, 50%);
+  }
+  .workspace-v2 .lockin-tool-inspector[data-notch-side="bottom"] {
+    --panel-from: 0 5px;
+    transform-origin: var(--workspace-notch-offset, 50%) bottom;
   }
   .workspace-v2 .workspace-v2-tool-options.lockin-tool-inspector.is-exiting {
     pointer-events: none !important;
@@ -415,11 +427,6 @@
     animation: fwm-panel-fade var(--fwm-dur-fast) var(--fwm-ease-out) both;
   }
 
-  /* 2f. Settings Popover tab panel crossfade */
-  .workspace-v2 .workspace-v8-settings-panel > .workspace-v8-settings-group {
-    animation: fwm-panel-fade var(--fwm-dur-fast) var(--fwm-ease-out) both;
-  }
-
   /* 2g. ZoomWindow Bottom Dock: Open + Close */
   .workspace-v2 .workspace-zoom-window {
     animation: fwm-zoom-window-in var(--fwm-dur-sheet) var(--fwm-ease-sheet) both;
@@ -467,20 +474,7 @@
     transform: rotate(180deg);
   }
   .workspace-v2 .workspace-tool-extras-body {
-    display: grid;
-    grid-template-rows: 0fr;
-    opacity: 0;
-    transition:
-      grid-template-rows var(--fwm-dur-base) var(--fwm-ease-out),
-      opacity var(--fwm-dur-fast) var(--fwm-ease-out);
-  }
-  .workspace-v2 .workspace-tool-extras-body > .workspace-tool-extras-inner {
-    overflow: hidden;
-    min-height: 0;
-  }
-  .workspace-v2 .workspace-tool-extras.is-expanded .workspace-tool-extras-body {
-    grid-template-rows: 1fr;
-    opacity: 1;
+    transition: grid-template-rows var(--fwm-dur-base) var(--fwm-ease-out), opacity var(--fwm-dur-fast) ease;
   }
 
   /* 2m. Dockable Tool Rail magnetic snap (disabled during active drag!) */
@@ -634,8 +628,7 @@ html.ix-hover .workspace-v2 :is(.workspace-v2-page-number, .workspace-reading-mo
 
 /* 3f. Favorite Star squash-and-stretch micro-pop (pqoqubbw/icons inspired) */
 @media (prefers-reduced-motion: no-preference) {
-  .workspace-v2 .workspace-v4-favorite-color.is-active > svg,
-  .workspace-v2 .workspace-favorite-pen.is-active > i {
+  .workspace-v2 .workspace-v4-favorite-color.is-active > svg {
     animation: fwm-star-pop 340ms var(--fwm-ease-out);
   }
 }

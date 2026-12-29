@@ -256,16 +256,12 @@ html.ix-hover .notification-mark-one:hover:not([aria-disabled="true"]) { backgro
 .notifications-inbox-refined .notifications-v2-bar { border: 0; padding-block-end: 4px; }
 .notifications-toolbar-actions { gap: 4px; }
 .notifications-toolbar-actions .notifications-v2-mark { color: var(--accent-text); white-space: nowrap; }
-.notifications-inbox-refined .notification-day ul { border: 1px solid var(--separator); border-radius: var(--radius-lg); overflow: hidden; background: var(--surface); }
-.notifications-inbox-refined .notification-feed-row { border-radius: 0; }
-.notifications-inbox-refined .notification-feed-row[data-unread] { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
 .notifications-inbox-refined .notification-feed-row .notification-row { padding-block: 15px; gap: 12px; min-block-size: 76px; align-items: center; }
 .notifications-inbox-refined .notification-feed-row[data-target]:not([data-unread]) .notification-row { padding-inline-end: 12px; }
 .notifications-inbox-refined .notification-row-copy { gap: 5px; }
 .notifications-inbox-refined .notification-row-copy strong { font-size: var(--text-base); font-weight: var(--weight-semibold); line-height: 1.4; }
 .notifications-inbox-refined .notification-row-body { font-size: var(--text-sm); line-height: 1.55; }
 .notifications-inbox-refined .notification-item-meta { display: flex; flex-wrap: wrap; gap: 4px 9px; font-size: var(--text-xs); color: var(--muted); }
-.notifications-inbox-refined .notification-mark-one { color: var(--muted); inset-block-start: 12px; }
 .notifications-inbox-refined .notification-day h2 { padding: 0 4px 8px; font-size: var(--text-sm); }
 @media (max-width: 420px) {
   .notifications-toolbar-actions .notification-mark-all span { max-inline-size: 120px; white-space: normal; }
@@ -275,3 +271,41 @@ html.ix-hover .notification-mark-one:hover:not([aria-disabled="true"]) { backgro
 /* A manual refresh remains compact, with a distinct busy state; restrict the
    selected-tab transition to the compositor property rather than all styles. */
 .notification-filter-actions .ix-glider { transition-property: transform; }
+
+.notifications-inbox-refined .notification-day ul {
+  display: grid;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+}
+.notifications-inbox-refined .notification-day .notification-feed-row:not([data-unread]) {
+  background: var(--surface);
+  border-color: var(--separator);
+}
+.notifications-inbox-refined .notification-feed-row {
+  border-width: 1px;
+  border-style: solid;
+  border-radius: 18px;
+}
+
+.notifications-inbox-refined .notification-row { grid-template-columns: 40px minmax(0, 1fr) 16px; }
+.notifications-inbox-refined .notification-category-icon { inline-size: 40px; block-size: 40px; }
+.notifications-inbox-refined .notification-item-meta { align-items: center; }
+.notifications-inbox-refined .notification-mark-one,
+.notifications-inbox-refined .notifications-settings-link {
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.notifications-inbox-refined .notification-mark-one { color: var(--category-ink); inset-inline-end: 8px; inset-block-start: 26px; }
+.notifications-inbox-refined .notifications-toolbar-actions { gap: 10px; }
+.notifications-inbox-refined .notifications-v2-mark { background: var(--surface-2); border-radius: 14px; padding-inline: 12px; }
+
+@media (max-width: 480px) {
+  .notifications-inbox-refined .notifications-v2-bar { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .notification-filter-actions.ui-segmented { width: 100%; display: flex; }
+  .notification-filter-actions [role="tab"] { flex: 1; min-height: 44px; }
+  .notifications-inbox-refined .notifications-toolbar-actions { justify-content: space-between; }
+  .notifications-inbox-refined .notification-mark-all { flex: 1; justify-content: center; }
+  .notifications-inbox-refined .notification-mark-all span { max-inline-size: none; }
+}

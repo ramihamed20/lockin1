@@ -21,7 +21,7 @@ test("welcome onboarding uses shared profile preferences without rendering masco
   const [welcome, accounts, app, settings] = await Promise.all([
     readFile(projectFile("src/pages/WelcomeOnboarding.jsx"), "utf8"),
     readFile(projectFile("src/api/accounts.js"), "utf8"),
-    readFile(projectFile("src/App.jsx"), "utf8"),
+    Promise.all([readFile(projectFile("src/App.jsx"), "utf8"), readFile(projectFile("src/AuthenticatedApp.jsx"), "utf8")]).then((parts) => parts.join("\n")),
     readFile(projectFile("src/pages/Settings.jsx"), "utf8")
   ]);
 

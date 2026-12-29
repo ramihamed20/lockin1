@@ -4,6 +4,8 @@ from typing import Any
 from uuid import UUID
 
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -90,7 +92,7 @@ def _free_practice_set_ids(subjects: list[CatalogSubject]) -> set[UUID]:
     first_by_subject: dict[UUID, UUID] = {}
     for row in (
         PracticeSet.objects.filter(subject_id__in=enabled_subject_ids, is_published=True)
-        .order_by("position", "title", "id")
+        .order_by("created_at", "title", "id")
         .values_list("subject_id", "id")
     ):
         first_by_subject.setdefault(row[0], row[1])
@@ -118,6 +120,7 @@ def _require_practice_access(user: User, practice_set: PracticeSet) -> None:
 class PracticeDirectoryView(APIView):
     """Subjects of the student's cohort that have a published set, with those sets."""
 
+    @extend_schema(operation_id="catalog_practice_list", responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         from apps.entitlements.free_access_policy import has_question_bank_access
 
