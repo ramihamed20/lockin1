@@ -1,8 +1,8 @@
 /* Reader panels share the desk palette and stay inside the current reader pane. */
 .workspace-v2 {
-  --panel-gutter: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --panel-gutter: max(10px, var(--safe-left, 0px), var(--safe-right, 0px));
   --panel-top: calc(var(--workspace-toolbar-height, 54px) + 8px);
-  --panel-bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--workspace-keyboard-inset, 0px));
+  --panel-bottom: calc(max(10px, var(--safe-bottom, 0px)) + var(--workspace-keyboard-inset, 0px));
   --panel-room: calc(100% - var(--panel-top) - var(--panel-bottom));
 }
 .workspace-v2 :is(#workspace-settings-popover, #workspace-study-popover, #workspace-more-popover, #workspace-notes-panel) {
@@ -167,7 +167,7 @@
   overscroll-behavior: contain;
 }
 .workspace-v2 :is(.marks-panel, .summary-dialog, .workspace-v2-mode-dialog) {
-  max-height: min(760px, 100dvh - env(safe-area-inset-top) - var(--panel-bottom) - 24px);
+  max-height: min(760px, 100dvh - var(--safe-top, 0px) - var(--panel-bottom) - 24px);
   overflow-y: auto;
 }
 .workspace-v2 .summary-dialog > header, .workspace-v2 .marks-panel__head {
@@ -212,7 +212,13 @@
     width: 100%;
     max-height: min(82dvh, var(--panel-room));
     border-radius: 20px 20px 0 0;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    padding-bottom: max(8px, var(--safe-bottom, 0px));
+  }
+  .workspace-v2 #workspace-settings-popover {
+    inset-inline: auto var(--panel-gutter);
+    width: min(300px, calc(100% - 2 * var(--panel-gutter)));
+    max-height: min(52dvh, var(--panel-room));
+    overflow-y: auto;
   }
   .workspace-v2 .summary-panel { top: auto; max-height: var(--panel-room); }
   .workspace-v2 :is(.marks-backdrop, .workspace-v2-mode-backdrop) { align-items: end; padding: 0; }
@@ -221,7 +227,7 @@
     max-width: none;
     margin: auto 0 0;
     border-radius: 20px 20px 0 0;
-    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    padding-bottom: max(12px, var(--safe-bottom, 0px));
   }
   .workspace-v2 :is(.summary-dialog, .marks-panel) input { font-size: 1rem; }
 }

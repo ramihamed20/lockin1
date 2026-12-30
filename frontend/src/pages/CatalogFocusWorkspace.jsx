@@ -597,6 +597,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const annotationStoreRef = useRef(null);
   const revisionIndexRef = useRef(null);
   const savedPageSignaturesRef = useRef(new Map());
+  const pendingPagesRef = useRef(new Set());
+  const saveSequenceRef = useRef(0);
   const hydratedRef = useRef(false);
   // Server mirror of the local store (see catalogServerSync.js).
   const serverSyncRef = useRef(null);
@@ -2285,8 +2287,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       }
       return;
     }
+    // Compare against both the last durable snapshot and outstanding writes.
+    // Undo/erase can restore the old signature before the first write resolves.
+    const sequence = ++saveSequenceRef.current;
+    const pending = pendingPagesRef.current;
+    for (const page of [...changed, ...removed]) pending.add(page);
     const pages = new Map();
-    for (const pageNumber of changed) pages.set(pageNumber, grouped.get(pageNumber) || []);
+    for (const pageNumber of pending) if (grouped.has(pageNumber)) pages.set(pageNumber, grouped.get(pageNumber) || []);
     try {
       await annotationStoreRef.current.writeDocument({
         owner: document.owner,
@@ -2296,15 +2303,18 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         notes: notesRef.current,
         virtualPages: virtualPagesRef.current,
         pages,
-        removedPages: removed
+        removedPages: [...pending].filter(page => !grouped.has(page))
       });
+      markDocumentDirty(target);
+      if (sequence !== saveSequenceRef.current) return;
+      pending.clear();
       savedPageSignaturesRef.current = signatures;
       setSaveState("saved");
       setSaveErrorReason("");
-      markDocumentDirty(target);
       // A save made for the sheet being left belongs to that sheet, not this sync.
       if (!target) scheduleServerSync();
     } catch (error) {
+      if (sequence !== saveSequenceRef.current) return;
       // The signatures are deliberately not advanced, so the next save retries
       // exactly the pages that failed.
       setSaveState("error");
@@ -2323,6 +2333,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       persistWorkspaceRef.current?.(previous);
     }
     hydratedRef.current = false;
+    saveSequenceRef.current++;
+    pendingPagesRef.current = new Set();
     savedPageSignaturesRef.current = new Map();
     setRestored(null);
     setRevealedCoverIds(new Set());
@@ -6603,10 +6615,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   function toolbarZoomFocalPoint(stage) {
     const bounds = stage.getBoundingClientRect();
     return {
-      x: bounds.left + bounds.width / 2,
-      y: pageDirection === "horizontal"
-        ? bounds.top + bounds.height / 2
-        : bounds.top + Math.min(180, bounds.height / 2)
+      x: bounds.left + stage.clientWidth / 2,
+      y: bounds.top + Math.min(stage.clientHeight / 2, pageDirection === "horizontal"
+        ? Infinity : Math.max(180, readerVisibleTopInset(stage)))
     };
   }
 
@@ -6614,14 +6625,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (zoomLockedRef.current) return;
     const stage = stageRef.current;
     if (!stage) return;
-    const focal = toolbarZoomFocalPoint(stage);
     flushPendingZoom({ finishPinch: true });
+    const focal = toolbarZoomFocalPoint(stage);
     zoomTo(zoomRef.current * factor, focal.x, focal.y);
   }
 
   function zoomToFitMultiple(multiplier) {
     const stage = stageRef.current;
     if (!stage) return;
+    flushPendingZoom({ finishPinch: true });
     const focal = toolbarZoomFocalPoint(stage);
     zoomTo(minimumPdfZoom() * multiplier, focal.x, focal.y, { mode: multiplier === 1 ? "fit" : "manual", label: multiplier === 1 ? t("focus.fitWidth") : `${multiplier}× fit` });
   }

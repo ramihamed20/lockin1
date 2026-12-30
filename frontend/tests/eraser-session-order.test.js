@@ -55,3 +55,15 @@ test('incomplete replace commands keep the existing empty-list fallback', () => 
   assert.deepEqual(applyAnnotationCommand(original, { type: 'replace' }), original);
   assert.deepEqual(applyAnnotationCommand(original, { type: 'replace', after: [{ ...original[0], id: 'added' }] }), [...original, { ...original[0], id: 'added' }]);
 });
+
+test('object erasing ignores empty bounding boxes across dense overlapping ink', () => {
+  const candidates = Array.from({length: 400}, (_,i) => ({
+    id: String(i), page: 1, type: 'pen', width: 2,
+    points: [{x:0,y:0},{x:100,y:i === 0 ? 0 : 100}]
+  }));
+  const point = {x:90, y:0};
+  const session = createEraserSession();
+  session.begin(point,1);
+  session.append(point,{candidates, radius:3, mode:'object'});
+  assert.deepEqual(session.finish().command.before.map(item => item.id), ['0']);
+});
