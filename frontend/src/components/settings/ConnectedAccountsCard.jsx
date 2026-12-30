@@ -40,13 +40,13 @@ export function ConnectedAccountsCard({
   useSettingsLoading(loading);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busyAction, setBusyAction] = useState("");
-  const [requestPhone, setRequestPhone] = useState(false);
   const [reauthAction, setReauthAction] = useState(null);
   const [currentPassword, setCurrentPassword] = useState("");
   const [confirmUnlink, setConfirmUnlink] = useState("");
   const [status, setStatus] = useState(null);
   const version = useRef(0);
   const inFlight = useRef(false);
+  const reauthInput = useRef(null);
 
   const loadAccounts = useCallback(async () => {
     const current = ++version.current;
@@ -68,6 +68,10 @@ export function ConnectedAccountsCard({
     void loadAccounts();
     return () => { version.current += 1; };
   }, [loadAccounts, refreshKey]);
+
+  useEffect(() => {
+    if (reauthAction && data?.email.has_password) reauthInput.current?.focus();
+  }, [reauthAction, data?.email.has_password]);
 
   const providerLabel = provider => provider === "google" ? "Google" : "Telegram";
   function describe(message) {
@@ -92,7 +96,7 @@ export function ConnectedAccountsCard({
     setStatus(null);
     try {
       if (action === "link") {
-        const options = { preferredLanguage: locale, requestPhone, currentPassword: password };
+        const options = { preferredLanguage: locale, requestPhone: false, currentPassword: password };
         const url = provider === "telegram"
           ? await accountsApi.startTelegramLink(options)
           : await accountsApi.startConnectedAccountLink(provider, options);
@@ -127,6 +131,7 @@ export function ConnectedAccountsCard({
     const info = data?.providers?.[provider];
     const name = providerLabel(provider);
     const label = provider === "google" ? info?.email : info?.username ? `@${info.username}` : info?.display_name;
+    const needsReauth = reauthAction?.provider === provider;
     const shortAction = info?.linked ? (ar ? "فصل" : "Unlink") : (ar ? "ربط" : "Link");
     return <article className="settings-provider-card settings-provider-card--social" data-provider={provider} key={provider}>
       <div className="settings-provider-title">
@@ -140,12 +145,18 @@ export function ConnectedAccountsCard({
       </div>
       {label && <small className="settings-provider-address" dir="auto">{label}</small>}
       {provider === "telegram" && info?.linked && info.phone_verified && info.phone_masked && <small dir="ltr">{info.phone_masked}</small>}
-      {provider === "telegram" && !info?.linked && <small dir="auto">
-        {ar ? "أكّد الدخول عبر تيليجرام. قد يطلب منك رقمك للتحقق، ومشاركته مع Lock-in اختيارية." : "Confirm sign-in through Telegram. Telegram may ask for your number to verify you. Sharing it with Lock-in is optional."}
-      </small>}
-      {provider === "telegram" && info?.configured && !info.linked &&
-        <label className="settings-inline-check"><input type="checkbox" checked={requestPhone} onChange={event => setRequestPhone(event.target.checked)} disabled={Boolean(busyAction)} /><span>{t("settings.telegramSharePhone")}</span></label>}
-      {confirmUnlink === provider ? <div className="settings-provider-confirm">
+      {needsReauth && data.email.has_password ? <form className="settings-inline-reauth" aria-label={ar ? "تأكيد الهوية" : "Confirm your identity"}
+        onSubmit={event => { event.preventDefault(); if (currentPassword) void perform(provider, reauthAction.action, currentPassword); }}>
+        <p role="alert">{ar ? "أكّد كلمة مرورك للمتابعة." : "Confirm your password to continue."}</p>
+        <label className="field"><span>{t("settings.currentPassword")}</span><input ref={reauthInput} type="password" dir="ltr" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} autoComplete="current-password" disabled={Boolean(busyAction)} required /></label>
+        <div className="settings-tile-actions">
+          <button type="button" className="btn btn-outline compact" disabled={Boolean(busyAction)} onClick={() => { setReauthAction(null); setCurrentPassword(""); setConfirmUnlink(""); setStatus(null); }}>{ar ? "إلغاء" : "Cancel"}</button>
+          <button type="submit" className="btn btn-primary compact" disabled={Boolean(busyAction) || !currentPassword}>{t("settings.confirmAction")}</button>
+        </div>
+      </form> : needsReauth ? <div className="settings-provider-confirm">
+        <p role="alert">{ar ? "سجّل الدخول مرة أخرى بطريقتك الحالية، ثم ارجع إلى الإعدادات لإكمال الربط أو الفصل." : "Sign in again using your existing sign-in method, then return to Settings to continue."}</p>
+        <button type="button" className="btn btn-outline compact" onClick={() => { setReauthAction(null); setConfirmUnlink(""); setStatus(null); }}>{ar ? "حسنًا" : "OK"}</button>
+      </div> : confirmUnlink === provider ? <div className="settings-provider-confirm">
         <small>{ar ? `فصل ${name} عن حسابك؟` : `Disconnect ${name}?`}</small>
         <div className="settings-tile-actions">
           <button type="button" className="btn btn-outline compact" disabled={Boolean(busyAction)} onClick={() => setConfirmUnlink("")}>{ar ? "إلغاء" : "Cancel"}</button>
@@ -164,7 +175,7 @@ export function ConnectedAccountsCard({
     <h3 className="ui-group-title settings-security-group-title" id="settings-connected-accounts-heading" tabIndex={-1}>{t("settings.connectedAccounts")}</h3>
     {loading && <p role="status">{t("common.loading")}</p>}
     {loadFailed && <div className="settings-provider-card" role="alert"><p>{ar ? "تعذر تحميل طرق الدخول." : "Could not load sign-in methods."}</p><button type="button" className="btn btn-outline compact" onClick={() => void loadAccounts()}>{ar ? "أعد المحاولة" : "Retry"}</button></div>}
-    {visibleStatus && <p className="form-alert" role={["linked", "unlinked", "cancelled"].includes(visibleStatus.type) ? "status" : "alert"}>{describe(visibleStatus)}</p>}
+    {visibleStatus && !(reauthAction && visibleStatus.type === "recent_auth_required") && <p className="form-alert" role={["linked", "unlinked", "cancelled"].includes(visibleStatus.type) ? "status" : "alert"}>{describe(visibleStatus)}</p>}
     <div className="settings-provider-grid">
         <div className="credential-actions" data-provider="email">
           <div className="credential-identity">
@@ -194,14 +205,5 @@ export function ConnectedAccountsCard({
         </article>
         </>}
       </div>
-      {data && !loadFailed && <>
-      {reauthAction && data.email.has_password && <form className="settings-inline-reauth" onSubmit={event => { event.preventDefault(); if (currentPassword) void perform(reauthAction.provider, reauthAction.action, currentPassword); }}>
-        <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} autoComplete="current-password" disabled={Boolean(busyAction)} required /></label>
-        <div className="settings-tile-actions">
-          <button type="button" className="btn btn-outline compact" disabled={Boolean(busyAction)} onClick={() => { setReauthAction(null); setCurrentPassword(""); setConfirmUnlink(""); }}>{ar ? "إلغاء" : "Cancel"}</button>
-          <button type="submit" className="btn btn-primary compact" disabled={Boolean(busyAction) || !currentPassword}>{t("settings.confirmAction")}</button>
-        </div>
-      </form>}
-    </>}
   </div>;
 }
