@@ -49,25 +49,21 @@ export function ToolOptionsPanel({ pattern, setPattern, pressureSensitivity, set
       <div className="workspace-v7-panel-body" key={activeTool}>
         {activeTool === "pen" && <section className="workspace-v5-inspector-section workspace-ink-profiles"><PenProfilePicker value={penProfile} onChange={changePenProfile} color={activeColor} /></section>}
         {activeTool === "shapes" && <section className="workspace-v5-inspector-section"><IconChoiceGroup label={t("focus.shapeType")} value={shapeStyle} options={SHAPE_OPTIONS} onChange={setShapeStyle} /></section>}
-    
-
         {activeTool === "eraser" && <section className="workspace-v5-inspector-section workspace-v7-adjust"><ToolRange label={t("focus.eraserSize")} value={eraserSize} min={6} max={48} step={2} preview="eraser" onChange={setEraserSize} />
           <SizePresets tool="eraser" value={eraserSize} onChange={setEraserSize} color="var(--muted)" t={t} />
         </section>}
         {activeTool === "eraser" && <section className="workspace-v5-inspector-section workspace-v7-rows">
           <SettingsToggle icon={PenLine} label={t("focus.returnToPen")} description={t("focus.returnToPenHint")} checked={returnToPen} onChange={setReturnToPen} />
           <button type="button" className="workspace-v2-settings-action is-danger" onClick={clearPageAnnotations} disabled={!pageAnnotations.some((item) => !item.locked)}><Trash2 size={18} /><span><strong>{t("focus.clearPageHandwriting")}</strong><small>{t("focus.removeUnlockedMarksOnThis")}</small></span></button></section>}
-    
-
-
         {writing && <div className="ink-patterns" role="group" aria-label={t("focus.style")}>
+          <span>{t("focus.style")}</span>
           {(activeTool === "highlighter" ? ["solid", "flat", "blocks", "dotted"] : ["solid", "dashed", "dotted", "rhythm"]).map(name =>
             <button type="button" key={name} aria-pressed={name === pattern} aria-label={t(`focus.ink.${name}`)}
               title={t(`focus.ink.${name}`)} onClick={() => setPattern(name)}>
               <StrokeSample mini marker={activeTool === "highlighter"} pattern={name} color="currentColor" width={4} />
             </button>)}
         </div>}
-        {inkToolActive && <section className="workspace-v5-inspector-section workspace-v7-adjust">
+        {inkToolActive && <section className="workspace-v5-inspector-section workspace-v7-adjust ink-weight">
           {["pen", "highlighter"].includes(activeTool) && <SizePresets tool={activeTool} value={brushSize} onChange={setBrushSize} color={activeColor} t={t} />}
           <ToolRange label={activeTool === "shapes" ? t("focus.borderWidth") : t("focus.thickness")} value={brushSize} min={activeTool === "shapes" ? 1 : MIN_INK_THICKNESS} max={12} step={THICKNESS_STEP} keyStep={.5} onChange={(size) => setBrushSize(roundThickness(size))} color={activeColor} />
           <ToolRange label={t("focus.opacity")} value={activeToolOpacity} min={activeTool === "highlighter" ? .1 : .2} max={1} step={.01} preview="opacity" color={activeColor} onChange={updateActiveToolOpacity} />

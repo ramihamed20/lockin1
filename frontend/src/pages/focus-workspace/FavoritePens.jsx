@@ -2,7 +2,7 @@ import { StrokeSample } from "./StrokeSample.jsx";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PenNibIcon } from "./PenNibIcon.jsx";
-import { Highlighter, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
+import { Check, Highlighter, MoreHorizontal, Plus, RefreshCw, Star, Trash2 } from "lucide-react";
 import { useI18n } from "../../components/I18nProvider.jsx";
 import { cssVars } from "../../lib/utils.js";
 import { PEN_PROFILE_OPTIONS } from "./constants.js";
@@ -10,11 +10,14 @@ import { MAX_FAVORITE_PENS, QUICK_PENS } from "./favoritePens.js";
 import { usePresence } from "./usePresence.js";
 import "./favorite-pens.css";
 
-function favoriteName(t, favorite) {
-  const pen = favorite.tool === "highlighter"
+function penLabel(t, favorite) {
+  return favorite.tool === "highlighter"
     ? t("focus.highlight")
     : t(PEN_PROFILE_OPTIONS.find(([value]) => value === favorite.profile)?.[3] || "focus.tool.pen");
-  return t("focus.favoritePenName", { pen, color: favorite.color, width: favorite.width });
+}
+
+function favoriteName(t, favorite) {
+  return t("focus.favoritePenName", { pen: penLabel(t, favorite), color: favorite.color, width: favorite.width });
 }
 
 /**
@@ -109,7 +112,7 @@ export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave,
   const portalHost = portalRef?.current || document.fullscreenElement || document.body;
   return <div ref={rootRef} className={`workspace-favorite-pens${className ? ` ${className}` : ""}`} role="group" aria-label={t("focus.favoritePens")} onPointerDown={(event) => event.stopPropagation()}>
     {className.includes("is-toolbar") && <span className="workspace-favorite-pens-mark" title={t("focus.favoritePens")} aria-hidden="true"><Star size={15} fill="currentColor" /></span>}
-    {canSave && <span className="workspace-my-pens">{t("focus.myPens")} <b dir="ltr">{favorites.length} / {MAX_FAVORITE_PENS}</b></span>}
+    {canSave && <span className="workspace-my-pens">{t("focus.myPens")}</span>}
     {favorites.slice(0, canSave ? MAX_FAVORITE_PENS : QUICK_PENS).map((favorite, index) => {
       const active = index === activeIndex;
       return <span key={`${favorite.tool}-${favorite.profile}-${favorite.color}-${index}`} className="workspace-favorite-pen-slot">
@@ -127,16 +130,20 @@ export function FavoritePens({ favorites, activeIndex, canSave, onApply, onSave,
             else { setMenuIndex(null); onApply(index); }
           }}
         >
-          {canSave ? <StrokeSample pattern={favorite.pattern} color={favorite.color} width={favorite.width} opacity={favorite.opacity} marker={favorite.tool === "highlighter"} /> : favorite.tool === "highlighter" ? <Highlighter size={20} aria-hidden="true" /> : <PenNibIcon profile={favorite.profile} />}
+          {canSave ? <>
+            <span className="ink-preset-name">{penLabel(t, favorite)}</span>
+            <StrokeSample pattern={favorite.pattern} color={favorite.color} width={favorite.width} opacity={favorite.opacity} marker={favorite.tool === "highlighter"} />
+            {active && <Check size={17} aria-hidden="true" />}
+          </> : favorite.tool === "highlighter" ? <Highlighter size={20} aria-hidden="true" /> : <PenNibIcon profile={favorite.profile} />}
           {!canSave && <i aria-hidden="true" />}
         </button>
         {canSave && <button type="button" className="ink-manage" aria-label={t("focus.more") + " · " + (index + 1)} aria-haspopup="menu"
-          aria-expanded={visibleMenuIndex === index} onClick={event => openFavoriteMenu(index, event.currentTarget)}>•••</button>}
+          aria-expanded={visibleMenuIndex === index} onClick={event => openFavoriteMenu(index, event.currentTarget)}><MoreHorizontal size={18} aria-hidden="true" /></button>}
         {visibleMenuIndex === index && (className.includes("is-toolbar")
           ? createPortal(editor(favorite, index), portalHost)
           : editor(favorite, index))}
       </span>;
     })}
-    {canSave && favorites.length < MAX_FAVORITE_PENS && <button type="button" className="workspace-favorite-pen is-add" aria-label={t("focus.saveFavoritePen")} title={t("focus.saveFavoritePen")} onClick={onSave}><Plus size={16} aria-hidden="true" /></button>}
+    {canSave && favorites.length < MAX_FAVORITE_PENS && <button type="button" className="workspace-favorite-pen is-add" aria-label={t("focus.saveFavoritePen")} title={t("focus.saveFavoritePen")} onClick={onSave}><Plus size={18} aria-hidden="true" /><span>{t("focus.add")}</span></button>}
   </div>;
 }
