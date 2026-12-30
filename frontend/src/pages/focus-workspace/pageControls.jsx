@@ -1,5 +1,5 @@
 import { MAX_FOCUS_ZOOM } from "./constants.js";
-import { ChevronLeft, ChevronRight, LayoutGrid, Lock, Unlock, Minus, MoveHorizontal, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutGrid, Minus, MoveHorizontal, Plus, Trash2 } from "lucide-react";
 import { usePresence } from "./usePresence.js";
 
 export function ReadingIcon() {
@@ -27,7 +27,7 @@ export function ZoomBar({ zoomLocked = false, fitPdfWidth, minimumAllowedZoom, s
 /**
  * Page and zoom navigation opened from the page indicator.
  */
-export function PageNavigator({ toggleZoomLock, lockLabel, zoomLocked = false, accessiblePageCount, accessiblePageStart, activeVirtualPageId, addBlankPage, commitPageJump, deleteBlankPage, fitPdfWidth, jumpToPagePosition, minimumAllowedZoom, minimumPdfZoom, page, pageJumpDraft, pageNavigatorOpen, pageThumbsOpen, searchDocumentProxy, setPageJumpDraft, setPageThumbsOpen, sheet, t, whiteboard, zoom, zoomByStep, zoomToFitMultiple }) {
+export function PageNavigator({ zoomLocked = false, accessiblePageCount, accessiblePageStart, activeVirtualPageId, addBlankPage, commitPageJump, deleteBlankPage, fitPdfWidth, jumpToPagePosition, minimumAllowedZoom, minimumPdfZoom, page, pageJumpDraft, pageNavigatorOpen, pageThumbsOpen, searchDocumentProxy, setPageJumpDraft, setPageThumbsOpen, sheet, t, whiteboard, zoom, zoomByStep, zoomToFitMultiple }) {
   const navPresence = usePresence(pageNavigatorOpen, 150);
   const zoomPercent = Number((zoom * 100).toFixed(1));
   return <>
@@ -42,9 +42,6 @@ export function PageNavigator({ toggleZoomLock, lockLabel, zoomLocked = false, a
       {sheet.pdfUrl && <div className="desk-view-options">
         <button type="button" className="desk-touch-fit" disabled={zoomLocked} onClick={fitPdfWidth}>
           <MoveHorizontal size={18} aria-hidden="true" />{t("focus.fitWidth")}
-        </button>
-        <button type="button" data-zoom-lock-toggle="" aria-pressed={zoomLocked} onClick={toggleZoomLock}>
-          {zoomLocked ? <Lock size={17} aria-hidden="true" /> : <Unlock size={17} aria-hidden="true" />}{lockLabel}
         </button>
       </div>}
       <div className="workspace-v2-page-jump is-page-actions" role="group" aria-label={t("focus.workspacePages")}>

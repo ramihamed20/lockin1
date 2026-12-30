@@ -3,6 +3,7 @@ import { withE2eFixtureSheets } from "../lib/materialCatalog.js";
 import { offlineDatabase } from "../offline/database.js";
 import { resolveContent } from "../offline/resolver.js";
 import { currentOfflineUserId } from "../offline/sessionScope.js";
+import { useNavigationCache } from "./navigationData.js";
 import { useAsyncData } from "./useAsyncData.js";
 
 /* global __E2E_CATALOG_MATERIALS__ */
@@ -42,15 +43,31 @@ export function preloadCatalogMaterials(cache, userId) {
   cache?.prefetch(materialKey(query), signal => loadMaterials(userId, query, signal));
 }
 
+/** Warms a single subject's sheet list using the exact navigation cache key. */
+export function preloadCatalogSubject(cache, userId, materialSlug) {
+  if (!userId || !materialSlug) return;
+  const query = { materialSlug };
+  cache?.prefetch(materialKey(query), signal => loadMaterials(userId, query, signal), { freshMs: 0, maxAge: 15_000 });
+}
+
+/** Reads the already-cached subject summary so subject headers paint on frame 0. */
+export function useCachedSubjectSummary(materialSlug) {
+  const cache = useNavigationCache();
+  if (!materialSlug || !cache) return null;
+  const snapshot = cache.snapshot("catalog:subjects");
+  const list = Array.isArray(snapshot?.data) ? snapshot.data : [];
+  return list.find((item) => item?.slug === materialSlug) || null;
+}
+
 export function useCatalogMaterials(user, { summary = false, materialSlug = "", paper = false } = {}) {
   const query = { summary, materialSlug, paper };
   const userId = user?.id || "";
   const key = materialKey(query);
-  const { data, loading, error, reload } = useAsyncData(
+  const { data, loading, refreshing, error, reload } = useAsyncData(
     signal => loadMaterials(userId, query, signal),
     [userId, key, user?.cohort?.id],
     // Sheet metadata includes entitlement flags. Revalidate on every entry.
     summary ? { cacheKey: key } : { cacheKey: key, freshMs: 0, maxAge: 15_000 }
   );
-  return { materials: data ?? fixtureMaterials, loading, error, reload, refresh: reload };
+  return { materials: data ?? fixtureMaterials, loading, refreshing: Boolean(refreshing), error, reload, refresh: reload };
 }

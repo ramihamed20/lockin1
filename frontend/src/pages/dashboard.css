@@ -121,7 +121,7 @@
 .home-summary-link--error {
   justify-content: space-between;
 }
-.home-summary-link img.home-summary-art {
+.home-summary-link .home-summary-art {
   position: absolute;
   z-index: 1;
   inset-block-end: -10px;
@@ -371,7 +371,7 @@
   .home-summary-pair { gap: 10px; }
   .home-summary-link { min-height: 126px; padding: 14px 13px 13px; border-radius: 20px; }
   .home-summary-copy { max-width: 84%; }
-  .home-summary-link img.home-summary-art { width: 92px; inset-block-end: -12px; inset-inline-end: -10px; }
+  .home-summary-link .home-summary-art { width: 92px; inset-block-end: -12px; inset-inline-end: -10px; }
   .home-summary-bar { width: 38px; }
   .home-subjects-grid { grid-template-columns: 1fr; gap: 10px; }
 }

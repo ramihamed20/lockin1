@@ -90,7 +90,7 @@ test("returning to the directory restores scroll with motion reduced", async ({ 
   await expect.poll(scrollPosition).toBeCloseTo(originalPosition, 0);
 });
 
-test("the material catalog pop transition completes in both directions", async ({ page }) => {
+test("the subject stays stable on entrance and the catalog returns smoothly", async ({ page }) => {
   await mockStudent(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -126,7 +126,9 @@ test("the material catalog pop transition completes in both directions", async (
   };
   await subject.click();
   await expect(main.getByRole("heading", { name: "Navigation Subject 1", exact: true })).toBeVisible();
-  await expectEntrance("#/materials/catalog/navigation-subject-1");
+  await expect(main.locator("[data-materials-subject-view]")).toHaveAttribute("data-loading-state", "ready");
+  await expect(main.locator(".page--sheets")).toHaveCSS("transform", "none");
+  expect(await page.evaluate(() => window.__catalogEntrances.filter(entry => entry.route === "#/materials/catalog/navigation-subject-1"))).toEqual([]);
   await main.locator(".catalog-back-link").click();
   await expect(subject).toBeVisible();
   await expectEntrance("#/materials");

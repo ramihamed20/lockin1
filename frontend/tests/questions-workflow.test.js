@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 
-test("Questions offers cohort question sources and lists subjects under AI Sheet", async () => {
+test("Questions offers cohort question sources and lists subjects under Normal Questions", async () => {
   const [questions, catalogue] = await Promise.all([
     readFile(new URL("../src/pages/Questions.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/i18n.js", import.meta.url), "utf8")
   ]);
-  for (const [id, label] of [["practice", "Practice"], ["years", "Exam Questions"], ["aiSheet", "AI Sheet"], ["mix", "Mix"]]) {
+  for (const [id, label] of [["practice", "Practice"], ["years", "Exam Questions"], ["aiSheet", "Normal Questions"], ["mix", "Mix"]]) {
     assert.match(questions, new RegExp(`titleKey: "questions\.${id}"`));
     assert.match(catalogue, new RegExp(`"questions\.${id}": "${label}"`));
   }
@@ -79,7 +79,8 @@ test("sheet questions submit one tap at a time and queue offline evidence for se
   assert.match(questions, /inFlight\.current/);
   assert.doesNotMatch(questions, /questions\.tryAgain/);
   assert.match(questions, /t\("questions\.progress", \{ index: position, total \}\)/);
-  assert.match(questions, /t\("questions\.remaining", \{ count: total - position \}\)/);
+  assert.doesNotMatch(questions, /t\("questions\.remaining"/);
+  assert.match(questions, /<ConfirmDialog/);
   assert.match(catalogue, /"questions\.progress": "Question \{index\} of \{total\}"/);
   assert.match(catalogue, /"questions\.xpEarned": "\+\{count\} XP"/);
 });

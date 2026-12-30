@@ -26,6 +26,25 @@ class ViewSchemaSpec:
 
 
 LEGACY_VIEW_SCHEMAS: dict[str, ViewSchemaSpec] = {
+    "apps.accounts.mobile_views.MobileLoginView": ViewSchemaSpec(
+        osers.AccountPayloadSerializer, view_serializers=("LoginSerializer",)
+    ),
+    "apps.accounts.mobile_views.MobileGoogleAuthView": ViewSchemaSpec(
+        osers.AccountPayloadSerializer, view_serializers=("GoogleOneTapSerializer",)
+    ),
+    "apps.accounts.mobile_views.MobilePasskeyVerifyView": ViewSchemaSpec(
+        osers.AccountPayloadSerializer, view_serializers=("PasskeyLoginVerifySerializer",)
+    ),
+    "apps.accounts.mobile_views.MobileRefreshView": ViewSchemaSpec(
+        osers.AccountPayloadSerializer, view_serializers=("MobileRefreshSerializer",)
+    ),
+    "apps.accounts.mobile_views.MobileLogoutView": ViewSchemaSpec(osers.AccountPayloadSerializer),
+    "apps.accounts.mobile_views.MobileSessionExchangeView": ViewSchemaSpec(
+        osers.AccountPayloadSerializer
+    ),
+    "apps.notifications.mobile_push_views.MobilePushDeviceView": ViewSchemaSpec(
+        osers.AccountPayloadSerializer, view_serializers=("MobilePushRegisterSerializer",)
+    ),
     "apps.accounts.friend_views.FriendSearchView": ViewSchemaSpec(osers.AccountPayloadSerializer),
     "apps.accounts.qr_views.QrLoginApproveView": ViewSchemaSpec(
         osers.QrLoginPayloadSerializer, view_serializers=("QrLoginTokenSerializer",)
@@ -968,10 +987,26 @@ def _resolve_view_serializer(
 class LockinAutoSchema(AutoSchema):
     """Resolve concrete DRF serializers for registered legacy APIViews."""
 
+    def get_operation_id(self) -> str:
+        operation_id: str = super().get_operation_id()
+        # Keep canonical and compatibility routes distinct in generated clients.
+        if self.path.startswith("/api/v1/offline/") and not self.path.endswith("/"):
+            return f"{operation_id}_legacy"
+        return operation_id
+
     def _legacy_spec(self) -> ViewSchemaSpec | None:
         cls = self.view.__class__
         fqn = f"{cls.__module__}.{cls.__name__}"
-        return LEGACY_VIEW_SCHEMAS.get(fqn)
+        spec = LEGACY_VIEW_SCHEMAS.get(fqn)
+        if spec is not None:
+            return spec
+        # Native adapter classes inherit the browser handler/serializer contract
+        # unchanged; only authentication_classes differ.
+        if cls.__module__ == "apps.accounts.mobile_views" and len(cls.__bases__) == 1:
+            parent = cls.__bases__[0]
+            if parent.__module__ == "apps.accounts.views":
+                return LEGACY_VIEW_SCHEMAS.get(f"{parent.__module__}.{parent.__name__}")
+        return None
 
     def _get_serializer(self) -> Any:
         # Honor explicit serializer_class or get_serializer_class first.
@@ -985,7 +1020,12 @@ class LockinAutoSchema(AutoSchema):
             return super()._get_serializer()  # type: ignore[no-untyped-call]
         if self.method.upper() in spec.binary_methods:
             return OpenApiTypes.BINARY
-        resolved = _resolve_view_serializer(self.view.__class__.__module__, spec.view_serializers)
+        cls = self.view.__class__
+        resolved = _resolve_view_serializer(cls.__module__, spec.view_serializers)
+        if resolved is None and cls.__module__ == "apps.accounts.mobile_views":
+            parent = cls.__bases__[0]
+            if parent.__module__ == "apps.accounts.views":
+                resolved = _resolve_view_serializer(parent.__module__, spec.view_serializers)
         if resolved is not None:
             return resolved()
         return spec.domain_serializer()

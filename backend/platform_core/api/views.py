@@ -107,10 +107,13 @@ def client_config(request: HttpRequest) -> JsonResponse:
             return default
 
     maintenance = bool(_safe_config("platform.maintenance_mode", False))
-    min_code = int(_safe_config("mobile.android.min_version_code", 1))
-    recommended_code = max(
-        min_code, int(_safe_config("mobile.android.recommended_version_code", 1))
-    )
+
+    def _safe_version_code(key: str) -> int:
+        value = _safe_config(key, 1)
+        return max(1, int(value)) if isinstance(value, (int, str)) and str(value).isdigit() else 1
+
+    min_code = _safe_version_code("mobile.android.min_version_code")
+    recommended_code = max(min_code, _safe_version_code("mobile.android.recommended_version_code"))
     store_url = str(
         _safe_config(
             "mobile.android.store_url",
@@ -143,4 +146,3 @@ def client_config(request: HttpRequest) -> JsonResponse:
     response = JsonResponse(payload)
     response.headers["Cache-Control"] = "no-store"
     return response
-

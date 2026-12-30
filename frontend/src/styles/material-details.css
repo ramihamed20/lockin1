@@ -203,6 +203,99 @@
     }
     .catalog-sheet-detail .catalog-edition-offline-row > .catalog-edition-option { padding: 12px; }
   }
+  .catalog-detail-heading--skeleton {
+    min-height: 112px;
+  }
+  .catalog-header-skeleton-title {
+    width: min(260px, 72%);
+    height: 24px;
+    border-radius: 8px;
+  }
+  .catalog-header-skeleton-sub {
+    width: min(140px, 42%);
+    height: 12px;
+    border-radius: 999px;
+  }
+  .catalog-header-skeleton-art {
+    width: clamp(78px, 14vw, 116px);
+    height: clamp(68px, 10vw, 94px);
+    border-radius: 16px;
+  }
+  .catalog-sheets-skeleton .catalog-sheet-skeleton-card {
+    display: grid;
+    align-content: space-between;
+    gap: 14px;
+    min-height: 138px;
+    padding: 16px;
+    border-radius: 18px;
+  }
+  .catalog-sheet-skeleton-card__top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .catalog-sheet-skeleton-card__icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    flex: none;
+  }
+  .catalog-sheet-skeleton-card__lines {
+    display: grid;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+  .catalog-sheet-skeleton-card__title {
+    width: 78%;
+    height: 15px;
+    border-radius: 7px;
+  }
+  .catalog-sheet-skeleton-card__meta {
+    width: 46%;
+    height: 11px;
+    border-radius: 999px;
+  }
+  .catalog-sheet-skeleton-card__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .catalog-sheet-skeleton-card__bar {
+    width: 52%;
+    height: 8px;
+    border-radius: 999px;
+  }
+  .catalog-sheet-skeleton-card__cta {
+    width: 68px;
+    height: 30px;
+    border-radius: 999px;
+  }
+
+  @keyframes materials-sheet-card-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-lockin-motion="reduced"]) .catalog-sheet-grid--reveal > * {
+      animation: materials-sheet-card-in 220ms var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+      animation-delay: calc(min(var(--sheet-index, 0), 7) * 24ms);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .catalog-sheet-grid--reveal > * {
+      animation: none !important;
+    }
+  }
 }
 
 /* Keep the detail page anchored to its top throughout and after the pop. */

@@ -912,13 +912,19 @@ html.ix-hover .review-session-header > .btn:hover { color: var(--text); backgrou
 .review-choice {
   min-height: 54px;
   grid-template-columns: 30px minmax(0, 1fr) auto;
-  gap: 12px;
-  /* V2: the same unframed row as every other answer; colour only for state. */
-  border-color: transparent;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 13px 15px;
+  border: 1.5px solid transparent;
   border-radius: 14px;
   background: var(--surface-2);
   font-size: var(--text-base);
   font-weight: var(--weight-medium);
+  line-height: 1.5;
+  transition:
+    background-color var(--motion-micro-duration) var(--motion-enter-ease),
+    border-color var(--motion-micro-duration) var(--motion-enter-ease),
+    opacity var(--motion-control-duration) var(--motion-enter-ease);
 }
 
 .review-choice-letter {
@@ -927,23 +933,24 @@ html.ix-hover .review-session-header > .btn:hover { color: var(--text); backgrou
   border-radius: 50%;
   color: var(--muted);
   background: var(--surface-3);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
 }
 
-html.ix-hover .review-choice:not(.is-correct):not(.is-wrong):not(.is-selected):hover { border-color: transparent; background: var(--surface-3); }
+html.ix-hover .review-choice:not(.is-correct):not(.is-wrong):not(.is-selected):hover { border-color: var(--border-strong); background: var(--surface-3); }
 
 .review-choice.is-selected { border-color: var(--accent); background: var(--accent-soft); }
 .review-choice.is-selected .review-choice-letter { color: var(--on-accent); background: var(--accent); }
 
-.review-choice.is-correct { border-color: color-mix(in srgb, var(--success) 55%, transparent); background: color-mix(in srgb, var(--success) 8%, var(--surface-2)); }
-.review-choice.is-wrong { border-color: color-mix(in srgb, var(--danger) 55%, transparent); background: color-mix(in srgb, var(--danger) 7%, var(--surface-2)); }
+.review-choice.is-correct { border-color: color-mix(in srgb, var(--success) 56%, transparent); background: color-mix(in srgb, var(--success) 10%, var(--surface-2)); }
+.review-choice.is-wrong { border-color: color-mix(in srgb, var(--danger) 56%, transparent); background: color-mix(in srgb, var(--danger) 9%, var(--surface-2)); }
 .review-choice.is-correct .review-choice-letter { color: #fff; background: var(--success); }
 .review-choice.is-wrong .review-choice-letter { color: #fff; background: var(--danger); }
 
 /* The verdict word sits at the row's end, small, beside its icon. */
-.review-choice-state { font-size: var(--text-xs); font-weight: var(--weight-semibold); }
+.review-choice-state { font-size: var(--text-xs); font-weight: var(--weight-semibold); align-self: center; }
 
-.review-choice-list:disabled .review-choice:not(.is-correct):not(.is-wrong) { opacity: 0.5; }
+.review-choice-list:disabled .review-choice:not(.is-correct):not(.is-wrong) { opacity: 0.46; }
 
 .review-submit-answer { margin: 0; justify-self: stretch; }
 

@@ -9,8 +9,8 @@ import { useI18n } from "../I18nProvider.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel } from "../ui/index.jsx";
 import { WrittenExamDirectory, WrittenExamSessionPage, WrittenExamSubject } from "./WrittenExam.jsx";
 import { WrittenBlankFields } from "./WrittenExamFields.jsx";
-import { CatalogTile } from "./CatalogTile.jsx";
 import { DirectoryState } from "./QuestionDirectory.jsx";
+import { QuestionCategoryCard } from "../assessment/QuestionCategoryCard.jsx";
 import "./written-questions.css";
 
 export const WRITTEN_KINDS = [
@@ -27,7 +27,7 @@ function useLabels() {
 
 export function WrittenTile() {
   const label = useLabels();
-  return <CatalogTile title={label("Written Questions", "الأسئلة الكتابية")} meta={label("Sheet exams and practice", "امتحانات الشيتات والتدريب")} icon="file-question" kind="question" to="/questions/categories/written" />;
+  return <QuestionCategoryCard id="written" title={label("Written Questions", "الأسئلة الكتابية")} meta={label("Sheet exams and practice", "امتحانات الشيتات والتدريب")} icon="pencil" to="/questions/categories/written" />;
 }
 
 export function WrittenCategory({ user }) {

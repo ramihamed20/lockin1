@@ -44,7 +44,9 @@ def _render_legal_shell(
     alt_label: str,
 ) -> HttpResponse:
     direction = "rtl" if lang == "ar" else "ltr"
-    support_email = html.escape(str(getattr(settings, "PUBLIC_SITE_SUPPORT_EMAIL", "lockin.support.team@gmail.com")))
+    support_email = html.escape(
+        str(getattr(settings, "PUBLIC_SITE_SUPPORT_EMAIL", "lockin.support.team@gmail.com"))
+    )
     doc = f"""<!doctype html>
 <html lang="{html.escape(lang)}" dir="{direction}">
 <head>
@@ -130,7 +132,9 @@ def android_assetlinks(_: HttpRequest) -> HttpResponse:
 @require_GET
 def public_privacy_policy(_: HttpRequest, language: str = "ar") -> HttpResponse:
     lang = "en" if language == "en" else "ar"
-    support_email = html.escape(str(getattr(settings, "PUBLIC_SITE_SUPPORT_EMAIL", "lockin.support.team@gmail.com")))
+    support_email = html.escape(
+        str(getattr(settings, "PUBLIC_SITE_SUPPORT_EMAIL", "lockin.support.team@gmail.com"))
+    )
     policy_version = html.escape(str(getattr(settings, "ACCOUNT_POLICY_VERSION", "2026.10")))
     if lang == "ar":
         body = f"""
@@ -237,7 +241,9 @@ def public_terms_of_service(_: HttpRequest, language: str = "ar") -> HttpRespons
 def public_account_deletion(request: HttpRequest, language: str = "ar") -> HttpResponse:
     """Public web account deletion request page (Google Play Data Safety requirement)."""
     lang = "en" if language == "en" else "ar"
-    support_email = html.escape(str(getattr(settings, "PUBLIC_SITE_SUPPORT_EMAIL", "lockin.support.team@gmail.com")))
+    support_email = html.escape(
+        str(getattr(settings, "PUBLIC_SITE_SUPPORT_EMAIL", "lockin.support.team@gmail.com"))
+    )
     notice_html = ""
     if request.method == "POST":
         raw_email = str(request.POST.get("email") or "").strip()
@@ -245,7 +251,9 @@ def public_account_deletion(request: HttpRequest, language: str = "ar") -> HttpR
         fp = auth_attempt_fingerprint(
             scope="public_deletion_web", identifier="web", remote_address=source
         )
-        if auth_attempt_is_limited(key_hash=fp, scope="public_deletion_web", window_seconds=3600, limit=5):
+        if auth_attempt_is_limited(
+            key_hash=fp, scope="public_deletion_web", window_seconds=3600, limit=5
+        ):
             notice_html = (
                 '<div class="error">تم تجاوز عدد المحاولات المسموح بها مؤقتاً. يرجى المحاولة لاحقاً أو مراسلة الدعم.</div>'
                 if lang == "ar"

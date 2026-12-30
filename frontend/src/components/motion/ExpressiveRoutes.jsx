@@ -70,6 +70,7 @@ export default class ExpressiveRoutes extends Component {
     if (!motionAvailable()) return true;
     const surface = Array.from(parent.children).find(node => node.matches(".page, .feature-coming-soon") && !node.hidden && node.style.display !== "none");
     if (!surface || surface.hidden || surface.style.display === "none" || surface.matches(pending) || surface.querySelector("[data-route-loading]")) return false;
+    if (surface.querySelector("[data-materials-subject-view]")) return true;
     if (surface.matches(protectedContent) || surface.querySelector("[data-motion6-protected]") || typeof surface.animate !== "function") return true;
 
     // A long catalog is not a single texture. Animate only visible cards and

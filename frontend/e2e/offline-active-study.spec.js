@@ -375,7 +375,7 @@ test("a subject download survives a cold offline PWA reload", async ({ page }) =
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 1 of 10", { timeout: 20_000 });
   await expect(page.locator(".workspace-v2-a4-page[data-pdf-page]")).toHaveCount(10);
   await page.goto("/#/questions");
-  await page.getByRole("link", { name: /AI Sheet/ }).click();
+  await page.getByRole("link", { name: /Normal Questions/ }).click();
   await page.getByRole("link", { name: /Biochemistry 1/ }).click();
   await page.getByRole("link", { name: /Vitamin -1/ }).click();
   await page.getByRole("button", { name: "Start Questions" }).click();

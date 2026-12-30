@@ -16,6 +16,10 @@ import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { QuestionPlayerCard } from "../components/shared/QuestionPlayerCard.jsx";
 import { QuestionExplanation } from "../components/shared/QuestionExplanation.jsx";
+import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
+import { AssessmentHeader } from "../components/assessment/AssessmentHeader.jsx";
+import { AssessmentCompletion } from "../components/assessment/AssessmentCompletion.jsx";
+import { QuestionCategoryCard } from "../components/assessment/QuestionCategoryCard.jsx";
 import { gradeRecordedRetry } from "../lib/practiceRetry.js";
 import { prefersReducedMotion } from "../lib/motion.js";
 import { DirectoryState, QuestionBreadcrumbs, QuestionDirectoryHeader } from "../components/learning/QuestionDirectory.jsx";
@@ -114,6 +118,11 @@ function PilotQuestions({ destination, source, sheetId }) {
     exam: "questions.years",
     lab: "questions.lab"
   };
+  const sourceMeta = {
+    "ai-sheet": { id: "ai-sheet", icon: "file-question" },
+    exam: { id: "years", icon: "calendar" },
+    lab: { id: "lab", icon: "microscope" }
+  };
   const allowed = destination.question_sources.includes(source);
   const { data, loading, error } = useAsyncData(
     (signal) => allowed ? learnFromOthersApi.questions(destination.id, source, sheetId, signal) : Promise.resolve(null),
@@ -122,7 +131,7 @@ function PilotQuestions({ destination, source, sheetId }) {
   const backTo = pilotQuestionPath(destination.id, source);
   if (!allowed) return <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
     {destination.question_sources.filter(item => sources[item]).map(item =>
-      <CatalogTile key={item} title={t(sources[item])} meta={t(`${sources[item]}Meta`)} kind="question" icon="book-open" to={pilotQuestionPath(destination.id, item)} />
+      <QuestionCategoryCard key={item} id={sourceMeta[item]?.id || item} title={t(sources[item])} meta={t(`${sources[item]}Meta`)} icon={sourceMeta[item]?.icon || "book-open"} to={pilotQuestionPath(destination.id, item)} />
     )}
   </section>;
   if (loading) return <LoadingPanel routePending />;
@@ -144,7 +153,7 @@ function PilotQuestions({ destination, source, sheetId }) {
 
 function CategoryCard({ category }) {
   const { t } = useI18n();
-  return <CatalogTile title={t(category.titleKey)} meta={t(category.metaKey)} icon={category.icon} kind="question" to={category.available ? `/questions/categories/${category.id}` : ""} status={category.available ? "" : t("common.soon")} />;
+  return <QuestionCategoryCard id={category.id} title={t(category.titleKey)} meta={t(category.metaKey)} icon={category.icon} to={category.available ? `/questions/categories/${category.id}` : ""} status={category.available ? "" : t("common.soon")} />;
 }
 
 export function QuestionCategory({ user = null }) {
@@ -360,6 +369,7 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
   // answered still goes to the server like any first answer.
   const [replay, setReplay] = useState(/** @type {Record<string, any> | null} */ (null));
   const [round, setRound] = useState(0);
+  const [confirmRestartOpen, setConfirmRestartOpen] = useState(false);
   const activeRound = useRef(0);
   const playerRef = useRef(null);
   const total = questions.length;
@@ -368,6 +378,11 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
   const answeredCount = Object.keys(answers).length;
   const shown = replay || answers;
   const answered = Boolean(question && shown[question.id]);
+  const railItems = useMemo(() => questions.map((item, itemIndex) => {
+    const itemAnswer = shown[item.id];
+    const state = itemAnswer ? (itemAnswer.is_correct ? "correct" : "wrong") : "open";
+    return { id: item.id, state, label: t("questions.questionLabel", { number: itemIndex + 1 }) };
+  }), [questions, shown, t]);
 
   function record(questionId, answer, local = false) {
     if (!local) setAnswers((current) => (current[questionId] ? current : { ...current, [questionId]: answer }));
@@ -376,6 +391,7 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
   }
 
   function restart() {
+    setConfirmRestartOpen(false);
     setReplay({});
     activeRound.current += 1;
     setRound(activeRound.current);
@@ -383,6 +399,14 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
     setTravel("back");
     setIndex(0);
     setStarted(true);
+  }
+
+  function requestRestart() {
+    if (Object.keys(shown).length > 0 && !finished) {
+      setConfirmRestartOpen(true);
+      return;
+    }
+    restart();
   }
 
   function go(next) {
@@ -451,51 +475,52 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
   if (finished) {
     const results = Object.values(shown);
     const correct = results.filter((answer) => answer.is_correct).length;
+    const incorrect = results.filter((answer) => !answer.is_correct).length;
+    const unanswered = Math.max(0, total - results.length);
     const xp = results.reduce((sum, answer) => sum + (answer.xp_awarded || 0), 0);
     const firstMistake = questions.findIndex((item) => shown[item.id] && !shown[item.id].is_correct);
     const score = total ? Math.round((correct / total) * 100) : 0;
+    const stats = [
+      { label: t("questions.statCorrect"), value: correct, tone: "success" },
+      { label: t("questions.statIncorrect"), value: incorrect, tone: incorrect > 0 ? "danger" : "neutral" },
+      ...(unanswered > 0 ? [{ label: t("questions.statUnanswered"), value: unanswered, tone: "neutral" }] : []),
+      { label: t("questions.statAccuracy"), value: `${score}%`, tone: "accent" }
+    ];
     return (
-      <section className="question-player question-player-summary" aria-live="polite">
-        <div className="question-score" style={/** @type {import("react").CSSProperties} */ ({ "--score": score })} aria-hidden="true">
-          <strong>{score}<small>%</small></strong>
-        </div>
-        <h2>{correct === total ? t("questions.allCorrect") : t("questions.sheetComplete")}</h2>
-        <p className="muted">{t("questions.sheetScore", { correct, total })}</p>
-        {xp > 0 && <span className="question-xp-chip">{t("questions.xpEarned", { count: xp })}</span>}
-        <QuestionRail questions={questions} answers={shown} current={-1} />
-        <div className="question-player-actions">
-          {firstMistake >= 0
-            ? <button className="btn btn-soft" type="button" onClick={() => { setFinished(false); setTravel("back"); setIndex(firstMistake); }}>{t("questions.reviewMistakes")}</button>
-            : <button className="btn btn-soft" type="button" onClick={() => { setFinished(false); setTravel("back"); setIndex(0); }}>{t("questions.reviewAnswers")}</button>}
-          <button className="btn btn-soft" type="button" onClick={restart}><Icon name="reset" size={16} />{t("questions.restart")}</button>
-          <Link className="btn btn-primary" to={backTo}>{t("questions.backToSheets")}</Link>
-        </div>
-      </section>
+      <AssessmentCompletion
+        scorePercent={score}
+        tone={correct === total ? "success" : "auto"}
+        title={correct === total ? t("questions.allCorrect") : t("questions.sheetComplete")}
+        subtitle={t("questions.sheetScore", { correct, total })}
+        xpLabel={xp > 0 ? t("questions.xpEarned", { count: xp }) : ""}
+        stats={stats}
+        railItems={railItems}
+        onSelectIndex={(targetIndex) => { setFinished(false); setTravel("back"); setIndex(targetIndex); }}
+        actions={
+          <>
+            {firstMistake >= 0
+              ? <button className="btn btn-soft" type="button" onClick={() => { setFinished(false); setTravel("back"); setIndex(firstMistake); }}>{t("questions.reviewMistakes")}</button>
+              : <button className="btn btn-soft" type="button" onClick={() => { setFinished(false); setTravel("back"); setIndex(0); }}>{t("questions.reviewAnswers")}</button>}
+            <button className="btn btn-soft" type="button" onClick={restart}><Icon name="reset" size={16} />{t("questions.restart")}</button>
+            <Link className="btn btn-primary" to={backTo}>{t("questions.backToSheets")}</Link>
+          </>
+        }
+      />
     );
   }
 
   return (
     <section className="question-player" ref={playerRef} data-travel={travel} aria-label={t("questions.sheetQuestionsLabel")}>
-      <header className="question-progress">
-        <div className="question-progress-meta">
-          <strong aria-live="polite">{t("questions.progress", { index: position, total })}</strong>
-          <span className="question-progress-side">
-            <span className="muted">{t("questions.remaining", { count: total - position })}</span>
-            <button className="btn btn-ghost compact" type="button" onClick={restart}><Icon name="reset" size={14} />{t("questions.restart")}</button>
-          </span>
-        </div>
-        <div
-          className="question-progress-track"
-          role="progressbar"
-          aria-label={t("questions.progressLabel")}
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={position}
-        >
-          <span style={{ transform: `scaleX(${position / total})` }} />
-          <QuestionRail questions={questions} answers={shown} current={index} />
-        </div>
-      </header>
+      <AssessmentHeader
+        current={position}
+        total={total}
+        ariaProgress={t("questions.progress", { index: position, total })}
+        progressLabel={t("questions.progressLabel")}
+        items={railItems}
+        currentIndex={index}
+        onSelectIndex={go}
+        actions={[{ id: "restart", label: t("questions.restart"), icon: "reset", onClick: requestRestart }]}
+      />
       <PracticeItem
         key={`${round}:${question.id}`}
         sheetId={question.sheet_id || sheetId}
@@ -526,6 +551,14 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
         <span><kbd>←</kbd><kbd>→</kbd>{t("questions.keyMove")}</span>
         <span><kbd>↵</kbd>{t("questions.keyNext")}</span>
       </p>
+      <ConfirmDialog
+        open={confirmRestartOpen}
+        title={t("questions.restartConfirmTitle")}
+        message={t("questions.restartConfirmMessage")}
+        confirmLabel={t("questions.restartConfirmAction")}
+        onConfirm={restart}
+        onCancel={() => setConfirmRestartOpen(false)}
+      />
     </section>
   );
 }

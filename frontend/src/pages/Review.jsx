@@ -17,6 +17,8 @@ import { Icon } from "../lib/icons.jsx";
 import { formatRelativeTime } from "../lib/i18n.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { QuestionExplanation } from "../components/shared/QuestionExplanation.jsx";
+import { AssessmentHeader } from "../components/assessment/AssessmentHeader.jsx";
+import { AssessmentCompletion } from "../components/assessment/AssessmentCompletion.jsx";
 import { BiweeklyCurrent, BiweeklyHistory, useBiweekly } from "../components/biweekly/BiweeklyArchive.jsx";
 
 function relativeTime(value, t) {
@@ -278,24 +280,64 @@ export function SubjectReviewSession({ user = null, daily = false }) {
     const repeated = items.filter(candidate => candidate.mistake_count > 1 && outcomes[candidate.id]?.was_correct).length;
     const pending = answers.some(answer => answer.pending_sync);
     const unsureCorrect = answers.filter(answer => answer.was_correct && answer.confidence === "unsure").length;
-    return <Page width="reading" title={daily ? t("review.dailyTitle") : detail.data?.subject_label || t("review.subjectReview")}><section className="review-session-complete" aria-labelledby="review-result-title">
-      <span><Icon name={cleared ? "check" : "target"} size={28} /></span>
-      <h2 id="review-result-title">{t(daily ? "review.dailyComplete" : cleared ? "review.subjectCleared" : "review.passComplete")}</h2>
-      <p dir="auto">{t("review.sessionScore", { correct, count: answers.length })}</p>
-      <dl className="review-result-stats"><div><dt>{t("review.recoveredRepeated")}</dt><dd>{repeated}</dd></div><div><dt>{t("review.needsAnotherPass")}</dt><dd>{answers.length - correct}</dd></div>{unsureCorrect > 0 && <div><dt>{t("review.correctUnsure")}</dt><dd>{unsureCorrect}</dd></div>}</dl>
-      <p dir="auto">{t(pending ? "review.resultsPending" : "review.recallLater")}</p>
-      {recoveryResult && <p className="review-practice-receipt" role="status">{t("review.practiceScore", recoveryResult)}</p>}
-      {recovery.length > 0 && !recoveryResult && <section className="review-practice-offer"><h3>{t("review.practiceOffer")}</h3><p>{t("review.practiceNotice")}</p><button className="btn btn-primary" type="button" onClick={() => setRecoveryOpen(true)}>{t("review.startPractice", { count: recovery.length })}</button></section>}
-      <div className="result-actions"><Link className={`btn ${recovery.length > 0 && !recoveryResult ? "btn-soft" : "btn-primary"}`} to={returnPath}>{t(daily ? "review.backToCenter" : "review.backToBank")}</Link><button className="btn btn-soft" type="button" disabled={detail.refreshing} onClick={detail.reload}>{t("review.anotherSession")}</button></div>
-    </section></Page>;
+    const score = answers.length ? Math.round((correct / answers.length) * 100) : 0;
+    const stats = [
+      { label: t("review.recoveredRepeated"), value: repeated, tone: "success" },
+      { label: t("review.needsAnotherPass"), value: answers.length - correct, tone: answers.length - correct > 0 ? "danger" : "neutral" },
+      ...(unsureCorrect > 0 ? [{ label: t("review.correctUnsure"), value: unsureCorrect, tone: "warning" }] : [])
+    ];
+    return (
+      <Page width="reading" title={daily ? t("review.dailyTitle") : detail.data?.subject_label || t("review.subjectReview")}>
+        <AssessmentCompletion
+          className="review-session-complete"
+          scorePercent={score}
+          tone={cleared ? "success" : "auto"}
+          headingId="review-result-title"
+          title={t(daily ? "review.dailyComplete" : cleared ? "review.subjectCleared" : "review.passComplete")}
+          subtitle={t("review.sessionScore", { correct, count: answers.length })}
+          stats={stats}
+          statsClassName="review-result-stats"
+          actions={
+            <>
+              <Link className={`btn ${recovery.length > 0 && !recoveryResult ? "btn-soft" : "btn-primary"}`} to={returnPath}>{t(daily ? "review.backToCenter" : "review.backToBank")}</Link>
+              <button className="btn btn-soft" type="button" disabled={detail.refreshing} onClick={detail.reload}>{t("review.anotherSession")}</button>
+            </>
+          }
+        >
+          <p className="muted" dir="auto">{t(pending ? "review.resultsPending" : "review.recallLater")}</p>
+          {recoveryResult && <p className="review-practice-receipt" role="status">{t("review.practiceScore", recoveryResult)}</p>}
+          {recovery.length > 0 && !recoveryResult && (
+            <section className="review-practice-offer">
+              <h3>{t("review.practiceOffer")}</h3>
+              <p>{t("review.practiceNotice")}</p>
+              <button className="btn btn-primary" type="button" onClick={() => setRecoveryOpen(true)}>{t("review.startPractice", { count: recovery.length })}</button>
+            </section>
+          )}
+        </AssessmentCompletion>
+      </Page>
+    );
   }
+
+  const reviewRailItems = items.map((candidate) => {
+    const candidateOutcome = outcomes[candidate.id];
+    return { id: candidate.id, state: candidateOutcome ? (candidateOutcome.was_correct ? "correct" : "wrong") : "open" };
+  });
 
   return (
     <Page width="reading" title={daily ? t("review.dailyTitle") : detail.data.subject_label || t("review.subjectReview")} subtitle={t("review.activeFromBank", { count: items.length })}>
       <section className="review-session-shell">
-        <header className="review-session-header"><div><p dir="auto">{index + 1} / {items.length}</p><div className="review-session-progress" role="progressbar" aria-label={t("review.progress")} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={Object.keys(outcomes).length}><span style={{ width: `${(Object.keys(outcomes).length / items.length) * 100}%` }} /></div></div><Link className="btn btn-soft compact" to={returnPath}>{t("review.leaveSafely")}</Link></header>
+        <AssessmentHeader
+          className="review-session-header"
+          current={index + 1}
+          total={items.length}
+          progressValue={Object.keys(outcomes).length}
+          progressLabel={t("review.progress")}
+          items={reviewRailItems}
+          currentIndex={index}
+          trailing={<Link className="btn btn-soft compact" to={returnPath}>{t("review.leaveSafely")}</Link>}
+        />
         <ReviewQuestionCard key={item.id} item={item} selectedIds={selected[item.id] || []} onSelect={(optionId, multiple) => setSelected((current) => { const previous = current[item.id] || []; const next = multiple ? previous.includes(optionId) ? previous.filter((id) => id !== optionId) : [...previous, optionId] : [optionId]; return { ...current, [item.id]: next }; })} outcome={outcome} busy={busy} error={error} onSubmit={metadata => void answer(metadata)} />
-        {outcome && <footer className="review-session-controls"><p dir="auto">{outcome.was_correct ? t("review.remaining", { count: Math.max(0, items.length - index - 1) }) : t("review.remainsActive")}</p><button className="btn btn-primary" type="button" onClick={continueSession}>{t(index >= items.length - 1 ? "review.finishReview" : "review.nextQuestion")}<Icon name="chevron-right" size={18} /></button></footer>}
+        {outcome && <footer className="review-session-controls">{!outcome.was_correct && <p dir="auto">{t("review.remainsActive")}</p>}<button className="btn btn-primary" type="button" onClick={continueSession}>{t(index >= items.length - 1 ? "review.finishReview" : "review.nextQuestion")}<Icon name="chevron-right" size={18} /></button></footer>}
       </section>
     </Page>
   );
@@ -374,13 +416,52 @@ export function WeeklyRecall({ user = null }) {
   if (detail.error) return <Page width="reading" title={t("review.weekly")}><ErrorPanel message={detail.errorDetails || detail.error} onRetry={detail.reload} /></Page>;
   if (detail.loading || weekly === null) return <LoadingPanel variant="quiz" routePending />;
   if (!session) return <Page width="reading" title={t("review.weekly")} subtitle={t("review.weeklySubtitle")}><section className="weekly-recall-start"><span><Icon name="calendar" size={28} /></span><h2 dir="auto">{weekly.available ? t("review.weeklyEligible", { count: weekly.eligible_count }) : t("review.weeklyNotReady")}</h2><p>{t(weekly.available ? "review.weeklyStableCopy" : "review.weeklyPrepareCopy")}</p>{weekly.available && <button className="btn btn-primary" type="button" disabled={busy} aria-busy={busy || undefined} onClick={() => void start()}>{t(busy ? "review.preparingSet" : "review.startWeekly")}</button>}{error && <p className="inline-error" role="alert" dir="auto">{error}</p>}<Link className="btn btn-soft" to="/review">{t("review.backToCenter")}</Link></section></Page>;
-  if (session.status === "completed" && showCompleted) return <Page width="reading" title={t("review.weekly")}><section className="review-session-complete"><span><Icon name="check" size={28} /></span><h2>{t("review.weeklyDone")}</h2><p dir="auto">{t("review.weeklyScore", { correct: session.correct_answers, total: session.total_questions })}</p><div className="result-actions"><Link className="btn btn-primary" to="/review/bank">{t("review.openBank")}</Link><Link className="btn btn-soft" to="/review">{t("review.backToCenter")}</Link></div></section></Page>;
+  if (session.status === "completed" && showCompleted) {
+    const score = session.total_questions ? Math.round((session.correct_answers / session.total_questions) * 100) : 0;
+    const incorrect = Math.max(0, session.total_questions - session.correct_answers);
+    return (
+      <Page width="reading" title={t("review.weekly")}>
+        <AssessmentCompletion
+          className="review-session-complete"
+          scorePercent={score}
+          tone="success"
+          title={t("review.weeklyDone")}
+          subtitle={t("review.weeklyScore", { correct: session.correct_answers, total: session.total_questions })}
+          stats={[
+            { label: t("questions.statCorrect"), value: session.correct_answers, tone: "success" },
+            { label: t("questions.statIncorrect"), value: incorrect, tone: incorrect > 0 ? "danger" : "neutral" },
+            { label: t("questions.statAccuracy"), value: `${score}%`, tone: "accent" }
+          ]}
+          actions={
+            <>
+              <Link className="btn btn-soft" to="/review">{t("review.backToCenter")}</Link>
+              <Link className="btn btn-primary" to="/review/bank">{t("review.openBank")}</Link>
+            </>
+          }
+        />
+      </Page>
+    );
+  }
   if (!question || !item) return <Page width="reading" title={t("review.weekly")}><ErrorPanel message={t("review.weeklyNoQuestions")} onRetry={detail.reload} /></Page>;
+
+  const weeklyRailItems = questions.map((candidate) => ({
+    id: candidate.id,
+    state: candidate.answered_at ? (candidate.was_correct ? "correct" : "wrong") : "open"
+  }));
 
   return (
     <Page width="reading" title={t("review.weekly")} subtitle={t("review.weeklySessionSubtitle")}>
       <section className="review-session-shell weekly-recall-session">
-        <header className="review-session-header"><div><p dir="auto">{index + 1} / {session.total_questions}</p><div className="review-session-progress" role="progressbar" aria-label={t("review.weeklyProgress")} aria-valuemin={0} aria-valuemax={session.total_questions} aria-valuenow={session.answered_count}><span style={{ width: `${(session.answered_count / session.total_questions) * 100}%` }} /></div></div><Link className="btn btn-soft compact" to="/review">{t("review.leaveSafely")}</Link></header>
+        <AssessmentHeader
+          className="review-session-header"
+          current={index + 1}
+          total={session.total_questions}
+          progressValue={session.answered_count}
+          progressLabel={t("review.weeklyProgress")}
+          items={weeklyRailItems}
+          currentIndex={index}
+          trailing={<Link className="btn btn-soft compact" to="/review">{t("review.leaveSafely")}</Link>}
+        />
         <ReviewQuestionCard key={item.id} item={item} selectedIds={selected[question.id] || question.selected_option_ids || []} onSelect={(optionId, multiple) => setSelected((current) => { const previous = current[question.id] || question.selected_option_ids || []; const next = multiple ? previous.includes(optionId) ? previous.filter((id) => id !== optionId) : [...previous, optionId] : [optionId]; return { ...current, [question.id]: next }; })} outcome={outcome} busy={busy} error={error} onSubmit={metadata => void answer(metadata)} />
         {outcome && <footer className="review-session-controls"><p>{t(outcome.was_correct ? "review.memoryStrengthened" : "review.returnedToBank")}</p><button className="btn btn-primary" type="button" onClick={continueSession}>{t(session.status === "completed" ? "review.finishWeekly" : "review.nextQuestion")} <Icon name="chevron-right" size={18} /></button></footer>}
       </section>

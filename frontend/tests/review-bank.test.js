@@ -92,8 +92,9 @@ test("Review Bank client uses centralized owned endpoints and idempotent answers
 });
 
 test("Review surfaces expose latest four, subject sessions, recall, loading, and accessible answer states", async () => {
-  const [review, dashboard, questions, app, styles, catalogue] = await Promise.all([
+  const [review, header, dashboard, questions, app, styles, catalogue] = await Promise.all([
     readFile(new URL("../src/pages/Review.jsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/assessment/AssessmentHeader.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/Dashboard.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/pages/Questions.jsx", import.meta.url), "utf8"),
     Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
@@ -106,7 +107,8 @@ test("Review surfaces expose latest four, subject sessions, recall, loading, and
   assert.match(review, /t\("review\.weekly"\)/);
   assert.match(catalogue, /"review\.weekly": "Weekly Recall"/);
   assert.match(review, /type=\{multiple \? "checkbox" : "radio"\}/);
-  assert.match(review, /role="progressbar"/);
+  assert.match(review, /<AssessmentHeader/);
+  assert.match(header, /role="progressbar"/);
   assert.match(review, /t\("review\.leaveSafely"\)/);
   assert.match(catalogue, /"review\.leaveSafely": "Leave safely"/);
   // Nothing feeds the Review Bank from the client yet: the local demo quiz that

@@ -19,8 +19,11 @@ test("dashboard shows illustrated destinations without redundant material links"
   await expect(dashboard.locator(".daily-ring")).toContainText("50%");
   await expect(page.getByTestId("dashboard-plan-link")).toHaveAttribute("href", "#/study-plan");
   await expect(page.getByTestId("dashboard-review-link")).toHaveAttribute("href", "#/review/daily");
-  await expect.poll(() => dashboard.locator(".home-summary-link img").evaluateAll(images =>
-    images.filter(image => image.naturalWidth && image.clientWidth >= 90).length
+  await expect.poll(() => dashboard.locator(".home-summary-link .home-summary-art").evaluateAll(items =>
+    items.filter(item => {
+      const rect = item.getBoundingClientRect();
+      return rect.width >= 90 && rect.height >= 50;
+    }).length
   )).toBe(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

@@ -136,9 +136,13 @@ function drawCard(context, item, pageAspect) {
   context.translate(item.x, item.y);
   context.scale(1, card.scaleY);
   context.translate(-item.x, -item.y);
+  context.fillStyle = "rgba(15, 23, 42, .08)";
+  context.beginPath();
+  context.roundRect(item.x + 1, item.y + 8, item.width - 2, card.height, card.radius);
+  context.fill();
   context.fillStyle = "rgba(15, 23, 42, .12)";
   context.beginPath();
-  context.roundRect(item.x, item.y + 5, item.width, card.height, card.radius);
+  context.roundRect(item.x, item.y + 4, item.width, card.height, card.radius);
   context.fill();
   context.fillStyle = card.style.paper;
   rounded();
@@ -149,19 +153,28 @@ function drawCard(context, item, pageAspect) {
   context.fillStyle = card.style.accent;
   context.fillRect(item.x, item.y, item.width, card.band);
   context.restore();
+  if (card.dividerY !== null) {
+    context.strokeStyle = card.style.border || card.style.accent;
+    context.lineWidth = 1.4;
+    context.beginPath();
+    context.moveTo(item.x + card.pad, card.dividerY);
+    context.lineTo(item.x + item.width - card.pad, card.dividerY);
+    context.stroke();
+  }
   context.strokeStyle = card.style.rule || "transparent";
-  context.lineWidth = 1.5;
+  context.lineWidth = 1.4;
   for (const y of card.rules) {
     context.beginPath();
     context.moveTo(item.x + card.pad, y);
     context.lineTo(item.x + item.width - card.pad, y);
     context.stroke();
   }
-  context.strokeStyle = "rgba(15, 23, 42, .1)";
+  context.strokeStyle = card.style.border || "rgba(15, 23, 42, .14)";
+  context.lineWidth = 1.8;
   rounded();
   context.stroke();
   context.direction = card.rtl ? "rtl" : "ltr";
-  context.textAlign = "start";
+  context.textAlign = card.rtl ? "right" : "left";
   for (const line of card.lines) {
     context.fillStyle = line.color;
     context.font = `${line.weight} ${line.size}px system-ui`;

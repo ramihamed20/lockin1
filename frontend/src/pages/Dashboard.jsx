@@ -10,9 +10,7 @@ import OfflineIndicator from "../offline/OfflineIndicator.jsx";
 import { progressApi } from "../api/progress.js";
 import { reviewApi } from "../api/review.js";
 import { studyPlanV3Api } from "../api/studyPlanV3.js";
-import plannerArt from "../assets/study-cards/plan.svg";
-import reviewArt from "../assets/study-cards/review.svg";
-import sheetArt from "../assets/study-cards/sheet.svg";
+import { DashboardCardArt } from "../components/learning/DashboardCardArt.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { getRecentOpenedCatalogSheets } from "../lib/materialCatalog.js";
 import { recentStudyEntries } from "../lib/recentStudy.js";
@@ -172,7 +170,7 @@ function HomeSummaryPair({
         </span>
         {!planLoading && totalTasks > 0 && (
           <span className="home-summary-progress">
-            <span className="daily-ring" style={{ "--pct": `${percent}%` }}>
+            <span className="daily-ring" style={/** @type {import("react").CSSProperties & { "--pct": string }} */ ({ "--pct": `${percent}%` })}>
               <b dir="ltr">{formatNumber(percent)}%</b>
             </span>
             <span className="home-summary-bar" aria-hidden="true">
@@ -180,7 +178,7 @@ function HomeSummaryPair({
             </span>
           </span>
         )}
-        <img className="home-summary-art" src={plannerArt} alt="" width="140" height="120" />
+        <DashboardCardArt variant="plan" className="home-summary-art" />
       </Link>
 
       {reviewError ? (
@@ -202,6 +200,7 @@ function HomeSummaryPair({
           >
             {t(reviewRefreshing ? "common.loading" : "common.tryAgain")}
           </button>
+          <DashboardCardArt variant="review" className="home-summary-art" />
         </div>
       ) : (
         <Link
@@ -222,7 +221,7 @@ function HomeSummaryPair({
               </span>
             </span>
           )}
-          <img className="home-summary-art" src={reviewArt} alt="" width="140" height="120" />
+          <DashboardCardArt variant="review" className="home-summary-art" />
         </Link>
       )}
     </section>
@@ -419,7 +418,7 @@ function ContinueCard({ sheetEntry, materials = [], character = "none", theme, l
                 <Icon className="dashboard-forward" name="chevron-right" size={17} aria-hidden="true" />
               </Link>
             </div>
-            <img className="continue-sheet-art" src={sheetArt} alt="" width="140" height="120" aria-hidden="true" />
+            <DashboardCardArt variant="sheet" className="continue-sheet-art" />
           </>
         ) : (
           <>

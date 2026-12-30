@@ -1,10 +1,10 @@
-import { ImageEditor } from "./focus-workspace/ImageEditor.jsx";
 import { imageForSync } from "../workspace/catalog/imageFrame.js";
 import { inkPattern } from "../workspace/ink/patterns.js";
 import { currentAppLocale } from "../lib/i18n.js";
 import { createPortal, flushSync } from "react-dom";
 import { localSaveError } from "../lib/userErrors.js";
 import { lazy, Suspense, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+const ImageEditor = lazy(() => import("./focus-workspace/ImageEditor.jsx").then((module) => ({ default: module.ImageEditor })));
 const StudyDock = lazy(() => import("../components/lock-in/StudyDock.jsx").then((module) => ({ default: module.StudyDock })));
 const SheetTranslationPanel = lazy(() => import("../workspace/catalog/SheetTranslationPanel.jsx").then((module) => ({ default: module.SheetTranslationPanel })));
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -247,7 +247,7 @@ import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { AUTOSAVE_IDLE_MS, COLORS, CONFIGURABLE_TOOLS, DRAWING_TOOLS, FAVORITE_COLORS_KEY, FINGER_SCROLL_HINT_KEY, HOLD_ENDPOINT_TOLERANCE_PX, HOLD_RECOGNITION_MS, HORIZONTAL_READING_ZOOM_FLOOR, MAX_FOCUS_ZOOM, MAX_PALETTE_COLORS, MIN_FOCUS_ZOOM, NO_ANNOTATIONS, PAGE_BACKGROUND_CHOICES, PAGE_COUNT, PAGE_SPACE, PAGE_WIDTH, PEN_PROFILE_OPTIONS, POPOVER_SURFACES, PRIMARY_WRITE_TOOLS, RECENT_COLORS_KEY, SERVER_SYNC_DELAY_MS, SPRING_DEADLINE_MS, STATUS_MESSAGE_MS, SWATCH_TOOLS, TOOL_ITEMS, TOOL_MEMORY_KEY, WORKSPACE_SETTINGS_KEY, ZOOM_OVERSHOOT_RATIO, isStageControl, isUnfinished } from "./focus-workspace/constants.js";
 import { StudyModeDialog } from "./focus-workspace/studyDialogs.jsx";
 import { ACTIVE_RESULT_STAGES, clearActiveStudyDraft, clearActiveStudyEntry, clearActiveStudyResume, readActiveStudyDraft, readActiveStudyEntry, readActiveStudyResume, writeActiveStudyEntry, writeActiveStudyResume } from "./focus-workspace/activeStudyStorage.js";
-import { ActiveStudyQuiz } from "./focus-workspace/ActiveStudyQuiz.jsx";
+const ActiveStudyQuiz = lazy(() => import("./focus-workspace/ActiveStudyQuiz.jsx").then((module) => ({ default: module.ActiveStudyQuiz })));
 import { cloneAnnotation, copiedAnnotations, loadRecentColors, loadStoredWorkspace, loadStringList, loadToolMemory, loadWorkspaceSettings, persistRecentColors, WORKSPACE_PALETTE_CHANGE_EVENT } from "./focus-workspace/preferences.js";
 import { AnnotationVisuals, COVER_COLOR, DraftAnnotationLayer } from "./focus-workspace/annotationVisuals.jsx";
 import { DockableToolRail } from "./focus-workspace/DockableToolRail.jsx";
@@ -1012,6 +1012,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // steps aside so it neither lags behind the object nor covers it.
   const [selectionDragging, setSelectionDragging] = useState(false);
   const [clipboardSize, setClipboardSize] = useState(0);
+  const [scrollChromeHidden, setScrollChromeHidden] = useState(false);
   const selectionTapRef = useRef(null);
   const selectionToolbarRef = useRef(null);
   const selectionCommandsRef = useRef(/** @type {Record<string, (() => void) | undefined>} */ ({}));
@@ -1249,38 +1250,64 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       performanceMonitorRef.current.increment("reactRendersDuringGesture");
     }
   });
-  // Safe-area insets and the coarse-pointer control sizes both change the
-  // toolbar height, so the surfaces that hang below it cannot assume a fixed
-  // value. Publish the measured height instead of guessing it in the
-  // stylesheet.
+  // Safe-area insets, coarse-pointer controls, iPad Split View, and orientation
+  // changes all shift toolbar & reader heights. Publish clamped live measurements
+  // so Settings, Study, More, Notes, Text, and Card menus stay visible and never clip.
   useEffect(() => {
     const toolbar = toolbarRef.current;
     const root = rootRef.current;
     if (!toolbar || !root) return undefined;
+    let settleTimer = 0;
+    let frame = 0;
     const publish = () => {
+      frame = 0;
+      const rootRect = root.getBoundingClientRect();
+      const layoutHeight = Math.round(document.documentElement.clientHeight || 0);
+      const readerHeight = Math.round(rootRect.height > 0 ? rootRect.height : layoutHeight);
+      if (readerHeight > 0) {
+        root.style.setProperty("--workspace-reader-height", `${readerHeight}px`);
+        if (isMulti && overlayHost) overlayHost.style.setProperty("--workspace-reader-height", `${readerHeight}px`);
+      }
       // The reading controls sit at the bottom and reserve no headroom.
       if (toolbar.classList.contains("workspace-reading-toolbar")) return;
-      const toolbarBottom = toolbar.getBoundingClientRect().bottom;
-      const height = Math.round(toolbarBottom - root.getBoundingClientRect().top);
-      if (height > 0) root.style.setProperty("--workspace-toolbar-height", `${height}px`);
+      const toolbarRect = toolbar.getBoundingClientRect();
+      const maxToolbar = Math.max(88, Math.round((readerHeight || 600) * 0.28));
+      const measured = Math.round(toolbarRect.bottom - rootRect.top);
+      const height = Math.max(44, Math.min(maxToolbar, measured > 0 ? measured : Math.round(toolbarRect.height) || 54));
+      root.style.setProperty("--workspace-toolbar-height", `${height}px`);
       if (isMulti && overlayHost) {
-        const overlayHeight = Math.round(toolbarBottom - overlayHost.getBoundingClientRect().top);
-        if (overlayHeight > 0) overlayHost.style.setProperty("--workspace-toolbar-height", `${overlayHeight}px`);
+        const overlayMeasured = Math.round(toolbarRect.bottom - overlayHost.getBoundingClientRect().top);
+        const overlayHeight = Math.max(44, Math.min(maxToolbar, overlayMeasured > 0 ? overlayMeasured : height));
+        overlayHost.style.setProperty("--workspace-toolbar-height", `${overlayHeight}px`);
       }
     };
-    publish();
-    const observer = new window.ResizeObserver(publish);
-    observer.observe(toolbar);
-    toolbar.addEventListener("animationend", publish);
-    window.addEventListener("resize", publish, { passive: true });
-    window.addEventListener("orientationchange", publish);
-    return () => {
-      observer.disconnect();
-      toolbar.removeEventListener("animationend", publish);
-      window.removeEventListener("resize", publish);
-      window.removeEventListener("orientationchange", publish);
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(publish);
     };
-  }, [isMulti, overlayHost]);
+    const onOrientation = () => {
+      schedule();
+      window.clearTimeout(settleTimer);
+      // iPadOS Safari completes visualViewport reflow ~120-180ms after orientationchange.
+      settleTimer = window.setTimeout(schedule, 180);
+    };
+    publish();
+    const observer = new window.ResizeObserver(schedule);
+    observer.observe(toolbar);
+    observer.observe(root);
+    toolbar.addEventListener("animationend", schedule);
+    window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("orientationchange", onOrientation);
+    window.visualViewport?.addEventListener("resize", schedule, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(settleTimer);
+      observer.disconnect();
+      toolbar.removeEventListener("animationend", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("orientationchange", onOrientation);
+      window.visualViewport?.removeEventListener("resize", schedule);
+    };
+  }, [isMulti, overlayHost, readingMode]);
   // The tool rail never wraps, so on a phone part of it is always off screen.
   useToolRail({ railRef: toolRailRef, listRef: toolListRef, indicatorRef: toolIndicatorRef, activeTool });
   // Keep each inspector attached to its tool without letting it leave the
@@ -1416,6 +1443,91 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       viewport?.removeEventListener("scroll", schedulePosition);
     };
   }, [toolOptionsOpen, activePopoverSurface, isMulti, overlayHost]);
+
+  // Keep Settings, Study, More, Notes, Text, Card, Search, Export, and Page Background
+  // drawers/popovers visible and unclipped on iPad portrait, Split View, and orientation changes.
+  useLayoutEffect(() => {
+    const surfaceSelector = {
+      settings: "#workspace-settings-popover",
+      study: "#workspace-study-popover",
+      more: "#workspace-more-popover",
+      export: "#workspace-export-popover",
+      search: "#workspace-search-popover",
+      text: "#workspace-text-popover",
+      card: "#workspace-card-popover",
+      "page-background": "#workspace-page-background-popover",
+    }[activePopoverSurface || ""];
+    const selector = surfaceSelector || (sideOpen ? "#workspace-notes-panel" : "");
+    if (!selector) return undefined;
+    const host = (isMulti && overlayHost ? overlayHost : rootRef.current) || readerRef.current;
+    const panel = host?.querySelector(selector);
+    const reader = readerRef.current;
+    if (!panel || !reader) return undefined;
+    const viewport = window.visualViewport;
+    let frame = 0;
+    let settleTimer = 0;
+    const clearOverrides = () => {
+      panel.style.removeProperty("max-height");
+      panel.style.removeProperty("max-width");
+      panel.style.removeProperty("translate");
+    };
+    const fitToViewport = () => {
+      if (!panel.isConnected) return;
+      clearOverrides();
+      const viewLeft = viewport?.offsetLeft || 0;
+      const viewTop = viewport?.offsetTop || 0;
+      const viewWidth = viewport?.width || window.innerWidth;
+      const viewHeight = viewport?.height || window.innerHeight;
+      const readerRect = reader.getBoundingClientRect();
+      const toolbarBottom = toolbarRef.current?.getBoundingClientRect().bottom || 0;
+      const minLeft = Math.max(readerRect.left, viewLeft) + 8;
+      const maxRight = Math.min(readerRect.right, viewLeft + viewWidth) - 8;
+      const minTop = Math.max(readerRect.top, viewTop, toolbarBottom) + 6;
+      const maxBottom = Math.min(readerRect.bottom, viewTop + viewHeight) - 8;
+      const roomW = Math.max(220, Math.floor(maxRight - minLeft));
+      const roomH = Math.max(180, Math.floor(maxBottom - minTop));
+      const rect = panel.getBoundingClientRect();
+      if (rect.width > roomW) panel.style.setProperty("max-width", `${roomW}px`, "important");
+      if (rect.height > roomH) panel.style.setProperty("max-height", `${roomH}px`, "important");
+      const bounded = panel.getBoundingClientRect();
+      let dx = 0;
+      let dy = 0;
+      if (bounded.right > maxRight) dx -= (bounded.right - maxRight);
+      if (bounded.left + dx < minLeft) dx += (minLeft - (bounded.left + dx));
+      if (bounded.bottom > maxBottom) dy -= (bounded.bottom - maxBottom);
+      if (bounded.top + dy < minTop && window.innerWidth > 600) dy += (minTop - (bounded.top + dy));
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+        panel.style.setProperty("translate", `${Math.round(dx)}px ${Math.round(dy)}px`, "important");
+      }
+    };
+    const scheduleFit = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => { frame = 0; fitToViewport(); });
+    };
+    const handleOrientation = () => {
+      scheduleFit();
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(scheduleFit, 180);
+    };
+    fitToViewport();
+    const observer = new window.ResizeObserver(scheduleFit);
+    observer.observe(reader);
+    observer.observe(panel);
+    window.addEventListener("resize", scheduleFit, { passive: true });
+    window.addEventListener("orientationchange", handleOrientation);
+    viewport?.addEventListener("resize", scheduleFit, { passive: true });
+    viewport?.addEventListener("scroll", scheduleFit, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(settleTimer);
+      observer.disconnect();
+      window.removeEventListener("resize", scheduleFit);
+      window.removeEventListener("orientationchange", handleOrientation);
+      viewport?.removeEventListener("resize", scheduleFit);
+      viewport?.removeEventListener("scroll", scheduleFit);
+      clearOverrides();
+    };
+  }, [activePopoverSurface, sideOpen, isMulti, overlayHost]);
   // The inspector stays mounted while switching writing tools. Interpolate its
   // own height after content changes; it is absolutely positioned and does not
   // resize the reader or trigger PDF canvas work during this transition.
@@ -2599,6 +2711,66 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       viewSaveTimerRef.current = null;
     };
   }, [activePageKey, persistWorkspace]);
+
+  // Smoothly animate contextual menus out while deliberately scrolling the PDF,
+  // avoiding jitter/pinch/stylus flicker and never discarding unsaved text or notes.
+  useEffect(() => {
+    setScrollChromeHidden(false);
+  }, [openSurface, readingMode]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const hasContextualChrome = Boolean((openSurface && openSurface !== "notes") || selectedIds.length > 0 || clipboardSize > 0);
+    if (!stage || readingMode || !hasContextualChrome) {
+      setScrollChromeHidden(false);
+      return undefined;
+    }
+    let anchorTop = stage.scrollTop;
+    let anchorLeft = stage.scrollLeft;
+    let hidden = false;
+    let settleTimer = 0;
+    const openedAt = performance.now();
+    const isEditorSurface = openSurface === "text" || openSurface === "card" || openSurface === "search" || openSurface === "settings";
+    const onStageScroll = () => {
+      const gesture = gestureRef.current;
+      // Never flicker during pinch gestures, active drawing/erasing, object drags,
+      // or residual programmatic scroll settling immediately after opening a menu.
+      if (
+        gesture.mode === INTERACTION_STATE.PINCHING
+        || gesture.drawingPointerId !== null
+        || (performance.now() - openedAt < 350 && !hidden)
+      ) {
+        anchorTop = stage.scrollTop;
+        anchorLeft = stage.scrollLeft;
+        return;
+      }
+      const delta = Math.abs(stage.scrollTop - anchorTop) + Math.abs(stage.scrollLeft - anchorLeft);
+      if (delta >= 24 && !hidden) {
+        hidden = true;
+        setScrollChromeHidden(true);
+      }
+      if (settleTimer) window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        const totalDelta = Math.abs(stage.scrollTop - anchorTop) + Math.abs(stage.scrollLeft - anchorLeft);
+        anchorTop = stage.scrollTop;
+        anchorLeft = stage.scrollLeft;
+        if (hidden) {
+          hidden = false;
+          // Long deliberate scrolls cleanly dismiss transient menus after fade-out,
+          // while editors and short scroll peeks smoothly restore without losing drafts.
+          if (!isEditorSurface && openSurface && totalDelta >= 180) {
+            setOpenSurface(null);
+          }
+          setScrollChromeHidden(false);
+        }
+      }, 340);
+    };
+    stage.addEventListener("scroll", onStageScroll, { passive: true });
+    return () => {
+      stage.removeEventListener("scroll", onStageScroll);
+      if (settleTimer) window.clearTimeout(settleTimer);
+    };
+  }, [openSurface, readingMode, selectedIds.length, clipboardSize]);
 
   useEffect(() => {
     if (!workspaceReady) return undefined;
@@ -4653,14 +4825,23 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
 
   function beginDirectObjectMove(event) {
     if (annotationsHidden || (event.pointerType === "pen" && !["select", "hand"].includes(activeToolRef.current))) return false;
-    const target = event.target.closest?.('[data-annotation-type="card"], [data-annotation-type="image"]');
+    const target = event.target.closest?.('[data-annotation-type="card"], [data-annotation-type="image"], [data-annotation-type="text"]');
     const id = target?.getAttribute("data-annotation-id");
     const item = annotationsRef.current.find((annotation) => annotation.id === id);
     if (!item || item.locked) return false;
     const before = annotationsRef.current.filter((annotation) => annotation.id === id || (item.groupId && annotation.groupId === item.groupId)).filter((annotation) => !annotation.locked).map(cloneAnnotation);
     const point = documentPoint(event.clientX, event.clientY, item.page);
     setSelectedIds(before.map((annotation) => annotation.id));
-    transformRef.current = { kind: "move", start: point, before };
+    transformRef.current = {
+      kind: "move",
+      start: point,
+      before,
+      bounds: { ...(selectionBounds(before) || { x: point.x, y: point.y, width: 1, height: 1 }) },
+      pending: true,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      tapId: id
+    };
     gestureRef.current.drawingPointerId = event.pointerId;
     gestureRef.current.drawingPointerType = event.pointerType;
     gestureRef.current.annotationPage = item.page;
@@ -5528,15 +5709,28 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   function addTextAnnotation() {
     const value = textDraft.trim();
     if (!value) return;
+    if (annotationsHidden) setAnnotationsHidden(false);
     const existing = annotationsRef.current.find((item) => item.id === editingTextId && item.type === "text");
-    const formatting = { text: value, align: textAlign, bold: textBold, italic: textItalic, color: textColor, width: textFontSize / 5 };
+    const fontSize = Math.min(64, Math.max(18, Number(textFontSize) || 26));
+    const formatting = { text: value, align: textAlign, bold: textBold, italic: textItalic, color: textColor, width: fontSize / 5 };
     if (existing) runCommand({ type: "update", before: [existing], after: [{ ...existing, ...formatting }] });
     else {
       const id = generateIdempotencyKey();
-      runCommand({ type: "add", items: [{ id, page: activePageKey, type: "text", x: textAlign === "left" ? 100 : textAlign === "right" ? 900 : 500, y: 360, opacity: 1, ...formatting }] });
+      const lines = value.split("\n");
+      const estimatedWidth = Math.min(760, Math.max(120, Math.max(...lines.map((line) => line.length)) * fontSize * 0.56));
+      const estimatedHeight = Math.min(480, fontSize * (1.2 + Math.max(0, lines.length - 1) * 1.3));
+      const point = insertionPoint(estimatedWidth, estimatedHeight);
+      const anchorX = textAlign === "center"
+        ? Math.min(920, Math.max(80, point.x + estimatedWidth / 2))
+        : textAlign === "right"
+          ? Math.min(940, Math.max(140, point.x + estimatedWidth))
+          : Math.min(860, Math.max(60, point.x));
+      // SVG text y is the first line baseline; keep it inside the visible page box.
+      const baselineY = Math.min(960 - Math.max(0, estimatedHeight - fontSize), Math.max(fontSize + 18, point.y + fontSize));
+      runCommand({ type: "add", items: [{ id, page: activePageKey, type: "text", x: Math.round(anchorX), y: Math.round(baselineY), opacity: 1, ...formatting }] });
       revealInsertedAnnotation(id);
       // New text is an object to place: it arrives selected under the Select
-      // tool, ready to drag, and a double tap edits it.
+      // tool, ready to drag, resize, copy or double-tap edit.
       selectTool("select");
       setSelectedIds([id]);
     }
@@ -5591,13 +5785,34 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         .map(line => /^[☑☐] /.test(line) ? line : "☐ " + line).join("\n")
       : cardDraft.trim();
     if (!text) return;
+    if (annotationsHidden) setAnnotationsHidden(false);
     const existing = annotationsRef.current.find((item) => item.id === editingCardId && item.type === "card");
     // The card grows with its text, so nothing is cut off when it is saved.
-    if (existing) runCommand({ type: "update", before: [existing], after: [{ ...existing, cardKind, text, height: Math.max(existing.height, noteCardHeight(text, existing.width, pageAspectFor(existing.page))) }] });
-    else {
+    if (existing) {
+      runCommand({ type: "update", before: [existing], after: [{ ...existing, cardKind, text, height: Math.max(existing.height, noteCardHeight(text, existing.width, pageAspectFor(existing.page))) }] });
+    } else {
       const id = generateIdempotencyKey();
-      runCommand({ type: "add", items: [{ id, page: activePageKey, type: "card", cardKind, text, x: (1000 - NOTE_CARD_WIDTH) / 2, y: 240, width: NOTE_CARD_WIDTH, height: noteCardHeight(text, NOTE_CARD_WIDTH, pageAspectFor(activePageKey)), color: "#1d3152", opacity: 1 }] });
+      const cardHeight = noteCardHeight(text, NOTE_CARD_WIDTH, pageAspectFor(activePageKey));
+      const point = insertionPoint(NOTE_CARD_WIDTH, cardHeight);
+      runCommand({
+        type: "add",
+        items: [{
+          id,
+          page: activePageKey,
+          type: "card",
+          cardKind,
+          text,
+          x: Math.round(point.x),
+          y: Math.round(point.y),
+          width: NOTE_CARD_WIDTH,
+          height: cardHeight,
+          color: "#1d3152",
+          opacity: 1
+        }]
+      });
       revealInsertedAnnotation(id);
+      selectTool("select");
+      setSelectedIds([id]);
     }
     setCardDraft("");
     setEditingCardId(null);
@@ -5919,24 +6134,28 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   function insertionPoint(width, height) {
     const bounds = pageBoundsFor(activePageKey);
     const stage = stageRef.current?.getBoundingClientRect();
-    if (!bounds?.width || !bounds.height || !stage) return { x: (1000 - width) / 2, y: (1000 - height) / 2 };
-    const center = (start, end, origin, length, size) => {
-      const middle = (Math.max(start, origin) + Math.min(end, origin + length)) / 2;
-      return Math.max(0, Math.min(1000 - size, (middle - origin) * 1000 / length - size / 2));
+    if (!bounds?.width || !bounds.height || !stage) return { x: (1000 - width) / 2, y: Math.min(1000 - height, Math.max(40, (1000 - height) * 0.38)) };
+    const place = (start, end, origin, length, size, fraction) => {
+      const visibleStart = Math.max(start, origin);
+      const visibleEnd = Math.min(end, origin + length);
+      const anchor = visibleStart + (visibleEnd - visibleStart) * fraction;
+      return Math.max(0, Math.min(1000 - size, (anchor - origin) * 1000 / length - size / 2));
     };
     return {
-      x: center(stage.left, stage.right, bounds.left, bounds.width, width),
-      y: center(stage.top, stage.bottom, bounds.top, bounds.height, height)
+      x: place(stage.left, stage.right, bounds.left, bounds.width, width, 0.5),
+      y: place(stage.top, stage.bottom, bounds.top, bounds.height, height, 0.38)
     };
   }
 
   function insertImage(src, ratio = 1, replacement = null, sticker = false) {
+    if (!src) return;
     const existing = annotationsRef.current.find(item => item.id === replacement && item.type === "image");
     if (replacement && (!existing || existing.locked)) return;
     const id = existing?.id || generateIdempotencyKey();
     const aspect = pageAspectFor(activePageKey);
     const width = Math.max(20, Math.min(sticker ? 160 : 360, 480 * aspect * ratio));
     const height = Math.max(20, width / (ratio * aspect));
+    if (annotationsHidden) setAnnotationsHidden(false);
     if (existing) runCommand({ type: "update", before: [existing], after: [{ ...existing, src, syncMedia: true }] });
     else runCommand({ type: "add", items: [{ id, page: activePageKey, type: "image", src,
       ...insertionPoint(width, height), syncMedia: true, width, height, opacity: 1, color: activeColor }] });
@@ -5974,6 +6193,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   function duplicateSelection() {
     const items = selectedAnnotations;
     if (!items.length) return;
+    if (annotationsHidden) setAnnotationsHidden(false);
     const copies = copiedAnnotations(items, selectionPage ?? activePageKey, COPY_OFFSET);
     runCommand({ type: "add", items: copies });
     setSelectedIds(copies.map((item) => item.id));
@@ -5999,17 +6219,30 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   /**
-   * Pastes onto the page being read, a little offset from where the items were
-   * copied. The clipboard then holds the pasted copies, so pasting again steps
-   * further instead of stacking copies on one spot.
+   * Pastes onto the page being read. Same-page pastes step predictably by
+   * COPY_OFFSET; pasting onto another page centers the group inside the
+   * currently visible viewport so the pasted objects are immediately seen.
    */
   function pasteSelection() {
     if (!selectionClipboardRef.current.length) return;
-    const copies = copiedAnnotations(selectionClipboardRef.current, activePageKey, COPY_OFFSET);
+    const sourceItems = selectionClipboardRef.current;
+    const samePage = sourceItems.every((item) => item.page === activePageKey);
+    let copies = copiedAnnotations(sourceItems, activePageKey, samePage ? COPY_OFFSET : 0);
+    if (!samePage) {
+      const bounds = selectionBounds(copies);
+      if (bounds) {
+        const target = insertionPoint(bounds.width, bounds.height);
+        const dx = target.x - bounds.x;
+        const dy = target.y - bounds.y;
+        copies = copies.map((item) => translateAnnotation(item, dx, dy));
+      }
+    }
+    if (annotationsHidden) setAnnotationsHidden(false);
     runCommand({ type: "add", items: copies });
     selectionClipboardRef.current = copies.map(cloneAnnotation);
     if (activeToolRef.current !== "select") selectTool("select");
     setSelectedIds(copies.map((item) => item.id));
+    copies.forEach((item) => revealInsertedAnnotation(item.id));
     setFocusMessage(t("focus.itemsPasted", { count: copies.length }));
   }
 
@@ -7120,7 +7353,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   }
 
   function renderSelectionToolbar() {
-    if (annotationsHidden || annotationEditorOpen) return null;
+    if (annotationsHidden || annotationEditorOpen || openSurface) return null;
     const locked = selectedAnnotations.some((item) => item.locked);
     const allLocked = selectedAnnotations.every((item) => item.locked);
     const editable = editableTarget(selectedAnnotations);
@@ -7129,8 +7362,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const keep = (event) => event.stopPropagation();
     const action = (label, Icon, onClick, { disabled = false, danger = false, text = "" } = {}) => <button type="button" className={`${danger ? "is-danger" : ""}${text ? " has-label" : ""}`.trim() || undefined} aria-label={label} title={label} disabled={disabled} onClick={onClick}><Icon size={17} aria-hidden="true" />{text && <span>{text}</span>}</button>;
     if (!selectedAnnotations.length || selectionPage === null) {
-      return activeTool === "select" && clipboardSize > 0 && !openSurface
-        ? <div className="workspace-v8-selection-toolbar ink-paste" data-selection-toolbar="" onPointerDown={keep}>
+      return clipboardSize > 0 && !openSurface
+        ? <div className="workspace-v8-selection-toolbar ink-paste" data-selection-toolbar="" data-paste-bar="" onPointerDown={keep}>
           {action(t("focus.paste"), ClipboardPaste, pasteSelection, { text: t("focus.paste") })}
         </div> : null;
     }
@@ -7322,12 +7555,12 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
           <CardEditor cardDraft={cardDraft} cardKind={cardKind} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} deleteEditingCard={deleteEditingCard} editingCardId={editingCardId} popover={popover} saveCard={saveCard} setCardDraft={setCardDraft} setCardKind={setCardKind} setOpenSurface={setOpenSurface} t={t} workspaceReady={workspaceReady} />
 
           {workspaceReady && selectedImage && !selectedImage.locked && popover("image").shown &&
-            <ImageEditor key={selectedImage.id} item={selectedImage} aspect={pageAspectFor(selectedImage.page)}
+            <Suspense fallback={null}><ImageEditor key={selectedImage.id} item={selectedImage} aspect={pageAspectFor(selectedImage.page)}
               surface={popover("image")} t={t} onClose={() => setOpenSurface(null)}
               onCommit={after => {
                 runCommand({ type: "update", before: [selectedImage], after: [after] });
                 setOpenSurface(null);
-              }} />}
+              }} /></Suspense>}
           <TextEditor textItalic={textItalic} setTextItalic={setTextItalic} activeVirtualPageId={activeVirtualPageId} addTextAnnotation={addTextAnnotation} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} editingTextId={editingTextId} page={page} popover={popover} setTextAlign={setTextAlign} setTextBold={setTextBold} setTextColor={setTextColor} setTextDraft={setTextDraft} setTextFontSize={setTextFontSize} t={t} textAlign={textAlign} textBold={textBold} textColor={textColor} textDraft={textDraft} textFontSize={textFontSize} textInputRef={textInputRef} workspaceReady={workspaceReady} />
 
           <StudyMenu activeStudy={activeStudy} closeSurfaceAndRestoreFocus={closeSurfaceAndRestoreFocus} knowledgeNavigation={knowledgeNavigation} knowledgeOpen={knowledgeOpen} openStudyTool={openStudyTool} personal={personal} popover={popover}
@@ -7353,7 +7586,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   </> : null;
 
   return (
-    <main className={`workspace-v2${readingMode ? " is-reading-mode" : ""}${zoomWindow ? " has-zoom-window" : ""}${isDocumentFullscreen ? " is-document-fullscreen" : ""}${whiteboard ? " is-whiteboard" : ""}${showWorkspaceTabs && !readingMode ? " has-tabs" : ""}${singleTab ? " has-single-tab" : ""}`} ref={rootRef} data-knowledge-open={knowledgeOpen ? "true" : undefined} aria-busy={!workspaceReady} aria-label={t("focus.workspaceLabel", { title: sheet.title })}>
+    <main className={`workspace-v2${readingMode ? " is-reading-mode" : ""}${zoomWindow ? " has-zoom-window" : ""}${isDocumentFullscreen ? " is-document-fullscreen" : ""}${whiteboard ? " is-whiteboard" : ""}${showWorkspaceTabs && !readingMode ? " has-tabs" : ""}${singleTab ? " has-single-tab" : ""}`} ref={rootRef} data-knowledge-open={knowledgeOpen ? "true" : undefined} data-scroll-hidden={scrollChromeHidden ? "true" : undefined} aria-busy={!workspaceReady} aria-label={t("focus.workspaceLabel", { title: sheet.title })}>
       <div className={`workspace-v2-body${sideOpen ? " has-side" : ""}`}>
         <section ref={readerRef} className={`workspace-v2-reader${isDocumentFullscreen ? " is-document-fullscreen" : ""}`} aria-label={t("focus.documentReader")}>
           {!isMulti ? toolbarMarkup : paneActive && toolbarHost ? createPortal(toolbarMarkup, toolbarHost) : null}
@@ -7426,7 +7659,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               onJump={(target) => { jumpToPagePosition(target); setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
               onClose={() => { setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
             /></Suspense>}
-            {showPageNumber && <PageNavigator toggleZoomLock={toggleZoomLock} lockLabel={lockLabel} zoomLocked={zoomLocked} accessiblePageCount={accessiblePageCount} accessiblePageStart={accessiblePageStart} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} commitPageJump={commitPageJump} deleteBlankPage={deleteBlankPage} fitPdfWidth={fitPdfWidth} jumpToPagePosition={jumpToPagePosition} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} page={page} pageJumpDraft={pageJumpDraft} pageNavigatorOpen={pageNavigatorOpen} pageThumbsOpen={pageThumbsOpen} searchDocumentProxy={searchDocumentProxy} setPageJumpDraft={setPageJumpDraft} setPageThumbsOpen={setPageThumbsOpen} sheet={sheet} t={t} whiteboard={whiteboard} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
+            {showPageNumber && <PageNavigator zoomLocked={zoomLocked} accessiblePageCount={accessiblePageCount} accessiblePageStart={accessiblePageStart} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} commitPageJump={commitPageJump} deleteBlankPage={deleteBlankPage} fitPdfWidth={fitPdfWidth} jumpToPagePosition={jumpToPagePosition} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} page={page} pageJumpDraft={pageJumpDraft} pageNavigatorOpen={pageNavigatorOpen} pageThumbsOpen={pageThumbsOpen} searchDocumentProxy={searchDocumentProxy} setPageJumpDraft={setPageJumpDraft} setPageThumbsOpen={setPageThumbsOpen} sheet={sheet} t={t} whiteboard={whiteboard} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
             <div className="workspace-v2-page-dock-pills">
               {showPageNumber && sheet.pdfUrl && !whiteboard && <WorkspaceIconButton className="desk-overview" label={t("focus.pageThumbnails")} aria-expanded={pageThumbsOpen} active={pageThumbsOpen} disabled={!searchDocumentProxy} onClick={() => {
                 setOpenSurface(pageThumbsOpen ? null : "pages");
@@ -7440,11 +7673,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                 aria-expanded={pageNavigatorOpen}
                 aria-controls="workspace-page-navigator"
                 onClick={() => setOpenSurface((current) => current === "pages" ? null : "pages")}
-              >{zoomLocked && <Lock className="desk-lock-state" size={13} aria-hidden="true" />}{whiteboard
+              >{whiteboard
                 // A whiteboard counts its own pages: the lined base page, then each added one.
                 ? <><strong>{activeVirtualPageId === null ? 1 : Math.max(1, virtualPages.findIndex((item) => item.id === activeVirtualPageId) + 2)}</strong><span>/ {virtualPages.length + 1}</span></>
                 : <><strong>{page}</strong><span>/ {accessiblePageCount}</span></>}<ChevronUp className="desk-chevron" size={15} aria-hidden="true" /></button>}
-              {!showPageNumber && sheet.pdfUrl && <WorkspaceIconButton label={lockLabel} className="workspace-zoom-lock-toggle" active={zoomLocked} aria-pressed={zoomLocked} data-zoom-lock-toggle="" onClick={toggleZoomLock}>
+              {sheet.pdfUrl && <WorkspaceIconButton label={lockLabel} className={`workspace-zoom-lock-toggle${zoomLocked ? " is-locked" : ""}`} active={zoomLocked} aria-pressed={zoomLocked} data-zoom-lock-toggle="" disabled={!workspaceReady} onClick={toggleZoomLock}>
                 {zoomLocked ? <Lock size={19} /> : <Unlock size={19} />}
               </WorkspaceIconButton>}
               {readingModeAvailable && <WorkspaceIconButton label={readingModeLabel} className="workspace-reading-mode-toggle" data-reading-mode-toggle="" disabled={!workspaceReady || Boolean(activeQuiz) || modeDialogOpen} onClick={enterReadingMode}><ReadingIcon /></WorkspaceIconButton>}
@@ -7550,7 +7783,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       /></Suspense>}
       <ConfirmDialog open={deletePageConfirmOpen} title={t("focus.deleteBlankPageConfirm")} message={t("focus.deleteBlankPageUndo")} confirmLabel={t("common.delete")} onCancel={() => setDeletePageConfirmOpen(false)} onConfirm={() => deleteBlankPage({ confirmed: true })} />
       {activeExitOpen && <Suspense fallback={null}><ActiveStudyExitDialog open={activeExitOpen} busy={activeStudyBusy} onSave={exitActiveStudyAndSave} onDiscard={exitActiveStudyWithoutSaving} onCancel={() => setActiveExitOpen(false)} /></Suspense>}
-      {activeQuiz && activeStudy && <ActiveStudyQuiz key={activeQuiz.attempt_id} quiz={activeQuiz} answers={activeAnswers} setAnswers={setActiveAnswers} locked={activeLocked} result={activeResult} explainLinks={mcqExplain.links} explainAvailability={!readingMode && STUDY_TOOLS_ENABLED && !COMING_SOON_STUDY_TOOLS.includes("explain") ? mcqExplain.availability : ""} onExplain={openMistakeExplain} busy={activeStudyBusy} onSubmit={submitActiveQuiz} onDismiss={dismissActiveQuiz} onRetake={retakeActiveQuiz} onContinue={continueActiveStudyAnyway} onDiscard={(done) => discardActiveAttempt({ restart: false }, done)} onRestart={(done) => discardActiveAttempt({ restart: true }, done)} onOpenPage={activeStudy.study_mode === "pomodoro" ? openPageFromResult : undefined} />}
+      {activeQuiz && activeStudy && <Suspense fallback={<LoadingPanel />}><ActiveStudyQuiz key={activeQuiz.attempt_id} quiz={activeQuiz} answers={activeAnswers} setAnswers={setActiveAnswers} locked={activeLocked} result={activeResult} explainLinks={mcqExplain.links} explainAvailability={!readingMode && STUDY_TOOLS_ENABLED && !COMING_SOON_STUDY_TOOLS.includes("explain") ? mcqExplain.availability : ""} onExplain={openMistakeExplain} busy={activeStudyBusy} onSubmit={submitActiveQuiz} onDismiss={dismissActiveQuiz} onRetake={retakeActiveQuiz} onContinue={continueActiveStudyAnyway} onDiscard={(done) => discardActiveAttempt({ restart: false }, done)} onRestart={(done) => discardActiveAttempt({ restart: true }, done)} onOpenPage={activeStudy.study_mode === "pomodoro" ? openPageFromResult : undefined} /></Suspense>}
     </main>
   );
 }

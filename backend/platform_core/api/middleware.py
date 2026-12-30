@@ -83,4 +83,3 @@ class MobileApiCorsMiddleware:
         if "Origin" not in {part.strip() for part in existing_vary.split(",") if part.strip()}:
             response.headers["Vary"] = f"{existing_vary}, Origin".strip(", ")
         return response
-

@@ -9,7 +9,10 @@ import { useAsyncData } from "../hooks/useAsyncData.js";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { AttemptQuestionCard } from "../components/assessment/AttemptQuestionCard.jsx";
 import { AttemptTimer } from "../components/assessment/AttemptTimer.jsx";
-import { ErrorPanel, Page, ProgressLine, RouteLoadingPage } from "../components/ui/index.jsx";
+import { AssessmentHeader } from "../components/assessment/AssessmentHeader.jsx";
+import { AssessmentCompletion } from "../components/assessment/AssessmentCompletion.jsx";
+import { ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
+import { Icon } from "../lib/icons.jsx";
 import { notifyProgressionUpdated } from "../lib/progressionEvents.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { flushAttemptChanges, queueAttemptChange } from "../workspace/assessment/offlineAttemptQueue.js";
@@ -197,27 +200,81 @@ export default function Attempt() {
   const closed = attempt.status !== "active";
 
   if (closed) {
-    return <Page title={attempt.quiz_title || t("assessment.assessment")} subtitle={t("assessment.attemptClosedSubtitle")}><section className="session-result"><article className="result-hero"><div><p className="eyebrow" dir="auto">{t("assessment.attemptStatus", { status: attempt.status })}</p><h2>{t(attempt.status === "expired" ? "assessment.timeClosed" : "assessment.attemptSubmitted")}</h2><p>{t("assessment.attemptClosedBody")}</p></div></article><div className="result-actions">{attempt.result_id && <Link className="btn btn-primary" to={`/questions/results/${attempt.result_id}`} state={{ returnTo }}>{t("assessment.openResult")}</Link>}<Link className="btn btn-soft" to={returnTo}>{t("assessment.exit")}</Link></div></section></Page>;
+    return (
+      <Page width="reading" title={attempt.quiz_title || t("assessment.assessment")} subtitle={t("assessment.attemptClosedSubtitle")}>
+        <section className="attempt-shell">
+          <AssessmentCompletion
+            tone={attempt.status === "expired" ? "warning" : "success"}
+            title={t(attempt.status === "expired" ? "assessment.timeClosed" : "assessment.attemptSubmitted")}
+            subtitle={t("assessment.attemptClosedBody")}
+            actions={
+              <>
+                <Link className="btn btn-soft" to={returnTo}>{t("assessment.exit")}</Link>
+                {attempt.result_id && <Link className="btn btn-primary" to={`/questions/results/${attempt.result_id}`} state={{ returnTo }}>{t("assessment.openResult")}</Link>}
+              </>
+            }
+          />
+        </section>
+      </Page>
+    );
   }
 
   if (!currentQuestion) return <ErrorPanel message={t("assessment.noQuestions")} onRetry={detail.reload} />;
   const currentState = answerStates[currentQuestion.id] || {};
-  const progress = questions.length ? Math.round(((activeIndex + 1) / questions.length) * 100) : 0;
   const finalQuestion = activeIndex === questions.length - 1;
+  const railItems = questions.map((question) => ({
+    id: question.id,
+    state: question.answer?.selected_option_ids?.length ? "answered" : "open"
+  }));
 
   return (
-    <Page title={attempt.quiz_title || t("assessment.assessment")} subtitle={t("assessment.attemptSubtitle")}>
-      <section className="session-panel attempt-workspace">
-        <div className="session-top session-quiz-header"><div><p className="eyebrow" dir="auto">{attempt.quiz_title || t("assessment.quiz")}</p><h2 dir="auto">{t("assessment.questionOf", { index: activeIndex + 1, total: questions.length })}</h2></div><Link className="btn btn-soft" to={returnTo}>{t("assessment.backToQuizzes")}</Link></div>
-        <ProgressLine value={progress} />
-        <div className="quiz-explanation-hint"><button className="btn btn-soft compact" type="button" disabled aria-describedby="quiz-explanation-availability">{t("assessment.explainQuestion")}</button><span id="quiz-explanation-availability">{t("assessment.explainAvailability")}</span></div>
-        <AttemptQuestionCard question={currentQuestion} saving={currentState.saving} error={currentState.error} conflict={currentState.conflict} disabled={false} onSelect={(optionId) => void selectOption(currentQuestion, optionId)} />
-        <details className="attempt-metadata">
-          <summary>{t("assessment.quizProgress")} <span dir="auto">{t("assessment.answeredOf", { answered: answeredCount, total: questions.length })}</span></summary>
-          <div className="session-metrics"><span dir="auto"><strong>{answeredCount}</strong> {t("assessment.savedAnswers")}</span><span dir="auto"><strong>{Math.max(0, questions.length - answeredCount)}</strong> {t("assessment.remaining")}</span><span dir="auto"><strong>r{attempt.server_revision}</strong> {t("assessment.revision")}</span><AttemptTimer deadlineAt={attempt.deadline_at} serverTime={attempt.server_time} onDeadline={() => { if (!deadlineRefresh.current) { deadlineRefresh.current = true; detail.reload(); } }} /></div>
-        </details>
-        {submitError && <p className="inline-error" role="alert" dir="auto">{errorText(submitError, t)}</p>}
-        <div className="session-actions quiz-navigation"><button className="btn btn-soft" type="button" onClick={() => moveToQuestion(activeIndex - 1)} disabled={activeIndex === 0}>{t("common.previous")}</button>{finalQuestion ? <button className="btn btn-primary" type="button" onClick={() => setSubmitOpen(true)}>{t("assessment.submitQuiz")}</button> : <button className="btn btn-primary" type="button" onClick={() => moveToQuestion(activeIndex + 1)}>{t("common.next")}</button>}</div>
+    <Page width="reading" title={attempt.quiz_title || t("assessment.assessment")} subtitle={t("assessment.attemptSubtitle")}>
+      <section className="attempt-shell attempt-workspace">
+        <AssessmentHeader
+          current={activeIndex + 1}
+          total={questions.length}
+          ariaProgress={t("assessment.questionOf", { index: activeIndex + 1, total: questions.length })}
+          progressLabel={t("assessment.quizProgress")}
+          meta={
+            <>
+              <AttemptTimer
+                deadlineAt={attempt.deadline_at}
+                serverTime={attempt.server_time}
+                onDeadline={() => { if (!deadlineRefresh.current) { deadlineRefresh.current = true; detail.reload(); } }}
+              />
+              <span className="muted" dir="auto">{t("assessment.answeredOf", { answered: answeredCount, total: questions.length })}</span>
+            </>
+          }
+          items={railItems}
+          currentIndex={activeIndex}
+          onSelectIndex={moveToQuestion}
+          trailing={<Link className="btn btn-soft compact" to={returnTo}>{t("assessment.backToQuizzes")}</Link>}
+        />
+        <AttemptQuestionCard
+          question={currentQuestion}
+          saving={currentState.saving}
+          error={currentState.error}
+          conflict={currentState.conflict}
+          disabled={false}
+          onSelect={(optionId) => void selectOption(currentQuestion, optionId)}
+        />
+        <div className="quiz-explanation-hint">
+          <button className="btn btn-soft compact" type="button" disabled aria-describedby="quiz-explanation-availability">{t("assessment.explainQuestion")}</button>
+          <span id="quiz-explanation-availability">{t("assessment.explainAvailability")}</span>
+        </div>
+        {submitError && <p className="inline-error question-error" role="alert" dir="auto">{errorText(submitError, t)}</p>}
+        <nav className="attempt-nav-footer quiz-navigation" aria-label={t("questions.navigationLabel")}>
+          <button className="btn btn-soft" type="button" onClick={() => moveToQuestion(activeIndex - 1)} disabled={activeIndex === 0}>
+            <Icon name="chevron-left" size={17} /> {t("common.previous")}
+          </button>
+          {finalQuestion ? (
+            <button className="btn btn-primary" type="button" onClick={() => setSubmitOpen(true)}>{t("assessment.submitQuiz")}</button>
+          ) : (
+            <button className="btn btn-primary" type="button" onClick={() => moveToQuestion(activeIndex + 1)}>
+              {t("common.next")} <Icon name="chevron-right" size={17} />
+            </button>
+          )}
+        </nav>
       </section>
       <ConfirmDialog open={submitOpen} title={t("assessment.submitTitle")} message={t("assessment.submitMessage", { count: answeredCount })} confirmLabel={t(submitting ? "assessment.submitting" : "assessment.submitQuiz")} onConfirm={() => void submitAttempt()} onCancel={() => !submitting && setSubmitOpen(false)} />
     </Page>

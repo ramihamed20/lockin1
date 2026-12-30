@@ -1,12 +1,14 @@
-import { StudyStickers } from "./StudyStickers.jsx";
+import { Suspense, lazy } from "react";
 import { DocumentSearchPanel } from "../../workspace/catalog/DocumentSearchPanel.jsx";
 import { MY_SUMMARY_RELEASED } from "../../workspace/summary/useSheetSummaries.js";
-import { Languages, Bookmark, Brain, Download, Eye, EyeOff, FileText, Hand, Image as ImageIcon, Info, MessageSquare, NotebookPen, Plus, Search, TextSelect, Settings, Shapes, Share2, Sparkles, Trash2, Type, Users, X, Youtube, ZoomIn } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, Languages, Bookmark, Brain, Download, Eye, EyeOff, FileText, Hand, Image as ImageIcon, Info, MessageSquare, Minus, NotebookPen, Plus, Search, TextSelect, Settings, Shapes, Share2, Sparkles, Trash2, Type, Users, X, Youtube, ZoomIn } from "lucide-react";
 import { requestFocusVideo } from "../../workspace/catalog/focusVideo.js";
 import { requestSheetPicker } from "../../workspace/catalog/WorkspaceTabBar.jsx";
 import { NOTE_CARD_KINDS, NOTE_CARD_STYLES } from "../../workspace/catalog/noteCardLayout.js";
-import { PAGE_BACKGROUND_CHOICES } from "./constants.js";
+import { COLORS, PAGE_BACKGROUND_CHOICES } from "./constants.js";
 import { readCompanionPreferences, saveCompanionPreferences } from "../../lib/studyAssistance.js";
+
+const StudyStickers = lazy(() => import("./StudyStickers.jsx").then((module) => ({ default: module.StudyStickers })));
 
 /**
  * Search in the document.
@@ -104,48 +106,200 @@ export function StudyMenu({ activeStudy, closeSurfaceAndRestoreFocus, knowledgeN
   </>;
 }
 
+const TEXT_SIZE_PRESETS = [20, 28, 38, 52];
+
 /**
- * Add or edit a text annotation.
+ * Rebuilt Add/Edit Text annotation editor: quick size presets + stepper,
+ * ink color swatches, Bold/Italic/Alignment controls, live styled input,
+ * Arabic & English auto-direction, and Cmd/Ctrl+Enter submission.
  */
 export function TextEditor({ textItalic, setTextItalic, activeVirtualPageId, addTextAnnotation, closeSurfaceAndRestoreFocus, editingTextId, page, popover, setTextAlign, setTextBold, setTextColor, setTextDraft, setTextFontSize, t, textAlign, textBold, textColor, textDraft, textFontSize, textInputRef, workspaceReady }) {
+  const stepSize = (delta) => setTextFontSize(Math.min(64, Math.max(18, (Number(textFontSize) || 26) + delta)));
+  const handleKeyDown = (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && textDraft.trim()) {
+      event.preventDefault();
+      addTextAnnotation();
+    }
+  };
   return <>
-    {workspaceReady && popover("text").shown && <section {...popover("text").props} className="workspace-v2-action-popover is-text" role="dialog" aria-label={editingTextId ? t("focus.editTextAnnotation") : t("focus.addTextAnnotation")} onPointerDown={(event) => event.stopPropagation()}>
-      <header><strong>{editingTextId ? t("focus.editText") : activeVirtualPageId === null ? t("focus.addTextToPdfPage", { page }) : t("focus.addTextToBlankPage", { page })}</strong><button type="button" aria-label={t("focus.closeTextEditor")} onClick={() => closeSurfaceAndRestoreFocus('[data-workspace-surface="add"]')}><X size={17} /></button></header>
-      <label className="workspace-v3-text-entry"><span>{t("focus.annotationText")}</span><textarea dir="auto" ref={textInputRef} style={{ fontStyle: textItalic ? "italic" : "normal", fontWeight: textBold ? 700 : 400, textAlign, fontSize: Math.min(30, textFontSize) }} value={textDraft} maxLength={1000} rows={4} onChange={(event) => setTextDraft(event.target.value)} /></label>
-      <div className="workspace-v6-text-controls">
-        <label>{t("focus.size")} <input type="number" min="18" max="64" value={textFontSize} onChange={(event) => setTextFontSize(Math.min(64, Math.max(18, Number(event.target.value) || 18)))} /></label>
-        <label>{t("focus.color")} <input type="color" value={textColor} onChange={(event) => setTextColor(event.target.value)} /></label>
-        <button type="button" aria-pressed={textBold} className={textBold ? "is-active" : ""} onClick={() => setTextBold((current) => !current)}><strong>B</strong> {t("focus.bold")}</button>
-        <button type="button" aria-pressed={textItalic} onClick={() => setTextItalic(!textItalic)}><em>{t("focus.italic")}</em></button>
-        <label>{t("focus.align")} <select value={textAlign} onChange={(event) => setTextAlign(event.target.value)}><option value="left">{t("focus.left")}</option><option value="center">{t("focus.center")}</option><option value="right">{t("focus.right")}</option></select></label>
+    {workspaceReady && popover("text").shown && <section {...popover("text").props} id="workspace-text-popover" className="workspace-v2-action-popover is-text workspace-text-editor-v2" role="dialog" aria-label={editingTextId ? t("focus.editTextAnnotation") : t("focus.addTextAnnotation")} onPointerDown={(event) => event.stopPropagation()}>
+      <header>
+        <strong>{editingTextId ? t("focus.editText") : activeVirtualPageId === null ? t("focus.addTextToPdfPage", { page }) : t("focus.addTextToBlankPage", { page })}</strong>
+        <button type="button" aria-label={t("focus.closeTextEditor")} onClick={() => closeSurfaceAndRestoreFocus('[data-workspace-surface="add"]')}><X size={17} /></button>
+      </header>
+      <div className="workspace-text-editor-v2__body">
+        <label className="workspace-v3-text-entry workspace-text-editor-v2__field">
+          <span className="visually-hidden">{t("focus.annotationText")}</span>
+          <textarea
+            dir="auto"
+            ref={textInputRef}
+            className="workspace-text-editor-v2__input"
+            placeholder={t("focus.annotationText")}
+            style={{
+              color: textColor,
+              fontStyle: textItalic ? "italic" : "normal",
+              fontWeight: textBold ? 700 : 500,
+              textAlign,
+              fontSize: Math.min(28, Math.max(15, Math.round(textFontSize * 0.72)))
+            }}
+            value={textDraft}
+            maxLength={1000}
+            rows={4}
+            onKeyDown={handleKeyDown}
+            onChange={(event) => setTextDraft(event.target.value)}
+          />
+        </label>
+
+        <div className="workspace-text-editor-v2__row" role="group" aria-label={t("focus.size")}>
+          <div className="workspace-text-editor-v2__presets">
+            {TEXT_SIZE_PRESETS.map((size) => (
+              <button
+                key={size}
+                type="button"
+                className={Math.abs(textFontSize - size) <= 2 ? "is-active" : undefined}
+                aria-pressed={Math.abs(textFontSize - size) <= 2}
+                onClick={() => setTextFontSize(size)}
+              >
+                <span dir="ltr">{size}</span>
+              </button>
+            ))}
+          </div>
+          <div className="workspace-text-editor-v2__stepper">
+            <button type="button" aria-label={t("focus.zoomOut")} disabled={textFontSize <= 18} onClick={() => stepSize(-4)}><Minus size={15} /></button>
+            <input
+              type="number"
+              aria-label={t("focus.size")}
+              min="18"
+              max="64"
+              value={textFontSize}
+              onChange={(event) => setTextFontSize(Math.min(64, Math.max(18, Number(event.target.value) || 18)))}
+            />
+            <button type="button" aria-label={t("focus.zoomIn")} disabled={textFontSize >= 64} onClick={() => stepSize(4)}><Plus size={15} /></button>
+          </div>
+        </div>
+
+        <div className="workspace-text-editor-v2__colors" role="group" aria-label={t("focus.color")}>
+          {COLORS.map((color) => (
+            <button
+              key={color}
+              type="button"
+              className={`workspace-text-editor-v2__swatch${textColor.toLowerCase() === color.toLowerCase() ? " is-active" : ""}`}
+              aria-label={t("focus.useColor", { color })}
+              aria-pressed={textColor.toLowerCase() === color.toLowerCase()}
+              style={/** @type {import("react").CSSProperties} */ ({ "--swatch": color })}
+              onClick={() => setTextColor(color)}
+            />
+          ))}
+          <label className="workspace-text-editor-v2__custom-color" title={t("focus.color")}>
+            <span className="visually-hidden">{t("focus.color")}</span>
+            <input type="color" value={textColor} onChange={(event) => setTextColor(event.target.value)} />
+          </label>
+        </div>
+
+        <div className="workspace-text-editor-v2__format" role="group" aria-label={t("focus.style")}>
+          <button type="button" aria-pressed={textBold} className={textBold ? "is-active" : ""} aria-label={t("focus.bold")} onClick={() => setTextBold((current) => !current)}><strong>B</strong></button>
+          <button type="button" aria-pressed={textItalic} className={textItalic ? "is-active" : ""} aria-label={t("focus.italic")} onClick={() => setTextItalic(!textItalic)}><em>I</em></button>
+          <span className="workspace-text-editor-v2__sep" aria-hidden="true" />
+          <button type="button" aria-pressed={textAlign === "left"} className={textAlign === "left" ? "is-active" : ""} aria-label={t("focus.left")} onClick={() => setTextAlign("left")}><AlignLeft size={16} /></button>
+          <button type="button" aria-pressed={textAlign === "center"} className={textAlign === "center" ? "is-active" : ""} aria-label={t("focus.center")} onClick={() => setTextAlign("center")}><AlignCenter size={16} /></button>
+          <button type="button" aria-pressed={textAlign === "right"} className={textAlign === "right" ? "is-active" : ""} aria-label={t("focus.right")} onClick={() => setTextAlign("right")}><AlignRight size={16} /></button>
+        </div>
+
+        <button type="button" className="workspace-v3-menu-primary" onClick={addTextAnnotation} disabled={!textDraft.trim()}>
+          {editingTextId ? t("focus.saveText") : t("focus.addText")}
+        </button>
       </div>
-      <button type="button" className="workspace-v3-menu-primary" onClick={addTextAnnotation} disabled={!textDraft.trim()}>{editingTextId ? t("focus.saveText") : t("focus.addText")}</button>
     </section>}
   </>;
 }
 
 /**
- * Add or edit a note card.
+ * Rebuilt Note Card editor: modern rounded study card preview with curated
+ * medical/dental background palettes, interactive checklist support, Arabic &
+ * English support, and clear visual distinction from plain text annotations.
  */
 export function CardEditor({ cardDraft, cardKind, closeSurfaceAndRestoreFocus, deleteEditingCard, editingCardId, popover, saveCard, setCardDraft, setCardKind, setOpenSurface, t, workspaceReady }) {
+  const activeStyle = NOTE_CARD_STYLES[cardKind] || NOTE_CARD_STYLES.note;
+  const handleKeyDown = (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && cardDraft.trim()) {
+      event.preventDefault();
+      saveCard();
+    }
+  };
   return <>
-    {workspaceReady && popover("card").shown && <section {...popover("card").props} className="workspace-v2-action-popover is-add workspace-v6-card-editor" role="dialog" aria-label={editingCardId ? t("focus.editStudyCard") : t("focus.addStudyCard")} onPointerDown={(event) => event.stopPropagation()}>
-      <header><strong>{editingCardId ? t("focus.editStudyCard") : t("focus.addStudyCard")}</strong><button type="button" aria-label={t("focus.closeCardEditor")} onClick={() => closeSurfaceAndRestoreFocus ? closeSurfaceAndRestoreFocus('[data-workspace-surface="add"]') : setOpenSurface(null)}><X size={17} /></button></header>
-      <div className="workspace-v6-card-kinds" role="group" aria-label={t("focus.cardStyle")}>
-        {NOTE_CARD_KINDS.map((kind) => <button key={kind} type="button" className={cardKind === kind ? "is-active" : ""} aria-pressed={cardKind === kind} onClick={() => setCardKind(kind)}><i aria-hidden="true" style={{ background: NOTE_CARD_STYLES[kind].paper, borderTop: "5px solid " + NOTE_CARD_STYLES[kind].accent }} />{t(`focus.card.${kind}`)}</button>)}
+    {workspaceReady && popover("card").shown && <section {...popover("card").props} id="workspace-card-popover" className="workspace-v2-action-popover is-add workspace-v6-card-editor workspace-card-editor-v2" role="dialog" aria-label={editingCardId ? t("focus.editStudyCard") : t("focus.addStudyCard")} onPointerDown={(event) => event.stopPropagation()}>
+      <header>
+        <strong>{editingCardId ? t("focus.editStudyCard") : t("focus.addStudyCard")}</strong>
+        <button type="button" aria-label={t("focus.closeCardEditor")} onClick={() => closeSurfaceAndRestoreFocus ? closeSurfaceAndRestoreFocus('[data-workspace-surface="add"]') : setOpenSurface(null)}><X size={17} /></button>
+      </header>
+      <div className="workspace-card-editor-v2__body">
+        <div className="workspace-card-editor-v2__palettes" role="group" aria-label={t("focus.cardStyle")}>
+          {NOTE_CARD_KINDS.map((kind) => {
+            const palette = NOTE_CARD_STYLES[kind];
+            const active = cardKind === kind;
+            return (
+              <button
+                key={kind}
+                type="button"
+                className={`workspace-card-editor-v2__palette${active ? " is-active" : ""}`}
+                aria-pressed={active}
+                data-card-palette={kind}
+                onClick={() => setCardKind(kind)}
+              >
+                <span
+                  className="workspace-card-editor-v2__chip"
+                  aria-hidden="true"
+                  style={{ background: palette.paper, borderColor: palette.border, borderTopColor: palette.accent }}
+                />
+                <span>{t(`focus.card.${kind}`)}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          className="workspace-card-editor-v2__surface"
+          style={/** @type {import("react").CSSProperties} */ ({
+            background: activeStyle.paper,
+            borderColor: activeStyle.border,
+            color: activeStyle.title,
+            "--card-accent": activeStyle.accent,
+            "--card-rule": activeStyle.rule || "transparent"
+          })}
+        >
+          <span className="workspace-card-editor-v2__accent" aria-hidden="true" />
+          <label className="workspace-v3-text-entry workspace-card-editor-v2__field">
+            <span className="visually-hidden">{t("focus.cardText")}</span>
+            <textarea
+              dir="auto"
+              className="workspace-card-editor-v2__textarea"
+              value={cardDraft}
+              maxLength={1200}
+              rows={5}
+              placeholder={t("focus.cardTextHint")}
+              onKeyDown={handleKeyDown}
+              onChange={(event) => setCardDraft(event.target.value)}
+            />
+          </label>
+        </div>
+
+        {cardKind === "checklist" && cardDraft.trim() && <div className="ink-tasks">
+          <strong>{t("focus.tasks")}</strong>
+          {cardDraft.split("\n").map((line, index, lines) => line.trim() && <label key={index}>
+            <input type="checkbox" checked={line.startsWith("☑ ")} onChange={event => {
+              lines[index] = (event.target.checked ? "☑ " : "") + line.replace(/^[☑☐] /, "");
+              setCardDraft(lines.join("\n"));
+            }} />{line.replace(/^[☑☐] /, "")}
+          </label>)}
+        </div>}
+
+        <div className="workspace-card-editor-v2__actions">
+          <button type="button" className="workspace-v3-menu-primary" onClick={saveCard} disabled={!cardDraft.trim()}>
+            {editingCardId ? t("focus.saveCard") : t("focus.addCard")}
+          </button>
+          {editingCardId && <button type="button" className="workspace-v6-card-delete" onClick={deleteEditingCard}><Trash2 size={16} />{t("focus.deleteCard")}</button>}
+        </div>
       </div>
-      {cardKind === "checklist" && <div className="ink-tasks">
-        <strong>{t("focus.tasks")}</strong>
-        {cardDraft.split("\n").map((line, index, lines) => line.trim() && <label key={index}>
-          <input type="checkbox" checked={line.startsWith("☑ ")} onChange={event => {
-            lines[index] = (event.target.checked ? "☑ " : "") + line.replace(/^[☑☐] /, "");
-            setCardDraft(lines.join("\n"));
-          }} />{line.replace(/^[☑☐] /, "")}
-        </label>)}
-      </div>}
-      <label className="workspace-v3-text-entry"><span>{t("focus.cardText")}</span><textarea dir="auto" value={cardDraft} maxLength={1200} rows={5} placeholder={t("focus.cardTextHint")} onChange={(event) => setCardDraft(event.target.value)} /></label>
-      <button type="button" className="workspace-v3-menu-primary" onClick={saveCard} disabled={!cardDraft.trim()}>{editingCardId ? t("focus.saveCard") : t("focus.addCard")}</button>
-      {editingCardId && <button type="button" className="workspace-v6-card-delete" onClick={deleteEditingCard}><Trash2 size={16} />{t("focus.deleteCard")}</button>}
     </section>}
   </>;
 }
@@ -171,7 +325,7 @@ export function AddMenu({ insertSticker, companionUserId, companionAvailable, cl
   return <>
     {workspaceReady && popover("add").shown && <section {...popover("add").props} id="workspace-add-popover" className="workspace-v2-action-popover is-add" role="dialog" aria-label={t("focus.addToPage")} onPointerDown={(event) => event.stopPropagation()}>
       <header><strong>{t("focus.addToPage")} {page}</strong><button type="button" aria-label={t("focus.closeAddMenu")} onClick={() => closeSurfaceAndRestoreFocus('[data-workspace-surface="add"]')}><X size={17} /></button></header>
-      <StudyStickers insert={insertSticker} t={t} />
+      <Suspense fallback={null}><StudyStickers insert={insertSticker} t={t} /></Suspense>
       <div className="workspace-v3-menu-list workspace-v5-add-list">
         <button type="button" onClick={() => { setEditingTextId(null); setTextDraft(""); setOpenSurface("text"); }} data-workspace-tool="text"><Type size={18} /><span><strong>{t("focus.addText")}</strong></span></button>
         <button type="button" data-workspace-tool="image" onClick={() => selectTool("image")}><ImageIcon size={18} /><span><strong>{t("focus.addImage")}</strong></span></button>

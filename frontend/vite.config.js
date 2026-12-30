@@ -188,7 +188,20 @@ export default defineConfig(async ({ mode, command }) => {
         }
       } : {}),
       output: {
+        onlyExplicitManualChunks: true,
         manualChunks(id) {
+          // Rollup otherwise emits tiny shared helpers individually in release builds.
+          // Keep required shell/API helpers cached together, without dropping offline code.
+          if (/\/src\/lib\/(?:studioAreas|progressionEvents|progressCalendar|notificationPresentation|motionGestures|globalSearch|authz)\.js$/.test(id)) {
+            return "student-shared-helpers";
+          }
+          if (/\/src\/api\/(?:motivation|learning|billing)\.js$/.test(id)) {
+            return "student-shared-api";
+          }
+          // These tiny common glyphs were individual hashed network requests.
+          if (/\/lucide-react\/dist\/esm\/icons\/(?:x|triangle-alert|plus|pen-line|message-circle|lock|lightbulb|send|sparkles|ellipsis|copy|circle-help|circle-alert)\.js$/.test(id)) {
+            return "shared-ui-icons";
+          }
           if (!id.includes("node_modules")) return undefined;
           if (/\/node_modules\/(?:react|react-dom|scheduler|react-router|react-router-dom)\//.test(id)) {
             return "react-vendor";
@@ -472,6 +485,11 @@ export default defineConfig(async ({ mode, command }) => {
           "assets/Finance-*",
           "assets/Quality-*",
           // Lazy optional PDF workspace drawers and export engines (cached on demand).
+          "assets/DrawingPad-*",
+          "assets/WorkspaceMedia-*",
+          "assets/TranslationRichText-*",
+          "assets/KnowledgeShelf-*",
+          "assets/ReviewRecovery-*",
           "assets/AnnotationSharePanel-*",
           "assets/SheetTranslationPanel-*",
           "assets/StartRescue-*",
