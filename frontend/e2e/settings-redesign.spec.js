@@ -432,3 +432,57 @@ test("opening billing from the mobile list keeps a fast response from flashing",
   await expect(detail).toHaveAttribute("data-opacity", "1");
   expect(Number(await detail.getAttribute("data-duration"))).toBeGreaterThanOrEqual(280);
 });
+
+for (const { locale, width, height } of [
+  { locale: "en", width: 1180, height: 820 },
+  { locale: "ar", width: 390, height: 844 }
+]) {
+  test(`Telegram linking never requests the phone and reauthentication stays in its card (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await server(page, locale);
+    const requests = [];
+    await page.route("**/api/v1/account/connected-accounts/telegram/link/start", async route => {
+      const body = route.request().postDataJSON();
+      requests.push(body);
+      if (!body.current_password) return route.fulfill({ status: 403, json: { error: { code: "recent_auth_required", message: "Confirm your identity" } } });
+      return route.fulfill({ json: { authorization_url: "https://oauth.telegram.org/auth?client_id=12345" } });
+    });
+    await page.route("https://oauth.telegram.org/**", route => route.fulfill({ contentType: "text/html", body: "<h1>Test authorization page</h1>" }));
+    await page.goto("/#/settings?section=security");
+    await waitForStartupReady(page);
+    const card = page.locator('[data-provider="telegram"]');
+    await expect(card.locator('input[type="checkbox"]')).toHaveCount(0);
+    await card.getByRole("button", { name: locale === "ar" ? "ربط Telegram" : "Link Telegram" }).click();
+    await expect(card.getByRole("alert")).toBeVisible();
+    const input = card.locator('input[type="password"]');
+    await expect(input).toBeFocused();
+    expect(requests).toEqual([{ preferred_language: locale, current_password: "", request_phone: false }]);
+    await input.fill("fixture-password-only");
+    await Promise.all([
+      page.waitForURL("https://oauth.telegram.org/**"),
+      card.locator('button[type="submit"]').click()
+    ]);
+    expect(requests).toEqual([
+      { preferred_language: locale, current_password: "", request_phone: false },
+      { preferred_language: locale, current_password: "fixture-password-only", request_phone: false }
+    ]);
+  });
+}
+
+test("Passwordless Telegram linking explains reauthentication without an unusable password input", async ({ page }) => {
+  await server(page, "en");
+  await page.route("**/api/v1/account/connected-accounts", route => route.fulfill({ json: {
+    email: { address: "student@example.test", verified: true, has_password: false },
+    providers: { google: { configured: true, linked: true, can_unlink: true }, telegram: { configured: true, linked: false } },
+    passkeys: { count: 0 }
+  } }));
+  await page.route("**/api/v1/account/connected-accounts/telegram/link/start", route => route.fulfill({
+    status: 403, json: { error: { code: "recent_auth_required", message: "Confirm your identity" } }
+  }));
+  await page.goto("/#/settings?section=security");
+  await waitForStartupReady(page);
+  const card = page.locator('[data-provider="telegram"]');
+  await card.getByRole("button", { name: "Link Telegram" }).click();
+  await expect(card.getByRole("alert")).toContainText("Sign in again using your existing sign-in method");
+  await expect(card.locator('input[type="password"]')).toHaveCount(0);
+});

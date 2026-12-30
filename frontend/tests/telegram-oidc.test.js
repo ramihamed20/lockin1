@@ -55,7 +55,10 @@ test("Settings Security & Devices integrates ConnectedAccountsCard with Telegram
   assert.match(card, /accountsApi\.unlinkTelegram/);
   assert.match(card, /recent_auth_required/);
   assert.match(card, /last_auth_method/);
-  assert.match(card, /settings\.telegramSharePhone/);
+  assert.doesNotMatch(card, /settings\.telegramSharePhone|setRequestPhone/);
+  assert.match(card, /requestPhone: false/);
+  assert.match(card, /reauthInput\.current\?\.focus/);
+  assert.match(card, /needsReauth && data\.email\.has_password/);
 });
 
 test("Telegram OIDC English and Arabic translations are complete and aligned", () => {
