@@ -1281,3 +1281,133 @@
   .auth-v2 .auth-v2-primary[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
   .auth-v2 .auth-v2-secondary:disabled { opacity: 0.5; }
 }
+
+/* QR sign-in: one consistent, responsive journey from scan to confirmation.
+   Only presentation changes; the challenge and approval protocol is unchanged. */
+@layer app {
+  .auth-qr-backdrop, .auth-v2.auth-qr-scanner-backdrop {
+    background: rgb(0 0 0 / 66%);
+    padding: 20px;
+    min-height: 0;
+    flex-direction: row;
+    justify-content: center;
+    animation: qr-backdrop-in 180ms ease-out both;
+  }
+  .auth-qr-dialog {
+    width: min(420px, 100%);
+    max-height: calc(100vh - 40px);
+    max-height: calc(100dvh - 40px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 24px 80px rgb(0 0 0 / 25%);
+    animation: qr-dialog-in 320ms cubic-bezier(.2,.78,.25,1) both;
+  }
+  .auth-qr-dialog-head h2 { letter-spacing: normal; line-height: 1.35; min-width: 0; }
+  .auth-qr-close { flex: 0 0 44px; }
+  .auth-qr-progress { display: flex; gap: 5px; }
+  .auth-qr-progress span {
+    flex: 1; height: 4px; border-radius: 999px;
+    background: var(--auth-border-strong);
+    transition: background-color 250ms ease;
+  }
+  .auth-qr-progress span[data-current="true"] { background: var(--auth-gold); }
+  .auth-qr-progress span[data-complete="true"] { background: var(--auth-success); }
+  .auth-qr-frame {
+    width: min(230px, 100%);
+    background: var(--auth-surface-muted);
+    border: 1px solid var(--auth-border);
+    padding: 20px; border-radius: 24px;
+    transition: background-color 220ms ease, border-color 220ms ease;
+  }
+  .auth-qr-frame[data-phase="pending"] { background: #fff; border-color: #fff; }
+  .auth-qr-frame-content {
+    width: 100%; height: 100%;
+    display: grid; place-items: center;
+    animation: qr-stage-in 290ms var(--auth-ease) both;
+  }
+  .auth-qr-frame-content > svg { width: 100%; height: 100%; display: block; }
+  .auth-qr-symbol {
+    width: 82px; height: 82px; margin-inline: auto;
+    display: grid; place-items: center;
+    border: 1px solid var(--auth-border); border-radius: 26px;
+    color: var(--auth-gold);
+    background: color-mix(in srgb, var(--auth-gold) 11%, var(--auth-surface));
+    animation: qr-symbol-in 420ms cubic-bezier(.2,.8,.28,1.2) both;
+  }
+  .auth-qr-symbol > svg { width: 44px; height: 44px; }
+  .auth-qr-symbol[data-tone="success"] {
+    color: #16a34a; background: color-mix(in srgb, #22c55e 12%, var(--auth-surface));
+  }
+  .auth-qr-symbol[data-tone="error"] { color: var(--auth-danger-ink); background: var(--auth-danger-bg); }
+  .auth-qr-meta { gap: 0; }
+  .auth-qr-pill { text-align: center; justify-content: center; line-height: 1.45; animation: qr-stage-in 240ms ease both; }
+  .auth-qr-pill.is-approved { color: var(--auth-success); }
+  .auth-qr-instruction:empty { display: none; }
+  .auth-qr-countdown {
+    display: flex; justify-content: center; align-items: center; gap: 6px;
+    color: var(--auth-muted); font-size: 12px; font-variant-numeric: tabular-nums;
+  }
+  .auth-qr-actions { width: 100%; }
+  .auth-qr-actions button { min-height: 48px; line-height: 1.35; }
+  .auth-qr-panel { animation: qr-stage-in 300ms var(--auth-ease) both; min-width: 0; }
+  .auth-qr-review .auth-v2-heading, .auth-qr-result .auth-v2-heading { margin: 0; text-align: center; }
+  .auth-qr-review .auth-v2-heading h1, .auth-qr-result h1 { font-size: clamp(22px, 5vw, 27px); line-height: 1.35; letter-spacing: normal; }
+  .auth-qr-review .auth-v2-heading p { margin-top: 8px; line-height: 1.55; }
+  .auth-qr-warning { display: flex; align-items: flex-start; gap: 10px; }
+  .auth-qr-warning svg { flex: 0 0 auto; color: var(--auth-gold); margin-top: 2px; }
+  .auth-qr-details-row { align-items: baseline; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .auth-qr-details-row dd { overflow-wrap: anywhere; }
+  .auth-qr-result { text-align: center; justify-items: center; gap: 16px; }
+  .auth-qr-result > p { line-height: 1.6; }
+  .auth-qr-result .auth-qr-actions { margin-top: 12px; }
+  .auth-qr-approval-page .auth-v2-stage { justify-content: center; }
+  .auth-qr-approval-page .auth-v2-card { width: min(440px, 100%); }
+  .auth-qr-scanner-content { text-align: start; }
+  .auth-qr-scanner-content .auth-qr-instruction { text-align: start; }
+  .auth-qr-camera {
+    position: relative; width: 100%; aspect-ratio: 4 / 3; max-height: 280px;
+    border-radius: 16px; overflow: hidden; background: #09090b;
+    display: grid; place-items: center; isolation: isolate;
+  }
+  .auth-qr-camera video { width: 100%; height: 100%; object-fit: cover; }
+  .auth-qr-camera-target {
+    position: absolute; width: 58%; aspect-ratio: 1; max-height: 76%;
+    border: 2px solid #fff; border-radius: 18px;
+    box-shadow: 0 0 0 200px rgb(0 0 0 / 38%);
+    overflow: hidden; pointer-events: none;
+  }
+  .auth-qr-camera-target span {
+    position: absolute; inset-inline: 8px; height: 2px;
+    top: 12%; background: #f5ca5c; box-shadow: 0 0 14px #f5ca5c;
+    animation: qr-scan-line 2.5s ease-in-out infinite alternate;
+  }
+  .auth-qr-camera-message, .auth-qr-camera-fallback {
+    display: grid; justify-items: center; gap: 12px; text-align: center;
+    padding: 20px; font-size: 13px; line-height: 1.55;
+  }
+  .auth-qr-camera-message { position: absolute; color: #f5f5f7; }
+  .auth-qr-camera-fallback { background: var(--auth-surface-muted); border: 1px solid var(--auth-border); border-radius: 14px; color: var(--auth-muted); }
+  .auth-qr-camera-fallback svg { color: var(--auth-gold); }
+  .auth-qr-camera-fallback p { margin: 0; }
+  .auth-qr-upload { width: 100%; position: relative; cursor: pointer; }
+  .auth-qr-paste-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; width: 100%; }
+  .auth-qr-paste-row input { min-width: 0; width: 100%; }
+  @keyframes qr-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes qr-dialog-in { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
+  @keyframes qr-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+  @keyframes qr-stage-in { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+  @keyframes qr-symbol-in { from { opacity: 0; transform: scale(.65); } to { opacity: 1; transform: scale(1); } }
+  @keyframes qr-scan-line { from { top: 12%; } to { top: 88%; } }
+  @media (max-width: 699px) {
+    .auth-qr-backdrop, .auth-v2.auth-qr-scanner-backdrop { padding: 0; align-items: flex-end; }
+    .auth-qr-dialog { width: 100%; max-height: 94vh; max-height: 94dvh; animation-name: qr-sheet-in; }
+    .auth-qr-approval-page .auth-v2-card { padding: 12px 0; }
+  }
+  @media (max-height: 620px) {
+    .auth-qr-frame { width: min(180px, 100%); }
+    .auth-qr-dialog { gap: 11px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .auth-qr-backdrop, .auth-qr-backdrop *, .auth-qr-approval-page * { animation: none !important; transition: none !important; }
+  }
+}

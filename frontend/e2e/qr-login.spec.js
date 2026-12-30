@@ -225,7 +225,7 @@ test("redesigned sign-in layout matches visual reference, supports RTL, light/da
   await expect(page.getByRole("heading", { name: "تسجيل الدخول إلى Lock-in" })).toBeVisible();
 });
 
-test("complete cross-device QR login across two isolated browser sessions (approval and denial)", async ({ browser }) => {
+test("complete cross-device QR login across two isolated browser sessions (approval and denial)", async ({ browser }, testInfo) => {
   const user = userPayload();
   const broker = createQrBroker(user);
 
@@ -250,6 +250,10 @@ test("complete cross-device QR login across two isolated browser sessions (appro
     await expect(qrFrame).toHaveAttribute("data-qr-url", /\/qr-login#t=/);
     const qrUrl = await qrFrame.getAttribute("data-qr-url");
     expect(qrUrl).toBeTruthy();
+    await expect(qrFrame).toHaveAttribute("data-phase", "pending");
+    await expect(qrFrame.getByRole("img")).toBeVisible();
+    await expect(ipadPage.locator(".auth-qr-progress [data-current=true]")).toHaveCount(1);
+    await ipadPage.screenshot({ path: testInfo.outputPath("qr-pending-tablet.png"), animations: "disabled" });
 
     // 2. iPhone opens the scanned QR URL -> sees explicit confirmation screen (URL scrubbed)
     await iphonePage.goto(qrUrl);
@@ -257,13 +261,24 @@ test("complete cross-device QR login across two isolated browser sessions (appro
     await expect(iphonePage.getByText("iPadOS")).toBeVisible();
     await expect(iphonePage.getByText("Safari")).toBeVisible();
     expect(iphonePage.url()).not.toContain("#t=");
+    await expect(iphonePage.locator(".auth-qr-review .auth-qr-symbol")).toBeVisible();
+    expect(await iphonePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await iphonePage.screenshot({ path: testInfo.outputPath("qr-review-phone.png"), animations: "disabled" });
 
     // 3. iPad transitions to "Code scanned — confirm on your other device"
     await expect(ipadPage.getByText("Code scanned — confirm on your other device")).toBeVisible({ timeout: 5000 });
 
+    await expect(qrFrame).toHaveAttribute("data-phase", "scanned");
+    await expect(qrFrame.getByRole("img")).toHaveCount(0);
+    await expect(ipadPage.locator(".auth-qr-progress [data-complete=true]")).toHaveCount(1);
+    await ipadPage.screenshot({ path: testInfo.outputPath("qr-scanned-tablet.png"), animations: "disabled" });
+
     // 4. iPhone explicitly clicks "Approve sign-in"
     await iphonePage.getByRole("button", { name: "Approve sign-in" }).click();
     await expect(iphonePage.getByRole("heading", { name: "Device signed in" })).toBeVisible();
+
+    await expect(iphonePage.locator(".auth-qr-result .auth-qr-symbol[data-tone=success]")).toBeVisible();
+    await iphonePage.screenshot({ path: testInfo.outputPath("qr-approved-phone.png"), animations: "disabled" });
 
     // 5. iPad automatically completes sign-in and leaves the login screen
     await expect(ipadPage.getByRole("dialog", { name: "Log in with QR code" })).toBeHidden({ timeout: 6000 });
@@ -296,4 +311,24 @@ test("complete cross-device QR login across two isolated browser sessions (appro
     await ipadContext.close();
     await iphoneContext.close();
   }
+});
+
+
+test("QR sheet remains usable on a short RTL phone with reduced motion", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const broker = createQrBroker(userPayload());
+  await broker.attach(page.context());
+  await page.goto("/login");
+  await waitForStartupReady(page);
+  await page.locator(".auth-v2-language select").selectOption("ar");
+  await page.getByRole("button", { name: "رمز QR" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator(".auth-qr-frame")).toHaveAttribute("data-phase", "pending");
+  expect(await dialog.evaluate(el => ({
+    fits: el.getBoundingClientRect().width <= innerWidth && el.getBoundingClientRect().height <= innerHeight,
+    motion: getComputedStyle(el).animationName
+  }))).toEqual({ fits: true, motion: "none" });
+  await dialog.getByRole("button", { name: "إلغاء" }).click();
+  await expect(dialog).toHaveCount(0);
 });

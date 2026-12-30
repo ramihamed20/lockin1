@@ -217,8 +217,7 @@ export default function QrScannerModal({ open, onClose, onApproved }) {
 
   return (
     <div
-      className="auth-qr-backdrop auth-v2"
-      style={{ minHeight: "auto", background: "rgba(0,0,0,0.72)", padding: 16 }}
+      className="auth-qr-backdrop auth-v2 auth-qr-scanner-backdrop"
       dir={direction}
       role="presentation"
       onClick={(event) => {
@@ -236,7 +235,7 @@ export default function QrScannerModal({ open, onClose, onApproved }) {
       >
         <div className="auth-qr-dialog-head">
           <h2 id="qr-scanner-title">
-            {scannedToken ? t("auth.qr.approveTitle") : t("auth.qr.scannerTitle")}
+            {scannedToken ? t("auth.qr.linkDeviceTitle") : t("auth.qr.scannerTitle")}
           </h2>
           <button
             type="button"
@@ -263,47 +262,33 @@ export default function QrScannerModal({ open, onClose, onApproved }) {
             }}
           />
         ) : (
-          <div className="auth-v2-form" style={{ textAlign: "start" }}>
-            <p className="auth-qr-instruction" style={{ textAlign: "start" }}>
+          <div className="auth-v2-form auth-qr-panel auth-qr-scanner-content">
+            <p className="auth-qr-instruction">
               {t("auth.qr.scannerHint")}
             </p>
 
             {cameraState !== "unavailable" ? (
-              <div
-                style={{
-                  position: "relative",
-                  width: "100%",
-                  aspectRatio: "4 / 3",
-                  borderRadius: 12,
-                  overflow: "hidden",
-                  background: "#09090b",
-                  border: "1px solid var(--auth-border)",
-                  display: "grid",
-                  placeItems: "center"
-                }}
-              >
-                <video
-                  ref={videoRef}
-                  playsInline
-                  muted
-                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                />
+              <div className="auth-qr-camera" data-camera={cameraState}>
+                <video ref={videoRef} playsInline muted />
+                {cameraState === "active" && <div className="auth-qr-camera-target" aria-hidden="true"><span /></div>}
                 {cameraState === "starting" && (
-                  <span style={{ position: "absolute", color: "var(--auth-muted)", fontSize: 13 }}>
+                  <div className="auth-qr-camera-message" role="status">
+                    <span className="auth-v2-spinner" aria-hidden="true" />
                     {t("auth.qr.cameraStarting")}
-                  </span>
+                  </div>
                 )}
               </div>
             ) : (
-              <p className="form-alert warning" role="status">
-                {t("auth.qr.cameraDenied")}
-              </p>
+              <div className="auth-qr-camera-fallback" role="status">
+                <Icon name="qr-code" size={32} aria-hidden="true" />
+                <p>{t("auth.qr.cameraDenied")}</p>
+              </div>
             )}
 
             {scanError && <p className="form-alert error" role="alert">{scanError}</p>}
 
-            <label className="auth-v2-secondary" style={{ width: "100%", cursor: "pointer" }}>
-              <span>{t("auth.qr.uploadPhoto")}</span>
+            <label className="auth-v2-secondary auth-qr-upload">
+              <Icon name="file" size={19} aria-hidden="true" /><span>{t("auth.qr.uploadPhoto")}</span>
               <input
                 type="file"
                 accept="image/*"
@@ -315,7 +300,7 @@ export default function QrScannerModal({ open, onClose, onApproved }) {
 
             <form onSubmit={handlePasteSubmit} className="auth-v2-field">
               <label htmlFor="qr-paste-input">{t("auth.qr.pasteLabel")}</label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8 }}>
+              <div className="auth-qr-paste-row">
                 <input
                   id="qr-paste-input"
                   type="text"
