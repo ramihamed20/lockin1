@@ -9,6 +9,12 @@ from .agent_search import agent_search
 from .agent_skills import agent_skill_document, agent_skills_index
 from .knowledge_exports import feature_markdown, learning_markdown, llms_full, llms_index
 from .mcp_server import mcp_endpoint, mcp_server_card
+from .mobile_views import (
+    android_assetlinks,
+    public_account_deletion,
+    public_privacy_policy,
+    public_terms_of_service,
+)
 from .views import (
     PUBLIC_ROUTES,
     canonical_redirect,
@@ -40,11 +46,29 @@ urlpatterns: list[URLPattern] = [
     path("en/home", canonical_redirect, {"language": "en"}),
     path("en/", canonical_redirect, {"language": "en"}),
     path("en", canonical_redirect, {"language": "en"}),
+    path("privacy/", public_privacy_policy, {"language": "ar"}, name="public-privacy-ar"),
+    path("privacy", public_privacy_policy, {"language": "ar"}),
+    path("en/privacy/", public_privacy_policy, {"language": "en"}, name="public-privacy-en"),
+    path("en/privacy", public_privacy_policy, {"language": "en"}),
+    path("terms/", public_terms_of_service, {"language": "ar"}, name="public-terms-ar"),
+    path("terms", public_terms_of_service, {"language": "ar"}),
+    path("en/terms/", public_terms_of_service, {"language": "en"}, name="public-terms-en"),
+    path("en/terms", public_terms_of_service, {"language": "en"}),
+    path("delete-account/", public_account_deletion, {"language": "ar"}, name="public-deletion-ar"),
+    path("delete-account", public_account_deletion, {"language": "ar"}),
+    path(
+        "en/delete-account/",
+        public_account_deletion,
+        {"language": "en"},
+        name="public-deletion-en",
+    ),
+    path("en/delete-account", public_account_deletion, {"language": "en"}),
     path("sitemap.xml", sitemap),
     path("llms-full.txt", llms_full),
     path("llms.txt", llms_index),
     path("auth.md", auth_md, name="agent-auth-md"),
     path("mcp", mcp_endpoint, name="mcp-endpoint"),
+    path(".well-known/assetlinks.json", android_assetlinks, name="well-known-assetlinks"),
     path(".well-known/security.txt", security_txt, name="well-known-security-txt"),
     path(".well-known/api-catalog", api_catalog, name="well-known-api-catalog"),
     path(".well-known/ai-catalog.json", ai_catalog, name="well-known-ai-catalog"),

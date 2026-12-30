@@ -668,3 +668,48 @@ class QrLoginChallenge(models.Model):
 
     def __str__(self) -> str:
         return f"QR login challenge {self.id} ({self.status})"
+
+
+class MobileSessionToken(models.Model):
+    """Hashed access/refresh token pair tied 1-to-1 to an AccountSession."""
+
+    class Platform(models.TextChoices):
+        ANDROID = "android", "Android"
+        IOS = "ios", "iOS"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="mobile_session_tokens")
+    account_session = models.OneToOneField(
+        AccountSession,
+        on_delete=models.CASCADE,
+        related_name="mobile_token",
+    )
+    platform = models.CharField(
+        max_length=16,
+        choices=Platform.choices,
+        default=Platform.ANDROID,
+    )
+    device_name = models.CharField(max_length=120, blank=True)
+    app_version = models.CharField(max_length=32, blank=True)
+    access_token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    refresh_token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    remember_me = models.BooleanField(default=True)
+    access_expires_at = models.DateTimeField(db_index=True)
+    refresh_expires_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    rotated_at = models.DateTimeField(default=timezone.now)
+    last_used_at = models.DateTimeField(default=timezone.now)
+    revoked_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        ordering = ("-last_used_at",)
+        indexes = [
+            models.Index(
+                fields=("user", "revoked_at", "refresh_expires_at"),
+                name="accounts_mob_tok_active_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Mobile session token {self.id} ({self.platform})"
+

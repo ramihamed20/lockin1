@@ -233,3 +233,69 @@ class PushDelivery(models.Model):
 
     def __str__(self) -> str:
         return f"{self.notification_id}:{self.status}"
+
+
+class MobilePushDevice(models.Model):
+    """Native Android (FCM) or iOS (APNs) push registration tied to an AccountSession."""
+
+    class Platform(models.TextChoices):
+        ANDROID = "android", "Android"
+        IOS = "ios", "iOS"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account_session = models.ForeignKey(
+        "accounts.AccountSession",
+        on_delete=models.CASCADE,
+        related_name="mobile_push_devices",
+    )
+    platform = models.CharField(
+        max_length=16, choices=Platform.choices, default=Platform.ANDROID
+    )
+    token_hash = models.CharField(max_length=64, unique=True, editable=False)
+    device_token = models.TextField()
+    app_version = models.CharField(max_length=32, blank=True)
+    locale = models.CharField(max_length=2, default="ar")
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=("platform", "active"), name="mob_push_plat_active_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Mobile Push device {self.id} ({self.platform})"
+
+
+class MobilePushDelivery(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        SENDING = "sending", "Sending"
+        ACCEPTED = "accepted", "Accepted by push provider"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    notification = models.ForeignKey(Notification, on_delete=models.CASCADE)
+    device = models.ForeignKey(MobilePushDevice, on_delete=models.CASCADE)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(default=timezone.now)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    lock_token = models.UUIDField(null=True, blank=True)
+    error_code = models.CharField(max_length=40, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("notification", "device"), name="mobile_push_delivery_unique"
+            )
+        ]
+        indexes = [
+            models.Index(fields=("status", "next_attempt_at"), name="mob_push_delivery_due_idx")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.notification_id}:{self.device_id}:{self.status}"
+

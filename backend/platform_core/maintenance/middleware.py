@@ -6,7 +6,19 @@ from apps.system_configuration.services import ConfigurationError, get_configura
 class MaintenanceModeMiddleware:
     """Serve a safe, consistent 503 while retaining an authorized recovery path."""
 
-    _EXEMPT_PREFIXES = ("/api/v1/health/", "/api/v1/auth/", "/admin/")
+    _EXEMPT_PREFIXES = (
+        "/api/v1/health/",
+        "/api/v1/auth/",
+        "/api/v1/client/",
+        "/.well-known/",
+        "/privacy",
+        "/en/privacy",
+        "/terms",
+        "/en/terms",
+        "/delete-account",
+        "/en/delete-account",
+        "/admin/",
+    )
 
     def __init__(self, get_response):  # type: ignore[no-untyped-def]
         self.get_response = get_response

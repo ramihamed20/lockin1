@@ -2062,10 +2062,14 @@ class SessionListView(APIView):
             "-last_seen_at", "-created_at", "-id"
         )
         sessions, page_meta = paginate_queryset(qs, limit=limit, offset=offset)
+        current_key = (
+            getattr(_http_request(request), "lockin_mobile_session_key", None)
+            or request.session.session_key
+        )
         serializer = AccountSessionSerializer(
             sessions,
             many=True,
-            context={"current_session_key": request.session.session_key},
+            context={"current_session_key": current_key},
         )
         return Response({"sessions": serializer.data, **page_meta})
 
@@ -2081,7 +2085,11 @@ class SessionDetailView(APIView):
             account_session = AccountSession.objects.get(id=session_id, user=user)
         except AccountSession.DoesNotExist as error:
             raise NotFound("Session not found.") from error
-        if account_session.session_key == request.session.session_key:
+        current_key = (
+            getattr(_http_request(request), "lockin_mobile_session_key", None)
+            or request.session.session_key
+        )
+        if account_session.session_key == current_key:
             logout_current_session(request=_http_request(request), user=user)
         else:
             Session.objects.filter(session_key=account_session.session_key).delete()

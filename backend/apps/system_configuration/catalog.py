@@ -316,5 +316,45 @@ DEFINITIONS = {
             value_type="boolean",
             default=False,
         ),
+        ConfigurationDefinition(
+            key="mobile.android.min_version_code",
+            name="Android minimum supported versionCode",
+            description=(
+                "Builds below this monotonic Android versionCode receive a mandatory "
+                "critical-update prompt before entering the workspace."
+            ),
+            value_type="integer",
+            default=1,
+        ),
+        ConfigurationDefinition(
+            key="mobile.android.recommended_version_code",
+            name="Android recommended versionCode",
+            description=(
+                "Builds below this Android versionCode see a non-blocking flexible update prompt."
+            ),
+            value_type="integer",
+            default=1,
+        ),
+        ConfigurationDefinition(
+            key="mobile.android.store_url",
+            name="Android store listing URL",
+            description="Official Google Play listing URL for the Lock-in Android app.",
+            value_type="string",
+            default="https://play.google.com/store/apps/details?id=ly.lockin.app",
+        ),
+        ConfigurationDefinition(
+            key="mobile.android.update_message_ar",
+            name="Android update notice (Arabic)",
+            description="Optional Arabic notice shown when an Android update is recommended or required.",
+            value_type="string",
+            default="يتوفر تحديث جديد لتطبيق Lock-in يتضمن تحسينات في الأداء والأمان.",
+        ),
+        ConfigurationDefinition(
+            key="mobile.android.update_message_en",
+            name="Android update notice (English)",
+            description="Optional English notice shown when an Android update is recommended or required.",
+            value_type="string",
+            default="A new Lock-in Android update is available with performance and security improvements.",
+        ),
     )
 }
