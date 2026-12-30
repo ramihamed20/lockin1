@@ -4,15 +4,14 @@ import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
 import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
-// The reader's toolbar layout contract: one row on a phone with one document
-// open, the writing tools first and on screen, Undo/Redo pinned beside them,
-// and every action dropped for room still reachable from More.
+// Verify multi-page PDF jumps paint visible bitmaps quickly and keep attached
+// canvas backing-store memory bounded across first visits and revisits.
 
 const ROUTE = "/#/materials/catalog/biochemistry-1/sheets/vitamin-1/workspace";
 
 async function mockWorkspace(page, { language = "en" } = {}) {
   await withoutServiceWorker(page);
-  await page.route('**/e2e-fixtures/pdf/**', route => route.fulfill({ path: fileURLToPath(new URL('./fixtures/pdf/sheet-41.pdf', import.meta.url)), contentType: 'application/pdf' }));
+  await page.route("**/e2e-fixtures/pdf/**", (route) => route.fulfill({ path: fileURLToPath(new URL("./fixtures/pdf/sheet-41.pdf", import.meta.url)), contentType: "application/pdf" }));
   await page.addInitScript(() => localStorage.setItem("lock-in.pwa-launch.dismissed-at", String(Date.now())));
   await page.route("**/api/v1/**", async (route) => {
     const { pathname } = new URL(route.request().url());
@@ -32,7 +31,7 @@ async function mockWorkspace(page, { language = "en" } = {}) {
       await route.fulfill({ contentType: "application/json", body: JSON.stringify({ active_session: null }) });
       return;
     }
-    await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: { code: "not_found", message: "Not used by toolbar tests" } }) });
+    await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: { code: "not_found", message: "Not used by jump tests" } }) });
   });
 }
 
@@ -43,28 +42,38 @@ async function openWorkspace(page, viewport, options) {
   await expect(page.locator(".workspace-pane.is-active .workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20_000 });
 }
 
+test("multi-page jumps paint visible bitmaps and keep canvas memory bounded", async ({ page }) => {
+  const pageErrors = [];
+  page.on("pageerror", (err) => pageErrors.push(err.message));
+  await openWorkspace(page, { width: 820, height: 1180 });
+  await page.waitForFunction(() => document.querySelector('[data-pdf-page="1"] .is-visible')?.width > 0);
+  await expect(page.locator("[data-pdf-page]")).toHaveCount(41);
 
+  const results = await page.evaluate(async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const samples = [];
+    for (const pageNumber of [20, 38, 5, 20, 38, 5]) {
+      const el = document.querySelector(`[data-pdf-page="${pageNumber}"]`);
+      const start = performance.now();
+      el.scrollIntoView({ block: "start", behavior: "instant" });
+      let last = start;
+      let painted = false;
+      let peak = 0;
+      do {
+        await frame();
+        const now = performance.now();
+        last = now;
+        peak = Math.max(peak, [...document.querySelectorAll(".workspace-v2-a4-canvas")].reduce((sum, canvas) => sum + canvas.width * canvas.height * 4, 0));
+        if (!painted && el.querySelector(".is-visible")?.width > 0) painted = true;
+      } while (!painted && last - start < 2000);
+      samples.push({ pageNumber, painted, peakMiB: Math.round((peak / 1048576) * 10) / 10 });
+    }
+    return samples;
+  });
 
-test('offline jump timings', async ({page})=>{
- page.on("pageerror",err=>console.log(err.message)); await openWorkspace(page,{width:820,height:1180});
- await page.waitForFunction(()=>document.querySelector('[data-pdf-page="1"] .is-visible')?.width>0);
- await page.waitForTimeout(1800); console.log(await page.locator("[data-pdf-page]").count());
- console.log(await page.evaluate(async()=>{
- const frame=()=>new Promise(r=>requestAnimationFrame(r)), results=[];
- for(const n of [20,38,5,20,38,5]){
- const el=document.querySelector('[data-pdf-page="'+n+'"]');
- const start=performance.now();
- el.scrollIntoView({block:'start',behavior:'instant'});
- let last=start, max=0, first=0,peak=0;
- do {
- await frame();
- const now=performance.now();
- max=Math.max(max,now-last);last=now;
- peak=Math.max(peak,[...document.querySelectorAll('.workspace-v2-a4-canvas')].reduce((s,a)=>s+a.width*a.height*4,0));
- if(!first && el.querySelector('.is-visible')?.width>0)first=Math.round(now-start);
- }while(last-start<750);
- results.push([n,first,Math.round(max),Math.round(peak/1048576*10)/10]);
- }
- return results;
- }));
+  expect(pageErrors).toEqual([]);
+  for (const sample of results) {
+    expect(sample.painted, `page ${sample.pageNumber} should paint a visible bitmap`).toBe(true);
+    expect(sample.peakMiB, `peak attached PDF canvas memory on page ${sample.pageNumber}`).toBeLessThan(64);
+  }
 });

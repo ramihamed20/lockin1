@@ -22,6 +22,7 @@
   height: 100vh;
   height: var(--app-viewport-height, 100dvh);
   overflow: hidden;
+  overflow: clip;
   padding: 0 0 var(--safe-bottom, 0px);
   color: #f4f6ff;
   background: var(--workspace-bg);
@@ -30,7 +31,7 @@
 .workspace-v2 *, .workspace-v2 *::before, .workspace-v2 *::after { box-sizing: border-box; }
 .workspace-v2 button, .workspace-v2 input, .workspace-v2 textarea, .workspace-v2 select { font: inherit; }
 .workspace-v2 button { touch-action: manipulation; }
-.workspace-v2-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.workspace-v2-visually-hidden { position: absolute; top: 0; inset-inline-start: 0; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .workspace-v2-toolbar,
 .workspace-v2-tool-options,
