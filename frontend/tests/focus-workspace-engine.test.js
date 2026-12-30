@@ -701,7 +701,8 @@ test("lost pointer capture finalizes once and predicted samples never enter comm
     predicted: [inkPointer({ x: 80, y: 50, time: 3, pointerId: 9, pointerType: "mouse" })]
   });
   assert.equal(controller.predicted(predictionEvent)[0].x, 80);
-  const finished = controller.lostCapture(inkPointer({ x: 12, y: 5, time: 4, pointerId: 9, pointerType: "mouse", buttons: 0 }));
+  controller.append(inkPointer({ x: 12, y: 5, time: 3, pointerId: 9, pointerType: "mouse" }));
+  const finished = controller.lostCapture(inkPointer({ x: 0, y: 0, time: 4, pointerId: 9, pointerType: "mouse", buttons: 0 }));
   assert.equal(finished.reason, "lostpointercapture");
   assert.equal(finished.points.at(-1).x, 12);
   assert.equal(finished.points.some((point) => point.x === 80), false);
@@ -1215,4 +1216,17 @@ test("crossed pentagram and zigzag are recognized as distinct shapes",()=>{
   assert.equal(recognizeHeldStroke(densify(star)).kind,"star");
   const zig=Array.from({length:9},(_,i)=>({x:50+i*24,y:100+(i%2?20:0)}));
   assert.equal(recognizeHeldStroke(densify(zig)).kind,"zigzag");
+});
+
+test("rapid contacts reject foreign and stale batches and cancellation origins", () => {
+  const controller = createInkInputController();
+  for (let i = 0; i < 500; i++) {
+    const pointerType = ["mouse", "pen", "touch"][i % 3];
+    const event = (x, time, extra = {}) => inkPointer({ x, y: 60, time, pointerType, ...extra });
+    controller.begin(event(10, 10), { page: 3, mapClientPoint: (x,y) => ({x,y}) });
+    controller.append(event(11, 15, { coalesced: [event(10.1,11), event(10.2,12), event(900,13,{pointerId:99}), event(800,5)] }));
+    const stroke = controller.finish(event(0,16), "pointercancel");
+    assert.deepEqual(stroke.points.map(p => p.x), [10,11]);
+    assert.equal(controller.finish(event(20,17)), null);
+  }
 });

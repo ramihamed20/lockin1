@@ -31,8 +31,8 @@ test("the iPad shell, overlays, and immersive workspaces preserve safe areas", a
   assert.match(styles, /--safe-top: env\(safe-area-inset-top, 0px\)/);
   assert.match(responsive, /@media \(min-width: 640px\)[\s\S]*\.app-shell\s*\{[\s\S]*padding: 0 var\(--safe-right\) var\(--safe-bottom\) var\(--safe-left\)/);
   assert.match(responsive, /\.topbar\s*\{[\s\S]*min-height: calc\(68px \+ var\(--safe-top\)\)[\s\S]*padding: calc\(10px \+ var\(--safe-top\)\)/);
-  assert.match(workspace, /\.workspace-v2-toolbar \{[\s\S]*padding: env\(safe-area-inset-top\)[\s\S]*env\(safe-area-inset-right\)[\s\S]*env\(safe-area-inset-left\)/);
-  assert.match(workspace, /\.workspace-v2:fullscreen,[\s\S]*padding: 0 0 env\(safe-area-inset-bottom\)/);
+  assert.match(workspace, /\.workspace-v2-toolbar \{[\s\S]*padding: var\(--safe-top, 0px\)[\s\S]*var\(--safe-right, 0px\)[\s\S]*var\(--safe-left, 0px\)/);
+  assert.match(workspace, /\.workspace-v2:fullscreen,[\s\S]*padding: 0 0 var\(--safe-bottom, 0px\)/);
   assert.match(lockIn, /\.lockin-reference-viewer:fullscreen,[\s\S]*padding: var\(--safe-top\) var\(--safe-right\) var\(--safe-bottom\) var\(--safe-left\)/);
 });
 
@@ -204,7 +204,7 @@ test("the production Focus workspace is server-backed and keeps its responsive s
   assert.match(workspace, /preselectedDocumentVersionId/);
   assert.match(workspace, /className=\{`lockin-reference-workspace/);
   assert.doesNotMatch(focusStyles, /workspace-v2-mobile-panel/);
-  assert.match(focusStyles, /safe-area-inset-bottom/);
+  assert.match(focusStyles, /--safe-bottom/);
 });
 
 test("dashboard summary links point to Study Plan and Review without duplicating full pages", async () => {

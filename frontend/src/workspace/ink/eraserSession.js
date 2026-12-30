@@ -124,7 +124,7 @@ export function createEraserSession({ idFactory = () => String(globalThis.crypto
         const shape = original?.type === "shape";
         if (!ink && !shape && eraserMode !== "object") continue;
         const bounds = eraserMode === "object" ? annotationBounds(original) : null;
-        const hitsObject = eraserMode === "object" && bounds && [previous, point].some((sample) => sample.x >= bounds.x - eraserRadius && sample.x <= bounds.x + bounds.width + eraserRadius && sample.y >= bounds.y - eraserRadius && sample.y <= bounds.y + bounds.height + eraserRadius);
+        const hitsObject = !ink && !shape && bounds && [previous, point].some((sample) => sample.x >= bounds.x - eraserRadius / eraserScale.x && sample.x <= bounds.x + bounds.width + eraserRadius / eraserScale.x && sample.y >= bounds.y - eraserRadius / eraserScale.y && sample.y <= bounds.y + bounds.height + eraserRadius / eraserScale.y);
         // Every mode measures against the painted ink, including its width: a
         // tip that visibly covers the edge of a thick highlighter touches it.
         const hitsInk = ink && strokeIntersectsEraserPath(original, previous, point, eraserRadius, true, eraserScale, hitWidthCache);

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { TOOL_ITEMS } from './constants.js';
 import { WorkspaceToolIcon } from './WorkspaceToolIcon.jsx';
 import { GripVertical, Minimize2, PenLine } from 'lucide-react';
-import { DEFAULT_DOCK, clampDock, readDock, snapDock } from './toolbarPosition.js';
+import { DEFAULT_DOCK, expansionPlan, clampDock, readDock, snapDock } from './toolbarPosition.js';
 import { usePresence } from './usePresence.js';
 import './dockable-tool-rail.css';
 
@@ -20,15 +20,18 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
   const menuRef = useRef(null);
   const navRef = useRef(null);
   const movedRef = useRef(false);
-  const [preview, setPreview] = useState(null);
-  const vertical = dock.orientation === 'vertical';
+  const [direction, setDirection] = useState('');
+  const lastDirection = useRef('');
+  const folding = useRef(false);
+  const vertical = direction ? ['up', 'down'].includes(direction) : dock.orientation === 'vertical';
   const previous = useRef(null);
   const motion = useRef(null);
   const toggleRef = useRef(null);
-  const attached = dock.edge === 'top' && !dock.collapsed;
+  const attached = dock.edge === 'top' && !dock.collapsed && !dock.anchored;
   const labels = arabic ? { move: 'تحريك شريط الأدوات', top: 'أعلى', bottom: 'أسفل', left: 'يسار', right: 'يمين', float: 'عائم', help: 'اسحب للتحريك، أو اضغط لاختيار المكان. الأسهم للتحريك وHome للإرجاع.' } : { move: 'Move toolbar', top: 'Top', bottom: 'Bottom', left: 'Left', right: 'Right', float: 'Floating', help: 'Drag to move, or click to choose a position. Arrow keys move; Home resets.' };
   useEffect(() => { setDock(loadDock(key)); }, [key]);
   function save(next) {
+    folding.current = false;
     previous.current = railRef.current?.getBoundingClientRect();
     motion.current?.cancel();
     setDock(next);
@@ -43,9 +46,16 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
     const view = window.visualViewport;
     const x = view?.offsetLeft || 0;
     const y = view?.offsetTop || 0;
+    const style = getComputedStyle(document.documentElement);
+    const inset = side => parseFloat(style.getPropertyValue('--safe-' + side)) || 0;
+    const bottom = Math.min(rect.bottom, window.innerHeight - inset('bottom'), y + (view?.height || window.innerHeight));
+    const footer = [...reader.querySelectorAll('.workspace-v2-page-dock-pills, .workspace-v2-zoom-bar, .workspace-v2-checkpoint-dock')]
+      .map(node => node.getBoundingClientRect()).filter(r => r.height && r.top > bottom - 120);
     return {
-      left: Math.max(rect.left, x) + 8, right: Math.min(rect.right, x + (view?.width || window.innerWidth)) - 8,
-      top: Math.max(rect.top, nav.bottom, y) + 8, bottom: Math.min(rect.bottom, y + (view?.height || window.innerHeight)) - 8,
+      left: Math.max(rect.left, x, inset('left')) + 8,
+      right: Math.min(rect.right, window.innerWidth - inset('right'), x + (view?.width || window.innerWidth)) - 8,
+      top: Math.max(rect.top, nav.bottom, y, inset('top')) + 8,
+      bottom: Math.min(bottom, ...footer.map(r => r.top)) - 8,
     };
   }, [readerRef]);
   function constrain(rail, box) {
@@ -60,17 +70,30 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
     const nav = rail?.closest('.workspace-v2-toolbar');
     if (!rail || !reader || !nav) return undefined;
     navRef.current = nav;
-    nav.dataset.toolDock = dock.collapsed ? 'bubble' : dock.edge;
+    nav.dataset.toolDock = dock.collapsed ? 'bubble' : dock.anchored ? 'float' : dock.edge;
+    if (!dock.anchored || dock.collapsed) setDirection('');
     const place = () => {
       if (drag.current?.active || !railRef.current || !navRef.current) return;
+      if (!dock.anchored || dock.collapsed) lastDirection.current = '';
       if (attached) {
         rail.style.removeProperty('max-width'); rail.style.removeProperty('max-height');
         rail.style.removeProperty('left'); rail.style.removeProperty('top');
       } else {
         const box = bounds();
         constrain(rail, box);
+        const plan = expansionPlan(dock, box, lastDirection.current, rail.getElementsByTagName('button').length * 46);
+        const anchored = dock.anchored && !dock.collapsed;
+        if (anchored) {
+          lastDirection.current = plan.direction;
+          setDirection(plan.direction);
+          rail.classList.toggle('is-vertical', plan.vertical);
+          rail.style[plan.vertical ? 'maxHeight' : 'maxWidth'] = plan.room + 'px';
+        }
         const size = { width: rail.offsetWidth, height: rail.offsetHeight };
-        const point = clampDock({ x: dock.edge === 'left' ? box.left : dock.edge === 'right' ? box.right - size.width : box.left + dock.x * Math.max(0, box.right - box.left - size.width), y: dock.edge === 'top' ? box.top : dock.edge === 'bottom' ? box.bottom - size.height : box.top + dock.y * Math.max(0, box.bottom - box.top - size.height) }, box, size);
+        const point = clampDock(anchored ? {
+          x: plan.left - (plan.direction === 'left' ? size.width - 50 : 0),
+          y: plan.top - (plan.direction === 'up' ? size.height - 50 : 0)
+        } : { x: dock.edge === 'left' ? box.left : dock.edge === 'right' ? box.right - size.width : box.left + dock.x * Math.max(0, box.right - box.left - size.width), y: dock.edge === 'top' ? box.top : dock.edge === 'bottom' ? box.bottom - size.height : box.top + dock.y * Math.max(0, box.bottom - box.top - size.height) }, box, size);
         const origin = nav.getBoundingClientRect();
         rail.style.left = `${point.x - origin.left - navRef.current.clientLeft}px`;
         rail.style.top = `${point.y - origin.top - navRef.current.clientTop}px`;
@@ -79,7 +102,9 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
     place();
     const from = previous.current;
     previous.current = null;
-    if (from && rail.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (from && dock.anchored && !dock.collapsed && rail.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      motion.current = reveal(rail, false);
+    } else if (from && !dock.collapsed && rail.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const to = rail.getBoundingClientRect();
       const dx = from.left + from.width / 2 - to.left - to.width / 2;
       const dy = from.top + from.height / 2 - to.top - to.height / 2;
@@ -98,16 +123,21 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
       }
     }
     const resize = () => {
+      folding.current = false;
       motion.current?.cancel();
       place();
     };
     const observer = typeof window.ResizeObserver === 'function' ? new window.ResizeObserver(place) : null;
     observer?.observe(reader); observer?.observe(rail); observer?.observe(nav);
+    reader.querySelectorAll('.workspace-v2-page-dock-pills, .workspace-v2-zoom-bar').forEach(node => observer?.observe(node));
+    const insets = new MutationObserver(place);
+    insets.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     window.addEventListener('resize', resize);
     const view = window.visualViewport;
     view?.addEventListener('resize', resize);
     view?.addEventListener('scroll', place);
     return () => {
+      insets.disconnect();
       observer?.disconnect();
       window.removeEventListener('resize', resize);
       view?.removeEventListener('resize', resize);
@@ -127,6 +157,9 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
       gripRef.current?.focus();
     };
     const close = () => setMenu(false);
+    const view = window.visualViewport;
+    view?.addEventListener('resize', close);
+    view?.addEventListener('scroll', close);
     window.addEventListener('pointerdown', closeOutside);
     document.addEventListener('keydown', closeEscape, true);
     window.addEventListener('resize', close);
@@ -134,11 +167,14 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
       window.removeEventListener('pointerdown', closeOutside);
       document.removeEventListener('keydown', closeEscape, true);
       window.removeEventListener('resize', close);
+      view?.removeEventListener('resize', close);
+      view?.removeEventListener('scroll', close);
     };
   }, [menu]);
   function start(event) {
     if (event.isPrimary === false || event.button !== 0 || drag.current || !railRef.current) return;
     motion.current?.cancel();
+    folding.current = false;
     const handle = event.currentTarget.getBoundingClientRect();
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY,
       offsetX: event.clientX - handle.left, offsetY: event.clientY - handle.top, original: dock, active: false };
@@ -166,12 +202,11 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
     const point = clampDock({ x: event.clientX - current.dx, y: event.clientY - current.dy }, box, rail.getBoundingClientRect());
     rail.style.left = `${point.x - origin.left - navRef.current.clientLeft}px`; rail.style.top = `${point.y - origin.top - navRef.current.clientTop}px`;
     current.travel = { x: event.clientX - current.x, y: event.clientY - current.y };
-    setPreview(snapDock(rail.getBoundingClientRect(), box, current.travel));
   }
   function finish(event, cancel = false) {
     const current = drag.current;
     if (!current || current.id !== event.pointerId) return;
-    drag.current = null; setPreview(null);
+    drag.current = null;
     if (railRef.current) delete railRef.current.dataset.dragging;
     if (current.active && railRef.current && navRef.current) {
       const box = bounds(); const rect = railRef.current.getBoundingClientRect();
@@ -194,10 +229,38 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
     const step = { ArrowLeft: [-.05, 0], ArrowRight: [.05, 0], ArrowUp: [0, -.05], ArrowDown: [0, .05] }[event.key];
     if (step) { event.stopPropagation(); event.preventDefault(); onMove?.(); save(readDock({ ...dock, edge: 'float', x: dock.x + step[0], y: dock.y + step[1] })); }
   }
+  function reveal(rail, reverse) {
+    const edge = lastDirection.current;
+    const cut = 'calc(100% - 50px)';
+    const inset = { up: cut + ' 0 0', down: '0 0 ' + cut, right: '0 ' + cut + ' 0 0', left: '0 0 0 ' + cut };
+    return rail.animate([
+      { clipPath: 'inset(' + inset[edge] + ' round 25px)' },
+      { clipPath: 'inset(0 round 14px)' }
+    ], { duration: 210, easing: 'cubic-bezier(.2,.76,.22,1)', direction: reverse ? 'reverse' : 'normal' });
+  }
   const toggle = () => {
     setMenu(false);
     onMove?.();
-    save({ ...dock, collapsed: !dock.collapsed });
+    if (folding.current) {
+      folding.current = false;
+      motion.current.onfinish = null;
+      motion.current.reverse();
+      return;
+    }
+    const next = { ...dock, anchored: true, collapsed: !dock.collapsed };
+    const rail = railRef.current;
+    if (!dock.collapsed && !dock.anchored && !attached) {
+      const rect = toggleRef.current.getBoundingClientRect();
+      const box = bounds();
+      next.x = Math.max(0, Math.min(1, (rect.left - 3 - box.left) / Math.max(1, box.right - box.left - 50)));
+      next.y = Math.max(0, Math.min(1, (rect.top - 3 - box.top) / Math.max(1, box.bottom - box.top - 50)));
+    }
+    if (!dock.collapsed && dock.anchored && rail.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      folding.current = true;
+      if (motion.current?.playState === 'running') motion.current.reverse();
+      else motion.current = reveal(rail, true);
+      motion.current.onfinish = () => { if (folding.current) save(next); };
+    } else save(next);
     toggleRef.current?.focus({ preventScroll: true });
   };
   const pointerHandlers = {
@@ -217,7 +280,7 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
     y: vertical ? gripBox.top : gripBox.bottom + menuHeight <= menuBox.bottom ? gripBox.bottom : gripBox.top - menuHeight,
   }, menuBox, { width: menuWidth, height: menuHeight });
   const portalHost = readerRef.current;
-  return <div {...props} className={`workspace-v3-primary workspace-tool-dock${vertical ? ' is-vertical' : ''}`} ref={railRef} data-dock-edge={dock.edge} data-collapsed={dock.collapsed}>
+  return <div {...props} className={`workspace-v3-primary workspace-tool-dock${vertical ? ' is-vertical' : ''}`} ref={railRef} data-expansion={direction || undefined} data-dock-edge={dock.edge} data-collapsed={dock.collapsed}>
     {grip}
     {children}
     <button type="button" ref={toggleRef} className="workspace-dock-toggle"
@@ -231,6 +294,5 @@ export function DockableToolRail({ children, activeTool, activeToolLabel, railRe
       {dock.collapsed ? <WorkspaceToolIcon tool={activeTool} fallback={TOOL_ITEMS.find(([id]) => id === activeTool)?.[2] || PenLine} /> : <Minimize2 size={17} aria-hidden="true" />}
     </button>
     {menuPresence.mounted && portalHost && createPortal(<div {...menuPresence.attrs} style={{ position: 'fixed', top: menuPoint?.y, left: menuPoint?.x, width: menuWidth, minWidth: 0, maxHeight: menuHeight, right: 'auto', bottom: 'auto' }} className="workspace-dock-menu" ref={menuRef} role="group" aria-label={labels.move}>{['top', 'bottom', 'left', 'right', 'float'].map((edge) => <button key={edge} type="button" onKeyDown={keyboard} aria-pressed={dock.edge === edge} onClick={() => { onMove?.(); save(readDock({ ...dock, edge })); setMenu(false); gripRef.current?.focus(); }}>{labels[edge]}</button>)}</div>, portalHost)}
-    {preview && preview !== 'float' && portalHost && createPortal(<span className={`workspace-dock-preview is-${preview}`} aria-hidden="true" />, portalHost)}
   </div>;
 }

@@ -161,6 +161,10 @@ export function createInkInputController() {
 
   function normalizeSample(sample, event, mutatePressureState = true) {
     if (!mapClientPoint || !session) return null;
+    // Coalesced batches can straddle capture changes or replay an older sample.
+    if (sample.pointerId != null && Number(sample.pointerId) !== session.pointerId) return null;
+    if (sample.pointerType && session.pointerType !== "unknown" && sample.pointerType !== session.pointerType) return null;
+    if (sample.timeStamp != null && sample.timeStamp < session.points.at(-1)?.t) return null;
     const clientX = Number(sample.clientX);
     const clientY = Number(sample.clientY);
     if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
@@ -207,7 +211,8 @@ export function createInkInputController() {
     const separation = distance(previous, point);
     const minimumDistance = DEFAULT_MINIMUM_DISTANCE_PX * pageUnitsPerCssPixel;
     if (separation < minimumDistance) {
-      destination[destination.length - 1] = point;
+      // Keep the first contact fixed so successive sub-threshold moves accumulate.
+      if (destination.length > 1) destination[destination.length - 1] = point;
       return [];
     }
     const maximumGap = Math.max(minimumDistance, DEFAULT_MAXIMUM_GAP_PX * pageUnitsPerCssPixel);
@@ -276,7 +281,7 @@ export function createInkInputController() {
     },
     finish(event, reason = "pointerup") {
       if (!session?.active || session.finalized || Number(event?.pointerId) !== session.pointerId) return null;
-      appendEvent(event, "finish");
+      if (reason === "pointerup") appendEvent(event, "finish");
       session.active = false;
       session.finalized = true;
       publishDiagnostics("finished", { capture: false, reason, normalized: diagnosticSlice(session.points) });
@@ -291,7 +296,7 @@ export function createInkInputController() {
     },
     lostCapture(event) {
       if (!session?.active || session.finalized || Number(event?.pointerId) !== session.pointerId) return null;
-      appendEvent(event, "lostpointercapture");
+      // Capture loss is a lifecycle notification, often at (0, 0).
       session.active = false;
       session.finalized = true;
       publishDiagnostics("finished", { capture: false, reason: "lostpointercapture", normalized: diagnosticSlice(session.points) });
