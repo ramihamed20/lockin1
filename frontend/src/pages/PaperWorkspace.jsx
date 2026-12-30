@@ -147,27 +147,32 @@ function PaperSetup({ groups, onStart }) {
     );
   }
 
+  const stepStage = sheet ? 3 : subject ? 2 : 1;
+
   return (
     <div className="paper-setup">
       <header className="paper-setup-head">
-        <span className="paper-setup-mark"><Icon name="file" size={24} /></span>
         <h2 dir="auto">{t("paper.setupTitle")}</h2>
-        <p dir="auto">{t("paper.setupLead")}</p>
+        <div className="paper-setup-progress" aria-hidden="true">
+          <span className={stepStage >= 1 ? "is-on" : ""} />
+          <span className={stepStage >= 2 ? "is-on" : ""} />
+          <span className={stepStage >= 3 ? "is-on" : ""} />
+        </div>
       </header>
 
-      <section className="paper-panel" aria-labelledby="paper-subject-label">
+      <section className={`paper-panel${subject ? " is-picked" : ""}`} aria-labelledby="paper-subject-label">
         <h3 className="paper-label" id="paper-subject-label">{t("paper.subject")}</h3>
         {subject ? (
           <div className="paper-picked">
-            <span className="paper-sheet-glyph is-picked"><Icon name="book-open" size={19} /></span>
+            <span className="paper-sheet-glyph is-picked"><Icon name="book-open" size={20} /></span>
             <strong dir="auto">{subject.title}</strong>
             {groups.length > 1 && <button type="button" className="paper-change" onClick={() => { setSubjectSlug(""); setSheetId(""); }}>{t("paper.changeSheet")}</button>}
           </div>
         ) : (
           <div className="paper-sheet-list">
-            {groups.map((group) => (
-              <button key={group.slug} type="button" className="paper-sheet" onClick={() => chooseSubject(group.slug)}>
-                <span className="paper-sheet-glyph"><Icon name="book-open" size={19} /></span>
+            {groups.map((group, index) => (
+              <button key={group.slug} type="button" className="paper-sheet paper-stagger" style={cssVars({ "--paper-i": Math.min(index, 8) })} onClick={() => chooseSubject(group.slug)}>
+                <span className="paper-sheet-glyph"><Icon name="book-open" size={20} /></span>
                 <span className="paper-sheet-meta">
                   <strong dir="auto">{group.title}</strong>
                   <small>
@@ -186,9 +191,9 @@ function PaperSetup({ groups, onStart }) {
         <section className="paper-panel paper-step-in" aria-labelledby="paper-sheet-label">
           <h3 className="paper-label" id="paper-sheet-label">{t("paper.sheet")}</h3>
           <div className="paper-sheet-list" role="radiogroup" aria-labelledby="paper-sheet-label">
-            {subject.sheets.map((item) => (
-              <button key={item.learningObjectId} type="button" role="radio" aria-checked={item.learningObjectId === sheetId} aria-disabled={!item.ready || undefined} disabled={!item.ready} className={`paper-sheet${item.ready ? "" : " is-pending"}`} onClick={() => setSheetId(item.learningObjectId)}>
-                <span className="paper-sheet-glyph"><Icon name="file" size={19} /></span>
+            {subject.sheets.map((item, index) => (
+              <button key={item.learningObjectId} type="button" role="radio" aria-checked={item.learningObjectId === sheetId} aria-disabled={!item.ready || undefined} disabled={!item.ready} className={`paper-sheet paper-stagger${item.ready ? "" : " is-pending"}`} style={cssVars({ "--paper-i": Math.min(index, 8) })} onClick={() => setSheetId(item.learningObjectId)}>
+                <span className="paper-sheet-glyph"><Icon name="file" size={20} /></span>
                 <span className="paper-sheet-meta">
                   <strong dir="auto">{item.title}</strong>
                   {!item.ready
@@ -204,41 +209,50 @@ function PaperSetup({ groups, onStart }) {
       )}
 
       {sheet && (
-        <>
-          <section className="paper-panel paper-step-in" aria-labelledby="paper-difficulty-label">
-            <h3 className="paper-label" id="paper-difficulty-label">{t("paper.difficulty")}</h3>
-            <div className="paper-segmented" role="radiogroup" aria-labelledby="paper-difficulty-label" style={cssVars({ "--paper-segment": difficultyIndex })}>
-              <span className="paper-segmented-thumb" aria-hidden="true" />
-              {DIFFICULTIES.map((key) => (
-                <button key={key} type="button" role="radio" aria-checked={difficulty === key} disabled={!isSelectable(key)} title={isSelectable(key) ? undefined : t("paper.difficultyUnavailable")} onClick={() => { setDifficulty(key); setCustomization((value) => ({ ...value, studyMode: "standard" })); setConfirmCustom(false); }}>
-                  {t(`paper.difficulty.${key}`)}
-                </button>
-              ))}
-            </div>
-          </section>
+        <div className="paper-config-stack paper-step-in">
+          <div className="paper-config-grid">
+            <section className="paper-panel" aria-labelledby="paper-difficulty-label">
+              <h3 className="paper-label" id="paper-difficulty-label">{t("paper.difficulty")}</h3>
+              <div className="paper-segmented" role="radiogroup" aria-labelledby="paper-difficulty-label" style={cssVars({ "--paper-segment": difficultyIndex })}>
+                <span className="paper-segmented-thumb" aria-hidden="true" />
+                {DIFFICULTIES.map((key) => (
+                  <button key={key} type="button" role="radio" aria-checked={difficulty === key} disabled={!isSelectable(key)} title={isSelectable(key) ? undefined : t("paper.difficultyUnavailable")} onClick={() => { setDifficulty(key); setCustomization((value) => ({ ...value, studyMode: "standard" })); setConfirmCustom(false); }}>
+                    {t(`paper.difficulty.${key}`)}
+                  </button>
+                ))}
+              </div>
+            </section>
 
-          <section className="paper-panel paper-step-in" aria-labelledby="paper-length-label">
-            <h3 className="paper-label" id="paper-length-label">{t("paper.sessionLength")}</h3>
-            <div className="paper-segmented" role="radiogroup" aria-labelledby="paper-length-label" style={cssVars({ "--paper-segment": SESSION_MINUTES.indexOf(minutes) })}>
-              <span className="paper-segmented-thumb" aria-hidden="true" />
-              {SESSION_MINUTES.map((value) => (
-                <button key={value} type="button" role="radio" aria-checked={minutes === value} onClick={() => setMinutes(value)}>
-                  {t("paper.minutes", { minutes: value })}
-                </button>
-              ))}
-            </div>
-          </section>
+            <section className="paper-panel" aria-labelledby="paper-length-label">
+              <h3 className="paper-label" id="paper-length-label">{t("paper.sessionLength")}</h3>
+              <div className="paper-segmented" role="radiogroup" aria-labelledby="paper-length-label" style={cssVars({ "--paper-segment": SESSION_MINUTES.indexOf(minutes) })}>
+                <span className="paper-segmented-thumb" aria-hidden="true" />
+                {SESSION_MINUTES.map((value) => (
+                  <button key={value} type="button" role="radio" aria-checked={minutes === value} onClick={() => setMinutes(value)}>
+                    {t("paper.minutes", { minutes: value })}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
 
           <ActiveStudyCustomization availability={selectedAvailability} value={customization} onChange={(value) => { setCustomization(value); setConfirmCustom(false); }} disabled={busy} />
-          {confirmCustom && <div className="paper-panel"><p>{t("activeStudy.replaceCustom")}</p><button type="button" onClick={() => setConfirmCustom(false)}>{t("common.cancel")}</button><button type="button" onClick={() => start(true)}>{t("activeStudy.newCustom")}</button></div>}
+          {confirmCustom && (
+            <div className="paper-panel paper-confirm-bar">
+              <p dir="auto">{t("activeStudy.replaceCustom")}</p>
+              <div className="paper-confirm-actions">
+                <button type="button" className="paper-ghost" onClick={() => setConfirmCustom(false)}>{t("common.cancel")}</button>
+                <button type="button" className="paper-primary is-compact" onClick={() => start(true)}>{t("activeStudy.newCustom")}</button>
+              </div>
+            </div>
+          )}
           {unavailable && <p className="paper-error" role="alert" dir="auto">{t("paper.sheetUnavailable")}</p>}
           {startError && <p className="paper-error" role="alert" dir="auto">{startError}</p>}
           <button type="button" className="paper-primary" onClick={() => start(false)} disabled={busy || !isReady(difficulty) || !validStudyCustomization(customization, selectedAvailability)}>
-            {busy ? t("paper.starting") : availability === "loading" ? t("paper.checking") : t("paper.start")}
-            <Icon name="chevron-right" size={19} />
+            <span>{busy ? t("paper.starting") : availability === "loading" ? t("paper.checking") : t("paper.start")}</span>
+            <Icon name="chevron-right" size={20} className="paper-primary-chevron" />
           </button>
-          <p className="paper-setup-foot">{t("paper.setupFoot")}</p>
-        </>
+        </div>
       )}
     </div>
   );

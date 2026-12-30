@@ -149,7 +149,7 @@ test("a student sets up a paper session and plays a video", async ({ page }) => 
   await page.goto("/#/paper-workspace");
 
   // Setup is Subject -> Sheet -> Difficulty: no sheet is listed before a subject is chosen.
-  await expect(page.getByRole("heading", { name: "Ready when you are" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New session" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Dental Anatomy/ })).toBeVisible();
   await expect(page.getByRole("radio", { name: /Sheet/ })).toHaveCount(0);
   await expect(page.getByRole("radiogroup", { name: "Active Study" })).toHaveCount(0);
