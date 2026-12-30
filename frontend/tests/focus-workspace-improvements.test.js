@@ -250,8 +250,9 @@ test("Focus Workspace menus scale cleanly across desktop, tablet/iPad, phones, s
   // Portaled JS popovers clamp both width and height to viewport/container bounds
   assert.match(quickColorJsx, /const maxHeight = Math\.max\(120, Math\.floor\(root\.height - 16\)\)/);
   assert.match(favJsx, /maxWidth: "calc\(100vw - 16px\)"/);
-  assert.match(dockJsx, /const dockMenuWidth = (?:menu|menuPresence\.mounted) && typeof window !== 'undefined'/);
-  assert.match(dockJsx, /const dockMenuHeight = (?:menu|menuPresence\.mounted) && typeof window !== 'undefined'/);
+  assert.match(dockJsx, /Math\.min\(176, menuBox\.right - menuBox\.left\)/);
+  assert.match(dockJsx, /Math\.min\(248, menuBox\.bottom - menuBox\.top\)/);
+  assert.match(dockJsx, /menuPoint = gripBox && menuBox && clampDock\(/);
 });
 
 test("Focus toolbar removes glow halos, polishes icons/exit/reading-mode, and portals Split View overlays above panes", async () => {
