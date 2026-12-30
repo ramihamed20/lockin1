@@ -285,6 +285,26 @@
   justify-content: center;
   color: var(--desk-ink) !important;
 }
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills > .workspace-zoom-lock-toggle {
+  position: relative;
+  width: 34px;
+  min-width: 34px !important;
+  color: var(--desk-dim) !important;
+  background: transparent !important;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills > .workspace-zoom-lock-toggle.is-active,
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills > .workspace-zoom-lock-toggle[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--desk-gold) 18%, var(--desk-tint)) !important;
+  color: var(--desk-gold) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--desk-gold) 45%, transparent);
+}
+:root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills .workspace-zoom-lock-toggle svg {
+  color: inherit !important;
+  width: 18px !important;
+  height: 18px !important;
+  stroke-width: 2.1;
+}
 :root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-dock-pills > .workspace-reading-mode-toggle {
   background: var(--desk-tint) !important;
   color: var(--desk-gold) !important;
@@ -368,10 +388,11 @@
 
 :root[data-theme] .workspace-v2.is-reading-mode .workspace-v2-reader > .workspace-reading-toolbar {
   width:max-content !important;
-  max-width:calc(100% - 20px);
+  max-width:calc(100% - 20px - var(--safe-left, env(safe-area-inset-left, 0px)) - var(--safe-right, env(safe-area-inset-right, 0px)));
   justify-self:start;
   align-self:end;
-  margin: 0 10px max(10px,env(safe-area-inset-bottom));
+  margin-block: 0 max(10px, var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  margin-inline: max(10px, var(--safe-left, env(safe-area-inset-left, 0px))) max(10px, var(--safe-right, env(safe-area-inset-right, 0px)));
   gap:2px;
   padding:2px !important;
   height:auto !important;
@@ -395,10 +416,14 @@
   font-size:13px;
 }
 
-/* Only explicit reading mode removes the writing toolbar. */
+/* Explicit reading mode removes the writing toolbar while preserving platform safe areas
+   (iPhone Dynamic Island/notch, iPad status bar, Android edge-to-edge WindowInsets). */
 :root[data-theme] .workspace-v2 .workspace-v2-reader > .workspace-v2-document-stage[data-edge-to-edge] {
-  padding-top:0 !important;
-  scroll-padding-top:0 !important;
+  padding-top: var(--safe-top, env(safe-area-inset-top, 0px)) !important;
+  scroll-padding-top: var(--safe-top, env(safe-area-inset-top, 0px)) !important;
+  padding-bottom: calc(var(--safe-bottom, env(safe-area-inset-bottom, 0px)) + 56px) !important;
+  padding-inline-start: var(--safe-left, env(safe-area-inset-left, 0px)) !important;
+  padding-inline-end: var(--safe-right, env(safe-area-inset-right, 0px)) !important;
 }
 @media (pointer:coarse) and (min-width:1180px) {
   :root[data-theme] .workspace-v2.has-single-tab .focus-desk > .workspace-tabs {display:none !important}
@@ -471,8 +496,8 @@
     scroll-padding-top:var(--workspace-toolbar-height,55px) !important;
   }
   :root[data-theme] .workspace-v2.has-single-tab .workspace-v2-reader > .focus-desk[data-tool-dock=top] {
-    min-height:calc(55px + env(safe-area-inset-top)) !important;
-    padding-block:calc(5px + env(safe-area-inset-top)) 5px !important;
+    min-height:calc(55px + var(--safe-top, env(safe-area-inset-top, 0px))) !important;
+    padding-block:calc(5px + var(--safe-top, env(safe-area-inset-top, 0px))) 5px !important;
     grid-template-rows:44px !important;
     height:auto !important;
   }

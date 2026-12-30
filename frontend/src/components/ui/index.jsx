@@ -1,4 +1,5 @@
 import SettingsSkeleton from "../settings/SettingsSkeleton.jsx";
+import { WorkspaceDocumentSkeleton } from "./WorkspaceDocumentSkeleton.jsx";
 import { userErrorMessage, userFieldErrors } from "../../lib/userErrors.js";
 import { createContext, Suspense, useContext, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -260,7 +261,7 @@ function QuizSkeleton({ result = false }) {
 }
 
 function DocumentSkeleton() {
-  return <div className="skeleton-page skeleton-page--document"><SkeletonCard className="skeleton-document-toolbar"><Skeleton className="skeleton-tool-group" /><Skeleton className="skeleton-tool-group" /><SkeletonButton /></SkeletonCard><SkeletonCard className="skeleton-document-sheet"><Skeleton className="skeleton-document-title" /><SkeletonText lines={6} /><Skeleton className="skeleton-document-image" /><SkeletonText lines={5} /></SkeletonCard></div>;
+  return <WorkspaceDocumentSkeleton showChrome />;
 }
 
 /** A single grouped-list silhouette shared by inbox, admin and short result lists. */
@@ -454,7 +455,7 @@ export function LoadingPanel({ variant = "auto", routePending = false }) {
   const { t } = useI18n();
   const metadata = routeMetadata(location.pathname, t);
   const resolvedVariant = variant === "auto" ? loadingVariant(location.pathname.replace(/\/+$/, "") || "/") : variant;
-  const delayed = routePending && !["wallet", "settings", "store", "study-plan"].includes(resolvedVariant);
+  const delayed = routePending && !["wallet", "settings", "store", "study-plan", "document"].includes(resolvedVariant);
   const panel = (
     <section data-p2-route-unit={routePending || undefined} className={`loading-panel loading-panel--${resolvedVariant}`} aria-label={t("common.loading")} aria-busy="true" data-skeleton-system="cupertino">
       {!delayed && <span className="visually-hidden" role="status">{t("common.loading")}</span>}

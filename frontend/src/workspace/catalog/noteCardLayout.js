@@ -12,33 +12,89 @@
  */
 
 export const NOTE_CARD_STYLES = Object.freeze({
-  reminder: { paper: "#fff5d7", accent: "#eb951f", rule: null },
-  exam: { paper: "#f3edff", accent: "#8146de", rule: "#ddd0f5" },
-  checklist: { paper: "#e2fbef", accent: "#108564", rule: null },
-  note: Object.freeze({ paper: "#f4f7ff", accent: "#4f6df5", rule: null }),
-  lined: Object.freeze({ paper: "#ffffff", accent: "#64748b", rule: "#dbe4f0" }),
-  revision: Object.freeze({ paper: "#fff3f5", accent: "#e0466a", rule: null }),
-  // Kept so older sticky notes still draw; new cards no longer offer it.
-  sticky: Object.freeze({ paper: "#fff7c2", accent: "#e0a800", rule: null })
+  note: Object.freeze({
+    paper: "#f3f7ff",
+    accent: "#3b6df6",
+    border: "#bfd3ff",
+    badgeBg: "#e3ecff",
+    title: "#0f2042",
+    body: "#283d63",
+    rule: null
+  }),
+  reminder: Object.freeze({
+    paper: "#fff8e6",
+    accent: "#e58e19",
+    border: "#f7d794",
+    badgeBg: "#ffefc7",
+    title: "#452605",
+    body: "#5c3b12",
+    rule: null
+  }),
+  exam: Object.freeze({
+    paper: "#f7f2ff",
+    accent: "#7c4dff",
+    border: "#d8c7ff",
+    badgeBg: "#ebe0ff",
+    title: "#271452",
+    body: "#3f2b6d",
+    rule: "#e3d6fc"
+  }),
+  checklist: Object.freeze({
+    paper: "#ecfdf5",
+    accent: "#0d9469",
+    border: "#a7f3d0",
+    badgeBg: "#d1fae5",
+    title: "#073b2b",
+    body: "#195240",
+    rule: null
+  }),
+  lined: Object.freeze({
+    paper: "#fcfcfd",
+    accent: "#475569",
+    border: "#cbd5e1",
+    badgeBg: "#eef2f6",
+    title: "#0f172a",
+    body: "#334155",
+    rule: "#dfe6f0"
+  }),
+  revision: Object.freeze({
+    paper: "#fff2f5",
+    accent: "#e13d63",
+    border: "#fecdd7",
+    badgeBg: "#ffe2e9",
+    title: "#4c0e20",
+    body: "#692237",
+    rule: null
+  }),
+  // Kept so older sticky notes still draw; new cards offer the 6 curated styles above.
+  sticky: Object.freeze({
+    paper: "#fff9cc",
+    accent: "#d99b00",
+    border: "#f2db79",
+    badgeBg: "#fff1a6",
+    title: "#3d2c02",
+    body: "#574314",
+    rule: null
+  })
 });
 
 export const NOTE_CARD_KINDS = ["note", "reminder", "exam", "checklist", "lined", "revision"];
 
-const PAD = 22;
-const BAND = 10;
+const PAD = 24;
+const BAND = 12;
 const TITLE_SIZE = 22;
-const BODY_SIZE = 19;
+const BODY_SIZE = 18.5;
 const TITLE_LEAD = 30;
-const BODY_LEAD = 28;
+const BODY_LEAD = 27;
 // Average glyph width as a share of the font size; good enough to wrap without
 // measuring, and the same on the page and in export.
 const GLYPH = .52;
 
-export const NOTE_CARD_WIDTH = 360;
-const MIN_HEIGHT = 150;
-const MAX_HEIGHT = 520;
+export const NOTE_CARD_WIDTH = 368;
+const MIN_HEIGHT = 156;
+const MAX_HEIGHT = 560;
 
-const RTL = /^[^A-Za-z]*[֐-ࣿיִ-﷿ﹰ-ﻼ]/;
+const RTL = /^[^A-Za-z]*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]/;
 
 function wrap(paragraph, perLine) {
   const lines = [];
@@ -72,7 +128,7 @@ function noteCardLayoutHeight(text, width) {
   const { title, body } = splitTitle(text);
   const titleLines = wrapText(title, TITLE_SIZE, width).length;
   const bodyLines = body ? wrapText(body, BODY_SIZE, width).length : 0;
-  const content = BAND + PAD + titleLines * TITLE_LEAD + (bodyLines ? 10 + bodyLines * BODY_LEAD : 0) + PAD;
+  const content = BAND + PAD + titleLines * TITLE_LEAD + (bodyLines ? 14 + bodyLines * BODY_LEAD : 0) + PAD;
   return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, content));
 }
 
@@ -91,14 +147,15 @@ export function layoutNoteCard(item, pageAspect = 1) {
   const lines = [];
   let y = card.y + BAND + PAD + TITLE_SIZE * .8;
   for (const text of wrapText(title, TITLE_SIZE, card.width)) {
-    lines.push({ text, x, y, size: TITLE_SIZE, weight: 700, color: "#152238" });
+    lines.push({ text, x, y, size: TITLE_SIZE, weight: 700, color: style.title || "#152238" });
     y += TITLE_LEAD;
   }
-  const bodyTop = y + 10 - TITLE_LEAD + BODY_LEAD;
+  const dividerY = body ? y - TITLE_LEAD + 12 : null;
+  const bodyTop = y + 14 - TITLE_LEAD + BODY_LEAD;
   y = bodyTop;
   if (body) {
     for (const text of wrapText(body, BODY_SIZE, card.width)) {
-      lines.push({ text, x, y, size: BODY_SIZE, weight: 400, color: "#33415c" });
+      lines.push({ text, x, y, size: BODY_SIZE, weight: 450, color: style.body || "#33415c" });
       y += BODY_LEAD;
     }
   }
@@ -110,5 +167,17 @@ export function layoutNoteCard(item, pageAspect = 1) {
   const rules = style.rule
     ? Array.from({ length: Math.max(0, Math.floor((card.y + card.height - PAD - bodyTop) / BODY_LEAD) + 1) }, (_, index) => bodyTop + 7 + index * BODY_LEAD)
     : [];
-  return { style, rtl, lines: visible, rules, band: BAND, pad: PAD, radius: 18, height: card.height, scaleY: 1 / aspect };
+  return {
+    style,
+    rtl,
+    textAnchor: rtl ? "end" : "start",
+    dividerY: dividerY !== null && dividerY < bottom ? dividerY : null,
+    lines: visible,
+    rules,
+    band: BAND,
+    pad: PAD,
+    radius: 20,
+    height: card.height,
+    scaleY: 1 / aspect
+  };
 }

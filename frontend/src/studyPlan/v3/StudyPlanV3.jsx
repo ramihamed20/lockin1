@@ -1,6 +1,6 @@
 import { Icon } from "../../lib/icons.jsx";
 import "../../styles/student-cards.css";
-import planArt from "../../assets/study-cards/plan.svg";
+import { DashboardCardArt } from "../../components/learning/DashboardCardArt.jsx";
 import { PRODUCT_ROLES } from "../../api/contracts.js";
 import { hasProductRole } from "../../lib/authz.js";
 import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -607,7 +607,7 @@ export default function StudyPlanV3({
           <section className="sp3-today" aria-label={tr("tabToday")}>
             {emptyWorkspace ? (
               <div className="sp3-welcome">
-                <img className="sp3-welcome-art" src={planArt} alt="" />
+                <DashboardCardArt variant="plan" className="sp3-welcome-art" />
                 <div className="sp3-welcome-copy">
                   <span className="sp3-eyebrow">{formatIsoDay(todayData?.today || calStart)}</span>
                   <h2>{tr("workspaceWelcome")}</h2>

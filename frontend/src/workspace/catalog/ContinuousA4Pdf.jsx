@@ -14,6 +14,7 @@ import { recordWorkspacePdfLoadTiming } from "./workspacePerformance.js";
 import { composeWorkspacePages } from "./virtualPages.js";
 import { horizontalPageSlotWidth } from "./horizontalPageLayout.js";
 import { isConstrainedAppleDevice } from "../../lib/legacyAppleCompat.js";
+import { WorkspaceDocumentSkeleton } from "../../components/ui/WorkspaceDocumentSkeleton.jsx";
 
 export const A4_PAGE_WIDTH = 595;
 export const A4_PAGE_RATIO = 297 / 210;
@@ -1604,10 +1605,18 @@ export function ContinuousA4Pdf({
         </div>
       </div>
       {documentProxy && documentFooter && <div className="workspace-v2-a4-footer-anchor" style={footerAnchorStyle}>{documentFooter}</div>}
-      {!documentProxy && <div className="workspace-v2-a4-status" role={pdfError ? "alert" : "status"} style={{ bottom: "auto", height: `${stageViewport.height}px` }}>
-        <p>{pdfError || (loadStalled ? "This PDF is taking longer than usual." : status)}</p>
-        {(pdfError || loadStalled) && <button type="button" onClick={retryDocument}>Retry PDF</button>}
-      </div>}
+      {!documentProxy && (
+        pdfError || loadStalled ? (
+          <div className="workspace-v2-a4-status" role={pdfError ? "alert" : "status"} style={{ bottom: "auto", height: `${stageViewport.height}px` }}>
+            <p>{pdfError || "This PDF is taking longer than usual."}</p>
+            <button type="button" onClick={retryDocument}>Retry PDF</button>
+          </div>
+        ) : (
+          <div className="workspace-v2-a4-status is-skeleton" role="status" style={{ bottom: "auto", minHeight: `${stageViewport.height}px` }}>
+            <WorkspaceDocumentSkeleton showChrome={false} statusLabel={status || "Loading PDF…"} />
+          </div>
+        )
+      )}
     </div>
   );
 }

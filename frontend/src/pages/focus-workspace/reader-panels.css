@@ -1,19 +1,22 @@
 /* Reader panels share the desk palette and stay inside the current reader pane. */
 .workspace-v2 {
-  --panel-gutter: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
-  --panel-top: calc(var(--workspace-toolbar-height, 54px) + 8px);
-  --panel-bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--workspace-keyboard-inset, 0px));
-  --panel-room: calc(100% - var(--panel-top) - var(--panel-bottom));
+  --panel-gutter: max(10px, var(--safe-left, env(safe-area-inset-left, 0px)), var(--safe-right, env(safe-area-inset-right, 0px)));
+  --panel-top: calc(clamp(48px, var(--workspace-toolbar-height, 56px), 160px) + 8px);
+  --panel-bottom: calc(max(10px, var(--safe-bottom, env(safe-area-inset-bottom, 0px))) + var(--workspace-keyboard-inset, 0px));
+  --panel-room: max(220px, calc(var(--workspace-reader-height, 100dvh) - var(--panel-top) - var(--panel-bottom)));
 }
-.workspace-v2 :is(#workspace-settings-popover, #workspace-study-popover, #workspace-more-popover, #workspace-notes-panel) {
+.workspace-v2 .workspace-v2-body {
+  position: relative;
+}
+.workspace-v2 :is(#workspace-settings-popover, #workspace-study-popover, #workspace-more-popover, #workspace-notes-panel, #workspace-text-popover, #workspace-card-popover) {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   inset-block: var(--panel-top) auto;
   inset-inline: auto var(--panel-gutter);
-  width: min(376px, 100% - 2 * var(--panel-gutter));
+  width: min(376px, calc(100% - 2 * var(--panel-gutter)));
   min-width: 0;
-  max-width: none;
+  max-width: calc(100% - 2 * var(--panel-gutter));
   max-height: min(680px, var(--panel-room));
   overflow: hidden;
   background: var(--desk-paper) !important;
@@ -22,18 +25,22 @@
   border-radius: 18px;
   box-shadow: 0 12px 36px -12px #0005 !important;
 }
+.workspace-v2 :is(#workspace-settings-popover, #workspace-study-popover, #workspace-more-popover, #workspace-text-popover, #workspace-card-popover) {
+  position: absolute;
+  z-index: 35;
+}
 .workspace-v2 #workspace-settings-popover,
 .workspace-v2 #workspace-notes-panel {
-  width: min(400px, 100% - 2 * var(--panel-gutter));
+  width: min(400px, calc(100% - 2 * var(--panel-gutter)));
   height: min(650px, var(--panel-room));
 }
-.workspace-v2 :is(#workspace-settings-popover, #workspace-more-popover, #workspace-study-popover) > header {
+.workspace-v2 :is(#workspace-settings-popover, #workspace-more-popover, #workspace-study-popover, #workspace-text-popover, #workspace-card-popover) > header {
   flex: none;
   padding-block: 4px;
   padding-inline: 16px 6px;
   border-bottom: 1px solid var(--desk-line);
 }
-.workspace-v2 :is(#workspace-settings-popover, #workspace-more-popover, #workspace-study-popover) > header strong {
+.workspace-v2 :is(#workspace-settings-popover, #workspace-more-popover, #workspace-study-popover, #workspace-text-popover, #workspace-card-popover) > header strong {
   font-size: 1.05rem;
   color: var(--desk-ink);
 }
@@ -167,7 +174,7 @@
   overscroll-behavior: contain;
 }
 .workspace-v2 :is(.marks-panel, .summary-dialog, .workspace-v2-mode-dialog) {
-  max-height: min(760px, 100dvh - env(safe-area-inset-top) - var(--panel-bottom) - 24px);
+  max-height: min(760px, 100dvh - var(--safe-top, env(safe-area-inset-top, 0px)) - var(--panel-bottom) - 24px);
   overflow-y: auto;
 }
 .workspace-v2 .summary-dialog > header, .workspace-v2 .marks-panel__head {
@@ -206,13 +213,13 @@
   }
 }
 @media (max-width: 600px) {
-  .workspace-v2 :is(#workspace-settings-popover, #workspace-study-popover, #workspace-more-popover, #workspace-notes-panel) {
+  .workspace-v2 :is(#workspace-settings-popover, #workspace-study-popover, #workspace-more-popover, #workspace-notes-panel, #workspace-text-popover, #workspace-card-popover) {
     inset-block: auto var(--workspace-keyboard-inset, 0px);
     inset-inline: 0;
     width: 100%;
     max-height: min(82dvh, var(--panel-room));
     border-radius: 20px 20px 0 0;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    padding-bottom: max(8px, var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
   .workspace-v2 .summary-panel { top: auto; max-height: var(--panel-room); }
   .workspace-v2 :is(.marks-backdrop, .workspace-v2-mode-backdrop) { align-items: end; padding: 0; }
@@ -221,7 +228,7 @@
     max-width: none;
     margin: auto 0 0;
     border-radius: 20px 20px 0 0;
-    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    padding-bottom: max(12px, var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
   .workspace-v2 :is(.summary-dialog, .marks-panel) input { font-size: 1rem; }
 }
