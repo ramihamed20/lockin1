@@ -92,7 +92,7 @@ export default function Questions({ user = null }) {
           destination={selected} source={params.get("source")} sheetId={params.get("sheet")} />
           : params.has("curriculum")
             ? pilot.loading ? <LoadingPanel routePending /> : <ErrorPanel message={t("pilot.unavailable")} />
-            : <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
+            : <section className="questions-category-grid questions-category-grid--assessment" aria-label={t("questions.categoriesLabel")}>
               {categories.map((category) => <Fragment key={category.id}>
                 <CategoryCard category={category} />
                 {category.id === "ai-sheet" && <WrittenTile />}
@@ -129,7 +129,7 @@ function PilotQuestions({ destination, source, sheetId }) {
     [destination.id, source, sheetId, allowed]
   );
   const backTo = pilotQuestionPath(destination.id, source);
-  if (!allowed) return <section className="questions-category-grid" aria-label={t("questions.categoriesLabel")}>
+  if (!allowed) return <section className="questions-category-grid questions-category-grid--assessment" aria-label={t("questions.categoriesLabel")}>
     {destination.question_sources.filter(item => sources[item]).map(item =>
       <QuestionCategoryCard key={item} id={sourceMeta[item]?.id || item} title={t(sources[item])} meta={t(`${sources[item]}Meta`)} icon={sourceMeta[item]?.icon || "book-open"} to={pilotQuestionPath(destination.id, item)} />
     )}

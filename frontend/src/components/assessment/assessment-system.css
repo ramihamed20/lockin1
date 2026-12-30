@@ -1,15 +1,15 @@
 /* ==========================================================================
    Lock-in 0.1.7 Assessment Design System
    Distinctive, calm, student-focused educational assessment surfaces.
-   Lives in @layer system + @layer interaction so it integrates cleanly with
+   Lives in @layer assessment + @layer interaction so it integrates cleanly with
    tokens.css, all four themes (Night, Day, Dawn, Sunset), and Arabic RTL.
    ========================================================================== */
 
-@layer system {
+@layer assessment {
 
 /* --- 1. Questions Hub Category Cards ------------------------------------- */
 
-.questions-category-grid {
+.questions-category-grid--assessment {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
@@ -134,7 +134,7 @@ html.ix-hover .qcat-card.is-actionable:hover .qcat-card__trail {
 }
 
 @media (max-width: 639px) {
-  .questions-category-grid {
+  .questions-category-grid--assessment {
     grid-template-columns: 1fr;
     gap: 10px;
   }
@@ -1208,7 +1208,7 @@ html.ix-hover .question-explanation-toggle:hover {
   animation: none;
 }
 
-} /* end @layer system */
+} /* end @layer assessment */
 
 @layer interaction {
   .question-player .question-player-card .choices button.correct:disabled {

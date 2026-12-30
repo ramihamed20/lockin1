@@ -142,7 +142,7 @@ test("the document, the shell and the opening frame share one height authority",
 
   // The opening frame is parsed before the application and would otherwise
   // outrank it: an unlayered rule beats every layered one.
-  const order = /@layer startup, primitives, app, tokens, system, interaction;/;
+  const order = /@layer startup, primitives, app, tokens, system, assessment, interaction;/;
   assert.match(startup, order);
   assert.match(startup, /^\/\*[\s\S]*?\*\/\s*@layer [^;]+;\s*@layer startup \{/);
   assert.match(startup, /html,\s*body,\s*#root \{[\s\S]*min-block-size: 100lvh/);
