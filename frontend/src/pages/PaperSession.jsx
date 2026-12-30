@@ -93,7 +93,7 @@ export default function PaperSession({ session, onSessionChange, onEnd }) {
   return (
     // Notes never occupy workspace space until the student chooses to show them.
     <div className={`paper-workspace${notesOpen ? " has-notes" : ""}`} data-motion6-protected="">
-        <div className="paper-timer" role="group" aria-label={t("paper.timer")}>
+        <div className={`paper-timer${timer.running ? "" : " is-paused"}`} role="group" aria-label={t("paper.timer")}>
           <span className="paper-ring" style={cssVars({ "--paper-progress": progress })} aria-hidden="true"><Icon name="clock" size={18} /></span>
           <span className="paper-time" role="timer" aria-label={t("paper.timer")}>{formatClock(timer.left)}</span>
           <span className={`paper-chip${timer.running ? "" : " is-paused"}`}><span className="paper-chip-dot" />{timer.running ? t("paper.focus") : t("paper.paused")}</span>
@@ -492,7 +492,7 @@ function PaperNotes({ sheetId }) {
   }, [key, value, saving]);
 
   return (
-    <section id="paper-notes-panel" className="paper-box paper-notes" aria-labelledby="paper-notes-title">
+    <section id="paper-notes-panel" className="paper-box paper-notes paper-step-in" aria-labelledby="paper-notes-title">
       <div className="paper-box-head">
         <h2 id="paper-notes-title"><Icon name="pencil" size={17} />{t("paper.notes")}</h2>
         {value && <span className="paper-saved" aria-live="polite">{saving ? "…" : t("paper.saved")}</span>}
@@ -546,7 +546,7 @@ function PaperStatus({ session, focusedMinutes, onCheckpoint, onChangeSheet }) {
       </div>
       <dl className="paper-facts">
         <div className="is-wide">
-          <dt>{t("paper.pages")}</dt>
+          <dt>{t("paper.currentPart")}</dt>
           <dd>{finished ? t("paper.completedHint") : inFinal ? t("paper.final") : t("activeStudy.pageRange", { start: range?.start_page, end: range?.end_page })}</dd>
         </div>
         <div>
@@ -570,7 +570,7 @@ function PaperStatus({ session, focusedMinutes, onCheckpoint, onChangeSheet }) {
       <button type="button" className="paper-checkpoint" onClick={onCheckpoint} disabled={finished}>
         <Icon name="flag" size={21} />
         <span><strong>{t("paper.checkpoint")}</strong><small>{hint}</small></span>
-        <Icon name="chevron-right" size={19} />
+        <Icon name="chevron-right" size={19} className="paper-primary-chevron" />
       </button>
     </section>
   );
