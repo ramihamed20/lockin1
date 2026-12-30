@@ -3,7 +3,7 @@ import { APPROVED_MOTION, createExpressiveTrack, REST_POSE } from "./expressiveM
 const panelSelector = ".confirm-dialog, .free-upgrade-modal, .sp3-drawer, [role='alertdialog'], [role='dialog']";
 const anchoredSurface = ".notifications-dropdown, .lockin-tool-inspector, [data-motion6-overlay='popover'], [data-motion6-overlay='popover-up'], [data-motion6-overlay='content']";
 const sheetSurface = "[data-motion6-overlay='sheet']";
-const timedDialog = ".confirm-backdrop, .free-upgrade-backdrop, .sp3-drawer-backdrop, [data-motion6-overlay='dialog']";
+const timedDialog = ".confirm-backdrop, .free-upgrade-backdrop, .sp3-drawer-backdrop, .credential-backdrop, [data-motion6-overlay='dialog']";
 
 function poseFor(panel, sheet, overlay) {
   if (sheet) return { ...REST_POSE, y: panel.offsetHeight + 8 };

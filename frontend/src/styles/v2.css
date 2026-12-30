@@ -219,9 +219,6 @@
   .settings-panel-content:not([hidden]) {
     animation: settings-v2-push 280ms cubic-bezier(.2,.8,.2,1) backwards;
   }
-  .credential-dialog[open] {
-    animation: settings-v2-push 180ms ease-out backwards;
-  }
 }
 @keyframes settings-v2-push {
   from { opacity: 0; transform: translateY(9px); }

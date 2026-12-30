@@ -826,6 +826,9 @@ for (const config of [
     const logout = nav.getByRole("button", { name: config.label, exact: true });
     await expect(logout).toBeVisible();
     await expect(nav.locator("button").last()).toHaveClass("settings-logout");
+    await expect(logout).toHaveCSS("background-color", "rgb(217, 38, 56)");
+    await expect(logout).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(logout.locator("svg")).toHaveCSS("color", "rgb(255, 255, 255)");
     await logout.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`settings-logout-${config.locale}.png`), animations: "disabled" });
     await logout.click();

@@ -133,7 +133,7 @@
 /* Leave action buttons, editor tools, and status feedback in their own
    contrast context. Menu and page icons share the destination palette. */
 :root :is([data-lockin-icon], .lucide):not(:where(
-  .settings-v2 .ui-row-icon *, .credential-links *, .btn *, .drawer-logout *, .streak-card *, .workspace-toolbar *,
+  .settings-v2 .ui-row-icon *, .credential-links *, .btn *, .drawer-logout *, .settings-logout *, .streak-card *, .workspace-toolbar *,
   [aria-disabled="true"] *, :disabled *, [role="alert"] *
 )) {
   color: var(--icon-ink, inherit);
