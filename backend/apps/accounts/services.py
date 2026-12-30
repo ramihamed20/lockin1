@@ -1022,6 +1022,12 @@ def establish_account_session(
 
 
 def touch_account_session(*, request: HttpRequest, user: User) -> None:
+    mobile_key = getattr(request, "lockin_mobile_session_key", None)
+    if isinstance(mobile_key, str) and mobile_key:
+        AccountSession.objects.filter(session_key=mobile_key, user=user).update(
+            last_seen_at=timezone.now()
+        )
+        return
     session_key = request.session.session_key
     if session_key is None:
         return
@@ -1052,6 +1058,9 @@ def invalidate_sessions(*, user: User, keep_session_key: str | None = None) -> i
 @transaction.atomic
 def logout_current_session(*, request: HttpRequest, user: User) -> None:
     User.objects.select_for_update().only("id").get(id=user.id)
+    mobile_key = getattr(request, "lockin_mobile_session_key", None)
+    if isinstance(mobile_key, str) and mobile_key:
+        AccountSession.objects.filter(user=user, session_key=mobile_key).delete()
     session_key = request.session.session_key
     if session_key:
         AccountSession.objects.filter(user=user, session_key=session_key).delete()

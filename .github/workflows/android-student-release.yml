@@ -1,0 +1,259 @@
+name: Android Student App CI & Release
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "frontend/src/platform/mobile/**"
+      - ".github/workflows/android-student-release.yml"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target flavor & backend environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      build_type:
+        description: "Artifact to build"
+        required: true
+        default: "debug_apk"
+        type: choice
+        options:
+          - debug_apk
+          - release_aab
+          - both
+      payment_mode:
+        description: "Transparent build-time payment distribution mode"
+        required: true
+        default: "standard"
+        type: choice
+        options:
+          - standard
+          - consumption_only
+      version_name:
+        description: "Android versionName (e.g. 0.1.7)"
+        required: false
+        default: "0.1.7"
+        type: string
+      upload_play_internal:
+        description: "Upload signed Production AAB to Google Play Internal Testing (requires owner approval & secrets)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-student-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-build:
+    name: Build & Verify Lock-in Android Student App
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TARGET_ENV: ${{ inputs.environment || 'staging' }}
+      BUILD_TYPE: ${{ inputs.build_type || 'debug_apk' }}
+      PAYMENT_MODE: ${{ inputs.payment_mode || 'standard' }}
+      APP_VERSION_NAME: ${{ inputs.version_name || '0.1.7' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compute unique monotonic versionCode
+        run: |
+          # Base offset 10000 + GitHub run_number guarantees unique monotonically increasing codes
+          CODE=$((10000 + ${{ github.run_number }}))
+          echo "APP_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          if [ "${{ env.TARGET_ENV }}" = "production" ]; then
+            echo "FLAVOR_CAP=Production" >> "$GITHUB_ENV"
+            echo "EXPECTED_APP_ID=ly.lockin.app" >> "$GITHUB_ENV"
+            echo "API_ORIGIN=https://lockin.ly" >> "$GITHUB_ENV"
+          else
+            echo "FLAVOR_CAP=Staging" >> "$GITHUB_ENV"
+            echo "EXPECTED_APP_ID=ly.lockin.app.staging" >> "$GITHUB_ENV"
+            echo "API_ORIGIN=https://staging.lockin.ly" >> "$GITHUB_ENV"
+          fi
+
+      - name: Setup Node.js 22 & pnpm
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Enable pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "11.19.0"
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+          cache: "gradle"
+
+      - name: Setup Android SDK (API 36)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-36 build-tools;36.0.0 platform-tools"
+
+      - name: Install frontend & mobile dependencies
+        run: |
+          pnpm --dir frontend --config.engine-strict=false install --frozen-lockfile
+          pnpm --dir mobile --config.engine-strict=false install
+
+      - name: Run targeted mobile frontend unit tests
+        run: node --test frontend/tests/mobile-platform.test.js
+
+      - name: Build bundled web assets for target flavor
+        env:
+          VITE_API_ORIGIN: ${{ env.API_ORIGIN }}
+          VITE_PAYMENT_DISTRIBUTION_MODE: ${{ env.PAYMENT_MODE }}
+          VITE_ANDROID_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
+        run: |
+          pnpm --dir frontend --config.engine-strict=false run build
+
+      - name: Stage flavor-isolated Firebase google-services.json (if secret present)
+        env:
+          PROD_GS_B64: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON_B64 }}
+          STAGING_GS_B64: ${{ secrets.ANDROID_STAGING_GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          if [ "${{ env.TARGET_ENV }}" = "production" ] && [ -n "$PROD_GS_B64" ]; then
+            mkdir -p mobile/android/app/src/production
+            echo "$PROD_GS_B64" | base64 -d > mobile/android/app/src/production/google-services.json
+            echo "Production Firebase google-services.json staged."
+          elif [ "${{ env.TARGET_ENV }}" = "staging" ] && [ -n "$STAGING_GS_B64" ]; then
+            mkdir -p mobile/android/app/src/staging
+            echo "$STAGING_GS_B64" | base64 -d > mobile/android/app/src/staging/google-services.json
+            echo "Staging Firebase google-services.json staged."
+          else
+            echo "No Firebase secret configured for ${{ env.TARGET_ENV }}; building without FCM plugin."
+          fi
+
+      - name: Sync Capacitor 8 Android project for flavor
+        env:
+          LOCKIN_MOBILE_ENV: ${{ env.TARGET_ENV }}
+          LOCKIN_ANDROID_DEBUG: ${{ env.TARGET_ENV != 'production' && 'true' || 'false' }}
+        run: |
+          pnpm --dir mobile exec cap sync android
+
+      - name: Run Android Kotlin unit tests & Android Lint
+        working-directory: mobile/android
+        env:
+          LOCKIN_VERSION_NAME: ${{ env.APP_VERSION_NAME }}
+          LOCKIN_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
+        run: |
+          chmod +x gradlew
+          ./gradlew ":app:test${FLAVOR_CAP}DebugUnitTest" ":app:lint${FLAVOR_CAP}Debug" --no-daemon
+
+      - name: Build Debug APK
+        if: env.BUILD_TYPE == 'debug_apk' || env.BUILD_TYPE == 'both'
+        working-directory: mobile/android
+        env:
+          LOCKIN_VERSION_NAME: ${{ env.APP_VERSION_NAME }}
+          LOCKIN_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
+        run: |
+          ./gradlew ":app:assemble${FLAVOR_CAP}Debug" --no-daemon
+
+      - name: Decode flavor-isolated Android Keystore (when configured)
+        if: env.BUILD_TYPE == 'release_aab' || env.BUILD_TYPE == 'both'
+        env:
+          PROD_KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STAGING_KS_B64: ${{ secrets.ANDROID_STAGING_KEYSTORE_B64 }}
+        run: |
+          if [ "${{ env.TARGET_ENV }}" = "production" ] && [ -n "$PROD_KS_B64" ]; then
+            echo "$PROD_KS_B64" | base64 -d > "$RUNNER_TEMP/lockin-prod-upload.jks"
+            echo "LOCKIN_KEYSTORE_FILE=$RUNNER_TEMP/lockin-prod-upload.jks" >> "$GITHUB_ENV"
+          elif [ "${{ env.TARGET_ENV }}" = "staging" ] && [ -n "$STAGING_KS_B64" ]; then
+            echo "$STAGING_KS_B64" | base64 -d > "$RUNNER_TEMP/lockin-staging.jks"
+            echo "LOCKIN_STAGING_KEYSTORE_FILE=$RUNNER_TEMP/lockin-staging.jks" >> "$GITHUB_ENV"
+          else
+            echo "No release keystore secret set for ${{ env.TARGET_ENV }}; building unsigned AAB for verification only."
+          fi
+
+      - name: Build Release AAB
+        if: env.BUILD_TYPE == 'release_aab' || env.BUILD_TYPE == 'both'
+        working-directory: mobile/android
+        env:
+          LOCKIN_VERSION_NAME: ${{ env.APP_VERSION_NAME }}
+          LOCKIN_VERSION_CODE: ${{ env.APP_VERSION_CODE }}
+          LOCKIN_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          LOCKIN_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          LOCKIN_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          LOCKIN_STAGING_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_STAGING_KEYSTORE_PASSWORD }}
+          LOCKIN_STAGING_KEY_ALIAS: ${{ secrets.ANDROID_STAGING_KEY_ALIAS }}
+          LOCKIN_STAGING_KEY_PASSWORD: ${{ secrets.ANDROID_STAGING_KEY_PASSWORD }}
+        run: |
+          ./gradlew ":app:bundle${FLAVOR_CAP}Release" --no-daemon
+
+      - name: Verify APK compliance (flavor appId, targetSdk 36, minSdk 26, 16KB align, zero SMS)
+        run: |
+          AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          ZIPALIGN="$ANDROID_HOME/build-tools/36.0.0/zipalign"
+          APK="mobile/android/app/build/outputs/apk/${TARGET_ENV}/debug/app-${TARGET_ENV}-debug.apk"
+          if [ -f "$APK" ]; then
+            BADGING=$("$AAPT2" dump badging "$APK")
+            echo "$BADGING" | grep -E "package:|sdkVersion:|targetSdkVersion:|uses-permission:|application-label:"
+            echo "$BADGING" | grep -q "name='${EXPECTED_APP_ID}'"
+            echo "$BADGING" | grep -q "minSdkVersion:'26'"
+            echo "$BADGING" | grep -q "targetSdkVersion:'36'"
+            "$ZIPALIGN" -c -P 16 -v 4 "$APK" >/dev/null
+            if echo "$BADGING" | grep -qi "SMS"; then
+              echo "ERROR: Student app must never request SMS permissions!" >&2
+              exit 1
+            fi
+          fi
+
+      - name: Upload Debug APK artifact
+        if: env.BUILD_TYPE == 'debug_apk' || env.BUILD_TYPE == 'both'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lockin-student-${{ env.TARGET_ENV }}-debug-apk-${{ env.APP_VERSION_CODE }}
+          path: mobile/android/app/build/outputs/apk/${{ env.TARGET_ENV }}/debug/app-${{ env.TARGET_ENV }}-debug.apk
+          retention-days: 14
+
+      - name: Upload Release AAB artifact
+        if: env.BUILD_TYPE == 'release_aab' || env.BUILD_TYPE == 'both'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lockin-student-${{ env.TARGET_ENV }}-release-aab-${{ env.APP_VERSION_CODE }}
+          path: mobile/android/app/build/outputs/bundle/${{ env.TARGET_ENV }}Release/app-${{ env.TARGET_ENV }}-release.aab
+          retention-days: 30
+
+      - name: Upload Android Lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lockin-android-${{ env.TARGET_ENV }}-lint-report
+          path: mobile/android/app/build/reports/lint-results-${{ env.TARGET_ENV }}Debug.html
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publish-play-internal:
+    name: Publish Production AAB to Google Play Internal Testing (Owner-Approved)
+    needs: verify-and-build
+    if: github.event_name == 'workflow_dispatch' && inputs.environment == 'production' && inputs.upload_play_internal == true && (inputs.build_type == 'release_aab' || inputs.build_type == 'both')
+    runs-on: ubuntu-latest
+    environment: google-play-internal
+    steps:
+      - name: Download signed Production Release AAB
+        uses: actions/download-artifact@v4
+        with:
+          name: lockin-student-production-release-aab-*
+          path: dist-aab
+
+      - name: Verify Play Service Account & Upload Hook
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret is required for Play Internal Testing upload." >&2
+            exit 1
+          fi
+          echo "Play Internal Testing upload hook ready (enable r0adkll/upload-google-play@v1 once Play Console app entry for ly.lockin.app is created by owner)."

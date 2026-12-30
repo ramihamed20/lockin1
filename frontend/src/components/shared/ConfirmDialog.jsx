@@ -4,6 +4,7 @@ import { CircleHelp } from "lucide-react";
 import { useI18n } from "../I18nProvider.jsx";
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
 import { usePresence } from "../../lib/motion.js";
+import { BACK_PRIORITY, registerBackHandler } from "../../platform/mobile/backStack.js";
 
 // `busy` is opt-in: a caller that runs an asynchronous action passes it while
 // the action is in flight, and the dialog then refuses every way out of itself
@@ -37,6 +38,14 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "", onConfi
     if (!open) return;
     triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const releaseScrollLock = acquireBodyScrollLock();
+    const unregisterBack = registerBackHandler(
+      titleId,
+      () => {
+        if (!busyRef.current) cancelRef.current();
+        return true;
+      },
+      BACK_PRIORITY.DIALOG
+    );
     ref.current?.focus({ preventScroll: true });
 
     function onKey(e) {
@@ -59,11 +68,12 @@ export function ConfirmDialog({ open, title, message, confirmLabel = "", onConfi
     }
     document.addEventListener("keydown", onKey);
     return () => {
+      unregisterBack();
       releaseScrollLock();
       document.removeEventListener("keydown", onKey);
       triggerRef.current?.focus?.({ preventScroll: true });
     };
-  }, [open]);
+  }, [open, titleId]);
 
   if (!presence.mounted) return null;
 

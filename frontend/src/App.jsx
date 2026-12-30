@@ -11,7 +11,7 @@ import {
 import { appIconOptions } from "./lib/constants.js";
 import { FullScreenState, StartupPending } from "./components/shared/StartupStates.jsx";
 import { OFFLINE_PENDING_LOGOUT_KEY, bootFailureMessage, bootRetryDelayMs, shouldRetryBootAutomatically, takeEarlySessionCheck } from "./lib/sessionBootstrap.js";
-import { setSessionMarker } from "./api/client.js";
+import { setSessionMarker, request as apiRequest } from "./api/client.js";
 import { lazyWithRecovery } from "./lib/lazyWithRecovery.js";
 import { browserReportsOffline, getConnectionSnapshot, isDefinitelyOffline, reportBrowserOffline, reportConnectionFailure, retryConnectionNow, subscribeConnection } from "./lib/connectionState.js";
 import { useI18n } from "./components/I18nProvider.jsx";
@@ -22,6 +22,9 @@ import {
   readAccountThemeCache
 } from "./lib/themes/storeThemeState.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
+import { isNativeApp } from "./platform/mobile/bridge.js";
+import { clearMobileTokens } from "./platform/mobile/authStorage.js";
+import { syncNativePushRegistration, unregisterNativePush } from "./platform/mobile/pushBridge.js";
 
 // --- Public & bootstrap conditional surfaces ---
 const ConfirmDialog = lazyWithRecovery(() => import("./components/shared/ConfirmDialog.jsx").then((m) => ({ default: m.ConfirmDialog })));
@@ -95,7 +98,7 @@ function mergeRemoteThemeSettings(remoteSettings, currentSettings) {
 function App() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { setLocale, t } = useI18n();
+  const { locale, setLocale, t } = useI18n();
   const [themeSettings, setThemeSettings] = useState(readLocalThemeSettings);
   const autoThemeBucket = useAutoThemeBucket(themeSettings.autoTheme);
   // If a browser recreates this document after a short background period, the
@@ -210,6 +213,7 @@ function App() {
         .forEach((key) => window.sessionStorage.removeItem(key));
     } catch { /* Storage may be unavailable in privacy-restricted browsers. */ }
     setSessionMarker(false);
+    if (isNativeApp()) void clearMobileTokens();
     writeSessionUserSnapshot(null);
     void import("./lib/subscriptionSession.js").then(({ clearSubscriptionSnapshots }) => clearSubscriptionSnapshots()).catch(() => undefined);
     setVerifiedNavigationId("");
@@ -716,6 +720,18 @@ function App() {
     });
   }, []);
 
+  useEffect(() => {
+    if (!isNativeApp() || !activeUserId || verifiedNavigationId !== activeUserId || onboardingRequired || welcomeRequired) {
+      return undefined;
+    }
+    void syncNativePushRegistration({
+      request: apiRequest,
+      locale,
+      onOpenInbox: () => navigate("/notifications"),
+    });
+    return undefined;
+  }, [activeUserId, locale, navigate, onboardingRequired, verifiedNavigationId, welcomeRequired]);
+
   const handleLogout = useCallback(async () => {
     setSessionNotice("");
     const finishLocalLogout = async () => {
@@ -733,6 +749,9 @@ function App() {
       return finishLocalLogout();
     }
     try {
+      if (isNativeApp()) {
+        await unregisterNativePush({ request: apiRequest }).catch(() => undefined);
+      }
       await authApi.logout();
       return finishLocalLogout();
     } catch (error) {

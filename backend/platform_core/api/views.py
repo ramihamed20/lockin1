@@ -89,3 +89,58 @@ def client_error(request: HttpRequest) -> JsonResponse:
         attributes={"event_type": event_type, "error_type": error_type},
     )
     return JsonResponse({"status": "accepted"}, status=202)
+
+
+@require_GET
+def client_config(request: HttpRequest) -> JsonResponse:
+    """Return client update policy, maintenance state, and safe runtime capabilities."""
+    from apps.system_configuration.services import ConfigurationError, get_configuration_value
+
+    platform = str(request.GET.get("platform") or "android").strip().lower()
+    if platform not in {"android", "ios", "web"}:
+        platform = "android"
+
+    def _safe_config(key: str, default: object) -> object:
+        try:
+            return get_configuration_value(key)
+        except ConfigurationError:
+            return default
+
+    maintenance = bool(_safe_config("platform.maintenance_mode", False))
+    min_code = int(_safe_config("mobile.android.min_version_code", 1))
+    recommended_code = max(
+        min_code, int(_safe_config("mobile.android.recommended_version_code", 1))
+    )
+    store_url = str(
+        _safe_config(
+            "mobile.android.store_url",
+            "https://play.google.com/store/apps/details?id=ly.lockin.app",
+        )
+    )
+    update_message_ar = str(_safe_config("mobile.android.update_message_ar", ""))
+    update_message_en = str(_safe_config("mobile.android.update_message_en", ""))
+    payload = {
+        "platform": platform,
+        "min_version_code": min_code,
+        "recommended_version_code": recommended_code,
+        "maintenance_mode": maintenance,
+        "maintenance_message_ar": "منصة Lock-in تخضع حالياً لصيانة مجدولة. يرجى المحاولة لاحقاً.",
+        "maintenance_message_en": (
+            "Lock-in is temporarily undergoing maintenance. Please try again soon."
+        ),
+        "store_url": store_url,
+        "update_message_ar": update_message_ar,
+        "update_message_en": update_message_en,
+        "api_version": "v1",
+        "privacy_url": "/privacy/",
+        "terms_url": "/terms/",
+        "account_deletion_url": "/delete-account/",
+        "features": {
+            "fcm_push_enabled": bool(getattr(settings, "FCM_PUSH_ENABLED", False)),
+            "store_v1_enabled": bool(_safe_config("feature.store_v1_enabled", False)),
+        },
+    }
+    response = JsonResponse(payload)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+

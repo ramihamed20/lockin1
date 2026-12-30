@@ -35,6 +35,9 @@ export function authorizeCachedPdf(userId, url) {
   if (authorizations.size > 100) authorizations.delete(authorizations.keys().next().value);
 }
 
+import { isNativeApp, resolveMobileApiUrl } from "../platform/mobile/bridge.js";
+import { mobileAuthHeaders } from "../platform/mobile/authStorage.js";
+
 export async function pdfDocumentSource(url, resolveUrl = (value) => value, { timing = null } = {}) {
   if (!isOfflinePdfUrl(url)) {
     const owner = currentOfflineUserId();
@@ -44,7 +47,14 @@ export async function pdfDocumentSource(url, resolveUrl = (value) => value, { ti
       const bytes = await readOfflinePdfBytesByUrl(owner, url, { onlineAuthorized, timing }).catch(() => null);
       if (bytes) return { data: bytes };
     }
-    return { url: resolveUrl(url) };
+    const resolved = resolveMobileApiUrl(resolveUrl(url));
+    if (isNativeApp()) {
+      const headers = mobileAuthHeaders();
+      if (Object.keys(headers).length > 0) {
+        return { url: resolved, httpHeaders: headers, withCredentials: false };
+      }
+    }
+    return { url: resolved };
   }
   const userId = currentOfflineUserId();
   const data = userId ? await readOfflinePdfBytes(userId, offlinePdfItemId(url), { timing }) : null;

@@ -139,6 +139,14 @@ JOBS = (
         lease_seconds=300,
     ),
     JobSpec(
+        "mobile_push_delivery",
+        "dispatch_mobile_push",
+        "FCM_PUSH_INTERVAL_SECONDS",
+        60,
+        _no_options,
+        lease_seconds=300,
+    ),
+    JobSpec(
         "subscription_lifecycle",
         "process_subscription_lifecycle",
         "SUBSCRIPTION_SCHEDULER_INTERVAL_SECONDS",

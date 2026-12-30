@@ -2621,9 +2621,20 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     };
     window.addEventListener("pagehide", saveBeforeLeave);
     window.document.addEventListener("visibilitychange", saveWhenHidden);
+    let unregisterMobileFlush = () => {};
+    void import("../platform/mobile/flushRegistry.js")
+      .then(({ registerBeforeReloadFlush }) => {
+        unregisterMobileFlush = registerBeforeReloadFlush("focus-workspace-autosave", () => {
+          if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+          saveTimerRef.current = null;
+          return persistWorkspace();
+        });
+      })
+      .catch(() => {});
     return () => {
       window.removeEventListener("pagehide", saveBeforeLeave);
       window.document.removeEventListener("visibilitychange", saveWhenHidden);
+      unregisterMobileFlush();
     };
   }, [persistWorkspace]);
 

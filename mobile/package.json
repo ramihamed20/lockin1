@@ -1,0 +1,32 @@
+{
+  "name": "@lock-in/mobile",
+  "version": "0.1.7",
+  "private": true,
+  "description": "Lock-in student mobile shell (Capacitor 8 — Android & future iOS) wrapping the shared React/Vite frontend.",
+  "scripts": {
+    "build:web:staging": "VITE_API_ORIGIN=https://staging.lockin.ly VITE_PAYMENT_DISTRIBUTION_MODE=standard pnpm --dir ../frontend --config.engine-strict=false run build",
+    "build:web:production": "VITE_API_ORIGIN=https://lockin.ly VITE_PAYMENT_DISTRIBUTION_MODE=standard pnpm --dir ../frontend --config.engine-strict=false run build",
+    "sync:android:staging": "LOCKIN_MOBILE_ENV=staging LOCKIN_ANDROID_DEBUG=true cap sync android",
+    "sync:android:production": "LOCKIN_MOBILE_ENV=production LOCKIN_ANDROID_DEBUG=false cap sync android",
+    "android:staging:apk": "pnpm run build:web:staging && pnpm run sync:android:staging && cd android && ./gradlew assembleStagingDebug",
+    "android:production:aab": "pnpm run build:web:production && pnpm run sync:android:production && cd android && ./gradlew bundleProductionRelease",
+    "android:test": "cd android && ./gradlew testStagingDebugUnitTest testProductionDebugUnitTest lintStagingDebug lintProductionDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/browser": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/keyboard": "^8.0.0",
+    "@capacitor/network": "^8.0.0",
+    "@capacitor/push-notifications": "^8.0.0",
+    "@capacitor/share": "^8.0.0",
+    "@capacitor/splash-screen": "^8.0.0",
+    "@capacitor/status-bar": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -8,6 +8,18 @@ import {
   reportConnectionFailure,
   reportConnectionSuccess
 } from "../lib/connectionState.js";
+import {
+  getConfiguredApiOrigin,
+  isNativeApp,
+  mobileClientHeaders,
+} from "../platform/mobile/bridge.js";
+import {
+  clearMobileTokens,
+  getMobileRefreshToken,
+  hydrateMobileTokens,
+  mobileAuthHeaders,
+  saveMobileTokens,
+} from "../platform/mobile/authStorage.js";
 
 const configuredBasePath = import.meta.env?.VITE_API_BASE_URL || "/api/v1";
 const SESSION_MARKER_KEY = "lock-in.session";
@@ -33,8 +45,13 @@ const unauthorizedSubscribers = new Set();
 const writeSubscribers = new Set();
 let cachedCsrfToken = "";
 let pendingCsrfToken = null;
+let pendingMobileRefresh = null;
 
 function runtimeOrigin() {
+  if (isNativeApp()) {
+    const nativeOrigin = getConfiguredApiOrigin();
+    if (nativeOrigin) return nativeOrigin;
+  }
   return typeof window === "undefined" ? "http://lock-in.invalid" : window.location.origin;
 }
 
@@ -87,16 +104,52 @@ function apiPath(path) {
     throw new ApiError(0, null, "Only same-origin relative API paths are allowed.", "invalid_api_path");
   }
 
-  const url = new URL(API_BASE_PATH + path, runtimeOrigin());
+  const targetOrigin = runtimeOrigin();
+  const url = new URL(API_BASE_PATH + path, targetOrigin);
   const requiredPrefix = API_BASE_PATH === "/" ? "/" : API_BASE_PATH + "/";
   if (
-    url.origin !== runtimeOrigin() ||
+    url.origin !== targetOrigin ||
     (url.pathname !== API_BASE_PATH && !url.pathname.startsWith(requiredPrefix))
   ) {
     throw new ApiError(0, null, "The API path escapes the configured API boundary.", "invalid_api_path");
   }
 
-  return url.pathname + url.search;
+  return isNativeApp() && getConfiguredApiOrigin()
+    ? url.href
+    : url.pathname + url.search;
+}
+
+async function refreshMobileSessionOnce() {
+  if (pendingMobileRefresh) return pendingMobileRefresh;
+  const refreshToken = getMobileRefreshToken();
+  if (!refreshToken) return false;
+  pendingMobileRefresh = fetch(apiPath("/auth/mobile/refresh"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...mobileClientHeaders(),
+    },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  })
+    .then(async (res) => {
+      if (!res.ok) {
+        await clearMobileTokens();
+        return false;
+      }
+      const data = await res.json();
+      if (!data?.access_token || !data?.refresh_token) return false;
+      await saveMobileTokens({
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+        sessionId: data.session_id || "",
+      });
+      return true;
+    })
+    .catch(() => false)
+    .finally(() => {
+      pendingMobileRefresh = null;
+    });
+  return pendingMobileRefresh;
 }
 
 /**
@@ -501,10 +554,22 @@ export async function request(path, options = {}) {
     if (status !== "connected") deadline.shorten(status === "offline" ? OFFLINE_READ_TIMEOUT_MS : UNREACHABLE_READ_TIMEOUT_MS);
   }) : () => {};
   const retryable = options.retryable === true || ["GET", "HEAD", "OPTIONS"].includes(method);
+  const nativeClient = isNativeApp();
   let requestSent = false;
   let csrfRetried = false;
+  let mobileRefreshRetried = false;
   try {
-    if (isUnsafe(method)) headers.set("X-CSRFToken", await withinSignal(ensureCsrfToken(), signal));
+    if (nativeClient) {
+      await withinSignal(hydrateMobileTokens(), signal);
+      for (const [k, v] of Object.entries(mobileClientHeaders())) {
+        if (!headers.has(k)) headers.set(k, v);
+      }
+      for (const [k, v] of Object.entries(mobileAuthHeaders())) {
+        if (!headers.has(k)) headers.set(k, v);
+      }
+    } else if (isUnsafe(method)) {
+      headers.set("X-CSRFToken", await withinSignal(ensureCsrfToken(), signal));
+    }
     let response;
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -514,14 +579,30 @@ export async function request(path, options = {}) {
             method,
             headers,
             body: /** @type {BodyInit | null | undefined} */ (body),
-            credentials: "include",
+            credentials: nativeClient ? "omit" : "include",
             ...(options.keepalive ? { keepalive: true } : {}),
             signal
           }),
           signal
         );
         reportConnectionSuccess();
-        if (isUnsafe(method) && !csrfRetried && response.status === 403) {
+        if (
+          nativeClient &&
+          !mobileRefreshRetried &&
+          response.status === 401 &&
+          !path.startsWith("/auth/mobile/") &&
+          getMobileRefreshToken()
+        ) {
+          mobileRefreshRetried = true;
+          const refreshed = await withinSignal(refreshMobileSessionOnce(), signal);
+          if (refreshed) {
+            for (const [k, v] of Object.entries(mobileAuthHeaders())) {
+              headers.set(k, v);
+            }
+            continue;
+          }
+        }
+        if (!nativeClient && isUnsafe(method) && !csrfRetried && response.status === 403) {
           const probe = response.clone();
           const probePayload = await withinSignal(readErrorPayload(probe), signal).catch(() => null);
           if (isCsrfFailure(response.status, probePayload)) {

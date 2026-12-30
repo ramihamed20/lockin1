@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { request } from "../../api/client.js";
 import { ExamAnswerFields, useWrittenLabels, writtenKinds } from "./WrittenExamFields.jsx";
+import { BACK_PRIORITY, registerBackHandler } from "../../platform/mobile/backStack.js";
+import { registerBeforeReloadFlush } from "../../platform/mobile/flushRegistry.js";
 
 function storedDraft(key, fallback) {
   try { return JSON.parse(window.sessionStorage.getItem(key)) || fallback; }
@@ -97,6 +99,30 @@ export function WrittenExamPlayer({ session, userId, onUpdate, onDiscard }) {
     if (dialog && !dialogRef.current?.open) dialogRef.current?.showModal();
     if (!dialog && dialogRef.current?.open) dialogRef.current.close();
   }, [dialog]);
+
+  useEffect(() => {
+    const unregisterBack = registerBackHandler("written-exam-exit-guard", () => {
+      if (dialog && !submitting) {
+        setDialog("");
+        return true;
+      }
+      if (!submitting) {
+        openDialog("submit");
+        return true;
+      }
+      return true;
+    }, BACK_PRIORITY.EXIT_GUARD);
+
+    const unregisterFlush = registerBeforeReloadFlush("written-exam-draft", async () => {
+      if (current.current) storeDraft(key, current.current);
+      if (inFlight.current) await inFlight.current.catch(() => null);
+    });
+
+    return () => {
+      unregisterBack();
+      unregisterFlush();
+    };
+  }, [dialog, key, submitting]);
 
   async function submit() {
     setSubmitting(true);

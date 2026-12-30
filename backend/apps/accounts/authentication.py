@@ -1,15 +1,56 @@
 from typing import Any
 
 from django.contrib.auth.backends import ModelBackend
-from rest_framework.authentication import SessionAuthentication
+from rest_framework.authentication import BaseAuthentication, SessionAuthentication
+from rest_framework.exceptions import AuthenticationFailed
 
-from apps.accounts.models import User
+from apps.accounts.mobile_auth import authenticate_mobile_access_token
+from apps.accounts.models import MobileSessionToken, User
+
+
+class MobileBearerTokenAuthentication(BaseAuthentication):
+    """Authenticate native Android/iOS clients via opaque AccountSession-bound Bearer tokens."""
+
+    keyword = "Bearer"
+
+    def _extract_raw_token(self, request) -> str:  # type: ignore[no-untyped-def]
+        raw_header = str(request.META.get("HTTP_AUTHORIZATION") or "").strip()
+        if raw_header:
+            parts = raw_header.split(None, 1)
+            if len(parts) == 2 and parts[0].lower() == self.keyword.lower():
+                token = parts[1].strip()
+                if token:
+                    return token
+        return str(request.META.get("HTTP_X_LOCKIN_MOBILE_TOKEN") or "").strip()
+
+    def authenticate(self, request):  # type: ignore[no-untyped-def]
+        raw_token = self._extract_raw_token(request)
+        if not raw_token:
+            return None
+        result = authenticate_mobile_access_token(raw_token)
+        if result is None:
+            raise AuthenticationFailed(
+                "Invalid or expired mobile session token.", code="invalid_token"
+            )
+        user, token_record = result
+        raw_request = getattr(request, "_request", request)
+        raw_request.lockin_mobile_token = token_record
+        raw_request.lockin_mobile_session_key = token_record.account_session.session_key
+        return (user, token_record)
+
+    def authenticate_header(self, request) -> str | None:  # type: ignore[no-untyped-def]
+        if self._extract_raw_token(request):
+            return self.keyword
+        return None
 
 
 class CsrfEnforcedSessionAuthentication(SessionAuthentication):
     """Require CSRF for every unsafe browser request, including login and registration."""
 
     def authenticate(self, request):  # type: ignore[no-untyped-def]
+        raw_request = getattr(request, "_request", request)
+        if isinstance(getattr(raw_request, "lockin_mobile_token", None), MobileSessionToken):
+            return None
         authentication = super().authenticate(request)
         if authentication is None and request.method not in {"GET", "HEAD", "OPTIONS", "TRACE"}:
             self.enforce_csrf(request)

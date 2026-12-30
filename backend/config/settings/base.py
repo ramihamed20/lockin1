@@ -74,6 +74,7 @@ MIDDLEWARE = [
     # Outermost after security so it stamps every API response on the way out,
     # including error responses produced further down the chain.
     "platform_core.api.middleware.ApiNoStoreMiddleware",
+    "platform_core.api.middleware.MobileApiCorsMiddleware",
     "platform_core.logging.middleware.RequestIdMiddleware",
     "platform_core.observability.middleware.OperationalTelemetryMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -428,6 +429,7 @@ REST_FRAMEWORK = {
         "rest_framework.parsers.MultiPartParser",
     ],
     "DEFAULT_AUTHENTICATION_CLASSES": [
+        "apps.accounts.authentication.MobileBearerTokenAuthentication",
         "apps.accounts.authentication.CsrfEnforcedSessionAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
@@ -551,3 +553,19 @@ STORE_V1_ENABLED = env_bool("STORE_V1_ENABLED", False)
 LOCK_COIN_REWARDS_ENABLED = env_bool("LOCK_COIN_REWARDS_ENABLED", False)
 PAID_THEMES_ENABLED = env_bool("PAID_THEMES_ENABLED", False)
 CURRICULUM_DISCOVERY_ENABLED = env_bool("CURRICULUM_DISCOVERY_ENABLED", False)
+
+# Android / future iOS Capacitor client settings (isolated from web cookie auth).
+MOBILE_CORS_ALLOWED_ORIGINS = env_list(
+    "MOBILE_CORS_ALLOWED_ORIGINS",
+    "https://app.lockin.ly,https://staging-app.lockin.ly,https://localhost,capacitor://localhost",
+)
+ANDROID_APP_PACKAGE_NAME = env("ANDROID_APP_PACKAGE_NAME", "ly.lockin.app")
+ANDROID_APP_SHA256_CERT_FINGERPRINTS = env_list("ANDROID_APP_SHA256_CERT_FINGERPRINTS", "")
+
+# Optional Firebase Cloud Messaging (FCM HTTP v1) for native Android push notifications.
+FCM_PUSH_ENABLED = env_bool("FCM_PUSH_ENABLED", False)
+FCM_PROJECT_ID = env("FCM_PROJECT_ID", "")
+FCM_SERVICE_ACCOUNT_JSON = secret_env("FCM_SERVICE_ACCOUNT_JSON", "")
+FCM_SERVICE_ACCOUNT_FILE = env("FCM_SERVICE_ACCOUNT_FILE", "")
+FCM_HTTP_TIMEOUT_SECONDS = env_int("FCM_HTTP_TIMEOUT_SECONDS", 5)
+

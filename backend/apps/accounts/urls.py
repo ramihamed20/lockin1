@@ -1,6 +1,22 @@
 from django.urls import path
 
 from .friend_views import FriendRequestView, FriendResponseView, FriendSearchView, FriendsView
+from .mobile_views import (
+    MobileGoogleAuthView,
+    MobileLoginView,
+    MobileLogoutView,
+    MobilePasskeyOptionsView,
+    MobilePasskeyVerifyView,
+    MobilePasswordResetConfirmView,
+    MobilePasswordResetGrantView,
+    MobilePasswordResetRequestView,
+    MobilePasswordResetVerifyCodeView,
+    MobileRefreshView,
+    MobileRegisterView,
+    MobileResendVerificationView,
+    MobileSessionExchangeView,
+    MobileVerifyEmailView,
+)
 from .policy_views import PersonalDataExportView, PolicyAcceptanceView, PolicyMetadataView
 from .qr_views import (
     QrLoginApproveView,
@@ -123,6 +139,48 @@ urlpatterns = [
         name="password-reset-confirm",
     ),
     path("auth/login", LoginView.as_view(), name="login"),
+    path("auth/mobile/login", MobileLoginView.as_view(), name="mobile-login"),
+    path("auth/mobile/google", MobileGoogleAuthView.as_view(), name="mobile-google"),
+    path(
+        "auth/mobile/passkey/options",
+        MobilePasskeyOptionsView.as_view(),
+        name="mobile-passkey-options",
+    ),
+    path(
+        "auth/mobile/passkey/verify",
+        MobilePasskeyVerifyView.as_view(),
+        name="mobile-passkey-verify",
+    ),
+    path("auth/mobile/register", MobileRegisterView.as_view(), name="mobile-register"),
+    path("auth/mobile/verify-email", MobileVerifyEmailView.as_view(), name="mobile-verify-email"),
+    path(
+        "auth/mobile/resend-verification",
+        MobileResendVerificationView.as_view(),
+        name="mobile-resend-verification",
+    ),
+    path(
+        "auth/mobile/password-reset",
+        MobilePasswordResetRequestView.as_view(),
+        name="mobile-password-reset",
+    ),
+    path(
+        "auth/mobile/password-reset/verify-code",
+        MobilePasswordResetVerifyCodeView.as_view(),
+        name="mobile-password-reset-verify-code",
+    ),
+    path(
+        "auth/mobile/password-reset/grant",
+        MobilePasswordResetGrantView.as_view(),
+        name="mobile-password-reset-grant",
+    ),
+    path(
+        "auth/mobile/password-reset/confirm",
+        MobilePasswordResetConfirmView.as_view(),
+        name="mobile-password-reset-confirm",
+    ),
+    path("auth/mobile/refresh", MobileRefreshView.as_view(), name="mobile-refresh"),
+    path("auth/mobile/logout", MobileLogoutView.as_view(), name="mobile-logout"),
+    path("auth/mobile/exchange", MobileSessionExchangeView.as_view(), name="mobile-exchange"),
     path("auth/logout", LogoutView.as_view(), name="logout"),
     path("auth/logout-all", LogoutAllView.as_view(), name="logout-all"),
     path("auth/session", CurrentSessionView.as_view(), name="session"),

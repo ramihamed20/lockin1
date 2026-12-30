@@ -191,13 +191,15 @@ export function buildPublicFiles() {
     "Allow: /.well-known/mcp/server-card.json$",
     "Allow: /.well-known/mcp.json$",
     "Allow: /.well-known/search",
+    "Allow: /.well-known/assetlinks.json$",
     "Allow: /auth.md$",
     "Allow: /api/v1/public/openapi.json$",
   ].join("\n") + "\n";
   const rules = paths.map((path) => "Allow: " + path + "$").join("\n") + "\nAllow: /public-search.css$\nAllow: /public-search-tokens.css$\nAllow: /icons/\nAllow: /favicon.ico$\nAllow: /index.html$\nAllow: /sitemap.xml$\nAllow: /llms.txt$\nAllow: /llms-full.txt$\n" + wellKnownDiscoveryRules;
   const siteRules = [
     "/", "/en/", "/card/", "/home/", "/features/", "/pricing/", "/how-it-works/", "/dentistry/",
-    "/medicine/", "/universities/", "/study-tools/", "/faq/", "/updates/", "/about/", "/founder/", "/contact/"
+    "/medicine/", "/universities/", "/study-tools/", "/faq/", "/updates/", "/about/", "/founder/", "/contact/",
+    "/privacy/", "/terms/", "/delete-account/"
   ].flatMap((route) => route === "/en/" ? [route] : [route, "/en" + route]);
   const learningPath = resolve(repoRoot, "backend/apps/public_site/pages.ar.json");
   const learningSlugs = existsSync(learningPath)

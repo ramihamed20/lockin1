@@ -33,3 +33,54 @@ class ApiNoStoreMiddleware:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
         response.headers["Pragma"] = "no-cache"
         return response
+
+
+class MobileApiCorsMiddleware:
+    """Emit scoped CORS headers on ``/api/`` strictly for allowlisted mobile app origins.
+
+    Capacitor serves bundled local web assets from an app-private origin such as
+    ``https://app.lockin.ly`` or ``https://localhost``. Because native clients
+    authenticate via ``Authorization: Bearer`` tokens (never ambient browser
+    cookies), CORS stays strictly origin-allowlisted without ``Allow-Credentials``
+    for untrusted origins and exposes Range headers needed by PDF.js streaming.
+    """
+
+    _ALLOW_METHODS = "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD"
+    _ALLOW_HEADERS = (
+        "Authorization, X-Lockin-Mobile-Token, Content-Type, Accept, Accept-Language, "
+        "Range, If-Range, X-Request-ID, X-Lockin-Platform, X-Lockin-App-Version, "
+        "X-Lockin-Build-Code, X-Lockin-Device"
+    )
+    _EXPOSE_HEADERS = (
+        "Content-Range, Accept-Ranges, Content-Length, ETag, X-Request-ID, Content-Disposition"
+    )
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        from django.conf import settings
+
+        if not request.path.startswith(API_PATH_PREFIX):
+            return self.get_response(request)
+
+        origin = str(request.headers.get("Origin") or "").strip()
+        allowed = set(getattr(settings, "MOBILE_CORS_ALLOWED_ORIGINS", ()))
+        if not origin or origin not in allowed:
+            return self.get_response(request)
+
+        if request.method == "OPTIONS":
+            response = HttpResponse(status=204)
+            response.headers["Access-Control-Max-Age"] = "600"
+        else:
+            response = self.get_response(request)
+
+        response.headers["Access-Control-Allow-Origin"] = origin
+        response.headers["Access-Control-Allow-Methods"] = self._ALLOW_METHODS
+        response.headers["Access-Control-Allow-Headers"] = self._ALLOW_HEADERS
+        response.headers["Access-Control-Expose-Headers"] = self._EXPOSE_HEADERS
+        existing_vary = response.headers.get("Vary", "")
+        if "Origin" not in {part.strip() for part in existing_vary.split(",") if part.strip()}:
+            response.headers["Vary"] = f"{existing_vary}, Origin".strip(", ")
+        return response
+

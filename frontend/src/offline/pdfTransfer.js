@@ -1,3 +1,6 @@
+import { isNativeApp, resolveMobileApiUrl } from "../platform/mobile/bridge.js";
+import { mobileAuthHeaders } from "../platform/mobile/authStorage.js";
+
 /** A PDF transfer may be slow, but it must keep making progress. */
 export const PDF_DOWNLOAD_IDLE_TIMEOUT_MS = 60_000;
 const PDF_SIGNATURE = [0x25, 0x50, 0x44, 0x46, 0x2d];
@@ -35,8 +38,13 @@ export async function fetchPdfBlob(item, { signal: parentSignal, onProgress, ass
   try {
     check();
     progress();
-    const response = await untilAborted(fetch(item.download_url, {
-      credentials: "include", cache: "no-store", signal, priority: "low"
+    const nativeClient = isNativeApp();
+    const response = await untilAborted(fetch(resolveMobileApiUrl(item.download_url), {
+      credentials: nativeClient ? "omit" : "include",
+      headers: nativeClient ? mobileAuthHeaders() : undefined,
+      cache: "no-store",
+      signal,
+      priority: "low"
     }), signal);
     check();
     if (!response.ok) throw Object.assign(new Error("Download failed."), { status: response.status });

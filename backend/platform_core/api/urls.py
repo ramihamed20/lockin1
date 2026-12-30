@@ -3,13 +3,14 @@ from django.urls import include, path
 
 from apps.public_site.agent_discovery import public_openapi_schema
 
-from .views import client_error, live, ready
+from .views import client_config, client_error, live, ready
 
 app_name = "platform_core"
 
 urlpatterns = [
     path("health/live", live, name="health-live"),
     path("health/ready", ready, name="health-ready"),
+    path("client/config", client_config, name="client-config"),
     path("public/openapi.json", public_openapi_schema, name="public-openapi"),
     path("telemetry/client-errors", client_error, name="client-error"),
     path("", include("apps.accounts.urls")),

@@ -4,11 +4,26 @@ import { offlineAccessStatus } from "./lease.js";
 import { captureOfflineSession, mutateOfflineCache } from "./sessionScope.js";
 import { fetchPdfBlob } from "./pdfTransfer.js";
 import { warmOfflineReader } from "./readerWarmerRegistry.js";
+import {
+  clearAllNativeOfflinePdfs,
+  deleteNativeOfflinePdf,
+  hasNativeOfflinePdf,
+  isNativeOfflineFilesystemAvailable,
+  readNativeOfflinePdf,
+  writeNativeOfflinePdf,
+} from "../platform/mobile/offlineFiles.js";
 
 const cacheName = (userId) => `lock-in-private-offline-v1-${userId}`;
 const cacheKey = (userId, itemId, checksum = "") => new URL(`/__lockin_offline__/${encodeURIComponent(userId)}/${encodeURIComponent(itemId)}${checksum ? `/${encodeURIComponent(checksum)}` : ""}`, globalThis.location.origin).href;
 async function cachedFile(cache, userId, item) {
   return await cache.match(cacheKey(userId, item.id, item.checksum)) || await cache.match(cacheKey(userId, item.id));
+}
+async function hasStoredPdfBytes(userId, item, cache = null) {
+  if (isNativeOfflineFilesystemAvailable()) {
+    if (await hasNativeOfflinePdf(userId, item.id, item.checksum)) return true;
+  }
+  const activeCache = cache || await caches.open(cacheName(userId));
+  return Boolean(await cachedFile(activeCache, userId, item));
 }
 function belongsToItem(url, userId, itemId) {
   const base = cacheKey(userId, itemId);
@@ -129,7 +144,7 @@ async function isOwnContentStored(userId, item) {
   const metadata = await readDownloadMetadata(userId, item.id);
   if (metadata?.blocked || metadata?.checksum !== item.checksum || metadata?.version !== item.version) return false;
   if (JSON_TYPES.has(item.type)) return Boolean(await offlineDatabase.get(userId, `content:${item.id}:${item.checksum}`));
-  return Boolean(await cachedFile(await caches.open(cacheName(userId)), userId, item));
+  return hasStoredPdfBytes(userId, item);
 }
 
 /**
@@ -263,12 +278,25 @@ async function storePdfBlob(userId, item, blob, received, assertCurrent) {
     if (manifest && (!current || current.download_url !== item.download_url || current.checksum !== item.checksum || current.version !== item.version)) return null;
     const existing = await readDownloadMetadata(userId, item.id);
     if (existing?.blocked && existing.download_url === item.download_url) return null;
+    const nextMetadata = { ...item, downloadedAt: new Date().toISOString(), storedSize: received };
+    if (isNativeOfflineFilesystemAvailable()) {
+      assertCurrent();
+      const rawBytes = new Uint8Array(await blob.arrayBuffer());
+      await writeNativeOfflinePdf(userId, item.id, item.checksum, rawBytes);
+      try {
+        await offlineDatabase.putScoped(userId, `download:${item.id}`, nextMetadata, assertCurrent);
+      } catch (error) {
+        await deleteNativeOfflinePdf(userId, item.id, item.checksum).catch(() => undefined);
+        throw error;
+      }
+      indexPdfUrl(userId, item.download_url, item.id);
+      return nextMetadata;
+    }
     const cache = await caches.open(cacheName(userId));
     assertCurrent();
     const key = cacheKey(userId, item.id, item.checksum);
     const previous = await cache.match(key);
     await cache.put(key, new Response(blob, { headers: { "Content-Type": blob.type, "Content-Length": String(received) } }));
-    const nextMetadata = { ...item, downloadedAt: new Date().toISOString(), storedSize: received };
     try {
       await offlineDatabase.putScoped(userId, `download:${item.id}`, nextMetadata, assertCurrent);
     } catch (error) {
@@ -404,9 +432,15 @@ export async function readOfflinePdfBytes(userId, itemId, { onlineAuthorized = f
   const current = manifest?.items?.find((item) => item.id === itemId && item.available);
   if (!current || !stored || stored.blocked || current.type !== stored.type || JSON_TYPES.has(stored.type)) return null;
   if (expectedUrl && stored.download_url !== expectedUrl) return null;
-  const response = await cachedFile(await caches.open(cacheName(userId)), userId, stored);
-  if (!response) return null;
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  let bytes = null;
+  if (isNativeOfflineFilesystemAvailable()) {
+    bytes = await readNativeOfflinePdf(userId, stored.id, stored.checksum);
+  }
+  if (!bytes) {
+    const response = await cachedFile(await caches.open(cacheName(userId)), userId, stored);
+    if (!response) return null;
+    bytes = new Uint8Array(await response.arrayBuffer());
+  }
   const tStorage = timing && perf ? perf.now() : 0;
   if (timing && perf) timing.storageMs = Math.round(tStorage - t0);
   if (!bytes.length || (stored.storedSize && bytes.length !== stored.storedSize) || PDF_SIGNATURE.some((value, index) => bytes[index] !== value)) {
@@ -425,7 +459,7 @@ export async function readOfflinePdfBytes(userId, itemId, { onlineAuthorized = f
 export async function hasStoredOfflineFile(userId, itemId) {
   if (await isOfflineItemRemoved(userId, itemId)) return false;
   const stored = await readDownloadMetadata(userId, itemId);
-  return Boolean(stored && !stored.blocked && !JSON_TYPES.has(stored.type) && await cachedFile(await caches.open(cacheName(userId)), userId, stored));
+  return Boolean(stored && !stored.blocked && !JSON_TYPES.has(stored.type) && await hasStoredPdfBytes(userId, stored));
 }
 
 /** The downloaded item behind an online file view URL, when one is stored. */
@@ -513,6 +547,10 @@ export async function removeOfflineItem(userId, itemId) {
     for (const request of await cache.keys()) {
       if (belongsToItem(cacheRequestUrl(request), userId, itemId)) await cache.delete(request);
     }
+    if (isNativeOfflineFilesystemAvailable()) {
+      const existingMeta = await readDownloadMetadata(userId, itemId);
+      await deleteNativeOfflinePdf(userId, itemId, existingMeta?.checksum || "");
+    }
     await offlineDatabase.delete(userId, `download:${itemId}`);
     for (const key of await offlineDatabase.keys(userId)) {
       if (String(key).startsWith(`content:${itemId}:`)) await offlineDatabase.delete(userId, key);
@@ -539,6 +577,9 @@ export async function clearOfflineDownloads(userId, { logout = false } = {}) {
     }
     for (const download of activeDownloads.values()) if (download.userId === userId) download.controller.abort();
     await caches.delete(cacheName(userId));
+    if (isNativeOfflineFilesystemAvailable()) {
+      await clearAllNativeOfflinePdfs(userId);
+    }
     for (const key of keys) {
       if (String(key).startsWith("download:") || String(key).startsWith("content:")) await offlineDatabase.delete(userId, key);
     }
@@ -552,7 +593,7 @@ export async function offlineDownloadStats(userId) {
   const items = (await Promise.all(records.map(async (item) => {
     const present = JSON_TYPES.has(item.type)
       ? Boolean(await offlineDatabase.get(userId, `content:${item.id}:${item.checksum}`))
-      : Boolean(await cachedFile(cache, userId, item));
+      : Boolean(await hasStoredPdfBytes(userId, item, cache));
     return present ? item : null;
   }))).filter(Boolean);
   return { items, count: items.length, bytes: items.reduce((sum, item) => sum + (item.storedSize || 0), 0) };

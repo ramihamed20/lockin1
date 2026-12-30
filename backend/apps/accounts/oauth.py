@@ -1384,8 +1384,9 @@ def verify_google_onetap_credential(
     preferred_language: str,
     remember_me: bool,
     policy_accepted: bool,
+    open_web_session: bool = True,
 ) -> User:
-    """Verify a Google Identity Services / FedCM ID token and open a Django session."""
+    """Verify a Google Identity Services / FedCM or Android Credential Manager ID token."""
     config = provider_config(SocialIdentity.Provider.GOOGLE)
     try:
         signing_key = _get_signing_key_with_rotation(GOOGLE_JWKS_ENDPOINT, credential)
@@ -1435,16 +1436,17 @@ def verify_google_onetap_credential(
         policy_version=settings.ACCOUNT_POLICY_VERSION if policy_accepted else "",
     )
     user = resolve_social_user(profile=profile, flow=synthetic_flow)
-    try:
-        establish_account_session(
-            request=request,
-            user=user,
-            remember_me=remember_me,
-            event_type=AccountSecurityEvent.EventType.SOCIAL_LOGIN_SUCCEEDED,
-            metadata={"provider": SocialIdentity.Provider.GOOGLE, "method": "one_tap"},
-        )
-    except AccountStateError as error:
-        raise OAuthAccountLinkError("This account cannot sign in.") from error
+    if open_web_session:
+        try:
+            establish_account_session(
+                request=request,
+                user=user,
+                remember_me=remember_me,
+                event_type=AccountSecurityEvent.EventType.SOCIAL_LOGIN_SUCCEEDED,
+                metadata={"provider": SocialIdentity.Provider.GOOGLE, "method": "one_tap"},
+            )
+        except AccountStateError as error:
+            raise OAuthAccountLinkError("This account cannot sign in.") from error
     return user
 
 
