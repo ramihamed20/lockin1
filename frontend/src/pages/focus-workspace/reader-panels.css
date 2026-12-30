@@ -1,0 +1,246 @@
+/* Reader panels share the desk palette and stay inside the current reader pane. */
+.workspace-v2 {
+  --panel-gutter: max(10px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --panel-top: calc(var(--workspace-toolbar-height, 54px) + 8px);
+  --panel-bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--workspace-keyboard-inset, 0px));
+  --panel-room: calc(100% - var(--panel-top) - var(--panel-bottom));
+}
+.workspace-v2 :is(#workspace-settings-popover, #workspace-study-popover, #workspace-more-popover, #workspace-notes-panel) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  inset-block: var(--panel-top) auto;
+  inset-inline: auto var(--panel-gutter);
+  width: min(376px, 100% - 2 * var(--panel-gutter));
+  min-width: 0;
+  max-width: none;
+  max-height: min(680px, var(--panel-room));
+  overflow: hidden;
+  background: var(--desk-paper) !important;
+  color: var(--desk-ink);
+  border: 1px solid var(--desk-line);
+  border-radius: 18px;
+  box-shadow: 0 12px 36px -12px #0005 !important;
+}
+.workspace-v2 #workspace-settings-popover,
+.workspace-v2 #workspace-notes-panel {
+  width: min(400px, 100% - 2 * var(--panel-gutter));
+  height: min(650px, var(--panel-room));
+}
+.workspace-v2 :is(#workspace-settings-popover, #workspace-more-popover, #workspace-study-popover) > header {
+  flex: none;
+  padding-block: 4px;
+  padding-inline: 16px 6px;
+  border-bottom: 1px solid var(--desk-line);
+}
+.workspace-v2 :is(#workspace-settings-popover, #workspace-more-popover, #workspace-study-popover) > header strong {
+  font-size: 1.05rem;
+  color: var(--desk-ink);
+}
+.workspace-v2 :is(#workspace-settings-popover, #workspace-more-popover, #workspace-study-popover, #workspace-notes-panel) :is(button, select),
+.workspace-v2 :is(.marks-panel, .summary-dialog, .workspace-v2-mode-dialog, .summary-panel) :is(button, select, input:not([type=radio])) {
+  min-height: 44px;
+}
+.workspace-v2 :is(#workspace-settings-popover, #workspace-more-popover, #workspace-study-popover) > header button,
+.workspace-v2 #workspace-notes-panel :is(.workspace-v2-side-close, .workspace-v2-note-delete),
+.workspace-v2 .summary-dialog__close { min-width: 44px; }
+.workspace-v2 :is(#workspace-settings-panel, #workspace-notes-panel .workspace-v2-side-content, #workspace-more-popover .workspace-v3-menu-list, #workspace-study-popover .workspace-v3-menu-list) {
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px;
+  align-content: start;
+}
+.workspace-v2 :is(#workspace-more-popover, #workspace-study-popover) .workspace-v3-menu-list > button,
+.workspace-v2 #workspace-settings-panel :is(.workspace-v2-settings-toggle, .workspace-v2-settings-action) {
+  min-height: 50px;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+.workspace-v2 :is(#workspace-more-popover, #workspace-study-popover, #workspace-settings-panel) button strong {
+  font-size: .92rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.workspace-v2 :is(#workspace-more-popover, #workspace-study-popover, #workspace-settings-panel) button:not(.is-danger) > svg {
+  width: 20px;
+  height: 20px;
+  color: var(--desk-dim);
+}
+.workspace-v2 #workspace-study-popover [data-study-action=mode],
+.workspace-v2 #workspace-more-popover [aria-controls=workspace-settings-popover] {
+  background: var(--desk-tint);
+}
+.workspace-v2 #workspace-settings-popover .workspace-v8-settings-tabs {
+  flex: none;
+  margin: 0;
+  padding: 4px 8px;
+  gap: 2px;
+  background: var(--desk-paper);
+}
+.workspace-v2 #workspace-settings-popover .workspace-v8-settings-tabs::after { display: none; }
+.workspace-v2 #workspace-settings-popover [role=tab] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 4px 1px;
+  font-size: .8rem;
+  border-radius: 10px;
+}
+.workspace-v2 #workspace-settings-popover [role=tab][aria-selected=true],
+.workspace-v2 .marks-tabs button.is-active {
+  background: var(--desk-tint) !important;
+  color: var(--desk-ink) !important;
+  box-shadow: inset 0 -2px var(--desk-gold);
+}
+.workspace-v2 #workspace-settings-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--desk-tint);
+}
+.workspace-v2 #workspace-settings-panel > * { flex: none; }
+.workspace-v2 #workspace-settings-panel h3 {
+  margin: 6px 6px 0;
+  color: var(--desk-dim);
+  font-size: .84rem;
+  font-weight: 650;
+}
+.workspace-v2 #workspace-settings-panel .workspace-v8-settings-group {
+  margin: 0;
+  border: none;
+  background: var(--desk-paper);
+}
+.workspace-v2 #workspace-settings-panel :is(.workspace-v2-settings-toggle, .workspace-v2-settings-action) small {
+  font-size: .78rem;
+  line-height: 1.4;
+}
+.workspace-v2 #workspace-settings-panel select { max-width: 100%; font-size: 1rem; }
+
+/* Do not resize the PDF when the notes drawer opens or closes. */
+.workspace-v2 .workspace-v2-body.has-side { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.workspace-v2 #workspace-notes-panel {
+  position: absolute;
+  z-index: var(--z-drawer);
+  --wn-accent: var(--desk-gold);
+  clip-path: none;
+  transform: translateY(10px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 150ms, transform 160ms ease-out, visibility 0s 160ms;
+}
+.workspace-v2 #workspace-notes-panel.is-open {
+  transform: none;
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+.workspace-v2 #workspace-notes-panel::before { display: none; }
+.workspace-v2 #workspace-notes-panel .workspace-v2-tabs {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  flex: none;
+  padding-inline: 10px 54px;
+}
+.workspace-v2 #workspace-notes-panel [role=tab] { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.workspace-v2 #workspace-notes-panel textarea { font-size: 1rem; }
+.workspace-v2 #workspace-notes-panel .workspace-v2-highlight-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+}
+.workspace-v2 #workspace-notes-panel .workspace-v2-highlight-card > span:last-child { margin-inline-start: auto; }
+
+.workspace-v2 :is(.marks-panel, .summary-dialog, .workspace-v2-mode-dialog, .summary-panel__body) {
+  border: 1px solid var(--desk-line);
+  background: var(--desk-paper);
+  color: var(--desk-ink);
+  border-radius: 18px;
+  overscroll-behavior: contain;
+}
+.workspace-v2 :is(.marks-panel, .summary-dialog, .workspace-v2-mode-dialog) {
+  max-height: min(760px, 100dvh - env(safe-area-inset-top) - var(--panel-bottom) - 24px);
+  overflow-y: auto;
+}
+.workspace-v2 .summary-dialog > header, .workspace-v2 .marks-panel__head {
+  align-items: center;
+  background: var(--desk-paper);
+  border-bottom: 1px solid var(--desk-line);
+  padding-block: 6px;
+}
+.workspace-v2 .summary-panel {
+  top: var(--panel-top);
+  bottom: var(--panel-bottom);
+  inset-inline: auto var(--panel-gutter);
+  max-width: calc(100% - 2 * var(--panel-gutter));
+}
+.workspace-v2 .summary-panel__tab { flex: 0 0 44px; }
+.workspace-v2 .summary-panel__body { min-width: 0; overflow: auto; }
+.workspace-v2 .summary-panel__page textarea { font-size: 1rem; min-height: 88px; }
+.workspace-v2 .summary-panel__which { min-width: 0; }
+.workspace-v2 .summary-panel__which select { max-width: 100%; }
+.workspace-v2 .summary-dialog h2 small { font-size: .85rem; color: var(--desk-dim); }
+.workspace-v2 .summary-new { border: 0; background: var(--desk-tint); margin: 12px; padding: 14px; gap: 12px; }
+.workspace-v2 .summary-list { padding: 12px 12px 0; }
+.workspace-v2 .summary-colors { flex-wrap: wrap; gap: 0; }
+.workspace-v2 .summary-colors label { width: 44px; height: 44px; }
+.workspace-v2 .summary-color-row { flex-wrap: wrap; }
+.workspace-v2 .summary-new > .btn { justify-self: stretch; }
+.workspace-v2 .marks-tabs { padding: 4px; border-radius: 14px; }
+.workspace-v2 .marks-tabs button { border-radius: 10px; }
+.workspace-v2 .workspace-v2-mode-grid { gap: 8px; }
+.workspace-v2 .workspace-v2-mode-card { padding: 12px; border-radius: 12px; }
+
+@media (min-width: 601px) and (max-width: 1199px) {
+  .workspace-v2 :is(#workspace-settings-popover, #workspace-notes-panel) {
+    height: var(--panel-room);
+    max-height: none;
+  }
+}
+@media (max-width: 600px) {
+  .workspace-v2 :is(#workspace-settings-popover, #workspace-study-popover, #workspace-more-popover, #workspace-notes-panel) {
+    inset-block: auto var(--workspace-keyboard-inset, 0px);
+    inset-inline: 0;
+    width: 100%;
+    max-height: min(82dvh, var(--panel-room));
+    border-radius: 20px 20px 0 0;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .workspace-v2 .summary-panel { top: auto; max-height: var(--panel-room); }
+  .workspace-v2 :is(.marks-backdrop, .workspace-v2-mode-backdrop) { align-items: end; padding: 0; }
+  .workspace-v2 :is(.summary-dialog, .marks-panel, .workspace-v2-mode-dialog) {
+    width: 100%;
+    max-width: none;
+    margin: auto 0 0;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .workspace-v2 :is(.summary-dialog, .marks-panel) input { font-size: 1rem; }
+}
+@media (max-height: 500px), (max-width: 360px) {
+  .workspace-v2 #workspace-settings-popover [role=tab] { min-height: 44px; }
+  .workspace-v2 :is(#workspace-settings-popover, #workspace-notes-panel) [role=tab] svg { display: none; }
+}
+@keyframes reader-panel-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes reader-panel-out { to { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-v2 :is(#workspace-settings-popover, #workspace-study-popover, #workspace-more-popover),
+  .workspace-v2 :is(.summary-dialog[open], .summary-panel, .workspace-v2-mode-dialog, .marks-panel) {
+    animation: reader-panel-in 180ms ease-out both !important;
+  }
+  .workspace-v2 :is(#workspace-settings-popover, #workspace-study-popover, #workspace-more-popover, .summary-dialog, .summary-panel)[data-exiting],
+  .workspace-v2 .marks-backdrop.is-closing .marks-panel {
+    animation: reader-panel-out 140ms ease-in both !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-v2 #workspace-notes-panel { transition: none; }
+}

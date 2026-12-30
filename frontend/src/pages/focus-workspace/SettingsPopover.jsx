@@ -1,6 +1,6 @@
 import { cssVars } from "../../lib/utils.js";
 import { PenShortcuts } from "./PenShortcuts.jsx";
-import { BookOpen, Bookmark, Ellipsis, Layers, Circle, Download, Eraser, Eye, FileText, Hash, Image as ImageIcon, MessageSquare, Monitor, PenLine, Power, Ruler, Sparkles, Trash2, Upload, X, ZoomIn } from "lucide-react";
+import { BookOpen, Bookmark, Archive, Layers, Circle, Download, Eraser, Eye, FileText, Hash, Image as ImageIcon, MessageSquare, Monitor, PenLine, Power, Ruler, Sparkles, Trash2, Upload, X, ZoomIn } from "lucide-react";
 import { useState } from "react";
 import { DRAWING_INPUT, classifyStylusInput } from "../../workspace/input/gestureStateMachine.js";
 import { PAGE_BACKGROUND_CHOICES, SETTINGS_SECTIONS } from "./constants.js";
@@ -19,7 +19,7 @@ function StylusInputCheck({ drawingInput, onChange, t }) {
     <button type="button" className="workspace-v2-settings-action" aria-expanded={expanded} onClick={() => {
       setExpanded((current) => !current);
       setSample(null);
-    }}><PenLine size={18} /><span><strong>{t("focus.testStylusInput")}</strong><small>{t("focus.testStylusInputDescription")}</small></span></button>
+    }}><PenLine size={18} /><span><strong>{t("focus.testStylusInput")}</strong></span></button>
     {expanded && <>
       <button type="button" className="workspace-v2-settings-action" onPointerDown={(event) => {
         setSample(event.pointerType || "unknown");
@@ -35,7 +35,7 @@ function StylusInputCheck({ drawingInput, onChange, t }) {
 /**
  * Workspace settings: drawing, canvas, view and other sections.
  */
-const tabIcons = { drawing: PenLine, canvas: Layers, view: Eye, other: Ellipsis };
+const tabIcons = { drawing: PenLine, canvas: Layers, view: Eye, other: Archive };
 
 export function SettingsPopover({ shortcuts, setShortcuts, returnToPen, setReturnToPen, desktopMode, setDesktopMode, canExport = true, openNotes, activeVirtualPage, activeVirtualPageId, addBlankPage, annotationsHidden, applyRestoredBackup, autoImproveHandwriting, backupBusy, backupInputRef, changeDrawingInput, changeVirtualPageBackground, circleToErase, clearPageAnnotations, closeSurfaceAndRestoreFocus, deleteBlankPage, drawAndHold, drawingInput, exportBusy, exportStudyDocument, exportWorkspaceBackup, includeWorkspacePages, keepScreenAwake, page, pageAnnotations, pdfDocumentReady, pendingImport, popover, readWorkspaceBackup, rememberLastPosition, rememberZoomLevel, saveErrorReason, saveState, scribbleToErase, setActiveTool, setAnnotationsHidden, setAutoImproveHandwriting, setCircleToErase, setDrawAndHold, setIncludeWorkspacePages, setKeepScreenAwake, setPendingImport, setRememberLastPosition, setRememberZoomLevel, setScribbleToErase, setSelectedIds, setSettingsTab, setShowPageNumber, settingsTab, sheet, showPageNumber, t, wakeLockSupported, workspaceReady }) {
   return <>
@@ -64,14 +64,15 @@ export function SettingsPopover({ shortcuts, setShortcuts, returnToPen, setRetur
             <SettingsToggle icon={PenLine} label={t("focus.applePencilMode")} description={t("focus.onlyThePencilDrawsFingers")} checked={drawingInput === DRAWING_INPUT.STYLUS_ONLY} onChange={(enabled) => changeDrawingInput(enabled ? DRAWING_INPUT.STYLUS_ONLY : DRAWING_INPUT.STYLUS_AND_FINGER)} />
             <SettingsToggle icon={PenLine} label={t("focus.returnToPen")} description={t("focus.returnToPenHint")} checked={returnToPen} onChange={setReturnToPen} />
           </div>
-          <PenShortcuts shortcuts={shortcuts} onChange={setShortcuts} t={t} />
-          <StylusInputCheck drawingInput={drawingInput} onChange={changeDrawingInput} t={t} />
+          <h3>{t("focus.penGestures")}</h3>
           <div className="workspace-v8-settings-group">
-            <SettingsToggle icon={Sparkles} label={t("focus.improveNewHandwriting")} description={t("focus.smoothNewPenAndPencil")} checked={autoImproveHandwriting} onChange={setAutoImproveHandwriting} />
+            <SettingsToggle icon={Sparkles} label={t("focus.improveNewHandwriting")} checked={autoImproveHandwriting} onChange={setAutoImproveHandwriting} />
             <SettingsToggle icon={Ruler} label={t("focus.straightLinesShapes")} description={t("focus.snapNearStraightLinesAnd")} checked={drawAndHold} onChange={setDrawAndHold} />
             <SettingsToggle icon={Eraser} label={t("focus.scribbleToErase")} description={t("focus.scratchAcrossYourOwnInk")} checked={scribbleToErase} onChange={setScribbleToErase} />
             <SettingsToggle icon={Circle} label={t("focus.circleToErase")} description={t("focus.circleHandwritingAndHoldTo")} checked={circleToErase} onChange={setCircleToErase} />
           </div>
+          <PenShortcuts shortcuts={shortcuts} onChange={setShortcuts} t={t} />
+          <StylusInputCheck drawingInput={drawingInput} onChange={changeDrawingInput} t={t} />
         </>}
         {settingsTab === "canvas" && <>
           {activeVirtualPageId !== null
@@ -88,7 +89,7 @@ export function SettingsPopover({ shortcuts, setShortcuts, returnToPen, setRetur
               </div>
             </div>}
           <div className="workspace-v8-settings-group">
-            <SettingsToggle icon={Eye} label={t("focus.showAnnotations")} description={t("focus.turnOffToSeeOnly")} checked={!annotationsHidden} onChange={(shown) => { setAnnotationsHidden(!shown); setSelectedIds([]); if (!shown) setActiveTool("hand"); }} />
+            <SettingsToggle icon={Eye} label={t("focus.showAnnotations")} checked={!annotationsHidden} onChange={(shown) => { setAnnotationsHidden(!shown); setSelectedIds([]); if (!shown) setActiveTool("hand"); }} />
           </div>
           <div className="workspace-v8-settings-group">
             <button type="button" className="workspace-v2-settings-action is-danger" onClick={clearPageAnnotations} disabled={!pageAnnotations.some((item) => !item.locked)}><Trash2 size={18} /><span><strong>{activeVirtualPageId === null ? t("focus.clearInkOnPdfPage", { page }) : t("focus.clearInkThisPage")}</strong><small>{t("focus.removesUnlockedMarksUndoRestores")}</small></span></button>
@@ -103,21 +104,23 @@ export function SettingsPopover({ shortcuts, setShortcuts, returnToPen, setRetur
           </div>
           <div className="workspace-v8-settings-group">
             <SettingsToggle icon={Monitor} label={t("focus.desktopMode")} description={t("focus.desktopModeDescription")} checked={desktopMode} onChange={setDesktopMode} />
-            <SettingsToggle icon={ZoomIn} label={t("focus.rememberZoomLevel")} description={t("focus.reopenThisSheetAtYour")} checked={rememberZoomLevel} onChange={setRememberZoomLevel} />
-            <SettingsToggle icon={Hash} label={t("focus.showPageNumber")} description={t("focus.keepThePageCounterIn")} checked={showPageNumber} onChange={setShowPageNumber} />
+            <SettingsToggle icon={ZoomIn} label={t("focus.rememberZoomLevel")} checked={rememberZoomLevel} onChange={setRememberZoomLevel} />
+            <SettingsToggle icon={Hash} label={t("focus.showPageNumber")} checked={showPageNumber} onChange={setShowPageNumber} />
             <SettingsToggle icon={Bookmark} label={t("focus.resumeActiveStudyWhereI")} description={t("focus.reopenAnActiveStudyPart")} checked={rememberLastPosition} onChange={setRememberLastPosition} />
-            {wakeLockSupported && <SettingsToggle icon={Power} label={t("focus.keepScreenAwake")} description={t("focus.stopTheScreenFromSleeping")} checked={keepScreenAwake} onChange={setKeepScreenAwake} />}
+            {wakeLockSupported && <SettingsToggle icon={Power} label={t("focus.keepScreenAwake")} checked={keepScreenAwake} onChange={setKeepScreenAwake} />}
           </div>
         </>}
         {settingsTab === "other" && <>
+          <h3>{t("focus.export")}</h3>
           <div className="workspace-v8-settings-group">
             {canExport && <>
-              <button type="button" className="workspace-v2-settings-action" onClick={() => exportStudyDocument("annotated")} disabled={exportBusy}><FileText size={18} /><span><strong>{t("focus.exportAsPDF")}</strong><small>{t("focus.yourPagesWithEveryMark")}</small></span></button>
-              <button type="button" className="workspace-v2-settings-action" onClick={() => exportStudyDocument("png")} disabled={exportBusy}><ImageIcon size={18} /><span><strong>{t("focus.exportThisPageAsAn")}</strong><small>{t("focus.pngOfThePageYou")}</small></span></button>
+              <button type="button" className="workspace-v2-settings-action" onClick={() => exportStudyDocument("annotated")} disabled={exportBusy}><FileText size={18} /><span><strong>{t("focus.exportAsPDF")}</strong></span></button>
+              <button type="button" className="workspace-v2-settings-action" onClick={() => exportStudyDocument("png")} disabled={exportBusy}><ImageIcon size={18} /><span><strong>{t("focus.exportThisPageAsAn")}</strong></span></button>
             </>}
             {!canExport && <p className="workspace-v2-settings-note" role="status">{typeof document !== "undefined" && document.documentElement.lang === "ar" ? "قام المسؤول بتعطيل تحميل وتصدير ملف PDF لهذا الشيت." : "PDF downloads and exports are disabled by the administrator for this sheet."}</p>}
-            <SettingsToggle icon={BookOpen} label={t("focus.includeAddedPages")} description={t("focus.putPagesYouAddedInto")} checked={includeWorkspacePages} onChange={setIncludeWorkspacePages} />
+            <SettingsToggle icon={BookOpen} label={t("focus.includeAddedPages")} checked={includeWorkspacePages} onChange={setIncludeWorkspacePages} />
           </div>
+          <h3>{t("focus.workspace")}</h3>
           <div className="workspace-v8-settings-group">
             {saveState === "error" && <p className="workspace-v2-settings-note" role="alert">{saveErrorReason || t("focus.marksNotSaved")}</p>}
             <button type="button" className="workspace-v2-settings-action" onClick={exportWorkspaceBackup} disabled={backupBusy}><Download size={18} /><span><strong>{t("focus.exportWorkspaceBackup")}</strong><small>{t("focus.saveEditableMarksAndNotes")}</small></span></button>
