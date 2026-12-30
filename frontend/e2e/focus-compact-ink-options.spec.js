@@ -67,6 +67,8 @@ for (const viewport of [{width:390,height:844},{width:1180,height:820}]) {
   const profiles=panel.locator('.workspace-v4-pen-profiles');
   await expect(profiles.getByRole('button')).toHaveCount(5);
   await expect(profiles).toHaveText('');
+  await panel.screenshot({ path: testInfo.outputPath("pen-ar.png") });
+  await expect(panel.locator(".workspace-v7-preview-well .ink-sample")).toBeVisible();
   const rect=await panel.boundingBox();
   const maxWidth = viewport.width >= 601 ? 352 : 297;
   expect(rect.width).toBeLessThanOrEqual(maxWidth);expect(rect.height).toBeLessThanOrEqual(432);
@@ -273,7 +275,7 @@ test("sixth saved pen can be promoted to the quick toolbar", async ({ page }) =>
   }
   const toolbar = page.locator(".workspace-favorite-pens.is-toolbar .workspace-favorite-pen");
   await expect(toolbar).toHaveCount(5);
-  const sixth = panel.locator(".workspace-favorite-pen-slot button").nth(5);
+  const sixth = panel.locator(".workspace-favorite-pen-slot .workspace-favorite-pen").nth(5);
   const name = await sixth.getAttribute("aria-label");
   await sixth.click();
   await panel.getByRole("menuitem", { name: "Move to front" }).click();
@@ -293,6 +295,13 @@ test("pen memory, pattern and sticker transforms stay on the sheet", async ({ pa
   const colorValue = await color.evaluate(button => getComputedStyle(button, "::before").backgroundColor);
   await expect(panel.locator("output")).toHaveCount(0);
   await panel.screenshot({ path: testInfo.outputPath("inspector.png") });
+  const add = panel.locator(".workspace-favorite-pen.is-add");
+  await add.click();
+  const saved = panel.locator(".workspace-favorite-pen-slot .workspace-favorite-pen").first();
+  await saved.scrollIntoViewIfNeeded();
+  await expect(saved).toHaveCSS("box-shadow", "none");
+  await expect(panel.locator(".ink-guides [role=switch]").first()).toHaveCSS("box-shadow", "none");
+  await panel.screenshot({ path: testInfo.outputPath("saved-pens.png") });
   await rail.locator('[data-workspace-tool="highlighter"]').click();
   await expect(pen).toHaveCSS("--workspace-tool-color", ink);
   await expect(pen.locator(":scope > svg")).toHaveCSS("color", colorValue);

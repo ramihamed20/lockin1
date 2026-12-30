@@ -5507,7 +5507,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (existing) runCommand({ type: "update", before: [existing], after: [{ ...existing, ...formatting }] });
     else {
       const id = generateIdempotencyKey();
-      runCommand({ type: "add", items: [{ id, page: activePageKey, type: "text", x: textAlign === "left" ? 100 : textAlign === "right" ? 900 : 500, y: insertionPoint(0, 0).y, opacity: 1, ...formatting }] });
+      runCommand({ type: "add", items: [{ id, page: activePageKey, type: "text", x: textAlign === "left" ? 100 : textAlign === "right" ? 900 : 500, y: 360, opacity: 1, ...formatting }] });
       revealInsertedAnnotation(id);
       // New text is an object to place: it arrives selected under the Select
       // tool, ready to drag, and a double tap edits it.
@@ -7233,7 +7233,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                     data-color-motion={animatingColor ? colorAnimation.revision : undefined}
                     style={railColor && SWATCH_TOOLS.has(id) ? cssVars({ "--workspace-tool-color": railColor, "--workspace-swatch-size": `${swatchSize}px` }) : undefined}
                     onClick={() => chooseWritingTool(id)}
-                  ><WorkspaceToolIcon tool={id} fallback={ToolIcon} />{animatingColor && <span key={colorAnimation.revision} className="workspace-v3-tool-color-trace" aria-hidden="true" />}{railColor && SWATCH_TOOLS.has(id) && <span className="workspace-v3-tool-swatch" aria-hidden="true" />}</WorkspaceIconButton>;
+                  ><WorkspaceToolIcon tool={id} fallback={ToolIcon} />{animatingColor && <span key={colorAnimation.revision} className="workspace-v3-tool-color-trace" aria-hidden="true" />}{id === activeTool && SWATCH_TOOLS.has(id) && <span className="workspace-v3-tool-swatch" aria-hidden="true" />}</WorkspaceIconButton>;
                 })}
                 <WorkspaceIconButton label={t("focus.add")} className="workspace-v3-tool-button" active={openSurface === "add"} aria-expanded={openSurface === "add"} aria-controls="workspace-add-popover" data-workspace-surface="add" onClick={() => setOpenSurface((current) => current === "add" ? null : "add")}><Plus size={20} strokeWidth={1.85} /></WorkspaceIconButton>
               </div>
