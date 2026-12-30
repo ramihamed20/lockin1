@@ -1,0 +1,26 @@
+node_modules/
+.DS_Store
+
+# Gradle / Android build artifacts & generated web asset copies
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/src/main/res/xml/config.xml
+android/capacitor-cordova-android-plugins/
+android/local.properties
+android/.idea/
+*.iml
+
+# Never commit signing keys, service credentials, or Firebase configs
+*.jks
+*.keystore
+*.p12
+*.pem
+google-services.json
+GoogleService-Info.plist
+keystore.properties
+play-service-account*.json
