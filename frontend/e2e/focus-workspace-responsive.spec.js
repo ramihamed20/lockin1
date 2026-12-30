@@ -412,6 +412,9 @@ for (const [device, width, height] of [["phone", 390, 844], ["ipad", 820, 1180],
       test(`keep panels reachable and drafts intact in ${theme}`, async ({ page }) => {
         test.setTimeout(120000);
         await withoutServiceWorker(page);
+        // Model a returning student. The reader checks its offline owner before
+        // requesting the catalog document that enables Marks and My Summary.
+        await page.addInitScript(() => localStorage.setItem("lock-in.offline-current-user-id", "responsive-student"));
         await mockAuthenticatedWorkspace(page);
         await page.route(/\/catalog\/documents\/[^/]+\/(summaries|annotation-shares|annotation-copies)(\?.*)?$/, route =>
           route.fulfill({ json: { results: [] } }));
@@ -447,6 +450,7 @@ for (const [device, width, height] of [["phone", 390, 844], ["ipad", 820, 1180],
         };
         await activate(more);
         await check("#workspace-more-popover");
+        await expect(page.locator('#workspace-more-popover [data-workspace-action="translate"]')).toBeVisible();
         await activate(page.locator('#workspace-more-popover [aria-controls="workspace-settings-popover"]'));
         await check("#workspace-settings-popover");
         for (const tab of ["canvas", "view", "other", "drawing"]) {
