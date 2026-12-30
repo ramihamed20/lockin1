@@ -1,7 +1,8 @@
-import { Check, Clock3, RotateCcw } from "lucide-react";
+import { ChevronDown, Clock3, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { request } from "../../api/client.js";
 import { ContextualIntelligenceStrip } from "../intelligence/ContextualIntelligenceStrip.jsx";
+import { AssessmentCompletion } from "../assessment/AssessmentCompletion.jsx";
 import { stages, useWrittenLabels, writtenKinds } from "./WrittenExamFields.jsx";
 
 const activeStates = ["submitted", "queued", "analyzing", "grading"];
@@ -45,7 +46,7 @@ export function WrittenExamAnalysis({ session, onUpdate, children }) {
   }
 
   return <section className="written-exam-surface written-exam-analysis">
-    <div className={`written-exam-orbit ${active ? "is-running" : ""}`} aria-hidden="true"><Clock3 size={36} /></div>
+    <div className={`written-exam-orbit ${active ? "is-running" : ""}`} aria-hidden="true"><Clock3 size={34} /></div>
     <h2 ref={heading} tabIndex={-1}>{active ? label("Analyzing your answers", "يتم تحليل إجاباتك") : label(...stages[session.status])}</h2>
     {active && <ol className="written-exam-stages" aria-label={label("Grading stages", "مراحل التصحيح")}>
       {activeStates.map((state, index) => <li key={state} aria-current={state === session.status ? "step" : undefined} data-done={index < activeStates.indexOf(session.status)}>{label(...stages[state])}</li>)}
@@ -55,7 +56,7 @@ export function WrittenExamAnalysis({ session, onUpdate, children }) {
       : waitingReview ? label("Your answers are saved. A reviewer will check the unresolved criteria.", "إجاباتك محفوظة. سيراجع المسؤول المعايير التي تعذّر حسمها.")
         : label("Your answers are saved. Return to check the result or retry grading when available.", "إجاباتك محفوظة. ارجع لاحقًا للتحقق من النتيجة أو إعادة التصحيح عند توفره.")}</p>
     {active && <progress aria-label={label("Questions graded", "الأسئلة المصححة")} value={session.graded} max={session.question_count} />}
-    {error && <p role="alert">{error}</p>}
+    {error && <p className="question-error" role="alert">{error}</p>}
     <div className="written-exam-toolbar">
       {session.retry_available && <button className="btn btn-soft" type="button" disabled={retrying} onClick={retry}>{label("Retry grading", "إعادة التصحيح")}</button>}
       {children}
@@ -68,34 +69,62 @@ export function WrittenExamResult({ session, onPractice, busy, practiceAvailable
   const result = session.result;
   const heading = useRef(null);
   useEffect(() => { heading.current?.focus(); }, []);
+  const stats = [
+    { label: label("Correct", "صحيحة"), value: result.counts.correct, tone: "success" },
+    { label: label("Partial", "جزئية"), value: result.counts.partial, tone: result.counts.partial > 0 ? "warning" : "neutral" },
+    { label: label("Incorrect or unanswered", "خاطئة أو بلا إجابة"), value: result.counts.incorrect, tone: result.counts.incorrect > 0 ? "danger" : "neutral" }
+  ];
   return <div className="written-exam-results">
-    <section className="written-exam-surface written-exam-analysis written-exam-reveal">
-      <div className="written-exam-orbit is-complete" aria-hidden="true"><Check size={44} strokeWidth={2.25} /></div>
-      <h2 ref={heading} tabIndex={-1}>{label("Exam results", "نتيجة الامتحان")}</h2>
-      <strong className="written-exam-total" dir="ltr">{session.score} <small>/ {session.total}</small></strong>
-      <p>{result.percentage}% {label("of available marks", "من الدرجة الكلية")}</p>
-      {practiceAvailable && <button className="btn btn-primary" type="button" onClick={onPractice} disabled={busy}><RotateCcw size={18} aria-hidden="true" /> {label("Start a new attempt", "بدء محاولة جديدة")}</button>}
-    </section>
-    <div className="written-exam-stats">
-      {[["correct", "Correct", "صحيحة"], ["partial", "Partial", "جزئية"], ["incorrect", "Incorrect or unanswered", "خاطئة أو بلا إجابة"]].map(([key, en, ar]) =>
-        <div className="written-exam-surface" key={key}><strong>{result.counts[key]}</strong><span>{label(en, ar)}</span></div>)}
-    </div>
+    <AssessmentCompletion
+      className="written-exam-reveal"
+      scorePercent={result.percentage}
+      scoreSub={`${session.score} / ${session.total}`}
+      tone={Number(result.percentage) >= 75 ? "success" : "auto"}
+      headingRef={heading}
+      title={label("Exam results", "نتيجة الامتحان")}
+      subtitle={`${result.percentage}% ${label("of available marks", "من الدرجة الكلية")}`}
+      stats={stats}
+      actions={practiceAvailable ? (
+        <button className="btn btn-primary" type="button" onClick={onPractice} disabled={busy}>
+          <RotateCcw size={17} aria-hidden="true" /> {label("Start a new attempt", "بدء محاولة جديدة")}
+        </button>
+      ) : null}
+    />
     <ContextualIntelligenceStrip surface="written_result" limit={1} compact />
     <section className="written-exam-surface written-form">
       <h2>{label("Performance by question type", "الأداء حسب نوع السؤال")}</h2>
-      {Object.entries(result.by_type).map(([kind, value]) => <div className="written-exam-breakdown" key={kind}><span>{label(...writtenKinds[kind])} · {value.count}</span><progress aria-label={label(...writtenKinds[kind])} max={10} value={value.average} /><strong dir="ltr">{value.average} / 10</strong></div>)}
+      {Object.entries(result.by_type).map(([kind, value]) => <div className="written-exam-breakdown" key={kind}>
+        <span>{label(...writtenKinds[kind])} · {value.count}</span>
+        <progress aria-label={label(...writtenKinds[kind])} max={10} value={value.average} />
+        <strong dir="ltr">{value.average} / 10</strong>
+      </div>)}
     </section>
     <section className="written-exam-surface written-form">
       <h2>{label("Question breakdown", "تفاصيل التصحيح")}</h2>
-      {result.questions.map((question, index) => <details className="written-exam-detail" key={index}>
-        <summary><span dir="auto">{index + 1}. {question.prompt}</span> <strong dir="ltr">{question.score} / 10</strong></summary>
-        <h3>{label("Your answer", "إجابتك")}</h3>
-        <ol>{question.responses.map((answer, slot) => <li className="written-response" dir="auto" key={slot}>{answer || label("Unanswered", "لم تتم الإجابة")}</li>)}</ol>
-        <h3>{label("Model answer", "الإجابة النموذجية")}</h3><p className="written-response" dir="auto">{question.reference_answer}</p>
-        <ul className="written-exam-criteria">{question.criteria.map((row, criterion) => <li key={criterion}><span dir="auto">{row.concept}</span><strong>{row.verdict === "supported" ? label("Correct", "صحيح") : label("Missing / incorrect", "ناقص أو غير صحيح")} · {row.verdict === "supported" ? row.points : 0}/{row.points}</strong></li>)}</ul>
-        {question.corrections.length > 0 && <><h3>{label("Accepted spelling corrections", "تصحيحات إملائية مقبولة")}</h3><ul>{question.corrections.map((fix, i) => <li key={i} dir="auto"><s>{fix.typed}</s> → {fix.correct}</li>)}</ul></>}
-        {question.assessment.some((row) => row.feedback || row.contradictions.length) && <><h3>{label("AI feedback", "ملاحظات الذكاء الاصطناعي")}</h3><ul>{question.assessment.filter((row) => row.feedback || row.contradictions.length).map((row) => <li key={row.criterion} dir="auto">{row.feedback}{row.contradictions.map((quote) => <blockquote key={quote}>{quote}</blockquote>)}</li>)}</ul></>}
-      </details>)}
+      {result.questions.map((question, index) => {
+        const tone = Number(question.score) >= 9 ? "correct" : Number(question.score) > 0 ? "partial" : "incorrect";
+        return <details className={`written-exam-detail is-${tone}`} key={index}>
+          <summary>
+            <span className="written-exam-detail__prompt" dir="auto">{index + 1}. {question.prompt}</span>
+            <span className="written-exam-detail__end">
+              <strong className="written-exam-detail__score" dir="ltr">{question.score} / 10</strong>
+              <ChevronDown size={16} className="written-exam-detail__chevron" aria-hidden="true" />
+            </span>
+          </summary>
+          <div className="written-exam-detail__body">
+            <h3>{label("Your answer", "إجابتك")}</h3>
+            <ol className="written-exam-answer-list">{question.responses.map((answer, slot) => <li className="written-response" dir="auto" key={slot}>{answer || label("Unanswered", "لم تتم الإجابة")}</li>)}</ol>
+            <h3>{label("Model answer", "الإجابة النموذجية")}</h3>
+            <p className="written-response written-exam-model" dir="auto">{question.reference_answer}</p>
+            <ul className="written-exam-criteria">{question.criteria.map((row, criterion) => <li key={criterion} data-verdict={row.verdict}>
+              <span dir="auto">{row.concept}</span>
+              <strong>{row.verdict === "supported" ? label("Correct", "صحيح") : label("Missing / incorrect", "ناقص أو غير صحيح")} · <bdi dir="ltr">{row.verdict === "supported" ? row.points : 0}/{row.points}</bdi></strong>
+            </li>)}</ul>
+            {question.corrections.length > 0 && <><h3>{label("Accepted spelling corrections", "تصحيحات إملائية مقبولة")}</h3><ul className="written-exam-corrections">{question.corrections.map((fix, i) => <li key={i} dir="auto"><s>{fix.typed}</s> → <b>{fix.correct}</b></li>)}</ul></>}
+            {question.assessment.some((row) => row.feedback || row.contradictions.length) && <><h3>{label("Feedback", "الملاحظات")}</h3><ul className="written-exam-feedback">{question.assessment.filter((row) => row.feedback || row.contradictions.length).map((row) => <li key={row.criterion} dir="auto">{row.feedback}{row.contradictions.map((quote) => <blockquote key={quote}>{quote}</blockquote>)}</li>)}</ul></>}
+          </div>
+        </details>;
+      })}
     </section>
   </div>;
 }

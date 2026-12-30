@@ -184,7 +184,7 @@ test("a published sheet is reachable from Questions and its questions can be ans
   await page.setViewportSize({ width: 1180, height: 820 });
   await page.goto("/#/questions");
 
-  await page.getByRole("link", { name: /AI Sheet/ }).click();
+  await page.getByRole("link", { name: /Normal Questions/ }).click();
 
   // The subject carries its live question count, so a student can see there is
   // something to answer before opening it.
@@ -204,10 +204,10 @@ test("a published sheet is reachable from Questions and its questions can be ans
   await expect(page.getByText("2 published questions")).toBeVisible();
   await page.getByRole("button", { name: "Start Questions" }).click();
 
-  // One question at a time, with its place in the sheet.
+  // One question at a time, with a compact counter and no redundant remaining counter.
   await expect(page.getByRole("heading", { name: "Which layer contains melanocytes?" })).toBeVisible();
-  await expect(page.getByText("Question 1 of 2")).toBeVisible();
-  await expect(page.getByText("1 remaining")).toBeVisible();
+  await expect(page.locator(".assessment-header__counter")).toHaveText("1 / 2");
+  await expect(page.getByText(/remaining/i)).toHaveCount(0);
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
 
   const card = page.locator(".question-card");
@@ -231,10 +231,10 @@ test("a published sheet is reachable from Questions and its questions can be ans
   expect(submissions).toEqual([{ questionId: "question-one", choiceIds: ["one-b"] }]);
 
   // The result stays until the student moves on.
-  await expect(page.getByText("Question 1 of 2")).toBeVisible();
+  await expect(page.locator(".assessment-header__counter")).toHaveText("1 / 2");
   await page.getByRole("button", { name: /Next question/ }).click();
-  await expect(page.getByText("Question 2 of 2")).toBeVisible();
-  await expect(page.getByText("0 remaining")).toBeVisible();
+  await expect(page.locator(".assessment-header__counter")).toHaveText("2 / 2");
+  await expect(page.getByText(/remaining/i)).toHaveCount(0);
   await card.getByRole("button", { name: /True/ }).click();
   await expect(card.getByText("Correct")).toBeVisible();
   await expect(card.getByText("+10 XP")).toBeVisible();
@@ -247,6 +247,15 @@ test("a published sheet is reachable from Questions and its questions can be ans
   await page.screenshot({ path: testInfo.outputPath("questions-sheet-practice.png") });
 });
 
+async function openRestartFromMenu(page, { confirm = false } = {}) {
+  await page.getByRole("button", { name: "Session actions" }).click();
+  await page.getByRole("menuitem", { name: "Restart" }).click();
+  if (confirm) {
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await page.getByRole("button", { name: "Restart session" }).click();
+  }
+}
+
 test("a sheet can be restarted as a practice round that keeps the recorded answers and XP and counts wrong tries as mistakes", async ({
   page
 }) => {
@@ -258,9 +267,9 @@ test("a sheet can be restarted as a practice round that keeps the recorded answe
   await page.getByRole("button", { name: "Start Questions" }).click();
 
   const card = page.locator(".question-card");
-  // Restart is available with an empty round and doesn't submit an answer.
-  await page.getByRole("button", { name: "Restart" }).click();
-  await expect(page.getByText("Question 1 of 2")).toBeVisible();
+  // Restart is available inside Session actions with an empty round and does not submit an answer.
+  await openRestartFromMenu(page, { confirm: false });
+  await expect(page.locator(".assessment-header__counter")).toHaveText("1 / 2");
   expect(submissions).toHaveLength(0);
   await card.getByRole("button", { name: /Spinous/ }).click();
   await page.getByRole("button", { name: /Next question/ }).click();
@@ -272,7 +281,7 @@ test("a sheet can be restarted as a practice round that keeps the recorded answe
   await page.locator(".question-player-summary").getByRole("button", { name: "Restart" }).click();
 
   // Back at question 1, clean, with the round named.
-  await expect(page.getByText("Question 1 of 2")).toBeVisible();
+  await expect(page.locator(".assessment-header__counter")).toHaveText("1 / 2");
   // Reward eligibility is checked by the actual retry response below, not a
   // removed explanatory banner.
   await expect(card.getByRole("button", { name: /Basal/ })).toBeEnabled();
@@ -295,16 +304,15 @@ test("a sheet can be restarted as a practice round that keeps the recorded answe
     ["question-two", "two-a"]
   ]);
 
-  // The in-question control restarts too.
+  // The in-question Session actions menu restarts too, asking confirmation when progress exists.
   await page.locator(".question-player-summary").getByRole("button", { name: "Restart" }).click();
-  await expect(page.getByRole("button", { name: "Restart" })).toBeEnabled();
   await card.getByRole("button", { name: /Spinous/ }).click();
   await expect(card.getByText("Not quite")).toBeVisible();
   expect(retries).toHaveLength(3);
   expect(retries[2]).toMatchObject({ questionId: "question-one", choiceIds: ["one-b"] });
   expect(new Set(retries.map((retry) => retry.retryKey)).size).toBe(3);
-  await page.getByRole("button", { name: "Restart" }).click();
-  await expect(page.getByText("Question 1 of 2")).toBeVisible();
+  await openRestartFromMenu(page, { confirm: true });
+  await expect(page.locator(".assessment-header__counter")).toHaveText("1 / 2");
   await expect(card.getByRole("button", { name: /Basal/ })).toBeEnabled();
   expect(submissions).toHaveLength(2);
 });
@@ -331,13 +339,13 @@ test("practice feedback and navigation do not wait for a stalled retry request",
   const card = page.locator(".question-card");
   await card.getByRole("button", { name: /Basal/ }).click();
   await expect(card.getByText("Correct", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Restart", exact: true }).click();
+  await openRestartFromMenu(page, { confirm: true });
   await card.getByRole("button", { name: /Spinous/ }).click();
   // The server route is deliberately held open, so this proves local feedback.
   await expect(card.getByText("Not quite", { exact: true })).toBeVisible();
   await expect(card.getByText(/\+\d+ XP/)).toHaveCount(0);
   await page.getByRole("button", { name: /Next question/ }).click();
-  await expect(page.getByText("Question 2 of 2")).toBeVisible();
+  await expect(page.locator(".assessment-header__counter")).toHaveText("2 / 2");
   await expect.poll(() => retries.length).toBe(1);
   release();
 });

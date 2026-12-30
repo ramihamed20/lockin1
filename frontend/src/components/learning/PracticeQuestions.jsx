@@ -10,6 +10,9 @@ import { CatalogTile } from "./CatalogTile.jsx";
 import { DirectoryState, QuestionBreadcrumbs, QuestionDirectoryHeader } from "./QuestionDirectory.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 import { PracticeMark } from "./PracticeMark.jsx";
+import { AssessmentHeader } from "../assessment/AssessmentHeader.jsx";
+import { AssessmentCompletion } from "../assessment/AssessmentCompletion.jsx";
+import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
 import "./practice-questions.css";
 
 /**
@@ -253,6 +256,7 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [finished, setFinished] = useState(false);
+  const [confirmRestartOpen, setConfirmRestartOpen] = useState(false);
   const inFlight = useRef(false);
   const inputRef = useRef(null);
   const nextRef = useRef(null);
@@ -260,6 +264,10 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
   const slide = queue[index];
   const result = slide ? results[slide.id] : undefined;
   const hint = slide ? hints[slide.id] : undefined;
+  const railItems = useMemo(() => queue.map((item) => {
+    const outcome = results[item.id];
+    return { id: item.id, state: outcome ? (outcome.correct ? "correct" : "wrong") : "open" };
+  }), [queue, results]);
 
   // The next image is fetched while the student is still typing this one.
   useEffect(() => {
@@ -270,9 +278,9 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
   }, [queue, index]);
 
   useEffect(() => {
-    if (finished) return;
+    if (finished || confirmRestartOpen) return;
     (result ? nextRef : inputRef).current?.focus({ preventScroll: true });
-  }, [index, result, finished]);
+  }, [index, result, finished, confirmRestartOpen]);
 
   async function submit(event) {
     event.preventDefault();
@@ -318,22 +326,43 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
     onFinish();
   }
 
+  function requestRestart() {
+    if (Object.keys(results).length > 0 && !finished) {
+      setConfirmRestartOpen(true);
+      return;
+    }
+    onRestart(queue);
+  }
+
   if (finished) {
     const correct = queue.filter((item) => results[item.id]?.correct).length;
     const missed = queue.filter((item) => results[item.id] && !results[item.id].correct);
     const hinted = queue.filter((item) => results[item.id]?.hinted).length;
     const score = total ? Math.round((correct / total) * 100) : 0;
+    const stats = [
+      { label: t("questions.statCorrect"), value: correct, tone: "success" },
+      { label: t("questions.statIncorrect"), value: missed.length, tone: missed.length > 0 ? "danger" : "neutral" },
+      { label: t("questions.statAccuracy"), value: `${score}%`, tone: "accent" }
+    ];
     return (
-      <section className="question-player question-player-summary practice-summary" aria-live="polite">
-        <div className="question-score" style={/** @type {import("react").CSSProperties} */ ({ "--score": score })} aria-hidden="true">
-          <strong>{score}<small>%</small></strong>
-        </div>
-        <h2>{correct === total ? t("practice.allCorrect") : t("practice.complete")}</h2>
-        <p className="muted">{t("practice.score", { correct, total })}</p>
-        {(sessionXp > 0 || hinted > 0) && <p className="practice-earned">
-          {sessionXp > 0 && <strong className="practice-xp">{t("practice.xpEarned", { xp: sessionXp })}</strong>}
-          {hinted > 0 && <span className="muted">{t("practice.hintsUsed", { count: hinted })}</span>}
-        </p>}
+      <AssessmentCompletion
+        className="practice-summary"
+        scorePercent={score}
+        tone={correct === total ? "success" : "auto"}
+        title={correct === total ? t("practice.allCorrect") : t("practice.complete")}
+        subtitle={t("practice.score", { correct, total })}
+        xpLabel={sessionXp > 0 ? t("practice.xpEarned", { xp: sessionXp }) : ""}
+        stats={stats}
+        railItems={railItems}
+        actions={
+          <>
+            {missed.length > 0 && <button className="btn btn-soft" type="button" onClick={() => onRestart(missed)}>{t("practice.retryMistakes", { count: missed.length })}</button>}
+            <button className="btn btn-soft" type="button" onClick={onChangeMode}><Icon name="reset" size={16} />{t("practice.playAgain")}</button>
+            <Link className="btn btn-primary" to={backTo}>{t("practice.backToSets")}</Link>
+          </>
+        }
+      >
+        {hinted > 0 && <p className="muted">{t("practice.hintsUsed", { count: hinted })}</p>}
         {missed.length > 0 && <ul className="practice-missed" aria-label={t("practice.missedLabel")}>
           {missed.map((item) => <li key={item.id}>
             <img src={item.imageUrl} alt="" loading="lazy" draggable={false} />
@@ -343,12 +372,7 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
             </span>
           </li>)}
         </ul>}
-        <div className="question-player-actions">
-          {missed.length > 0 && <button className="btn btn-soft" type="button" onClick={() => onRestart(missed)}>{t("practice.retryMistakes", { count: missed.length })}</button>}
-          <button className="btn btn-soft" type="button" onClick={onChangeMode}><Icon name="reset" size={16} />{t("practice.playAgain")}</button>
-          <Link className="btn btn-primary" to={backTo}>{t("practice.backToSets")}</Link>
-        </div>
-      </section>
+      </AssessmentCompletion>
     );
   }
 
@@ -360,19 +384,18 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
   const nearMiss = result && !result.correct && result.nearMiss;
   return (
     <section className="question-player practice-player" aria-label={t("practice.playerLabel")}>
-      <header className="question-progress">
-        <div className="question-progress-meta">
-          <strong aria-live="polite">{t("questions.progress", { index: position, total })}</strong>
-          <span className="muted">{t("questions.remaining", { count: total - position })}</span>
-        </div>
-        <div className="question-progress-track" role="progressbar" aria-label={t("questions.progressLabel")} aria-valuemin={0} aria-valuemax={total} aria-valuenow={position}>
-          <span style={{ transform: `scaleX(${position / total})` }} />
-          {total <= 60 && <span className="question-rail" aria-hidden="true">{queue.map((item, itemIndex) => {
-            const outcome = results[item.id];
-            return <i key={item.id} data-state={outcome ? (outcome.correct ? "correct" : "wrong") : "open"} data-current={itemIndex === index ? "" : undefined} />;
-          })}</span>}
-        </div>
-      </header>
+      <AssessmentHeader
+        current={position}
+        total={total}
+        ariaProgress={t("questions.progress", { index: position, total })}
+        progressLabel={t("questions.progressLabel")}
+        items={railItems}
+        currentIndex={index}
+        actions={[
+          { id: "restart", label: t("questions.restart"), icon: "reset", onClick: requestRestart },
+          { id: "change-mode", label: t("practice.changeMode"), icon: "settings", onClick: onChangeMode }
+        ]}
+      />
       <form className="question-player-card practice-card" onSubmit={submit} noValidate>
         {set.preview && <p className="practice-preview" role="note"><Icon name="eye" size={16} aria-hidden="true" />{t("practice.preview")}</p>}
         <figure className="practice-slide">
@@ -428,6 +451,14 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
             </>}
         </div>
       </form>
+      <ConfirmDialog
+        open={confirmRestartOpen}
+        title={t("questions.restartConfirmTitle")}
+        message={t("practice.restartConfirmMessage")}
+        confirmLabel={t("questions.restartConfirmAction")}
+        onConfirm={() => { setConfirmRestartOpen(false); onRestart(queue); }}
+        onCancel={() => setConfirmRestartOpen(false)}
+      />
     </section>
   );
 }

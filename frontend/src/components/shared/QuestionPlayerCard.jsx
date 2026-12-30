@@ -1,5 +1,7 @@
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { useI18n } from "../I18nProvider.jsx";
 import { Icon } from "../../lib/icons.jsx";
+import "../assessment/assessment-system.css";
 
 /** Shared presentation only: each question runtime retains its own grading and progress. */
 export function QuestionPlayerCard({ question, answer, selected, pending, error = "", recorded = null, onChoose, onSubmit = undefined, noteRef = null, headingId = undefined, disabled = false, explanation }) {
@@ -13,7 +15,9 @@ export function QuestionPlayerCard({ question, answer, selected, pending, error 
   return (
     <article className={`question-card question-player-card${tone}`} aria-busy={pending}>
       <div className="question-card-meta">
-        <span className={`question-difficulty is-${question.difficulty}`}>{t(`questions.difficulty.${question.difficulty}`)}</span>
+        {question.difficulty && (
+          <span className={`question-difficulty is-${question.difficulty}`}>{t(`questions.difficulty.${question.difficulty}`)}</span>
+        )}
         {question.xp_value > 0 && !answer && !recorded && <span className="muted">{t("questions.xpValue", { count: question.xp_value })}</span>}
       </div>
       <h2 id={headingId} dir="auto">{question.prompt}</h2>
@@ -53,7 +57,12 @@ export function QuestionPlayerCard({ question, answer, selected, pending, error 
       {answer && (
         <div ref={noteRef} className={`answer-note ${answer.is_correct ? "correct" : "wrong"}`} role="status">
           <div className="question-answer-head">
-            <strong>{answer.is_correct ? t("questions.answerCorrect") : t("questions.answerIncorrect")}</strong>
+            <strong className="question-answer-verdict">
+              {answer.is_correct
+                ? <CheckCircle2 size={19} aria-hidden="true" />
+                : <AlertCircle size={19} aria-hidden="true" />}
+              <span>{answer.is_correct ? t("questions.answerCorrect") : t("questions.answerIncorrect")}</span>
+            </strong>
             {answer.xp_awarded > 0 && <span className="question-xp-chip">{t("questions.xpEarned", { count: answer.xp_awarded })}</span>}
           </div>
           {explanation}
