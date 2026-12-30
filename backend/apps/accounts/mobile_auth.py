@@ -212,7 +212,7 @@ def rotate_mobile_session_tokens(
     digest = hash_mobile_token(token)
     now = timezone.now()
     record = (
-        MobileSessionToken.objects.select_for_update()
+        MobileSessionToken.objects.select_for_update(of=("self",))
         .select_related("user__cohort__program", "account_session")
         .filter(refresh_token_hash=digest)
         .first()

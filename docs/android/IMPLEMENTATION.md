@@ -64,16 +64,29 @@
 
 ---
 
-## 4. آلية العمل المتوازي والمزامنة مع فرع `0.1.7`
+## 4. سير العمل الموحّد على فرع `0.1.7` (Web + Android + iOS المستقبلي)
 
-لضمان استمرار تطوير الويب على `0.1.7` دون أي تعطيل:
+أصبح فرع **`0.1.7`** هو الفرع التطويري المشترك الوحيد للويب و Android و iOS المستقبلي دون الحاجة لفرع Android طويل الأمد منفصل. أي تحسينات على `frontend/` أو `backend/` على `0.1.7` تدخل تلقائياً في بناء Android التالي.
 
 ```bash
-git fetch origin
-git checkout feat/android-app
-git merge --no-ff origin/0.1.7
-# حل أي تعارض محتمل بعناية (معظم كود Android معزول في mobile/ و frontend/src/platform/mobile/)
-pnpm --dir frontend --config.engine-strict=false run lint
-node --test frontend/tests/mobile-platform.test.js
+# 1. تطوير الويب المحلي
+pnpm --dir frontend --config.engine-strict=false run dev
+
+# 2. بناء الويب للإنتاج
+pnpm --dir frontend --config.engine-strict=false run build
+
+# 3. بناء Android Staging APK (متصل حصراً بـ https://staging.lockin.ly)
 pnpm --dir mobile run android:staging:apk
+
+# 4. بناء Android Production AAB (متصل بـ https://lockin.ly — جاهز لمراجعة Google Play عند موافقة المالك)
+pnpm --dir mobile run android:production:aab
+
+# 5. اختبارات وحدات Android (Kotlin) للبيئتين
+cd mobile/android && ./gradlew :app:testStagingDebugUnitTest :app:testProductionDebugUnitTest
+
+# 6. فحص Android Lint للبيئتين (أو اختبارات الوحدات + Lint معاً عبر pnpm --dir mobile run android:test)
+cd mobile/android && ./gradlew :app:lintStagingDebug :app:lintProductionDebug
 ```
+
+كما يمكن توليد Staging APK (أو Production AAB عند الموافقة) مباشرةً عبر GitHub Actions (`Android Student App CI & Release` على `0.1.7`).
+

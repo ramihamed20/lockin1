@@ -31,7 +31,7 @@ pnpm --dir mobile run android:test
 
 > **مهم:** لا تنشر على الإنتاج (`main`). تُنشر التغييرات التالية على **Staging فقط**:
 
-1. **نشر فرع `feat/android-app` على بيئة Staging** وتشغيل هجرات Django الجديدة (هجرتان متوافقتان للخلف بالكامل):
+1. **نشر فرع `0.1.7` (الذي يضم تكامل Android المدمج) على بيئة Staging** وتشغيل هجرات Django الجديدة (هجرتان متوافقتان للخلف بالكامل):
    - `accounts.0021_mobile_session_token`
    - `notifications.0007_mobile_push_devices`
    ```bash

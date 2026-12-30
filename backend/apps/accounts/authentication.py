@@ -13,15 +13,18 @@ class MobileBearerTokenAuthentication(BaseAuthentication):
 
     keyword = "Bearer"
 
-    def authenticate(self, request):  # type: ignore[no-untyped-def]
-        raw_token = ""
+    def _extract_raw_token(self, request) -> str:  # type: ignore[no-untyped-def]
         raw_header = str(request.META.get("HTTP_AUTHORIZATION") or "").strip()
         if raw_header:
             parts = raw_header.split(None, 1)
             if len(parts) == 2 and parts[0].lower() == self.keyword.lower():
-                raw_token = parts[1].strip()
-        if not raw_token:
-            raw_token = str(request.META.get("HTTP_X_LOCKIN_MOBILE_TOKEN") or "").strip()
+                token = parts[1].strip()
+                if token:
+                    return token
+        return str(request.META.get("HTTP_X_LOCKIN_MOBILE_TOKEN") or "").strip()
+
+    def authenticate(self, request):  # type: ignore[no-untyped-def]
+        raw_token = self._extract_raw_token(request)
         if not raw_token:
             return None
         result = authenticate_mobile_access_token(raw_token)
@@ -35,8 +38,10 @@ class MobileBearerTokenAuthentication(BaseAuthentication):
         raw_request.lockin_mobile_session_key = token_record.account_session.session_key
         return (user, token_record)
 
-    def authenticate_header(self, request) -> str:  # type: ignore[no-untyped-def]
-        return self.keyword
+    def authenticate_header(self, request) -> str | None:  # type: ignore[no-untyped-def]
+        if self._extract_raw_token(request):
+            return self.keyword
+        return None
 
 
 class CsrfEnforcedSessionAuthentication(SessionAuthentication):
@@ -50,7 +55,6 @@ class CsrfEnforcedSessionAuthentication(SessionAuthentication):
         if authentication is None and request.method not in {"GET", "HEAD", "OPTIONS", "TRACE"}:
             self.enforce_csrf(request)
         return authentication
-
 
 
 class LockinModelBackend(ModelBackend):
