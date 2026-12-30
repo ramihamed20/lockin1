@@ -250,7 +250,7 @@ export default function AuthenticatedApp({
                         <Route path="/security" element={<Navigate to="/settings" replace />} />
                         <Route path="/subscription" element={<Subscription onPoliciesAccepted={setUser} />} />
                         {import.meta.env.VITE_WALLET_PILOT === "true" && <Route path="/wallet" element={<WalletPilot />} />}
-                        <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} activeStoreTheme={activeStoreTheme} onActiveThemeApplied={setActiveStoreTheme} onSettingsChange={updateThemeSettings} onSignedOut={clearAuthenticatedUi} />} />
+                        <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} activeStoreTheme={activeStoreTheme} onActiveThemeApplied={setActiveStoreTheme} onSettingsChange={updateThemeSettings} onLogout={requestLogout} onSignedOut={clearAuthenticatedUi} />} />
                         <Route path="/creator/*" element={<Navigate to="/operations/admin/content" replace />} />
                         <Route path="/moderation/*" element={<Moderation user={user} />} />
                       </Route>
