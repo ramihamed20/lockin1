@@ -3,8 +3,10 @@ apply plugin: 'org.jetbrains.kotlin.android'
 
 def appVersionCode = (System.getenv("LOCKIN_VERSION_CODE") ?: "1").toInteger()
 def appVersionName = System.getenv("LOCKIN_VERSION_NAME") ?: "0.1.7"
-def keystorePath = System.getenv("LOCKIN_KEYSTORE_FILE") ?: ""
-def hasReleaseKeystore = keystorePath && file(keystorePath).exists()
+def prodKeystorePath = System.getenv("LOCKIN_KEYSTORE_FILE") ?: ""
+def hasProdKeystore = prodKeystorePath && file(prodKeystorePath).exists()
+def stagingKeystorePath = System.getenv("LOCKIN_STAGING_KEYSTORE_FILE") ?: ""
+def hasStagingKeystore = stagingKeystorePath && file(stagingKeystorePath).exists()
 
 android {
     namespace = "ly.lockin.app"
@@ -20,6 +22,28 @@ android {
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
+    }
+
+    flavorDimensions += "environment"
+    productFlavors {
+        staging {
+            dimension = "environment"
+            applicationIdSuffix = ".staging"
+            versionNameSuffix = "-staging"
+            manifestPlaceholders = [appLinkHost: "staging.lockin.ly"]
+            buildConfigField "String", "LOCKIN_ENVIRONMENT", '"staging"'
+            buildConfigField "String", "LOCKIN_API_ORIGIN", '"https://staging.lockin.ly"'
+        }
+        production {
+            dimension = "environment"
+            manifestPlaceholders = [appLinkHost: "lockin.ly"]
+            buildConfigField "String", "LOCKIN_ENVIRONMENT", '"production"'
+            buildConfigField "String", "LOCKIN_API_ORIGIN", '"https://lockin.ly"'
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {
@@ -39,12 +63,23 @@ android {
     }
 
     signingConfigs {
-        if (hasReleaseKeystore) {
-            release {
-                storeFile file(keystorePath)
+        if (hasProdKeystore) {
+            productionRelease {
+                storeFile file(prodKeystorePath)
                 storePassword System.getenv("LOCKIN_KEYSTORE_PASSWORD") ?: ""
                 keyAlias System.getenv("LOCKIN_KEY_ALIAS") ?: ""
                 keyPassword System.getenv("LOCKIN_KEY_PASSWORD") ?: ""
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+        if (hasStagingKeystore) {
+            stagingRelease {
+                storeFile file(stagingKeystorePath)
+                storePassword System.getenv("LOCKIN_STAGING_KEYSTORE_PASSWORD") ?: ""
+                keyAlias System.getenv("LOCKIN_STAGING_KEY_ALIAS") ?: ""
+                keyPassword System.getenv("LOCKIN_STAGING_KEY_PASSWORD") ?: ""
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
@@ -61,8 +96,15 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (hasReleaseKeystore) {
-                signingConfig signingConfigs.release
+        }
+    }
+
+    applicationVariants.configureEach { variant ->
+        if (variant.buildType.name == "release") {
+            if (variant.flavorName == "production" && hasProdKeystore) {
+                variant.signingConfig = signingConfigs.productionRelease
+            } else if (variant.flavorName == "staging" && hasStagingKeystore) {
+                variant.signingConfig = signingConfigs.stagingRelease
             }
         }
     }
@@ -110,8 +152,12 @@ dependencies {
 apply from: 'capacitor.build.gradle'
 
 try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.exists() && servicesJSON.text) {
+    def hasGoogleServices = [
+        file('google-services.json'),
+        file('src/staging/google-services.json'),
+        file('src/production/google-services.json'),
+    ].any { it.exists() && it.text.trim() }
+    if (hasGoogleServices) {
         apply plugin: 'com.google.gms.google-services'
     }
 } catch (Exception ignored) {

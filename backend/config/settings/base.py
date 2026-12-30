@@ -557,7 +557,7 @@ CURRICULUM_DISCOVERY_ENABLED = env_bool("CURRICULUM_DISCOVERY_ENABLED", False)
 # Android / future iOS Capacitor client settings (isolated from web cookie auth).
 MOBILE_CORS_ALLOWED_ORIGINS = env_list(
     "MOBILE_CORS_ALLOWED_ORIGINS",
-    "https://app.lockin.ly,https://localhost,capacitor://localhost",
+    "https://app.lockin.ly,https://staging-app.lockin.ly,https://localhost,capacitor://localhost",
 )
 ANDROID_APP_PACKAGE_NAME = env("ANDROID_APP_PACKAGE_NAME", "ly.lockin.app")
 ANDROID_APP_SHA256_CERT_FINGERPRINTS = env_list("ANDROID_APP_SHA256_CERT_FINGERPRINTS", "")

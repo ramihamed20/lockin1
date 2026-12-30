@@ -21,6 +21,7 @@ android/.idea/
 *.p12
 *.pem
 google-services.json
+android/app/src/*/google-services.json
 GoogleService-Info.plist
 keystore.properties
 play-service-account*.json

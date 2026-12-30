@@ -32,14 +32,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- Verified Android App Links for Lock-in Production & Staging -->
+            <!-- Verified Android App Links scoped strictly to the active flavor host -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
-                <data android:host="lockin.ly" />
-                <data android:host="staging.lockin.ly" />
+                <data android:host="${appLinkHost}" />
             </intent-filter>
         </activity>
 

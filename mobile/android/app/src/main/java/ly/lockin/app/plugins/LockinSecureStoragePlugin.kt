@@ -27,7 +27,7 @@ import javax.crypto.spec.GCMParameterSpec
 class LockinSecureStoragePlugin : Plugin() {
 
     private val prefs by lazy {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.getSharedPreferences(scopedPrefsName(context.packageName), Context.MODE_PRIVATE)
     }
 
     @PluginMethod
@@ -42,8 +42,9 @@ class LockinSecureStoragePlugin : Plugin() {
             val encrypted = encryptValue(value)
             prefs.edit().putString(key, encrypted).apply()
             call.resolve(JSObject())
-        } catch (ex: Exception) {
-            call.reject("Failed to encrypt value in Android Keystore.", ex)
+        } catch (_: Exception) {
+            // Never propagate raw exception details that might include sensitive state.
+            call.reject("Failed to encrypt value in Android Keystore.")
         }
     }
 
@@ -79,13 +80,14 @@ class LockinSecureStoragePlugin : Plugin() {
     }
 
     private fun getOrCreateKey(): SecretKey {
+        val alias = scopedKeyAlias(context.packageName)
         val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        val existing = keyStore.getKey(alias, null) as? SecretKey
         if (existing != null) return existing
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
         val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
+            alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -115,11 +117,19 @@ class LockinSecureStoragePlugin : Plugin() {
     }
 
     companion object {
-        private const val PREFS_NAME = "lockin_secure_tokens_v1"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-        private const val KEY_ALIAS = "ly.lockin.app.mobile_tokens_aes_gcm_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val GCM_TAG_BITS = 128
+
+        internal fun scopedPrefsName(packageName: String): String {
+            val clean = packageName.trim().ifEmpty { "ly.lockin.app" }
+            return "${clean}.secure_tokens_v1"
+        }
+
+        internal fun scopedKeyAlias(packageName: String): String {
+            val clean = packageName.trim().ifEmpty { "ly.lockin.app" }
+            return "${clean}.mobile_tokens_aes_gcm_v1"
+        }
 
         internal fun packIvAndCiphertext(iv: ByteArray, ciphertext: ByteArray): ByteArray {
             require(iv.isNotEmpty() && iv.size <= 255) { "Invalid IV length." }

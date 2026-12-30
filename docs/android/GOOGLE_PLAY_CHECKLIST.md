@@ -1,60 +1,56 @@
-# قائمة امتثال Google Play — Lock-in Android Student App
+# قائمة امتثال Google Play — Lock-in Android Student App (`ly.lockin.app`)
 
-> تصنيف كل متطلب بدقة وشفافية: **جاهز (Ready)** | **جاهز جزئياً (Partially Ready)** | **يتطلب إجراء/اعتماد المالك (Owner Action)** | **يتطلب جهازاً حقيقياً (Physical Device)**.
+> التصنيف الصريح لكل بند: **جاهز (Ready)** | **جاهز جزئياً (Partially Ready)** | **إجراء مالك مطلوب (Owner Action)** | **يتطلب جهازاً حقيقياً (Physical Device)**.
 
 ---
 
 ## 1. المتطلبات التقنية لـ Android و Google Play
 
-| المتطلب | الحالة | التفاصيل والأدلة في المستودع |
+| المتطلب | الحالة | التحقق الفعلي والدليل |
 |---|---|---|
-| **Target SDK = 36 (Android 16)** | **Ready** | مضبوط في `mobile/android/variables.gradle` (`compileSdkVersion = 36`, `targetSdkVersion = 36`) ومُتحقَّق منه عبر `aapt2`. |
-| **Minimum SDK = 26 (Android 8.0)** | **Ready** | مضبوط في `mobile/android/variables.gradle` (`minSdkVersion = 26`). |
-| **Android App Bundle (AAB)** | **Ready** | يُبنى عبر `./gradlew bundleRelease` مع R8 minification & resource shrinking. |
-| **دعم 16 KB Memory Page Size & ARM64** | **Ready** | `packaging.jniLibs.useLegacyPackaging = false` + AGP 8.13.0؛ التطبيق مبني بـ Kotlin/JVM بدون مكتبات C/C++ غير محاذاة. |
-| **Edge-to-Edge (Android 15/16)** | **Ready (بانتظار فحص الجهاز)** | `enableEdgeToEdge()` في `MainActivity.kt` + `LockinInsetsPlugin.kt` يضخ `--safe-*` و `--keyboard-inset`. |
-| **Predictive Back & زر الرجوع** | **Ready (بانتظار فحص الجهاز)** | `android:enableOnBackInvokedCallback="true"` + `backStack.js` + حماية الامتحان التحريري والنوافذ المنبثقة. |
-| **دعم الشاشات الكبيرة والتابلت (Large Screens)** | **Ready (بانتظار فحص الجهاز)** | `android:resizeableActivity="true"` + `configChanges` شاملة `density` و `screenSize` + عدم قفل الاتجاه. |
-| **الصلاحيات الدنيا (Minimal Permissions)** | **Ready** | فقط `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS`. **صفر صلاحيات SMS أو جهات اتصال أو موقع أو تخزين واسع.** |
-| **تعطيل النسخ الاحتياطي غير المشفّر** | **Ready** | `android:allowBackup="false"` + `network_security_config.xml` بـ `cleartextTrafficPermitted="false"`. |
-| **حفظ التوكنات بأمان (Android Keystore)** | **Ready** | `LockinSecureStoragePlugin.kt` بـ AES-256-GCM؛ لا تُكتب أي توكنات في `localStorage`. |
-| **Play App Signing & Upload Keystore** | **Owner Action** | إنشاء Upload Keystore وإضافة أسرار GitHub Actions (`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) وتفعيل Play App Signing في Play Console. |
-| **تأكيد معرّف الحزمة `ly.lockin.app`** | **Owner Action** | تأكيد المالك قبل التسجيل الدائم في Google Play Console (لا يمكن تغييره بعد النشر). |
+| **فصل بيئتي Staging و Production** | **Ready** | `ly.lockin.app.staging` (`Lock-in Staging`) منفصلة كلياً عن `ly.lockin.app` (`Lock-in`) في التطبيق والبيانات والـ Keystore والـ App Links و Firebase والتوقيع. |
+| **Target SDK = 36 (Android 16)** | **Ready** | مُتحقَّق عبر `aapt2 dump badging`: `targetSdkVersion:'36'`, `compileSdkVersion:'36'`. |
+| **Minimum SDK = 26 (Android 8.0)** | **Ready** | مُتحقَّق عبر `aapt2 dump badging`: `minSdkVersion:'26'`. |
+| **Android App Bundle (AAB) + R8** | **Ready** | `app-production-release.aab` مبنية مع `minifyEnabled = true` و `shrinkResources = true`. |
+| **ARM64 + 16 KB Memory Page Size** | **Ready** | `useLegacyPackaging = false` + AGP 8.13.0؛ مُتحقَّق بـ `zipalign -c -P 16 -v 4` (نجاح) و `readelf -lW` (`0x4000` على `arm64-v8a/libdatastore_shared_counter.so`). |
+| **Edge-to-Edge & Predictive Back** | **Ready (بانتظار فحص الجهاز)** | `enableEdgeToEdge()`, `LockinInsetsPlugin.kt`, `enableOnBackInvokedCallback="true"`, و `backStack.js`. |
+| **الشاشات الكبيرة والتابلت** | **Ready (بانتظار فحص الجهاز)** | `resizeableActivity="true"`, `configChanges` شاملة `density`, بدون قفل اتجاه. |
+| **الصلاحيات الدنيا (صفر SMS)** | **Ready** | فقط `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` + صلاحيات AndroidX/Play المدمجة. **صفر صلاحيات SMS أو موقع أو جهات اتصال.** |
+| **حماية البيانات والنسخ الاحتياطي** | **Ready** | `allowBackup="false"` + `data_extraction_rules.xml` تستثني `ly.lockin.app.secure_tokens_v1.xml` و `ly.lockin.app.staging.secure_tokens_v1.xml` + `cleartextTrafficPermitted="false"`. |
+| **توقيع الإصدار و Play App Signing** | **Owner Action** | إنشاء Upload Keystore وإضافة أسرار `ANDROID_KEYSTORE_*` في GitHub Actions وتفعيل Play App Signing على `ly.lockin.app`. |
 
 ---
 
-## 2. السياسات القانونية والخصوصية والحساب
+## 2. السياسات القانونية، الخصوصية، والمدفوعات
 
 | المتطلب | الحالة | التفاصيل |
 |---|---|---|
-| **رابط سياسة الخصوصية العام القابل للفهرسة** | **Ready (بانتظار نشر Backend)** | صفحات HTML مباشرة من Django على `/privacy/` و `/en/privacy/` ومصرّح بها في Nginx و `robots.txt`. |
-| **رابط شروط الاستخدام العام** | **Ready (بانتظار نشر Backend)** | `/terms/` و `/en/terms/`. |
-| **حذف الحساب داخل التطبيق** | **Ready** | موجودة في الإعدادات (`Settings → Privacy → Delete Account`) ومربوطة بـ `accounts/personal_data.py`. |
-| **صفحة حذف الحساب العامة على الويب** | **Ready (بانتظار نشر Backend)** | `/delete-account/` و `/en/delete-account/` تعمل دون تثبيت التطبيق مع حماية rate-limit ومنع كشف وجود الحسابات. |
-| **Digital Asset Links (`assetlinks.json`)** | **Partially Ready** | المسار `/.well-known/assetlinks.json` جاهز في Django و Nginx؛ يحتاج ضبط `ANDROID_APP_SHA256_CERT_FINGERPRINTS` ببصمة شهادة Play App Signing. |
-| **امتثال المدفوعات والمحفظة** | **Owner Action** | انظر التقييم الشفاف في `docs/android/IMPLEMENTATION.md` §3؛ يلزم قرار المالك قبل الإرسال العام. |
-| **سياسة الذكاء الاصطناعي (AI Grading / Intelligence)** | **Ready** | التطبيق يتضمن موافقة صريحة للمستخدم قبل استخدام AI في التصحيح التحريري (`WrittenExamPlayer.jsx`) ولا يُنتج محتوى عاماً غير خاضع للإشراف؛ يُفضَّل توثيق ذلك في إقرار المحتوى المُولّد بالذكاء الاصطناعي في Play Console. |
+| **سياسة الخصوصية العامة (`/privacy/`, `/en/privacy/`)** | **Ready (بانتظار نشر Backend)** | صفحات HTML مباشرة من Django ومسموح بها في Nginx و `robots.txt`. |
+| **شروط الاستخدام العامة (`/terms/`, `/en/terms/`)** | **Ready (بانتظار نشر Backend)** | صفحات HTML مباشرة من Django. |
+| **حذف الحساب داخل التطبيق وعلى الويب** | **Ready (بانتظار نشر Backend)** | داخل التطبيق (*الإعدادات ← الخصوصية ← حذف الحساب*) + صفحة ويب عامة `/delete-account/` و `/en/delete-account/` مع حماية rate-limit ومنع كشف الحسابات. |
+| **Digital Asset Links (`/.well-known/assetlinks.json`)** | **Partially Ready** | المسار جاهز في Django/Nginx؛ يحتاج ضبط `ANDROID_APP_SHA256_CERT_FINGERPRINTS` ببصمة شهادة Play App Signing (ولـ Staging ببصمة شهادة Staging). |
+| **امتثال المدفوعات (Google Play Payments)** | **Owner Action** | يعتمد التطبيق حالياً وضع **`standard`** بقرار المالك (مع إبقاء `consumption_only` متاحاً وقت البناء دون أي سلوك خفي للمراجعين). **مخاطرة موثقة بشفافية:** سياسة Google Play Payments تلزم عموماً بـ Play Billing أو وضع الاستهلاك فقط للمحتوى الرقمي؛ لا يُفترض إعفاء عام بسبب تطبيقات ليبية أخرى، ويلزم قرار صريح من المالك قبل الرفع العام إلى Production. |
+| **سياسة الذكاء الاصطناعي (AI Grading / Intelligence)** | **Ready** | يوجد إقرار وموافقة صريحة قبل إرسال إجابات الامتحان التحريري لـ Cloudflare Workers AI (`WrittenExamPlayer.jsx`)؛ يُعلَن ذلك في استبيان Play Console. |
 
 ---
 
-## 3. جرد نموذج أمان البيانات (Data Safety Inventory)
+## 3. مراجعة Data Safety الفعلية وحزم الطرف الثالث (Third-Party SDK Audit)
 
-| فئة البيانات | تُجمع؟ | تُشارك مع طرف ثالث؟ | الغرض | مشفّرة أثناء النقل؟ | قابلة للحذف؟ |
-|---|---|---|---|---|---|
-| الاسم، البريد الإلكتروني، اسم المستخدم، المسار/الجامعة | نعم | لا | وظائف التطبيق وإدارة الحساب | نعم (HTTPS/TLS) | نعم (في التطبيق والويب) |
-| ملاحظات الطالب، التظليلات، التقدم الدراسي، نتائج الأسئلة | نعم | لا | الوظائف التعليمية والمزامنة | نعم (HTTPS/TLS) | نعم |
-| إجابات الامتحان التحريري (عند موافقة الطالب فقط) | نعم (اختياري) | معالج AI (Cloudflare Workers AI) عند الموافقة فقط | تقييم الإجابات التحريرية | نعم (HTTPS/TLS) | نعم |
-| معرّفات الجهاز / توكن FCM | نعم (عند تفعيل الإشعارات) | Google Firebase (لتوصيل الإشعارات) | الإشعارات وإدارة الأجهزة المسجّلة | نعم (HTTPS/TLS) | نعم (عند تسجيل الخروج أو حذف الحساب) |
-| سجلات الفوترة والاشتراكات | نعم | لا (مدفوعات محلية/داخلية) | إدارة الاشتراكات والامتثال القانوني | نعم (HTTPS/TLS) | تُعمّى (pseudonymized) عند حذف الحساب وفق المتطلبات القانونية |
-| بيانات الإعلانات أو التتبع الإعلاني (Ad ID) | **لا** | **لا** | — | — | — |
+تمت مراجعة الحزم الفعلية المدمجة في التطبيق (`mobile/android/app/build.gradle` و `mobile/package.json`):
+- **حزم Capacitor 8 الرسمية فقط:** `app`, `browser`, `filesystem`, `keyboard`, `network`, `push-notifications`, `share`, `splash-screen`, `status-bar` (بدون أي SDKs إعلانية أو تتبع أو تحليلات طرف ثالث).
+- **حزم AndroidX & Google Play الرسمية فقط:** `androidx.credentials`, `googleid` (لتسجيل الدخول عند اختيار المستخدم فقط)، `com.google.android.play:app-update-ktx`، واختيارياً `firebase-messaging` فقط عند تزويد `google-services.json`.
+- **الإبلاغ عن أخطاء الواجهة (`clientErrorReporting.js`):** يُرسل `{ event_type, error_type, route, release }` فقط لخادم Lock-in، مع تجريد معرّفات UUID والأرقام والـ query strings — **لا يُرسل أي توكنات أو بيانات شخصية أو stack traces خام**.
+- **لا يوجد Advertising ID (AD_ID)** ولا مشاركة بيانات لأغراض إعلانية.
 
 ---
 
-## 4. متطلبات متجر Google Play والإطلاق (Owner Console Checklist)
+## 4. إجراءات المالك في Google Play Console قبل الإطلاق العام
 
-- [ ] **الأصول التسويقية:** أيقونة 512×512 PNG (متوفرة في `frontend/public/icons/lockin-midnight-512-v3.png`)، صورة غلاف Feature Graphic (1024×500)، ولقطات شاشة حقيقية (هاتف + تابلت 7" و 10" بالعربي والإنجليزي).
-- [ ] **حساب اختبار لمراجعي Google Play (App Access):** إنشاء حساب طالب تجريبي مستقر على الإنتاج مع بيانات اشتراك/مواد جاهزة وتزويده في قسم *App access* دون أي كود خاص بالمراجعين.
-- [ ] **تصنيف المحتوى والعمر (Content Rating / IARC):** إكمال استبيان IARC (تطبيق تعليمي — عادةً `Everyone / PEGI 3`) وتأكيد الفئة العمرية المستهدفة (طلاب الجامعات 18+).
-- [ ] **إعداد Firebase (`google-services.json` + FCM Service Account):** لتفعيل الإشعارات الفورية وتقارير الأعطال (اختياري في Alpha، موصى به قبل Production).
-- [ ] **اختبار الحساب الشخصي الجديد (إن كان الحساب Personal):** إذا كان حساب المطور شخصياً أُنشئ بعد نوفمبر 2023، يُلزم Google Play بـ **Closed Testing** بمشاركة 12 مختبراً على الأقل لمدة 14 يوماً متواصلة قبل فتح Production (لا ينطبق على حسابات Organization).
-- [ ] **تفعيل `Pre-launch report` و `Android Vitals`:** مراجعة تقرير Firebase Test Lab التلقائي بعد الرفع إلى Internal/Closed Testing قبل أي إرسال إلى Production.
+- [ ] تأكيد معرّف الحزمة النهائي `ly.lockin.app` وإنشاء سجل التطبيق في Play Console.
+- [ ] إعداد Upload Keystore وأسرار GitHub Actions (`ANDROID_KEYSTORE_*`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`).
+- [ ] إعداد Firebase (`google-services.json` الإنتاجي و Staging منفصلَين) إذا تقرر تفعيل الإشعارات الفورية في الإطلاق الأول.
+- [ ] تجهيز أصول المتجر: Feature Graphic (`1024×500`) + لقطات شاشة حقيقية (هاتف + تابلت 7" و 10" بالعربي والإنجليزي). الأيقونة `512×512` جاهزة في `frontend/public/icons/lockin-midnight-512-v3.png`.
+- [ ] إنشاء حساب طالب تجريبي مستقر لإدخاله في قسم **App Access** لمراجعي Google Play.
+- [ ] إكمال استبيانات **Data Safety** و **Content Rating (IARC)** و **AI Policy**.
+- [ ] إكمال **Internal Testing** ثم **Closed Testing** (12 مختبراً / 14 يوماً متواصلة إن كان حساب المطور شخصياً).
+- [ ] إصدار موافقة المالك الصريحة قبل أي رفع عام إلى Google Play Production.

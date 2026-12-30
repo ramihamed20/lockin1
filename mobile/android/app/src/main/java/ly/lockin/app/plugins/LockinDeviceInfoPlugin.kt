@@ -55,6 +55,8 @@ class LockinDeviceInfoPlugin : Plugin() {
 
         val payload = JSObject().apply {
             put("platform", "android")
+            put("applicationId", ctx.packageName)
+            put("environment", ly.lockin.app.BuildConfig.LOCKIN_ENVIRONMENT)
             put("versionName", versionName)
             put("versionCode", versionCode)
             put("deviceName", deviceName)

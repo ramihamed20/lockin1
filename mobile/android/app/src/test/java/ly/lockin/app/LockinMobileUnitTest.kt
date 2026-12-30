@@ -39,4 +39,16 @@ class LockinMobileUnitTest {
         assertEquals("Samsung SM-S918B", LockinDeviceInfoPlugin.formatDeviceName("Samsung", "SM-S918B"))
         assertEquals("Pixel 8", LockinDeviceInfoPlugin.formatDeviceName("Pixel", "Pixel 8"))
     }
+
+    @Test
+    fun secureStorageFlavorIsolation() {
+        val stagingAlias = LockinSecureStoragePlugin.scopedKeyAlias("ly.lockin.app.staging")
+        val prodAlias = LockinSecureStoragePlugin.scopedKeyAlias("ly.lockin.app")
+        val stagingPrefs = LockinSecureStoragePlugin.scopedPrefsName("ly.lockin.app.staging")
+        val prodPrefs = LockinSecureStoragePlugin.scopedPrefsName("ly.lockin.app")
+        assertTrue(stagingAlias != prodAlias)
+        assertTrue(stagingPrefs != prodPrefs)
+        assertTrue(stagingAlias.startsWith("ly.lockin.app.staging."))
+        assertTrue(prodAlias.startsWith("ly.lockin.app."))
+    }
 }

@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Lock-in</string>
-    <string name="title_activity_main">Lock-in</string>
-    <string name="package_name" translatable="false">ly.lockin.app</string>
-    <string name="custom_url_scheme" translatable="false">ly.lockin.app</string>
     <string name="channel_general_name">Lock-in Updates</string>
     <string name="channel_general_desc">Account, course, and platform notifications</string>
     <string name="channel_reminders_name">Study Reminders</string>

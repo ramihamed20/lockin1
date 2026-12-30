@@ -1209,14 +1209,15 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
         remember: loginForm.remember,
         acceptPolicies: true
       });
-      if (socialRequest.current !== request || flowGenerationRef.current !== gen) return;
       if (isNativeApp()) {
+        if (socialRequest.current !== request || flowGenerationRef.current !== gen) return;
         const { openExternalInAppBrowser } = await import("../../platform/mobile/nativeAuth.js");
         await openExternalInAppBrowser(authorizationUrl);
         socialRequest.current = null;
         setSocialLoading("");
         return;
       }
+      if (socialRequest.current !== request || flowGenerationRef.current !== gen) return;
       window.location.assign(authorizationUrl);
       socialTimeout.current = window.setTimeout(() => {
         socialTimeout.current = null;

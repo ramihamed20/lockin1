@@ -1,67 +1,74 @@
-# دليل تثبيت نسخة Alpha/Staging واختبارها — Lock-in Android Student App
+# دليل تثبيت نسخة Staging (`Lock-in Staging`) ونشر Backend على Staging
 
-> **مهم:** هذه النسخة موجهة **حصراً لبيئة Staging (`https://staging.lockin.ly`)** ولا تتصل بالإنتاج (`lockin.ly`) ولا تُجري أي معاملات مالية حقيقية.
+> **عزل كامل للبيئات:** تطبيق **Lock-in Staging** (`ly.lockin.app.staging`) وتطبيق **Lock-in** الإنتاجي (`ly.lockin.app`) منفصلان تماماً في معرّف الحزمة، الاسم المعروض، مفتاح التشفير في Android Keystore، مخزن البيانات، نطاق الـ WebView (`staging-app.lockin.ly` مقابل `app.lockin.ly`)، روابط App Links، إعدادات Firebase، ومفاتيح التوقيع — ويمكن تثبيتهما معاً جنباً إلى جنب على نفس الجهاز دون أي تداخل.
 
 ---
 
-## 1. موقع ملفات البناء الناتجة
+## 1. ملفات البناء الناتجة
 
-- **ملف Debug APK القابل للتثبيت على Android (متصل بـ Staging):**
-  - `mobile/android/app/build/outputs/apk/debug/app-debug.apk`
-- **حزمة Release AAB (جاهزة للتوقيع عبر Upload Keystore):**
-  - `mobile/android/app/build/outputs/bundle/release/app-release.aab`
+- **Staging Debug APK (متصل حصراً بـ `https://staging.lockin.ly`):**
+  - `mobile/android/app/build/outputs/apk/staging/debug/app-staging-debug.apk`
+  - معرّف الحزمة: `ly.lockin.app.staging` | الاسم: `Lock-in Staging`
+- **Production Release AAB (متصل بـ `https://lockin.ly` — جاهز للتوقيع بـ Upload Keystore):**
+  - `mobile/android/app/build/outputs/bundle/productionRelease/app-production-release.aab`
+  - معرّف الحزمة: `ly.lockin.app` | الاسم: `Lock-in`
 
-*(لإعادة البناء محلياً في أي وقت من الجذر:)*
+إعادة البناء محلياً:
 ```bash
-cd mobile
-pnpm run android:staging:apk
+# بناء Staging APK
+pnpm --dir mobile run android:staging:apk
+
+# بناء Production AAB
+pnpm --dir mobile run android:production:aab
+
+# تشغيل اختبارات Kotlin و Android Lint للبيئتين
+pnpm --dir mobile run android:test
 ```
 
 ---
 
-## 2. متطلبات الجهاز
+## 2. خطوات نشر تغييرات Backend على خادم Staging (قبل اختبار الـ APK)
 
-- نظام **Android 8.0 (API 26)** أو أحدث (يُنصح بالاختبار أيضاً على Android 14 / 15 / 16 للتحقق من Edge-to-Edge و Predictive Back).
-- مساحة تخزين فارغة لا تقل عن 200 MB (إضافية لملفات PDF المحلية).
-- اتصال إنترنت للوصول إلى `https://staging.lockin.ly`، مع إمكانية التحويل لوضع الطيران لاختبار Offline Mode.
+> **مهم:** لا تنشر على الإنتاج (`main`). تُنشر التغييرات التالية على **Staging فقط**:
+
+1. **نشر فرع `feat/android-app` على بيئة Staging** وتشغيل هجرات Django الجديدة (هجرتان متوافقتان للخلف بالكامل):
+   - `accounts.0021_mobile_session_token`
+   - `notifications.0007_mobile_push_devices`
+   ```bash
+   python manage.py migrate
+   ```
+2. **تحديث إعدادات Nginx على Staging** من `deploy/staging/nginx.conf` وإعادة تحميل Nginx:
+   - يُمرّر المسارات الجديدة `/.well-known/assetlinks.json` و `/privacy/` و `/terms/` و `/delete-account/` و `/en/...`.
+   - **ملاحظة تقنية حول `X-Lockin-Mobile-Token`:** يحتوي `deploy/staging/nginx.conf` في السطر 146 على `proxy_set_header Authorization "";` لحماية الخلفية من ترويسة HTTP Basic Auth الخاصة بـ Staging؛ لذلك يُرسل تطبيق Android ترويسة مرافقة `X-Lockin-Mobile-Token` بجانب `Authorization: Bearer` وتقبلها `MobileBearerTokenAuthentication` تلقائياً دون إضعاف أمان الويب.
+3. **متغيرات البيئة الاختيارية على Staging:**
+   - `MOBILE_CORS_ALLOWED_ORIGINS`: تتضمن افتراضياً `https://staging-app.lockin.ly` و `https://app.lockin.ly` (لا حاجة لتعديل يدوي).
+   - `ANDROID_APP_PACKAGE_NAME=ly.lockin.app.staging` و `ANDROID_APP_SHA256_CERT_FINGERPRINTS=<staging-debug-sha256>` (فقط عند اختبار App Links / Passkeys على Staging).
+   - `FCM_PUSH_ENABLED=False` افتراضياً؛ يُفعَّل عند تزويد حساب خدمة Firebase لـ Staging.
 
 ---
 
-## 3. خطوات التثبيت على هاتف أو تابلت Android
+## 3. تثبيت `app-staging-debug.apk` على جهاز Android
 
-### الطريقة أ — التثبيت المباشر على الجهاز (Sideload)
-1. انقل ملف `app-debug.apk` إلى هاتف/تابلت Android.
-2. افتح الملف من مدير الملفات، وعند الطلب اسمح بالتثبيت من هذا المصدر (**Install unknown apps**).
-3. اضغط **تثبيت (Install)** ثم افتح تطبيق **Lock-in** (معرّف الحزمة: `ly.lockin.app` — مستقل تماماً عن `com.lockin.gateway`).
-
-### الطريقة ب — التثبيت عبر USB باستخدام ADB
+### أ. عبر USB (ADB)
 ```bash
-adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r mobile/android/app/build/outputs/apk/staging/debug/app-staging-debug.apk
 ```
-لمراقبة سجلات التطبيق وتصحيح WebView في Chrome (`chrome://inspect/#devices`):
+فحص السجلات الحية وتصحيح WebView (`chrome://inspect/#devices`):
 ```bash
 adb logcat -s Capacitor:V LockinAuth:V LockinInsets:V AndroidRuntime:E
 ```
 
----
-
-## 4. التحقق من الاتصال ببيئة Staging
-
-- يبني سكربت `android:staging:apk` حزمة الواجهة مع:
-  - `VITE_API_ORIGIN=https://staging.lockin.ly`
-  - `VITE_PAYMENT_DISTRIBUTION_MODE=standard` (جميع مزايا المحفظة وليبيانا والاشتراكات مفعّلة لاختبارات Staging المصرح بها).
-- تُرسل جميع طلبات API مع ترويستي `Authorization: Bearer <token>` و `X-Lockin-Mobile-Token: <token>` لتجاوز تجريد `Authorization` عند استخدام Nginx Basic Auth على Staging دون أي تعديل على أمان الويب.
-- **ملاحظة Staging:** يجب نشر تغييرات الـ Backend في فرع `feat/android-app` (المسارات `/api/v1/auth/mobile/*` و `/api/v1/client/config` و `MobileApiCorsMiddleware`) على خادم Staging قبل تسجيل الدخول من الـ APK، لأن الإنتاج/Staging القديم لا يتضمن بعد نقاط المصادقة المحمولة وترويسات CORS الخاصة بـ `https://app.lockin.ly`.
+### ب. التثبيت المباشر (Sideload)
+1. انقل `app-staging-debug.apk` إلى هاتف أو تابلت Android (Android 8.0 / API 26 فأحدث).
+2. اسمح بالتثبيت من هذا المصدر، وثبّت التطبيق؛ سيظهر باسم **Lock-in Staging**.
 
 ---
 
-## 5. قائمة فحص القبول السريع على الأجهزة الحقيقية (QA Checklist)
+## 4. قائمة فحص القبول الميداني على أجهزة Android الحقيقية
 
-- [ ] **المصادقة:** تسجيل الدخول بالبريد وكلمة المرور، إغلاق التطبيق نهائياً وإعادة فتحه للتحقق من بقاء الجلسة عبر Android Keystore، ثم تسجيل الخروج والتأكد من إلغاء الجلسة.
-- [ ] **Google Sign-In / Passkeys:** التحقق بعد إعداد Web Client ID و SHA-256 fingerprint في `/.well-known/assetlinks.json`.
-- [ ] **الواجهة والتجاوب:** التحقق من العربي (RTL) والإنجليزي (LTR)، الوضع الليلي والنهاري، شريط الحالة والتنقل (Edge-to-Edge)، وعدم تغطية لوحة المفاتيح لحقول الإدخال.
-- [ ] **زر الرجوع (Back / Predictive Back):** إغلاق النوافذ المنبثقة ثم القائمة الجانبية ثم حماية الخروج من الامتحان التحريري ثم الضغط مرتين للخروج من الشاشة الرئيسية.
-- [ ] **Focus Workspace و PDF Reader:** فتح شيت PDF، التمرير السلس، Pinch-to-Zoom، تدوير الشاشة (Portrait/Landscape)، القلم والهايلايتر والممحاة والأشكال والنص، شريط الأدوات العائم/الفقاعة، والقلم الإلكتروني (Stylus + Palm Rejection) على التابلت.
-- [ ] **الوضع دون إنترنت (Offline):** تنزيل شيت PDF + Active Study + بنك أسئلة، تفعيل وضع الطيران، إغلاق التطبيق وإعادة فتحه، والتحقق من استمرار العمل والملاحظات ثم المزامنة عند عودة الاتصال.
-- [ ] **الاشتراكات والمحفظة (بيانات Staging فقط):** التحقق من استعراض الاشتراكات والمحفظة ورموز التفعيل والخصم في بيئة Staging دون أي عمليات مالية حقيقية.
-- [ ] **التحديث دون فقدان بيانات:** تثبيت إصدار أحدث (`adb install -r`) بـ `versionCode` أعلى والتحقق من بقاء كل الملاحظات والملفات المحمّلة سليمة.
+- [ ] **التعايش:** تثبيت `Lock-in Staging` دون أي تعارض مع `com.lockin.gateway` أو النسخة الإنتاجية `ly.lockin.app`.
+- [ ] **المصادقة والجلسات:** الدخول بالبريد/كلمة المرور، إغلاق التطبيق من الخلفية وإعادة فتحه (بقاء الجلسة عبر Keystore)، استعراض الجهاز في *الإعدادات ← الأجهزة*، إلغاء الجلسة عن بُعد، تسجيل الخروج، وتبديل الحساب دون أي تسرّب بيانات.
+- [ ] **الواجهة الأصلية:** شاشة الإقلاع، Edge-to-Edge، لوحة المفاتيح، زر الرجوع و Predictive Back، العربي RTL والإنجليزي LTR، الوضع الليلي والنهاري، التابلت و Split-Screen.
+- [ ] **Focus Workspace و PDF Reader:** التمرير، Pinch-to-Zoom، التدوير، القلم/الهايلايتر/الممحاة/الأشكال/النص، الشريط العائم والفقاعة، والقلم الإلكتروني (Stylus + Palm Rejection).
+- [ ] **Offline وسلامة البيانات:** تنزيل شيت PDF + Active Study + أسئلة، قطع الإنترنت، إغلاق التطبيق قسراً وإعادة فتحه، تعديل الملاحظات، ثم إعادة الاتصال للتحقق من المزامنة وترقية التطبيق (`adb install -r`) دون فقدان بيانات.
+- [ ] **النظام المالي على Staging فقط:** التحقق من المحفظة، الاشتراكات، أسئلة فقط، الأقساط، أكواد الخصم والتفعيل، دون أي معاملات مالية حقيقية.
