@@ -30,7 +30,7 @@ import { syncNativePushRegistration, unregisterNativePush } from "./platform/mob
 const ConfirmDialog = lazyWithRecovery(() => import("./components/shared/ConfirmDialog.jsx").then((m) => ({ default: m.ConfirmDialog })));
 const AuthPage = lazyWithRecovery(() => import("./components/auth/AuthPage.jsx").then((m) => ({ default: m.AuthPage })));
 const TokenActionPage = lazyWithRecovery(() => import("./components/auth/TokenActionPage.jsx").then((m) => ({ default: m.TokenActionPage })));
-const QrApprovePage = lazyWithRecovery(() => import("./components/auth/QrApprovePage.jsx"));
+const QrApproveDialog = lazyWithRecovery(() => import("./components/auth/QrApprovePage.jsx"));
 const PublicInfoPage = lazyWithRecovery(() => import("./components/PublicInfoPage.jsx").then((m) => ({ default: m.PublicInfoPage })));
 const AuthenticatedApp = lazyWithRecovery(() => import("./AuthenticatedApp.jsx"));
 
@@ -242,16 +242,39 @@ function App() {
     return readQrToken();
   });
 
+  const [qrApprovalOpen, setQrApprovalOpen] = useState(() =>
+    typeof window !== "undefined" && (window.location.pathname === "/qr-login" || window.location.hash.startsWith("#/qr-login"))
+  );
+  const qrReturnRouteRef = useRef("/settings?section=devices");
+  const dismissQrApproval = useCallback(() => {
+    setQrApprovalOpen(false);
+    setPendingQrToken("");
+  }, []);
+
   useEffect(() => {
     const isWindowQrPath = typeof window !== "undefined" && window.location.pathname === "/qr-login";
-    if (!isWindowQrPath && location.pathname !== "/qr-login") return;
-    const token = readQrToken(location.search);
-    if (token) setPendingQrToken(token);
-    if (isWindowQrPath || window.location.search || window.location.hash.includes("t=")) {
+    if (!isWindowQrPath && location.pathname !== "/qr-login") {
+      // Keep the previous authenticated route when a QR link is opened in an
+      // existing app tab. A cold QR deep link starts in Settings > Devices.
+      if (!booting && user && !user.onboardingRequired && !qrApprovalOpen &&
+          !/^\/(login|signup|register|forgot-password|reset-password|confirm-email|terms|privacy|refunds|support)(?:\/|$)/i.test(location.pathname)) {
+        qrReturnRouteRef.current = location.pathname + location.search + location.hash;
+      }
+      return;
+    }
+    setQrApprovalOpen(true);
+    if (isWindowQrPath || window.location.search || location.search || location.hash) {
+      // Capture only the incoming link, then replace its URL immediately.
+      // A malformed incoming link must not reuse a previous request.
+      setPendingQrToken(readQrToken(location.search));
       window.history.replaceState(window.history.state, "", "/#/qr-login");
       navigate("/qr-login", { replace: true });
+      return;
     }
-  }, [location.hash, location.pathname, location.search, navigate]);
+    if (!booting && user && !user.onboardingRequired) {
+      navigate(qrReturnRouteRef.current, { replace: true });
+    }
+  }, [booting, location.hash, location.pathname, location.search, navigate, qrApprovalOpen, user]);
 
   const activeUserId = user?.id || "";
   const onboardingRequired = Boolean(user?.onboardingRequired);
@@ -686,7 +709,7 @@ function App() {
 
   function applyAuthedUser(nextUser, { newSession = false } = {}) {
     setSessionNotice("");
-    if (!nextUser.onboardingRequired && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+    if (!qrApprovalOpen && !nextUser.onboardingRequired && !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
       && document.documentElement.dataset.lockinMotion !== "reduced") {
       setShowArrival(true);
     }
@@ -865,17 +888,9 @@ function App() {
       <Suspense fallback={<StartupPending />}>
         <AuthPage
           onAuthed={applyAuthedUser}
-          notice={sessionNotice || (isQrApproveRoute ? t("auth.qr.signInToApprove") : "")}
+          notice={sessionNotice || ((isQrApproveRoute || qrApprovalOpen) ? t("auth.qr.signInToApprove") : "")}
           onDismissNotice={() => setSessionNotice("")}
         />
-      </Suspense>
-    );
-  }
-
-  if (isQrApproveRoute || pendingQrToken) {
-    return (
-      <Suspense fallback={<StartupPending />}>
-        <QrApprovePage token={pendingQrToken} onClearToken={() => setPendingQrToken("")} />
       </Suspense>
     );
   }
@@ -924,7 +939,12 @@ function App() {
           logoutConfirmDialog={logoutConfirmDialog}
         />
       </Suspense>
-      {showArrival && (
+      {qrApprovalOpen && (
+        <Suspense fallback={null}>
+          <QrApproveDialog key={pendingQrToken} token={pendingQrToken} onClose={dismissQrApproval} />
+        </Suspense>
+      )}
+      {showArrival && !qrApprovalOpen && (
         <div
           className="auth-v2 auth-v2-arrival"
           onAnimationEnd={(event) => {

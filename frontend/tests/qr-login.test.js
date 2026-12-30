@@ -49,12 +49,16 @@ test("QrLoginModal implements visibility-aware polling, abort cleanup, and backo
   assert.match(qrModal, /from "uqr"/);
 });
 
-test("QrApprovePage and Settings LinkDeviceCard wire authenticated approval and lazy scanner", () => {
+test("QrApproveDialog and Settings LinkDeviceCard wire authenticated approval and lazy scanner", () => {
   const appJsx = fs.readFileSync(path.join(frontendRoot, "src/App.jsx"), "utf8");
   const settingsJsx = fs.readFileSync(path.join(frontendRoot, "src/pages/Settings.jsx"), "utf8");
   const scanner = fs.readFileSync(path.join(frontendRoot, "src/components/account/QrScannerModal.jsx"), "utf8");
   assert.match(appJsx, /\/qr-login/);
-  assert.match(appJsx, /QrApprovePage/);
+  assert.match(appJsx, /QrApproveDialog/);
+  assert.match(appJsx, /qrReturnRouteRef/);
+  const dialog = fs.readFileSync(path.join(frontendRoot, "src/components/auth/QrApprovePage.jsx"), "utf8");
+  assert.match(dialog, /createPortal/);
+  assert.match(dialog, /aria-modal="true"/);
   assert.match(appJsx, /replaceState/);
   assert.match(settingsJsx, /LinkDeviceCard/);
   assert.match(scanner, /import\("jsqr"\)/);
