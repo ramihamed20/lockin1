@@ -1877,7 +1877,7 @@
     "frontend/src/App.jsx": "68b0eedc42fbfad5c1bbb3170a83603e555b8a044abe0765774ee6043382867c",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
     "frontend/tests/materials-catalog.test.js": "aad28be2d8161fbb9457b182a91b4abb3f86785961a79b1e58cdea502be0b763",
-    "frontend/src/lib/i18n.js": "7045aa7f9ca322dc759d8c6d7562d7b8b6ac7c22ec1031b402bde7f7bda85ef4",
+    "frontend/src/lib/i18n.js": "36f87b287705d60486a3b8b9b8ff459b54285ca32ea3bd69eade1c73fd7d2b34",
     "frontend/src/pages/Materials.jsx": "61917af1a9c01edb56be689f1f12e8e6f767bcbdd0d310b98b9769b06488925f",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "34cb4d497eebd92c095519baf2469209f9c9d09e2c4424ad651171fa3ed6f2e7",
     "backend/apps/content/tests/test_catalog_workspace.py": "7817622250f10651441be944ffe93f30fe7381144d1ef9ef791e48ef4a791c99",
