@@ -63,3 +63,38 @@
     inset-inline-start: auto;
   }
 }
+.workspace-v2 .workspace-dock-toggle {
+  display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px;
+  padding: 0; border: 0; border-radius: 12px; color: var(--workspace-chrome-text);
+  background: transparent; cursor: pointer;
+}
+.workspace-v2 .workspace-dock-toggle:is(:hover, :focus-visible) { background: var(--workspace-control-hover); }
+.workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) > .workspace-tool-dock {
+  height: max-content; align-items: center; box-sizing: border-box;
+  overflow: auto; scrollbar-width: none; overscroll-behavior: contain;
+}
+.workspace-v2 .workspace-v2-toolbar[data-tool-dock] .workspace-tool-dock.is-vertical .workspace-v2-tool-list {
+  min-height: 44px; width: 44px; touch-action: pan-y;
+}
+.workspace-v2 .workspace-v2-toolbar[data-tool-dock] .workspace-tool-dock:not([data-dock-edge="top"]) .workspace-dock-grip {
+  width: 44px; height: 44px; flex-basis: 44px;
+}
+.workspace-v2 .workspace-v2-toolbar[data-tool-dock] > .workspace-tool-dock[data-collapsed="true"] {
+  width: 50px; height: 50px; padding: 2px; border-radius: 50%; overflow: hidden; mask-image: none;
+}
+.workspace-v2 .workspace-tool-dock[data-collapsed="true"] > :not(.workspace-dock-toggle) { display: none !important; }
+.workspace-v2 .workspace-tool-dock[data-collapsed="true"] .workspace-dock-toggle {
+  border-radius: 50%; color: var(--workspace-violet); touch-action: none; user-select: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-v2 .workspace-tool-dock[data-dragging="true"] {
+    transition: box-shadow 220ms cubic-bezier(.22,1.5,.35,1);
+    box-shadow: 0 15px 36px rgb(0 0 0 / .28);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-v2 .workspace-tool-dock[data-dragging="true"] :is(.workspace-dock-grip, .workspace-dock-toggle) svg {
+    animation: workspace-grip-lift 280ms cubic-bezier(.2, 1.65, .38, 1) both;
+  }
+  @keyframes workspace-grip-lift { from { scale: 1; } to { scale: 1.12; } }
+}
