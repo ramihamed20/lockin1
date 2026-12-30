@@ -952,6 +952,22 @@ export function Shell({ children, user, operationsSession, theme, onThemeChange,
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dropdownActive, setDropdownActive] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    if (!drawerOpen) return undefined;
+    let active = true;
+    let unregister = () => {};
+    void import("../../platform/mobile/backStack.js").then(({ BACK_PRIORITY, registerBackHandler }) => {
+      if (!active) return;
+      unregister = registerBackHandler("shell-mobile-drawer", () => {
+        setDrawerOpen(false);
+        return true;
+      }, BACK_PRIORITY.DRAWER);
+    });
+    return () => {
+      active = false;
+      unregister();
+    };
+  }, [drawerOpen]);
   const drawerRef = useRef(null);
   const drawerScrollRef = useScrollOverflow();
   const drawerBackdropRef = useRef(null);

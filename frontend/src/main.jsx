@@ -36,6 +36,10 @@ import { loadLocaleMessages } from "./lib/i18n.js";
 import { authApi, prefetchSignInData } from "./lib/api.js";
 import { getSessionMarker } from "./api/client.js";
 import { startEarlySessionCheck } from "./lib/sessionBootstrap.js";
+import "./platform/mobile/mobile.css";
+import { isNativeApp } from "./platform/mobile/bridge.js";
+import { hydrateMobileTokens } from "./platform/mobile/authStorage.js";
+import { MobileRuntimeBootstrap } from "./platform/mobile/MobileRuntimeBootstrap.jsx";
 
 const PwaUpdatePrompt = React.lazy(() =>
   import("./components/shared/PwaUpdatePrompt.jsx").then((m) => ({ default: m.PwaUpdatePrompt }))
@@ -71,12 +75,25 @@ window.addEventListener("unhandledrejection", event => reportBootError("unhandle
 // when diagnosing a stale deployment. Settings shows the same values.
 window.__LOCKIN_BUILD__ = BUILD_INFO;
 
+// On native Capacitor builds, hydrate encrypted Keystore tokens before kicking
+// off the early session check so `/auth/session` carries the Bearer token.
+const nativeTokensReady = isNativeApp()
+  ? hydrateMobileTokens().catch(() => undefined)
+  : Promise.resolve();
+
 // The session check and this language's catalogue travel together; the static
 // startup screen in index.html stays up until the catalogue can be read. If it
 // cannot arrive at all, render anyway rather than hold the startup screen.
-startEarlySessionCheck(authApi.me);
-if (!getSessionMarker() && navigator.onLine !== false) prefetchSignInData();
-Promise.all([loadLocaleMessages(initialAppLocale()).catch(() => undefined), storeThemeReady])
+if (isNativeApp()) {
+  void nativeTokensReady.then(() => {
+    startEarlySessionCheck(authApi.me);
+    if (!getSessionMarker() && navigator.onLine !== false) prefetchSignInData();
+  });
+} else {
+  startEarlySessionCheck(authApi.me);
+  if (!getSessionMarker() && navigator.onLine !== false) prefetchSignInData();
+}
+Promise.all([loadLocaleMessages(initialAppLocale()).catch(() => undefined), storeThemeReady, nativeTokensReady])
   .then(render);
 
 function render() {
@@ -95,6 +112,7 @@ function render() {
             <PwaLifecycleProvider>
               <RouteMetadataSync />
               <App />
+              <MobileRuntimeBootstrap />
               <Suspense fallback={null}>
                 <PwaUpdatePrompt />
               </Suspense>

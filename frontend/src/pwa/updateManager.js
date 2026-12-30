@@ -74,7 +74,12 @@ function defaultEnvironment() {
     document: globalThis.document,
     window: win,
     now: () => Date.now(),
-    reload: () => win.location.reload(),
+    reload: () => {
+      void import("../platform/mobile/flushRegistry.js")
+        .then(({ flushAllPendingWork }) => flushAllPendingWork(1500))
+        .catch(() => undefined)
+        .finally(() => win.location.reload());
+    },
     isOffline: () => globalThis.navigator?.onLine === false,
     enabled: () => Boolean(import.meta.env?.PROD) && Boolean(globalThis.navigator && "serviceWorker" in globalThis.navigator)
   };

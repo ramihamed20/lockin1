@@ -6,6 +6,8 @@ import {
   setSessionMarker
 } from "./client.js";
 import { normalizeCohort, normalizeSessionResponse, normalizeUser } from "./contracts.js";
+import { isNativeApp } from "../platform/mobile/bridge.js";
+import { clearMobileTokens, saveMobileTokens } from "../platform/mobile/authStorage.js";
 
 const OAUTH_AUTHORIZATION_ORIGINS = Object.freeze({
   google: "https://accounts.google.com",
@@ -87,7 +89,7 @@ export const accountsApi = {
   },
 
   async register({ fullName, email, password, passwordConfirm, preferredLanguage, cohortId, acceptPolicies }) {
-    return request("/auth/register", {
+    return request(isNativeApp() ? "/auth/mobile/register" : "/auth/register", {
       method: "POST",
       body: {
         full_name: fullName,
@@ -209,46 +211,73 @@ export const accountsApi = {
   },
 
   async verifyEmailCode({ email, code }) {
-    const payload = await request("/auth/verify-email", {
+    const payload = await request(isNativeApp() ? "/auth/mobile/verify-email" : "/auth/verify-email", {
       method: "POST",
       body: { email, code }
     });
     const source = payload && typeof payload === "object" ? payload : null;
-    // A verified account that may sign in is signed in by the server, in the
-    // same response. Nothing about the session travels in the URL: the cookie
-    // is set on this request and the body carries only the public user record.
     const user = toAppUser(source && "user" in source ? source.user : null);
     if (user) {
-      // Django rotates CSRF state on login, exactly as it does for a password
-      // sign-in. Do not reuse a token minted before this response.
       clearCsrfToken();
       setSessionMarker(true);
     }
     return { status: source?.status || "verified", user };
   },
   resendVerification: (email) =>
-    request("/auth/resend-verification", { method: "POST", body: { email } }),
+    request(isNativeApp() ? "/auth/mobile/resend-verification" : "/auth/resend-verification", { method: "POST", body: { email } }),
   requestPasswordReset: (email) =>
-    request("/auth/password-reset", { method: "POST", body: { email } }),
+    request(isNativeApp() ? "/auth/mobile/password-reset" : "/auth/password-reset", { method: "POST", body: { email } }),
   confirmPasswordReset: (token, password, passwordConfirm) =>
-    request("/auth/password-reset/confirm", {
+    request(isNativeApp() ? "/auth/mobile/password-reset/confirm" : "/auth/password-reset/confirm", {
       method: "POST",
       body: { token, new_password: password, new_password_confirm: passwordConfirm }
     }),
   async login({ email, password, remember }) {
-    const payload = await request("/auth/login", {
+    const native = isNativeApp();
+    const payload = await request(native ? "/auth/mobile/login" : "/auth/login", {
       method: "POST",
       body: { email, password, remember_me: Boolean(remember) }
     });
     const user = userFromPayload(payload, "The login response was incomplete.");
-    // Django rotates CSRF state on login. Do not reuse a pre-login token.
+    if (native && payload?.access_token && payload?.refresh_token) {
+      await saveMobileTokens({
+        accessToken: payload.access_token,
+        refreshToken: payload.refresh_token,
+        sessionId: payload.session_id || "",
+      });
+    }
+    clearCsrfToken();
+    setSessionMarker(true);
+    return { user };
+  },
+
+  async mobileGoogleLogin({ credential, preferredLanguage = "ar", remember = true, acceptPolicies = true }) {
+    const payload = await request("/auth/mobile/google", {
+      method: "POST",
+      body: {
+        credential,
+        preferred_language: preferredLanguage,
+        remember_me: Boolean(remember),
+        accept_policies: Boolean(acceptPolicies),
+      }
+    });
+    const user = userFromPayload(payload, "The Google sign-in response was incomplete.");
+    if (payload?.access_token && payload?.refresh_token) {
+      await saveMobileTokens({
+        accessToken: payload.access_token,
+        refreshToken: payload.refresh_token,
+        sessionId: payload.session_id || "",
+      });
+    }
     clearCsrfToken();
     setSessionMarker(true);
     return { user };
   },
 
   async logout() {
-    const result = await request("/auth/logout", { method: "POST" });
+    const native = isNativeApp();
+    const result = await request(native ? "/auth/mobile/logout" : "/auth/logout", { method: "POST" });
+    if (native) await clearMobileTokens();
     clearCsrfToken();
     setSessionMarker(false);
     return result;
@@ -256,6 +285,7 @@ export const accountsApi = {
 
   async logoutAll() {
     const result = await request("/auth/logout-all", { method: "POST" });
+    if (isNativeApp()) await clearMobileTokens();
     clearCsrfToken();
     setSessionMarker(false);
     return result;

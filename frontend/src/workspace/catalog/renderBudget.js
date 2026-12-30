@@ -1,18 +1,40 @@
 import { WORKSPACE_RENDER } from "../config.js";
 import { boundedOutputScale } from "../document/coordinateTransforms.js";
 import { isConstrainedAppleDevice } from "../../lib/legacyAppleCompat.js";
+import { getCachedAppVersionInfo, isAndroidApp } from "../../platform/mobile/bridge.js";
+
+const LOW_RAM_ANDROID_INK_PIXELS = 4_000_000;
+
+/**
+ * Detects low-RAM Android handsets (<=3.5 GB RAM or Android `isLowRamDevice`)
+ * in addition to constrained legacy Apple devices so high-end phones and
+ * tablets keep full rendering & ink density while low-end handsets avoid OOM.
+ */
+export function isConstrainedMobileDevice() {
+  if (isConstrainedAppleDevice()) return true;
+  if (typeof navigator !== "undefined") {
+    const devMem = Number(/** @type {any} */ (navigator).deviceMemory);
+    if (Number.isFinite(devMem) && devMem > 0 && devMem <= 3) return true;
+  }
+  const info = getCachedAppVersionInfo();
+  if (info?.isLowRamDevice) return true;
+  if (info && Number(info.totalMemoryMb) > 0 && Number(info.totalMemoryMb) <= 3500) {
+    return true;
+  }
+  return false;
+}
 
 /** Keeps full-page PDF back buffers within mobile and tablet memory limits. */
-export function catalogCanvasPixelBudget(viewportWidth, coarsePointer = false, constrainedApple = isConstrainedAppleDevice()) {
+export function catalogCanvasPixelBudget(viewportWidth, coarsePointer = false, constrained = isConstrainedMobileDevice()) {
   const width = Math.max(0, Number(viewportWidth) || 0);
   if (!coarsePointer) return WORKSPACE_RENDER.maximumCatalogCanvasPixels;
   if (width <= 600) {
-    return constrainedApple
+    return constrained
       ? WORKSPACE_RENDER.maximumLegacyApplePhoneCanvasPixels
       : WORKSPACE_RENDER.maximumPhoneCanvasPixels;
   }
   if (width <= 1_200) {
-    return constrainedApple
+    return constrained
       ? WORKSPACE_RENDER.maximumLegacyAppleTabletCanvasPixels
       : WORKSPACE_RENDER.maximumTabletCanvasPixels;
   }
@@ -20,16 +42,16 @@ export function catalogCanvasPixelBudget(viewportWidth, coarsePointer = false, c
 }
 
 /** Bounds the on-screen detail canvas; see pdfDetailArea.js. */
-export function catalogDetailCanvasPixelBudget(viewportWidth, coarsePointer = false, constrainedApple = isConstrainedAppleDevice()) {
+export function catalogDetailCanvasPixelBudget(viewportWidth, coarsePointer = false, constrained = isConstrainedMobileDevice()) {
   const width = Math.max(0, Number(viewportWidth) || 0);
   if (!coarsePointer) return WORKSPACE_RENDER.maximumDetailCanvasPixels;
   if (width <= 600) {
-    return constrainedApple
+    return constrained
       ? WORKSPACE_RENDER.maximumLegacyApplePhoneDetailCanvasPixels
       : WORKSPACE_RENDER.maximumPhoneDetailCanvasPixels;
   }
   if (width <= 1_200) {
-    return constrainedApple
+    return constrained
       ? WORKSPACE_RENDER.maximumLegacyAppleTabletDetailCanvasPixels
       : WORKSPACE_RENDER.maximumTabletDetailCanvasPixels;
   }
@@ -41,7 +63,10 @@ export function inkCanvasOutputScale(cssWidth, cssHeight, devicePixelRatio = 1, 
   const width = Math.max(1, Number(cssWidth) || 1);
   const height = Math.max(1, Number(cssHeight) || 1);
   const desired = Math.min(3, Math.max(1, Number(devicePixelRatio) || 1)) * Math.max(.01, Number(zoom) || 1);
-  const budget = Math.sqrt(WORKSPACE_RENDER.maximumInkCanvasPixels / (width * height));
+  const maxInkPixels = (isAndroidApp() && isConstrainedMobileDevice())
+    ? Math.min(WORKSPACE_RENDER.maximumInkCanvasPixels, LOW_RAM_ANDROID_INK_PIXELS)
+    : WORKSPACE_RENDER.maximumInkCanvasPixels;
+  const budget = Math.sqrt(maxInkPixels / (width * height));
   return Math.min(desired, budget);
 }
 
@@ -92,9 +117,9 @@ export function catalogPageBitmapScale(width, height, zoom, dpr, maximumPixels) 
 }
 
 
-/** Keep the single-reader buffer, but reduce speculative work in split view or on legacy Apple RAM budgets. */
-export function catalogRenderOverscan(zoom, visiblePanes = 1, constrainedApple = isConstrainedAppleDevice()) {
-  if (constrainedApple) return WORKSPACE_RENDER.legacyAppleOverscanPages;
+/** Keep the single-reader buffer, but reduce speculative work in split view or on constrained RAM budgets. */
+export function catalogRenderOverscan(zoom, visiblePanes = 1, constrained = isConstrainedMobileDevice()) {
+  if (constrained) return WORKSPACE_RENDER.legacyAppleOverscanPages;
   const normal = zoom > 1 ? 2 : WORKSPACE_RENDER.catalogOverscanPages;
   if (visiblePanes <= 1) return normal;
   return visiblePanes >= 3 ? 1 : Math.min(2, normal);

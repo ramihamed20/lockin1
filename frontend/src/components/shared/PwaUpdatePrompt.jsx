@@ -5,6 +5,7 @@ import { usePwaUpdates } from "../../pwa/usePwaUpdates.js";
 import { UPDATE_STATUS } from "../../pwa/updateManager.js";
 import { isFeatureComingSoon } from "../../lib/featureAvailability.js";
 import { usePendingRelease } from "../../pwa/usePendingRelease.js";
+import { isNativeApp } from "../../platform/mobile/bridge.js";
 
 function localizedReleaseText(value, locale) {
   return value?.[locale === "ar" ? "ar" : "en"] || value?.en || "";
@@ -20,7 +21,10 @@ export function PwaUpdatePrompt({ deferred = false }) {
   const { status, dismissed, error, applyUpdate, dismiss } = usePwaUpdates();
   const inImmersiveWorkspace = (!isFeatureComingSoon("lock-in") && (location.pathname === "/lock-in"
     || location.pathname.startsWith("/lock-in/")))
-    || location.pathname.endsWith("/workspace");
+    || location.pathname.endsWith("/workspace")
+    || location.pathname.endsWith("/summary")
+    || location.pathname.startsWith("/paper-workspace")
+    || location.pathname.startsWith("/questions/attempts/");
 
   const updating = status === UPDATE_STATUS.UPDATING;
   const reloadRequired = status === UPDATE_STATUS.RELOAD_REQUIRED;
@@ -28,7 +32,7 @@ export function PwaUpdatePrompt({ deferred = false }) {
   const visible = status === UPDATE_STATUS.AVAILABLE || updating || reloadRequired;
   const checkingPendingRelease = status === UPDATE_STATUS.AVAILABLE && !activationFailed;
   const pending = usePendingRelease(checkingPendingRelease);
-  if (deferred || inImmersiveWorkspace || dismissed || !visible) return null;
+  if (isNativeApp() || deferred || inImmersiveWorkspace || dismissed || !visible) return null;
   // Wait for the policy before rendering so a silent build never flashes a card.
   if (checkingPendingRelease && (pending === undefined || pending?.silentUpdate)) return null;
 

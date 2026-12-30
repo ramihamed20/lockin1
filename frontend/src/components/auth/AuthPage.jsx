@@ -1183,6 +1183,25 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     setMessageState(null);
     setSocialLoading(provider);
     try {
+      const { isNativeApp } = await import("../../platform/mobile/bridge.js");
+      if (isNativeApp() && provider === "google") {
+        const { isNativeGoogleSignInAvailable, requestNativeGoogleIdToken } = await import("../../platform/mobile/nativeAuth.js");
+        if (isNativeGoogleSignInAvailable() && providers.googleClientId) {
+          const idToken = await requestNativeGoogleIdToken(providers.googleClientId);
+          if (socialRequest.current !== request || flowGenerationRef.current !== gen) return;
+          const { user: authedUser } = await authApi.mobileGoogleLogin({
+            credential: idToken,
+            preferredLanguage: locale,
+            remember: loginForm.remember,
+            acceptPolicies: true,
+          });
+          if (socialRequest.current !== request || flowGenerationRef.current !== gen) return;
+          socialRequest.current = null;
+          setSocialLoading("");
+          onAuthed(authedUser);
+          return;
+        }
+      }
       rememberPostAuthRoute(`${location.pathname}${location.search}`);
       const authorizationUrl = await authApi.startOAuth(provider, {
         intent: mode === "signup" ? "register" : "login",
@@ -1191,6 +1210,13 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
         acceptPolicies: true
       });
       if (socialRequest.current !== request || flowGenerationRef.current !== gen) return;
+      if (isNativeApp()) {
+        const { openExternalInAppBrowser } = await import("../../platform/mobile/nativeAuth.js");
+        await openExternalInAppBrowser(authorizationUrl);
+        socialRequest.current = null;
+        setSocialLoading("");
+        return;
+      }
       window.location.assign(authorizationUrl);
       socialTimeout.current = window.setTimeout(() => {
         socialTimeout.current = null;
