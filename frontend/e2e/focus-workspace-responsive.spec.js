@@ -1,3 +1,4 @@
+import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 import { openNormalReader } from "./helpers/openNormalReader.js";
 import { expect, test } from "@playwright/test";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
@@ -403,3 +404,85 @@ test("touch iPad uses pinch zoom without visible zoom controls", async ({ browse
   await expect(page.locator(".workspace-v2-page-navigator .workspace-v4-zoom-presets")).toBeHidden();
   await context.close();
 });
+
+for (const [device, width, height] of [["phone", 390, 844], ["ipad", 820, 1180], ["desktop", 1366, 900]]) {
+  test.describe(`Reader panels on ${device}`, () => {
+    test.use({ deviceScaleFactor: 1, hasTouch: device !== "desktop", viewport: { width, height } });
+    for (const theme of ["day", "dark"]) {
+      test(`keep panels reachable and drafts intact in ${theme}`, async ({ page }) => {
+        test.setTimeout(120000);
+        await withoutServiceWorker(page);
+        // Model a returning student. The reader checks its offline owner before
+        // requesting the catalog document that enables Marks and My Summary.
+        await page.addInitScript(() => localStorage.setItem("lock-in.offline-current-user-id", "responsive-student"));
+        await mockAuthenticatedWorkspace(page);
+        await page.route(/\/catalog\/documents\/[^/]+\/(summaries|annotation-shares|annotation-copies)(\?.*)?$/, route =>
+          route.fulfill({ json: { results: [] } }));
+        // Sharing and summaries require a catalog document, even with a fixture PDF.
+        await page.route("**/api/v1/catalog/documents/biochemistry-1/vitamin-1*", route => route.fulfill({
+          json: { document: {
+            id: "66000000-0000-4000-8000-000000000001",
+            document_version_id: "66000000-0000-4000-8000-000000000002",
+            file_id: "66000000-0000-4000-8000-000000000003",
+            view_url: "/api/v1/files/66000000-0000-4000-8000-000000000003/view"
+          } }
+        }));
+        await openNormalReader(page, ROUTE);
+        await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible({ timeout: 20000 });
+        await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+        const more = page.locator('[data-workspace-surface="more"]:visible').first();
+        const activate = async button => device === "desktop" ? button.click() : button.tap();
+        const open = async (tool, selector) => {
+          const direct = page.locator(selector).first();
+          if (await direct.isVisible()) return activate(direct);
+          await activate(more);
+          await activate(page.locator(`#workspace-more-popover [data-workspace-action="${tool}"]`));
+        };
+        const check = async selector => {
+          const panel = page.locator(selector);
+          await expect(panel).toBeVisible({ timeout: 20000 });
+          await expect.poll(() => panel.evaluate(node => {
+            const rect = node.getBoundingClientRect();
+            return rect.x >= -1 && rect.y >= -1 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1
+              && node.scrollWidth <= node.clientWidth + 1;
+          })).toBe(true);
+          await panel.screenshot({ path: test.info().outputPath(selector.slice(1) + ".png"), scale: "css" });
+        };
+        await activate(more);
+        await check("#workspace-more-popover");
+        await expect(page.locator('#workspace-more-popover [data-workspace-action="translate"]')).toBeVisible();
+        await activate(page.locator('#workspace-more-popover [aria-controls="workspace-settings-popover"]'));
+        await check("#workspace-settings-popover");
+        for (const tab of ["canvas", "view", "other", "drawing"]) {
+          await activate(page.locator("#workspace-settings-tab-" + tab));
+          await expect(page.locator("#workspace-settings-tab-" + tab)).toHaveAttribute("aria-selected", "true");
+          await expect.poll(() => page.locator("#workspace-settings-panel").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        }
+        await activate(page.locator("#workspace-settings-popover header button"));
+        await open("notes", '.workspace-v2-toolbar [data-workspace-tool="note"]:visible');
+        await check("#workspace-notes-panel");
+        const draft = page.locator("#workspace-notes-panel textarea");
+        await draft.fill("Rotation draft");
+        await activate(page.locator("#workspace-highlights-tab"));
+        if (device !== "desktop") await page.setViewportSize({ width: height, height: width });
+        await check("#workspace-notes-panel.is-open");
+        await expect(page.locator("#workspace-highlights-tabpanel")).toBeVisible();
+        await activate(page.locator("#workspace-notes-tab"));
+        await expect(draft).toHaveValue("Rotation draft");
+        await activate(page.locator(".workspace-v2-side-close"));
+        if (device !== "desktop") await page.setViewportSize({ width, height });
+        await open("study", '[data-workspace-surface="study"]:visible');
+        await check("#workspace-study-popover");
+        await activate(page.locator('[data-study-action="my-summary"]'));
+        await check(".summary-dialog");
+        await activate(page.locator(".summary-dialog__close"));
+        await expect(page.locator(".summary-dialog")).toHaveCount(0);
+        await open("study", '[data-workspace-surface="study"]:visible');
+        await activate(page.locator('[data-study-action="marks"]'));
+        await check(".marks-panel");
+        await activate(page.locator(".marks-panel__head button"));
+        await expect(page.locator(".marks-panel")).toHaveCount(0);
+      });
+    }
+  });
+}

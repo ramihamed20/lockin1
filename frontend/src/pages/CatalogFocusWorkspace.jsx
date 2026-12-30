@@ -23,6 +23,7 @@ import {
   Copy,
   ChevronUp,
 
+  Highlighter,
   MessageSquare,
   MoreHorizontal,
 
@@ -281,6 +282,7 @@ import "./focus-workspace/focus-motion.css";
 import { PdfCopyBar, PdfTextLayer, usePdfCopyPermission } from "./focus-workspace/PdfTextSelection.jsx";
 import "./focus-workspace/reader-tools.css";
 import "./focus-workspace/desk.css";
+import "./focus-workspace/reader-panels.css";
 
 /**
  * The workspace mounts a large annotation and PDF stack, so the sheet is
@@ -1058,6 +1060,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // Sharing marks is for catalog sheets and for copies of another student's
   // marks; a PDF the student uploaded themselves has nothing to share it with.
   const [marksOpen, setMarksOpen] = useState(false);
+  const marksPresence = usePresence(marksOpen, 220);
   const [entryModePreference, setEntryModePreference] = useState(preferredMode);
   const [activeDifficulty, setActiveDifficulty] = useState(["easy", "medium", "hard"].includes(searchParams.get("studyDifficulty")) ? searchParams.get("studyDifficulty") : "medium");
   const [activeCustomization, setActiveCustomization] = useState({ studyMode: "standard", pagesPerCheckpoint: 3, questionsPerCheckpoint: 5 });
@@ -1282,10 +1285,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // reader at tablet widths. Preserve its anchored coordinates while exiting so
   // the panel never teleports to the center during its close animation.
   useLayoutEffect(() => {
-    if (!toolOptionsOpen) return undefined;
-    const panel = toolOptionsRef.current;
+    const adding = activePopoverSurface === "add";
+    if (!toolOptionsOpen && !adding) return undefined;
     const reader = readerRef.current;
-    const source = toolbarRef.current?.querySelector(`[data-workspace-tool="${toolOptionsOpen}"]`);
+    const panel = adding ? (overlayHost || reader)?.querySelector("#workspace-add-popover") : toolOptionsRef.current;
+    const source = toolbarRef.current?.querySelector(adding ? '[data-workspace-surface="add"]' : `[data-workspace-tool="${toolOptionsOpen}"]`);
     if (!panel || !reader || !source) return undefined;
     panel.scrollTop = 0;
     const resetScroll = window.requestAnimationFrame(() => { panel.scrollTop = 0; });
@@ -1307,7 +1311,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const viewTop = viewport?.offsetTop || 0;
       const left = Math.max(host.left, viewLeft) + 8;
       const right = Math.min(host.right, viewLeft + (viewport?.width || window.innerWidth)) - 8;
-      const top = Math.max(host.top, viewTop) + 8;
+      const top = Math.max(host.top, viewTop, toolbarRef.current?.getBoundingClientRect().bottom || 0) + 8;
       const bottom = Math.min(host.bottom, viewTop + (viewport?.height || window.innerHeight)) - 8;
       if (right <= left || bottom <= top) return;
       const button = source.getBoundingClientRect();
@@ -1322,7 +1326,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const belowTop = Math.max(button.bottom, toolbarBounds?.bottom || button.bottom) + gap;
       const topRoom = bottom - belowTop;
       const useBelow = edge === "top" && (topRoom >= 100 || topRoom >= button.top - top);
-      const availableHeight = edge === "top" ? (useBelow ? topRoom : button.top - top - gap) : bottom - top;
+      const sideRoom = vertical && dockBounds
+        ? Math.max(right - dockBounds.right, dockBounds.left - left) - gap
+        : right - left;
+      const availableHeight = edge === "top" ? (useBelow ? topRoom : button.top - top - gap)
+        : !vertical && dockBounds ? Math.max(bottom - dockBounds.bottom, dockBounds.top - top) - gap : bottom - top;
       panel.dataset.viewportBound = "";
       setStyle("position", "absolute");
       setStyle("transform", "none");
@@ -1333,7 +1341,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       setStyle("inset-block-end", "auto");
       setStyle("right", "auto");
       setStyle("bottom", "auto");
-      setStyle("max-width", `${Math.floor(right - left)}px`);
+      setStyle("min-width", "0");
+      setStyle("max-width", Math.floor(Math.min(right - left, Math.max(240, sideRoom))) + "px");
       const compactLimit = panel.classList.contains("is-compact-ink") ? 430 : Infinity;
       setStyle("max-height", `${Math.floor(Math.min(compactLimit, bottom - top, Math.max(100, availableHeight)))}px`);
       const width = Math.min(panel.offsetWidth, right - left);
@@ -1380,6 +1389,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const toolbar = toolbarRef.current;
     if (toolbar) notchObserver.observe(toolbar);
     notchObserver.observe(source);
+    const rail = toolRailRef.current;
+    const movement = new window.MutationObserver(schedulePosition);
+    if (rail) {
+      notchObserver.observe(rail);
+      movement.observe(rail, { attributes: true, attributeFilter: ["style"] });
+      rail.addEventListener("transitionend", schedulePosition);
+    }
     toolbar?.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
     window.addEventListener("resize", schedulePosition, { passive: true });
     window.addEventListener("orientationchange", schedulePosition);
@@ -1389,13 +1405,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       window.cancelAnimationFrame(resetScroll);
       window.cancelAnimationFrame(frame);
       notchObserver.disconnect();
+      movement.disconnect();
+      rail?.removeEventListener("transitionend", schedulePosition);
       toolbar?.removeEventListener("scroll", schedulePosition, true);
       window.removeEventListener("resize", schedulePosition);
       window.removeEventListener("orientationchange", schedulePosition);
       viewport?.removeEventListener("resize", schedulePosition);
       viewport?.removeEventListener("scroll", schedulePosition);
     };
-  }, [toolOptionsOpen, isMulti, overlayHost]);
+  }, [toolOptionsOpen, activePopoverSurface, isMulti, overlayHost]);
   // The inspector stays mounted while switching writing tools. Interpolate its
   // own height after content changes; it is absolutely positioned and does not
   // resize the reader or trigger PDF canvas work during this transition.
@@ -1622,21 +1640,6 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       window.removeEventListener("resize", schedule);
     };
   }, [workspaceReady]);
-  // Entering or leaving a split view changes the window width. The notes drawer
-  // is positioned against the layout viewport, so across a width change it can
-  // end up half outside the window with its close button out of reach. Close it
-  // instead; the Notes button reopens it at the new size.
-  useEffect(() => {
-    if (!sideOpen) return undefined;
-    let width = window.innerWidth;
-    const closeOnWidthChange = () => {
-      if (window.innerWidth === width) return;
-      width = window.innerWidth;
-      setOpenSurface((current) => current === "notes" ? null : current);
-    };
-    window.addEventListener("resize", closeOnWidthChange);
-    return () => window.removeEventListener("resize", closeOnWidthChange);
-  }, [sideOpen]);
   useEffect(() => {
     if (!paneActive || !sideOpen) return undefined;
     const closeNotesOnEscape = (event) => {
@@ -6151,6 +6154,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const summariesEnabled = Boolean(shareDocumentId && user?.id);
   const sheetSummaries = useSheetSummaries(summariesEnabled ? shareDocumentId : "");
   const [summaryDialogOpen, setSummaryDialogOpen] = useState(false);
+  const summaryPresence = usePresence(summaryDialogOpen, 160);
   const [summaryBusy, setSummaryBusy] = useState(false);
   const [summaryError, setSummaryError] = useState("");
   const [summaryPanelId, setSummaryPanelId] = useState("");
@@ -6162,6 +6166,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // Never reveal the floating keyboard-summary panel automatically when a sheet loads.
   // Students may still explicitly continue or create a keyboard summary from My Summary.
   const [summaryPanelOpen, setSummaryPanelOpen] = useState(false);
+  const writingPresence = usePresence(summaryPanelOpen, 160);
   useEffect(() => {
     if (!paneActive) setSummaryPanelOpen(false);
   }, [paneActive]);
@@ -7211,7 +7216,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                 <span>{whiteboard ? t("workspaceTabs.whiteboardStoredHere") : personal ? t("personalSheets.readerLabel") : summaryMode ? t("materials.sheetSummary") : sheetEdition?.edition === "lockin" ? t("focus.lockinEdition") : t("focus.universityEdition")}</span>
               </div>
             </div>
-            <DockableToolRail railRef={toolRailRef} readerRef={readerRef} userId={user?.id} arabic={currentAppLocale() === "ar"} onMove={() => setOpenSurface(null)} inert={workspaceReady ? undefined : ""}>
+            <DockableToolRail activeTool={activeTool} activeToolLabel={activeToolLabel} railRef={toolRailRef} readerRef={readerRef} userId={user?.id} arabic={currentAppLocale() === "ar"} onMove={() => setOpenSurface(null)} inert={workspaceReady ? undefined : ""}>
               <div className="workspace-v2-tool-list" ref={toolListRef} aria-label={t("focus.writingTools")} data-active-tool={activeTool}>
                 <span className="workspace-v2-tool-indicator" ref={toolIndicatorRef} style={cssVars({ "--indicator-ink": SWATCH_TOOLS.has(activeTool) ? activeColor : undefined })} aria-hidden="true" />
                 {PRIMARY_WRITE_TOOLS.map(([id, labelKey, ToolIcon, responsiveClass]) => {
@@ -7451,16 +7456,16 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                 setSideTab("highlights");
                 rootRef.current?.querySelector("#workspace-highlights-tab")?.focus();
               }
-            }}>{t("focus.notes")}</button>
+            }}><MessageSquare size={17} aria-hidden="true" />{t("focus.notes")}</button>
             <button type="button" id="workspace-highlights-tab" role="tab" aria-selected={sideTab === "highlights"} aria-controls="workspace-highlights-tabpanel" tabIndex={sideTab === "highlights" ? 0 : -1} className={sideTab === "highlights" ? "is-active" : ""} onClick={() => setSideTab("highlights")} onKeyDown={(event) => {
               if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                 event.preventDefault();
                 setSideTab("notes");
                 rootRef.current?.querySelector("#workspace-notes-tab")?.focus();
               }
-            }}>{t("focus.highlights")} <span>{highlights.length}</span></button>
+            }}><Highlighter size={17} aria-hidden="true" />{t("focus.highlights")} <span>{highlights.length}</span></button>
           </div>
-          <div className="workspace-v2-side-content">
+          <div key={sideTab} className="workspace-v2-side-content">
             {sideTab === "notes" && <section id="workspace-notes-tabpanel" role="tabpanel" aria-labelledby="workspace-notes-tab" tabIndex={0} className="workspace-v2-note-list">
               <label className="workspace-v2-note-editor"><span>{t("focus.noteForPage", { page })}</span><textarea dir="auto" value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} maxLength={10000} placeholder={t("focus.writeNoteForPage", { page })} /><button type="button" onClick={saveNote} disabled={noteBusy || !noteDraft.trim()}>{noteBusy ? t("focus.saving") : t("focus.saveToPage", { page })}</button></label>
               {sortedNotes.map((note) => <div key={note.id} className="workspace-v2-note-item">
@@ -7472,7 +7477,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               </div>)}
               {!sortedNotes.length && <p className="workspace-v2-empty-panel">{t("focus.notesSavedOnAnyPage")}</p>}
             </section>}
-            {sideTab === "highlights" && <section id="workspace-highlights-tabpanel" role="tabpanel" aria-labelledby="workspace-highlights-tab" tabIndex={0} className="workspace-v2-highlight-list">{highlights.length ? highlights.map((highlight, index) => <button key={highlight.id} type="button" className="workspace-v2-highlight-card" onClick={() => openHighlight(highlight)} aria-label={t("focus.openHighlightOnPage", { number: index + 1, page: highlight.page })}><span className="workspace-v2-highlight-color" style={{ backgroundColor: highlight.color }} /><strong>{t("focus.pageNumberLabel", { page: highlight.page })}</strong><span>{t("focus.highlight")} {index + 1}</span><small>{t("focus.openHighlight")}</small></button>) : <p className="workspace-v2-empty-panel">{t("focus.chooseTheHighlightToolAnd")}</p>}</section>}
+            {sideTab === "highlights" && <section id="workspace-highlights-tabpanel" role="tabpanel" aria-labelledby="workspace-highlights-tab" tabIndex={0} className="workspace-v2-highlight-list">{highlights.length ? highlights.map((highlight, index) => <button key={highlight.id} type="button" className="workspace-v2-highlight-card" onClick={() => openHighlight(highlight)} aria-label={t("focus.openHighlightOnPage", { number: index + 1, page: highlight.page })}><span className="workspace-v2-highlight-color" style={{ backgroundColor: highlight.color }} /><strong>{t("focus.pageNumberLabel", { page: highlight.page })}</strong><span>{t("focus.highlight")} {index + 1}</span></button>) : <p className="workspace-v2-empty-panel">{t("focus.chooseTheHighlightToolAnd")}</p>}</section>}
           </div>
           {focusMessage && <p className="workspace-v2-status" role="status">{focusMessage}</p>}
         </aside>
@@ -7492,20 +7497,20 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       {studyMode === "active" && activeStudy?.study_mode === "pomodoro" && activeStudy?.status === "active" && <Suspense fallback={null}><PomodoroStudy key={`${user?.id}:${activeStudy.id}`} userId={user?.id || ownerKey} run={activeStudy} page={page} virtualPage={activeVirtualPageId !== null} active={paneActive && workspaceReady && !modeDialogOpen && !activeExitOpen} blocked={Boolean(activeQuiz)} deferSetup={knowledgeOpen || marksOpen || sideOpen} busy={activeStudyBusy} onStartTest={openPomodoroQuiz} onOpenTest={openActiveQuiz} onSaveClock={(clock) => managedStudyApi.savePomodoroClock(activeStudy.id, clock)} /></Suspense>}
       {!readingMode && translationOpen && shareDocumentId && paneActive && workspaceReady && !activeQuiz && !modeDialogOpen && <Suspense fallback={null}><SheetTranslationPanel
         documentId={shareDocumentId} page={page} onClose={() => { setTranslationOpen(false); rootRef.current?.querySelector('[data-workspace-surface="more"]')?.focus(); }} /></Suspense>}
-      {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && summaryPanelOpen && shownKeyboardSummaries.length > 0 && <Suspense fallback={null}><SummaryTextPanel
+      {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && !openSurface && !marksOpen && !summaryDialogOpen && !modeDialogOpen && writingPresence.mounted && shownKeyboardSummaries.length > 0 && <Suspense fallback={null}><SummaryTextPanel
         summaries={shownKeyboardSummaries} activeId={summaryPanelId} onActive={setSummaryPanelId} page={page}
-        open={true} onToggle={() => setSummaryPanelOpen(false)}
+        open={true} closing={writingPresence.closing} onToggle={() => setSummaryPanelOpen(false)}
         pageText={sheetSummaries.pageText} onWrite={sheetSummaries.writePage} saveState={sheetSummaries.saveState} /></Suspense>}
       {!readingMode && summariesEnabled && paneActive && workspaceReady && !activeQuiz && jumpSummary && jumpTarget !== undefined && <button type="button" className="summary-jump"
         style={/** @type {any} */ ({ "--summary-accent": SUMMARY_COLORS[jumpSummary.color]?.accent })}
         onClick={() => jumpToPagePosition(jumpTarget)}>{activeSummaryPage ? <ArrowUp size={15} aria-hidden="true" /> : <ArrowDown size={15} aria-hidden="true" />}{t(activeSummaryPage ? "summary.goToSheetPage" : "summary.goToSummaryPage")}</button>}
       {!readingMode && showSummaryReceive && paneActive && <Suspense fallback={null}><SummaryReceiveCard busy={summaryBusy} onReceive={() => void receiveSummary(writingSummaries[0])} onDismiss={() => setSummaryReceiveDismissed(true)} /></Suspense>}
-      {summaryDialogOpen && <Suspense fallback={null}><MySummaryDialog summaries={sheetSummaries.summaries} maxPerSheet={sheetSummaries.maxPerSheet} progressOf={summaryProgress} busy={summaryBusy}
+      {summaryPresence.mounted && <Suspense fallback={null}><MySummaryDialog closing={summaryPresence.closing} summaries={sheetSummaries.summaries} maxPerSheet={sheetSummaries.maxPerSheet} progressOf={summaryProgress} busy={summaryBusy}
         error={summaryError || (sheetSummaries.error && !sheetSummaries.loaded ? t("summary.loadFailed") : "")}
         onCreate={createSummary} onContinue={continueSummary} onUpdate={updateSummary} onDelete={deleteSummary} onReceive={receiveSummary}
         onClose={() => { setSummaryDialogOpen(false); setSummaryError(""); }} /></Suspense>}
       {modeDialogOpen && <StudyModeDialog customization={activeCustomization} setCustomization={setActiveCustomization} availability={selectedActiveStudyAvailability} difficulty={activeDifficulty} setDifficulty={(key) => { setActiveDifficulty(key); setActiveCustomization((current) => ({ ...current, studyMode: current.studyMode === "pomodoro" ? "pomodoro" : "standard" })); }} activeAvailable={activeStudyReady} restartProgress={savedStudyProgress(activeCustomization, selectedActiveStudyAvailability)} completed={(activeStudyAvailability?.difficulties || []).filter((item) => item.completed).map((item) => item.difficulty)} busy={activeStudyBusy || activeStudyAvailabilityLoading} checking={activeStudyAvailabilityLoading && !activeStudyBusy} error={activeStudyError} onNormal={chooseNormalStudy} onActive={(replaceExisting) => chooseActiveStudy(activeDifficulty, { replaceExisting })} onRestart={restartActiveStudy} activeOnly={readingMode || entryModePreference === "active"} onCancel={readingMode || studyMode !== null ? () => setModeDialogOpen(false) : undefined} />}
-      {shareDocumentId && marksOpen && <Suspense fallback={null}><AnnotationSharePanel
+      {shareDocumentId && marksPresence.mounted && <Suspense fallback={null}><AnnotationSharePanel
         open={marksOpen}
         onClose={() => setMarksOpen(false)}
         documentId={shareDocumentId}

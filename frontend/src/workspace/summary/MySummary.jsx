@@ -86,12 +86,12 @@ function SummaryCard({ summary, progress, busy, onContinue, onUpdate, onDelete, 
 }
 
 /** Settings for the sheet's summaries: start one, and continue, show, rename, recolour, receive or delete each. */
-export function MySummaryDialog({ summaries, maxPerSheet, progressOf, busy, error, onCreate, onContinue, onUpdate, onDelete, onReceive, onClose }) {
+export function MySummaryDialog({ closing = false, summaries, maxPerSheet, progressOf, busy, error, onCreate, onContinue, onUpdate, onDelete, onReceive, onClose }) {
   const { t } = useI18n();
   const modal = useModal(onClose);
-  return <dialog className="summary-dialog" ref={modal.ref} onCancel={modal.onCancel} aria-labelledby="summary-dialog-title">
+  return <dialog className="summary-dialog" data-exiting={closing || undefined} inert={closing ? "" : undefined} ref={modal.ref} onCancel={modal.onCancel} aria-labelledby="summary-dialog-title">
     <header>
-      <div><h2 id="summary-dialog-title">{t("summary.title")}</h2><p>{t("summary.intro", { max: maxPerSheet })}</p></div>
+      <h2 id="summary-dialog-title">{t("summary.title")} <small>{summaries.length} / {maxPerSheet}</small></h2>
       <button type="button" className="summary-dialog__close" aria-label={t("summary.cancel")} onClick={onClose}><X size={18} /></button>
     </header>
     {summaries.length > 0 && <ul className="summary-list">
@@ -104,13 +104,13 @@ export function MySummaryDialog({ summaries, maxPerSheet, progressOf, busy, erro
 }
 
 /** Keyboard summaries: a side panel that writes to the sheet page being read. */
-export function SummaryTextPanel({ summaries, activeId, onActive, page, open, onToggle, pageText, onWrite, saveState }) {
+export function SummaryTextPanel({ closing = false, summaries, activeId, onActive, page, open, onToggle, pageText, onWrite, saveState }) {
   const { t } = useI18n();
   const summary = summaries.find((item) => item.id === activeId) || summaries[0];
   if (!summary) return null;
   const state = saveState[summary.id] || "saved";
   const text = pageText(summary, page);
-  return <aside className={`summary-panel${open ? " is-open" : ""}`} style={/** @type {any} */ ({ "--summary-accent": SUMMARY_COLORS[summary.color]?.accent })} aria-label={t("summary.title")}>
+  return <aside data-exiting={closing || undefined} inert={closing ? "" : undefined} className={`summary-panel${open ? " is-open" : ""}`} style={/** @type {any} */ ({ "--summary-accent": SUMMARY_COLORS[summary.color]?.accent })} aria-label={t("summary.title")}>
     <button type="button" className="summary-panel__tab" aria-expanded={open} aria-label={t(open ? "summary.panelClose" : "summary.panelOpen")} onClick={onToggle}>
       {open ? <ChevronRight size={18} aria-hidden="true" /> : <ChevronLeft size={18} aria-hidden="true" />}
     </button>

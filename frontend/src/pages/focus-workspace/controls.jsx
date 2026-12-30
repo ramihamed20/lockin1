@@ -127,10 +127,10 @@ export function PenProfilePicker({ value, onChange, color }) {
   </div>;
 }
 
-export function SettingsToggle({ icon: ToggleIcon, label, description, checked, onChange }) {
+export function SettingsToggle({ icon: ToggleIcon, label, description = "", checked, onChange }) {
   return <button type="button" className="workspace-v2-settings-toggle" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}>
     <ToggleIcon size={17} aria-hidden="true" />
-    <span><strong>{label}</strong><small>{description}</small></span>
+    <span><strong>{label}</strong>{description && <small>{description}</small>}</span>
     <span className="workspace-v2-switch-track" aria-hidden="true"><span /></span>
   </button>;
 }

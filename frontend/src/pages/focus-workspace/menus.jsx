@@ -45,31 +45,32 @@ export function MoreMenu({ canBookmark = true, canExport = true, openTranslation
     {workspaceReady && popover("more").shown && <section {...popover("more").props} id="workspace-more-popover" className="workspace-v2-action-popover is-more" role="dialog" aria-label={t("focus.moreWorkspaceActions")} onPointerDown={(event) => event.stopPropagation()}>
       <header><strong>{t("focus.workspace")}</strong><button type="button" aria-label={t("focus.closeWorkspaceActions")} onClick={() => closeSurfaceAndRestoreFocus('[data-workspace-surface="more"]')}><X size={17} /></button></header>
       <div className="workspace-v3-menu-list">
+        <button type="button" data-drill="" aria-label={t("focus.workspaceSettings")} aria-controls="workspace-settings-popover" onClick={() => setOpenSurface("settings")}><Settings size={18} /><span><strong>{t("focus.settings")}</strong></span></button>
         {/* Shown only where the toolbar hides the tab row or these buttons
             for room (see "Toolbar layout" in focus-workspace-glass.css). */}
         {singleTab && <div className="workspace-v3-menu-document is-single-tab-entry" dir="auto">
           {whiteboard ? <NotebookPen size={18} aria-hidden="true" /> : <FileText size={18} aria-hidden="true" />}
           <span><strong>{sheet.title}</strong><small>{whiteboard ? t("workspaceTabs.whiteboardStoredHere") : personal ? t("personalSheets.readerLabel") : summaryMode ? t("materials.sheetSummary") : sheetEdition?.edition === "lockin" ? t("focus.lockinEdition") : t("focus.universityEdition")}</small></span>
         </div>}
-        {!whiteboard && !personal && <button type="button" className="is-narrow-entry" data-workspace-action="study" onClick={() => setOpenSurface("study")}><Brain size={18} /><span><strong>{t("focus.study")}</strong><small>{studyInProgress ? studyRangeLabel : t("focus.studyModeHint")}</small></span></button>}
+        {!whiteboard && !personal && <button type="button" className="is-narrow-entry" data-workspace-action="study" onClick={() => setOpenSurface("study")}><Brain size={18} /><span><strong>{t("focus.study")}</strong>{studyInProgress && <small>{studyRangeLabel}</small>}</span></button>}
         {/* Notes is a surface of its own, so opening More has already closed it:
             this row only ever opens it. */}
         <button type="button" className="is-notes-entry" data-workspace-action="notes" onClick={() => selectTool("note")}><MessageSquare size={18} /><span><strong>{t("focus.openNotes")}</strong></span></button>
         {singleTab && <>
-          <button type="button" className="is-single-tab-entry" data-workspace-action="new-whiteboard" onClick={() => { setOpenSurface(null); openNewWhiteboard(); }}><NotebookPen size={18} /><span><strong>{t("workspaceTabs.whiteboard")}</strong><small>{t("workspaceTabs.whiteboardHint")}</small></span></button>
-          <button type="button" className="is-single-tab-entry" data-workspace-action="open-sheet" onClick={() => { setOpenSurface(null); requestSheetPicker(); }}><FileText size={18} /><span><strong>{t("workspaceTabs.openSheet")}</strong><small>{t("workspaceTabs.openSheetHint")}</small></span></button>
-          <button type="button" className="is-single-tab-entry" data-workspace-action="video" onClick={() => { setOpenSurface(null); requestFocusVideo(); }}><Youtube size={18} /><span><strong>{t("focusVideo.menu")}</strong><small>{t("focusVideo.menuHint")}</small></span></button>
+          <button type="button" className="is-single-tab-entry" data-workspace-action="new-whiteboard" onClick={() => { setOpenSurface(null); openNewWhiteboard(); }}><NotebookPen size={18} /><span><strong>{t("workspaceTabs.whiteboard")}</strong></span></button>
+          <button type="button" className="is-single-tab-entry" data-workspace-action="open-sheet" onClick={() => { setOpenSurface(null); requestSheetPicker(); }}><FileText size={18} /><span><strong>{t("workspaceTabs.openSheet")}</strong></span></button>
+          <button type="button" className="is-single-tab-entry" data-workspace-action="video" onClick={() => { setOpenSurface(null); requestFocusVideo(); }}><Youtube size={18} /><span><strong>{t("focusVideo.menu")}</strong></span></button>
         </>}
         {sheet.pdfUrl && <button type="button" data-workspace-action="search" onClick={() => setOpenSurface("search")} disabled={!searchDocumentProxy}><Search size={18} /><span><strong>{t("focus.searchDocument")}</strong>{documentSearch.matches.length > 0 && <small dir="auto">{documentSearch.query}</small>}</span></button>}
         <hr className="workspace-v9-menu-separator is-compact-separator" />
-        {shareDocumentId && <button type="button" data-workspace-action="translate" onClick={() => { setOpenSurface(null); openTranslation(); }}><Languages size={18} /><span><strong>{t("sheetTranslation.title")}</strong><small>{t("sheetTranslation.hint")}</small></span></button>}
+        {shareDocumentId && <button type="button" data-workspace-action="translate" onClick={() => { setOpenSurface(null); openTranslation(); }}><Languages size={18} /><span><strong>{t("sheetTranslation.title")}</strong></span></button>}
         {sheet.pdfUrl && !whiteboard && <button type="button" data-workspace-action="pdfText" onClick={() => selectTool("pdfText")} disabled={!searchDocumentProxy}><TextSelect size={18} /><span><strong>{t("focus.pdfSelect")}</strong></span></button>}
-        <button type="button" data-workspace-action="zoom-window" onClick={openZoomWindow}><ZoomIn size={18} /><span><strong>{t("focus.zoomWindow")}</strong><small>{t("focus.zoomWindowHint")}</small></span></button>
+        <button type="button" data-workspace-action="zoom-window" onClick={openZoomWindow}><ZoomIn size={18} /><span><strong>{t("focus.zoomWindow")}</strong></span></button>
         <button type="button" className="is-phone-entry" onClick={() => chooseWritingTool("hand")}><Hand size={18} /><span><strong>{t("focus.tool.hand")}</strong></span></button>
         <button type="button" className="is-compact-entry" onClick={() => chooseWritingTool("shapes")}><Shapes size={18} /><span><strong>{t("focus.shapes")}</strong></span></button>
         <button type="button" className="is-phone-entry" data-workspace-action="add" onClick={() => setOpenSurface("add")}><Plus size={18} /><span><strong>{t("focus.addToPage")}</strong></span></button>
         {(shareDocumentId || canExport) && <hr className="workspace-v9-menu-separator" />}
-        {shareDocumentId && <button type="button" data-workspace-action="marks" onClick={() => { setOpenSurface(null); setMarksOpen(true); }}><Users size={18} /><span><strong>{t("marks.menu")}</strong><small>{t("marks.menuHint")}</small></span></button>}
+        {shareDocumentId && <button type="button" data-workspace-action="marks" onClick={() => { setOpenSurface(null); setMarksOpen(true); }}><Users size={18} /><span><strong>{t("marks.menu")}</strong></span></button>}
         {canExport && <>
           <button type="button" onClick={() => { setExportRangeStart(page); setExportRangeEnd(page); setExportForShare(true); setOpenSurface("export"); }} disabled={exportBusy}><Share2 size={18} /><span><strong>{t("focus.share")}</strong></span></button>
           <button type="button" data-drill="" onClick={() => { setExportRangeStart(page); setExportRangeEnd(page); setExportForShare(false); setOpenSurface("export"); }}><FileText size={18} /><span><strong>{t("focus.export")}</strong></span></button>
@@ -78,9 +79,7 @@ export function MoreMenu({ canBookmark = true, canExport = true, openTranslation
         {canBookmark && !personal && <button type="button" aria-pressed={bookmarked} onClick={toggleBookmark} disabled={bookmarkBusy}><Bookmark size={18} fill={bookmarked ? "currentColor" : "none"} /><span><strong>{bookmarked ? t("focus.removeFromBookmarks") : t("focus.saveToBookmarks")}</strong></span></button>}
         {coverIds.length > 0 && <button type="button" onClick={toggleAllCovers}>{allCoversRevealed ? <EyeOff size={18} /> : <Eye size={18} />}<span><strong>{allCoversRevealed ? t("focus.hideAllCovers") : t("focus.revealAllCovers")}</strong><small>{t("focus.hiddenOnPage")}: {coverIds.length}</small></span></button>}
         <button type="button" onClick={() => { setAnnotationsHidden((value) => !value); setSelectedIds([]); setActiveTool("hand"); }} aria-pressed={annotationsHidden}>{annotationsHidden ? <Eye size={18} /> : <EyeOff size={18} />}<span><strong>{annotationsHidden ? t("focus.showAnnotations") : t("focus.hideAnnotations")}</strong></span></button>
-        <hr className="workspace-v9-menu-separator" />
         {activeVirtualPageId !== null && <button type="button" onClick={() => deleteBlankPage()}><Trash2 size={18} /><span><strong>{t("focus.deleteBlankPage")}</strong></span></button>}
-        <button type="button" data-drill="" aria-label={t("focus.workspaceSettings")} aria-controls="workspace-settings-popover" onClick={() => setOpenSurface("settings")}><Settings size={18} /><span><strong>{t("focus.settings")}</strong></span></button>
       </div>
     </section>}
   </>;
@@ -97,12 +96,9 @@ export function StudyMenu({ activeStudy, closeSurfaceAndRestoreFocus, knowledgeN
       <div className="workspace-v3-menu-list">
         <button type="button" data-study-action="mode" onClick={() => { setOpenSurface(null); setModeDialogOpen(true); }}><Brain size={18} /><span><strong>{t(studyMode === "active" ? "focus.studyModeActive" : "focus.studyModeNormal")}</strong><small>{studyMode === "active" && activeStudy ? t("activeStudy.pageRange", { start: activeStudy.current_page_range?.start_page, end: activeStudy.current_page_range?.end_page }) : t("focus.studyModeHint")}</small></span></button>
         {readingCheckpoint}
-        {summariesAvailable && <hr className="workspace-v9-menu-separator" />}
-        {summariesAvailable && <button type="button" data-study-action="my-summary" onClick={() => { setOpenSurface(null); setSummaryDialogOpen(true); void sheetSummaries.reload(); }}><FileText size={18} /><span><strong>{t("summary.title")}</strong><small>{sheetSummaries.summaries.length ? sheetSummaries.summaries.map((item) => item.title).join(" · ") : t("summary.menuHint")}</small></span></button>}
-        {studyTools.length > 0 && <hr className="workspace-v9-menu-separator" />}
+        {summariesAvailable && <button type="button" data-study-action="my-summary" onClick={() => { setOpenSurface(null); setSummaryDialogOpen(true); void sheetSummaries.reload(); }}><FileText size={18} /><span><strong>{t("summary.title")}</strong>{sheetSummaries.summaries.length > 0 && <small>{sheetSummaries.summaries.length} / {sheetSummaries.maxPerSheet}</small>}</span></button>}
         {studyTools.map(([tool, Icon]) => <button key={tool} type="button" data-study-tool={tool} aria-pressed={knowledgeOpen && knowledgeNavigation?.tool === tool} onClick={() => openStudyTool(tool)}><Icon size={18} /><span><strong>{t(`knowledge.${tool}`)}</strong></span></button>)}
-        {shareDocumentId && <hr className="workspace-v9-menu-separator" />}
-        {shareDocumentId && <button type="button" data-study-action="marks" onClick={() => { setOpenSurface(null); setMarksOpen(true); }}><Users size={18} /><span><strong>{t("marks.menu")}</strong><small>{t("marks.menuHint")}</small></span></button>}
+        {shareDocumentId && <button type="button" data-study-action="marks" onClick={() => { setOpenSurface(null); setMarksOpen(true); }}><Users size={18} /><span><strong>{t("marks.menu")}</strong></span></button>}
       </div>
     </section>}
   </>;

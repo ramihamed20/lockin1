@@ -84,17 +84,20 @@ test('drag detaches, stays floating, snaps to right and preserves saved location
   await openWorkspace(page,{width:1180,height:820});
   await grip(page).hover();
   await page.mouse.down();
-  await page.mouse.move(480,300,{steps:15}); await page.mouse.up();
+  await page.mouse.move(160,300,{steps:15}); await page.mouse.up();
   await expect(rail(page)).toHaveAttribute('data-dock-edge','float');
   await expect.poll(()=>fits(page)).toBe(true);
   const reader = await page.locator('.workspace-pane.is-active .workspace-v2-reader').boundingBox();
-  const targetX = Math.min(reader.x + reader.width, 1180) - 12;
+  // Keep the pointer hundreds of pixels from the edge. The far end hits first.
+  const targetX = Math.min(reader.x + reader.width, 1180) - 420;
   await grip(page).hover();
   await page.mouse.down();
   await page.mouse.move(targetX,320,{steps:15}); await page.mouse.up();
   await expect(rail(page)).toHaveAttribute('data-dock-edge','right');
   await expect.poll(()=>fits(page)).toBe(true);
+  await rail(page).locator('.workspace-dock-toggle').click();
   await page.reload();
+  await expect(rail(page)).toHaveAttribute('data-collapsed','true');
   await expect(rail(page)).toHaveAttribute('data-dock-edge','right');
   await expect.poll(()=>fits(page)).toBe(true);
 });
@@ -112,4 +115,61 @@ test('the attached drag handle does not cover toolbar controls on phone', async 
   await page.keyboard.press('Escape');
   await choose(page, 'Left');
   await expect(rail(page)).toHaveAttribute('data-dock-edge', 'left');
+});
+
+test.describe('touch toolbar', () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test('bubble follows the tool and side inspectors clear the header after rotation', async ({page}) => {
+    await openWorkspace(page, {width: 820, height: 1180});
+    const toggle = rail(page).locator('.workspace-dock-toggle');
+    await choose(page, 'Right');
+    await rail(page).locator('[data-workspace-tool="pen"]').tap();
+    const panel = page.locator('.workspace-v2-tool-options');
+    await expect(panel).toBeVisible();
+    for (const [width, height] of [[820,1180],[1180,820],[390,844],[844,390]]) {
+      await page.setViewportSize({width, height});
+      await expect.poll(() => panel.evaluate(node => {
+        const p = node.getBoundingClientRect();
+        const dock = document.querySelector('.workspace-pane.is-active .workspace-tool-dock');
+        const header = dock.closest('.workspace-v2-toolbar').getBoundingClientRect();
+        return p.top >= header.bottom && p.bottom <= innerHeight && p.left >= 0 && p.right <= dock.getBoundingClientRect().left;
+      })).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await toggle.tap();
+    await expect(toggle).toHaveAccessibleName(/Expand toolbar, .*pen/i);
+    await expect(grip(page)).toBeHidden();
+    await expect.poll(() => fits(page)).toBe(true);
+    await toggle.tap();
+    await expect(grip(page)).toBeVisible();
+    await choose(page,'Floating');
+    await toggle.tap();
+    await expect(rail(page)).toHaveAttribute('data-collapsed','true');
+    await page.setViewportSize({width:390,height:844});
+    await toggle.tap();
+    await expect(rail(page)).toHaveClass(/is-vertical/);
+    await expect.poll(() => fits(page)).toBe(true);
+  });
+});
+
+test('a pen can drag a collapsed top toolbar without expanding it @chromium-only', async ({page}) => {
+  await openWorkspace(page, {width: 1366, height: 900});
+  const toggle = rail(page).locator('.workspace-dock-toggle');
+  await toggle.click();
+  await expect(grip(page)).toBeHidden();
+  await toggle.hover();
+  const bubble = await toggle.boundingBox();
+  expect(bubble.width).toBeGreaterThanOrEqual(44);
+  const session = await page.context().newCDPSession(page);
+  const pen = (type, x, y) => session.send('Input.dispatchMouseEvent', {
+    type, x, y, pointerType: 'pen', button: 'left', buttons: type === 'mouseReleased' ? 0 : 1,
+  });
+  await pen('mousePressed', bubble.x + 22, bubble.y + 22);
+  await pen('mouseMoved', 450, 450);
+  await pen('mouseReleased', 450, 450);
+  await expect(rail(page)).toHaveAttribute('data-dock-edge','float');
+  await expect(rail(page)).toHaveAttribute('data-collapsed','true');
+  await toggle.click();
+  await expect(grip(page)).toBeVisible();
+  await expect.poll(() => fits(page)).toBe(true);
 });
