@@ -1,4 +1,5 @@
 import { useSettingsLoading } from "./SettingsPanel.jsx";
+import CredentialDialog from "./CredentialDialog.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { accountsApi } from "../../api/accounts.js";
 import { isApiError } from "../../api/client.js";
@@ -46,7 +47,6 @@ export function ConnectedAccountsCard({
   const [status, setStatus] = useState(null);
   const version = useRef(0);
   const inFlight = useRef(false);
-  const reauthInput = useRef(null);
 
   const loadAccounts = useCallback(async () => {
     const current = ++version.current;
@@ -68,10 +68,6 @@ export function ConnectedAccountsCard({
     void loadAccounts();
     return () => { version.current += 1; };
   }, [loadAccounts, refreshKey]);
-
-  useEffect(() => {
-    if (reauthAction && data?.email.has_password) reauthInput.current?.focus();
-  }, [reauthAction, data?.email.has_password]);
 
   const providerLabel = provider => provider === "google" ? "Google" : "Telegram";
   function describe(message) {
@@ -113,7 +109,7 @@ export function ConnectedAccountsCard({
       const code = isApiError(error) ? error.code : "error";
       if (code === "recent_auth_required") setReauthAction({ provider, action });
       else setReauthAction(null);
-      setStatus({ provider, type: code });
+      setStatus({ provider, type: code, passwordRejected: code === "recent_auth_required" && Boolean(password) });
       setCurrentPassword("");
     } finally {
       inFlight.current = false;
@@ -131,7 +127,6 @@ export function ConnectedAccountsCard({
     const info = data?.providers?.[provider];
     const name = providerLabel(provider);
     const label = provider === "google" ? info?.email : info?.username ? `@${info.username}` : info?.display_name;
-    const needsReauth = reauthAction?.provider === provider;
     const shortAction = info?.linked ? (ar ? "فصل" : "Unlink") : (ar ? "ربط" : "Link");
     return <article className="settings-provider-card settings-provider-card--social" data-provider={provider} key={provider}>
       <div className="settings-provider-title">
@@ -145,18 +140,7 @@ export function ConnectedAccountsCard({
       </div>
       {label && <small className="settings-provider-address" dir="auto">{label}</small>}
       {provider === "telegram" && info?.linked && info.phone_verified && info.phone_masked && <small dir="ltr">{info.phone_masked}</small>}
-      {needsReauth && data.email.has_password ? <form className="settings-inline-reauth" aria-label={ar ? "تأكيد الهوية" : "Confirm your identity"}
-        onSubmit={event => { event.preventDefault(); if (currentPassword) void perform(provider, reauthAction.action, currentPassword); }}>
-        <p role="alert">{ar ? "أكّد كلمة مرورك للمتابعة." : "Confirm your password to continue."}</p>
-        <label className="field"><span>{t("settings.currentPassword")}</span><input ref={reauthInput} type="password" dir="ltr" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} autoComplete="current-password" disabled={Boolean(busyAction)} required /></label>
-        <div className="settings-tile-actions">
-          <button type="button" className="btn btn-outline compact" disabled={Boolean(busyAction)} onClick={() => { setReauthAction(null); setCurrentPassword(""); setConfirmUnlink(""); setStatus(null); }}>{ar ? "إلغاء" : "Cancel"}</button>
-          <button type="submit" className="btn btn-primary compact" disabled={Boolean(busyAction) || !currentPassword}>{t("settings.confirmAction")}</button>
-        </div>
-      </form> : needsReauth ? <div className="settings-provider-confirm">
-        <p role="alert">{ar ? "سجّل الدخول مرة أخرى بطريقتك الحالية، ثم ارجع إلى الإعدادات لإكمال الربط أو الفصل." : "Sign in again using your existing sign-in method, then return to Settings to continue."}</p>
-        <button type="button" className="btn btn-outline compact" onClick={() => { setReauthAction(null); setConfirmUnlink(""); setStatus(null); }}>{ar ? "حسنًا" : "OK"}</button>
-      </div> : confirmUnlink === provider ? <div className="settings-provider-confirm">
+      {confirmUnlink === provider ? <div className="settings-provider-confirm">
         <small>{ar ? `فصل ${name} عن حسابك؟` : `Disconnect ${name}?`}</small>
         <div className="settings-tile-actions">
           <button type="button" className="btn btn-outline compact" disabled={Boolean(busyAction)} onClick={() => setConfirmUnlink("")}>{ar ? "إلغاء" : "Cancel"}</button>
@@ -205,5 +189,20 @@ export function ConnectedAccountsCard({
         </article>
         </>}
       </div>
+      {reauthAction && data && !loadFailed && <CredentialDialog
+        id="settings-connected-reauth" title={ar ? "تأكيد الهوية" : "Confirm your identity"} icon="lock"
+        busy={Boolean(busyAction)} completed={false}
+        onClose={() => { setReauthAction(null); setCurrentPassword(""); setConfirmUnlink(""); setStatus(null); }}>
+        {data.email.has_password ? <form className="credential-form" onSubmit={event => {
+          event.preventDefault();
+          if (currentPassword) void perform(reauthAction.provider, reauthAction.action, currentPassword);
+        }}>
+          <p role="alert">{status?.passwordRejected ? (ar ? "تعذر تأكيد كلمة المرور. تحقق منها وحاول مجددًا." : "Could not confirm your password. Check it and try again.") : (ar ? "أكّد كلمة مرورك للمتابعة." : "Confirm your password to continue.")}</p>
+          <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} autoComplete="current-password" disabled={Boolean(busyAction)} required /></label>
+          <div className="settings-v2-form-actions">
+            <button type="submit" className="btn btn-primary compact" aria-busy={Boolean(busyAction) || undefined} disabled={Boolean(busyAction) || !currentPassword}>{t("settings.confirmAction")}</button>
+          </div>
+        </form> : <p role="alert">{ar ? "سجّل الدخول مرة أخرى بطريقتك الحالية، ثم ارجع إلى الإعدادات لإكمال الربط أو الفصل." : "Sign in again using your existing sign-in method, then return to Settings to continue."}</p>}
+      </CredentialDialog>}
   </div>;
 }

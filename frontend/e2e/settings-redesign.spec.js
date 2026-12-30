@@ -437,7 +437,7 @@ for (const { locale, width, height } of [
   { locale: "en", width: 1180, height: 820 },
   { locale: "ar", width: 390, height: 844 }
 ]) {
-  test(`Telegram linking never requests the phone and reauthentication stays in its card (${locale})`, async ({ page }) => {
+  test(`Telegram linking never requests the phone and reauthentication uses the credential dialog (${locale})`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     await server(page, locale);
     const requests = [];
@@ -453,14 +453,19 @@ for (const { locale, width, height } of [
     const card = page.locator('[data-provider="telegram"]');
     await expect(card.locator('input[type="checkbox"]')).toHaveCount(0);
     await card.getByRole("button", { name: locale === "ar" ? "ربط Telegram" : "Link Telegram" }).click();
-    await expect(card.getByRole("alert")).toBeVisible();
-    const input = card.locator('input[type="password"]');
+    const dialog = page.locator("#settings-connected-reauth");
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveRole("dialog");
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(card.locator('input[type="password"]')).toHaveCount(0);
+    const input = dialog.locator('input[type="password"]');
     await expect(input).toBeFocused();
+    await page.screenshot({ path: testInfo.outputPath(`telegram-reauth-${locale}.png`), animations: "disabled" });
     expect(requests).toEqual([{ preferred_language: locale, current_password: "", request_phone: false }]);
     await input.fill("fixture-password-only");
     await Promise.all([
       page.waitForURL("https://oauth.telegram.org/**"),
-      card.locator('button[type="submit"]').click()
+      dialog.locator('button[type="submit"]').click()
     ]);
     expect(requests).toEqual([
       { preferred_language: locale, current_password: "", request_phone: false },
@@ -483,6 +488,9 @@ test("Passwordless Telegram linking explains reauthentication without an unusabl
   await waitForStartupReady(page);
   const card = page.locator('[data-provider="telegram"]');
   await card.getByRole("button", { name: "Link Telegram" }).click();
-  await expect(card.getByRole("alert")).toContainText("Sign in again using your existing sign-in method");
-  await expect(card.locator('input[type="password"]')).toHaveCount(0);
+  const dialog = page.locator("#settings-connected-reauth");
+  await expect(dialog.getByRole("alert")).toContainText("Sign in again using your existing sign-in method");
+  await expect(dialog.locator('input[type="password"]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 });
