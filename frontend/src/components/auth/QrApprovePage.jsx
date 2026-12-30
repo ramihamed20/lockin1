@@ -21,7 +21,7 @@ export default function QrApprovePage({ token, onClearToken }) {
   }
 
   return (
-    <main className="auth-v2" dir={direction}>
+    <main className="auth-v2 auth-qr-approval-page" dir={direction}>
       <header className="auth-v2-topbar">
         <Link className="auth-v2-brand" to="/" aria-label="Lock-in">
           <img src={assetPath("/icons/lockin-logo.svg")} alt="" width="28" height="28" />

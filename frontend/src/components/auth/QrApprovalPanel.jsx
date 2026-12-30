@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { qrLoginApi } from "../../api/qrLogin.js";
+import { Icon } from "../../lib/icons.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 
 function formatCountdown(seconds) {
@@ -93,7 +94,7 @@ export function QrApprovalPanel({ token, onDone = undefined, onCancel = undefine
 
   if (stage === "loading") {
     return (
-      <div className="auth-v2-verified-stage" role="status" aria-live="polite">
+      <div className="auth-v2-verified-stage auth-qr-panel" role="status" aria-live="polite">
         <span className="auth-v2-spinner" aria-hidden="true" />
         <p className="auth-v2-verified-label">{t("auth.working")}</p>
       </div>
@@ -102,11 +103,12 @@ export function QrApprovalPanel({ token, onDone = undefined, onCancel = undefine
 
   if (stage === "approved") {
     return (
-      <div className="auth-v2-code">
+      <div className="auth-v2-code auth-qr-panel auth-qr-result" role="status">
+        <span className="auth-qr-symbol" data-tone="success" aria-hidden="true"><Icon name="check" size={44} /></span>
         <h1>{t("auth.qr.approvedDoneTitle")}</h1>
         <p>{t("auth.qr.approvedDoneBody")}</p>
         {onCancel && (
-          <div className="auth-qr-actions" style={{ width: "100%", marginTop: 12 }}>
+          <div className="auth-qr-actions">
             <button type="button" className="auth-v2-primary" onClick={onCancel}>
               {t("auth.qr.backToApp")}
             </button>
@@ -118,11 +120,12 @@ export function QrApprovalPanel({ token, onDone = undefined, onCancel = undefine
 
   if (stage === "denied") {
     return (
-      <div className="auth-v2-code">
+      <div className="auth-v2-code auth-qr-panel auth-qr-result" role="status">
+        <span className="auth-qr-symbol" data-tone="error" aria-hidden="true"><Icon name="x" size={44} /></span>
         <h1>{t("auth.qr.deniedDoneTitle")}</h1>
         <p>{t("auth.qr.deniedDoneBody")}</p>
         {onCancel && (
-          <div className="auth-qr-actions" style={{ width: "100%", marginTop: 12 }}>
+          <div className="auth-qr-actions">
             <button type="button" className="auth-v2-secondary" onClick={onCancel}>
               {t("auth.qr.backToApp")}
             </button>
@@ -134,7 +137,8 @@ export function QrApprovalPanel({ token, onDone = undefined, onCancel = undefine
 
   if (stage === "error") {
     return (
-      <div className="auth-v2-form">
+      <div className="auth-v2-form auth-qr-panel auth-qr-result">
+        <span className="auth-qr-symbol" data-tone="error" aria-hidden="true"><Icon name="alert-triangle" size={38} /></span>
         <div className="auth-v2-heading">
           <h1>{t("auth.qr.approveTitle")}</h1>
         </div>
@@ -152,14 +156,16 @@ export function QrApprovalPanel({ token, onDone = undefined, onCancel = undefine
   const busy = stage === "approving" || stage === "denying";
 
   return (
-    <div className="auth-v2-form">
-      <div className="auth-v2-heading" style={{ marginBottom: 4 }}>
+    <div className="auth-v2-form auth-qr-panel auth-qr-review">
+      <span className="auth-qr-symbol" data-tone="waiting" aria-hidden="true"><Icon name="devices" size={36} /></span>
+      <div className="auth-v2-heading">
         <h1>{t("auth.qr.approveTitle")}</h1>
         <p>{t("auth.qr.approveSubtitle")}</p>
       </div>
 
       <p className="auth-qr-warning" role="note">
-        {t("auth.qr.approveWarning")}
+        <Icon name="lock" size={18} aria-hidden="true" />
+        <span>{t("auth.qr.approveWarning")}</span>
       </p>
 
       <dl className="auth-qr-details">
@@ -183,7 +189,7 @@ export function QrApprovalPanel({ token, onDone = undefined, onCancel = undefine
         )}
         <div className="auth-qr-details-row">
           <dt>{t("auth.qr.expires")}</dt>
-          <dd>{formatCountdown(remainingSeconds)}</dd>
+          <dd dir="ltr">{formatCountdown(remainingSeconds)}</dd>
         </div>
       </dl>
 

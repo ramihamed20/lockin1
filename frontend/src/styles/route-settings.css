@@ -1696,3 +1696,18 @@ body:has(.settings-v2) .topbar-lang-chip { display: none; }
 .settings-v2 #settings-notifications .ui-group { padding: 16px; }
 #settings-device-push .ui-row { padding-inline: 0; }
 #settings-notifications .study-alert-toggle { min-block-size: 60px; }
+
+/* Keep normal words intact; only opaque addresses may wrap inside a word. */
+.settings-provider-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.settings-provider-title > div, .settings-method-status { overflow-wrap: normal; word-break: normal; }
+.settings-provider-title > div { flex: 1 1 0%; }
+.settings-provider-title strong { white-space: normal; }
+.settings-provider-title { gap: 10px; }
+.settings-method-status { align-items: center; }
+@media (max-width: 599px) {
+  .settings-provider-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 359px) {
+  .settings-provider-card--social { grid-template-columns: 1fr; }
+  .settings-provider-card--social > .btn { grid-column: 1; grid-row: auto; inline-size: 100%; }
+}

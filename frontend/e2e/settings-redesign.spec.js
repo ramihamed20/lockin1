@@ -494,3 +494,49 @@ test("Passwordless Telegram linking explains reauthentication without an unusabl
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 });
+
+test("connected account labels stay within their cards on narrow settings panels", async ({ page }, testInfo) => {
+  await server(page, "en");
+  for (const width of [1180, 320, 390]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto("/#/settings?section=security");
+    await waitForStartupReady(page);
+    await expect(page.locator('[data-provider="google"]')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`settings-security-${width}.png`), animations: "disabled" });
+    const metrics = await page.locator(".settings-provider-card--social").evaluateAll(cards => cards.map(card => ({
+      provider: card.getAttribute("data-provider"), width: card.clientWidth, scrollWidth: card.scrollWidth,
+      statuses: [...card.querySelectorAll(".settings-method-status")].map(status => {
+        const style = getComputedStyle(status);
+        return { text: status.textContent, wrap: style.overflowWrap, word: style.wordBreak, width: status.clientWidth, scrollWidth: status.scrollWidth };
+      })
+    })));
+    expect(metrics.every(card => card.scrollWidth <= card.width + 1 && card.statuses.every(status =>
+      status.wrap === "normal" && status.word === "normal" && status.scrollWidth <= status.width + 1
+    )), JSON.stringify(metrics)).toBe(true);
+  }
+});
+
+test("device QR scanner camera fallback stays usable on phone and opens confirmation", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await server(page, "en");
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => { throw new Error("camera unavailable"); } });
+  });
+  await page.route("**/api/v1/auth/qr/inspect", route => route.fulfill({ json: {
+    status: "scanned", expires_at: new Date(Date.now() + 120000).toISOString(),
+    device: { device_type: "Tablet", os: "iPadOS", browser: "Safari" }
+  } }));
+  await page.goto("/#/settings?section=devices");
+  await waitForStartupReady(page);
+  await page.getByRole("button", { name: "Scan QR code" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator(".auth-qr-camera-fallback")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("qr-scanner-fallback.png"), animations: "disabled" });
+  await dialog.locator("#qr-paste-input").fill("https://lockin.ly/qr-login#t=qrTokenValue_fixture_1234567890");
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await expect(dialog.getByRole("button", { name: "Approve sign-in" })).toBeVisible();
+  await expect(dialog.getByText("iPadOS")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("qr-scanner-review.png"), animations: "disabled" });
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+});

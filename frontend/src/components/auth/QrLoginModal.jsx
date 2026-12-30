@@ -282,7 +282,9 @@ export default function QrLoginModal({ open, remember, onClose, onAuthed }) {
   if (!open) return null;
 
   const showRegenerate = ["expired", "denied", "cancelled", "error"].includes(status);
-  const qrMuted = showRegenerate || status === "generating" || status === "signed_in";
+  const showCode = status === "pending" && Boolean(challenge?.qrUrl);
+  const phase = showRegenerate ? "error" : status;
+  const progressStep = ["approved", "signed_in"].includes(status) ? 3 : status === "scanned" ? 2 : 1;
 
   let statusPillText = t("auth.qr.waitingScan");
   let statusPillClass = "auth-qr-pill";
@@ -341,29 +343,33 @@ export default function QrLoginModal({ open, remember, onClose, onAuthed }) {
           </button>
         </div>
 
-        <div className={`auth-qr-frame ${qrMuted ? "is-muted" : ""}`} data-qr-url={challenge?.qrUrl || ""}>
-          {challenge?.qrUrl ? (
-            <QrMatrixSvg value={challenge.qrUrl} label={t("auth.qr.title")} />
-          ) : (
-            <span className="auth-v2-spinner" aria-hidden="true" />
-          )}
-          {showRegenerate && (
-            <div className="auth-qr-overlay" role="status">
-              <span>{statusPillText}</span>
-            </div>
-          )}
+        <div className="auth-qr-progress" aria-hidden="true">
+          {[1, 2, 3].map(step => <span key={step} data-current={step === progressStep} data-complete={step < progressStep} />)}
         </div>
 
-        <p id="auth-qr-desc" className="auth-qr-instruction">
-          {t("auth.qr.instruction")}
-        </p>
+        <div className="auth-qr-frame" data-phase={phase} data-qr-url={challenge?.qrUrl || ""}>
+          <div className="auth-qr-frame-content" key={phase}>
+            {showCode ? (
+              <QrMatrixSvg value={challenge.qrUrl} label={t("auth.qr.title")} />
+            ) : status === "generating" ? (
+              <span className="auth-v2-spinner" aria-hidden="true" />
+            ) : (
+              <span className="auth-qr-symbol" data-tone={showRegenerate ? "error" : status === "scanned" ? "waiting" : "success"} aria-hidden="true">
+                <Icon name={showRegenerate ? "refresh-cw" : status === "scanned" ? "devices" : "check"} size={46} />
+              </span>
+            )}
+          </div>
+        </div>
 
         <div className="auth-qr-meta" role="status" aria-live="polite">
-          <span className={statusPillClass}>{statusPillText}</span>
-          {["pending", "scanned"].includes(status) && remainingSeconds > 0 && (
-            <span>{t("auth.qr.expiresIn", { time: formatCountdown(remainingSeconds) })}</span>
-          )}
+          <span className={statusPillClass} key={status}>{statusPillText}</span>
         </div>
+        <p id="auth-qr-desc" className="auth-qr-instruction">
+          {["pending", "generating"].includes(status) ? t("auth.qr.instruction") : ""}
+        </p>
+        {["pending", "scanned"].includes(status) && remainingSeconds > 0 && (
+          <div className="auth-qr-countdown"><Icon name="clock" size={15} aria-hidden="true" />{t("auth.qr.expiresIn", { time: formatCountdown(remainingSeconds) })}</div>
+        )}
 
         <div className="auth-qr-actions">
           {showRegenerate && (
