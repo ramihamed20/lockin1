@@ -83,7 +83,7 @@ const GRADING = {
   "question-two": { correct: "two-a", explanation: "They form most of the epidermis.", xp: 10 }
 };
 
-async function mockStudent(page, { directory = DIRECTORY, submissions = [], retries = [], retryGate = null } = {}) {
+async function mockStudent(page, { directory = DIRECTORY, submissions = [], retries = [], retryGate = null, locale = "en", policyAccepted = false } = {}) {
   const recorded = {};
   const rewardedRetries = new Set();
   await page.route("**/api/v1/**", async (route) => {
@@ -91,7 +91,10 @@ async function mockStudent(page, { directory = DIRECTORY, submissions = [], retr
     const { pathname } = new URL(request.url());
     const json = (body, status = 200) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
-    if (pathname === "/api/v1/auth/session") return json({ user: studentSession() });
+    if (pathname === "/api/v1/auth/session") return json({ user: studentSession({
+      preferred_language: locale,
+      ...(policyAccepted ? { policy_version: "2026.10", policy_accepted_at: "2026-12-01T00:00:00Z" } : {})
+    }) });
     if (pathname === "/api/v1/auth/csrf") return json({ csrf_token: "e2e-csrf-token" });
     if (pathname === "/api/v1/operations/session") {
       return json({ error: { code: "permission_denied", message: "Student" } }, 403);
@@ -211,6 +214,9 @@ test("a published sheet is reachable from Questions and its questions can be ans
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
 
   const card = page.locator(".question-card");
+  await expect(card).toHaveCSS("border-radius", "20px");
+  await expect(card.locator(".choices button").first()).toHaveCSS("border-radius", "14px");
+  await expect(page.locator(".assessment-header__counter")).toHaveCSS("border-radius", "999px");
   // The answer is not given away before the student commits to one, and there
   // is no separate confirm step: the tap is the answer.
   await expect(card.getByText("Melanocytes reside in the basal layer.")).toHaveCount(0);
@@ -243,6 +249,8 @@ test("a published sheet is reachable from Questions and its questions can be ans
   await page.getByRole("button", { name: "Finish" }).click();
   await expect(page.getByText("1 of 2 correct")).toBeVisible();
   await expect(page.locator(".question-player-summary").getByText("+10 XP")).toBeVisible();
+  await expect(page.locator(".assessment-completion")).toHaveCSS("border-radius", "20px");
+  await expect(page.locator(".assessment-ring")).toHaveCSS("width", "116px");
 
   await page.screenshot({ path: testInfo.outputPath("questions-sheet-practice.png") });
 });
@@ -349,3 +357,54 @@ test("practice feedback and navigation do not wait for a stalled retry request",
   await expect.poll(() => retries.length).toBe(1);
   release();
 });
+
+// PR #235 is a visual contract as well as functional markup. Test the
+// computed cascade after the full application shell and lazy route CSS load.
+for (const { viewport, locale } of [
+  { viewport: { width: 390, height: 844 }, locale: "en" },
+  { viewport: { width: 390, height: 844 }, locale: "ar" },
+  { viewport: { width: 1180, height: 820 }, locale: "en" }
+]) {
+  test(`Questions redesign uses its intended card layout at ${viewport.width}px ${locale}`, async ({ page }, testInfo) => {
+    await page.addInitScript(language => localStorage.setItem("lock-in.locale", language), locale);
+    await mockStudent(page, { locale, policyAccepted: true });
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#/questions");
+    const grid = page.locator(".questions-category-grid").first();
+    const card = grid.locator('.qcat-card[data-category="ai-sheet"]');
+    await expect(card.getByRole("link", { name: locale === "ar" ? /الأسئلة العادية/ : /Normal Questions/ })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("dir", locale === "ar" ? "rtl" : "ltr");
+    await expect(grid.locator('.qcat-card[data-category="written"]')).toBeVisible();
+    const read = () => card.evaluate(node => {
+      const grid = node.parentElement;
+      const link = node.querySelector(".qcat-card__surface");
+      const badge = node.querySelector(".qcat-card__badge");
+      const cardStyle = getComputedStyle(node);
+      const surfaceStyle = getComputedStyle(link);
+      return {
+        columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+        gap: getComputedStyle(grid).gap,
+        radius: cardStyle.borderRadius,
+        minHeight: surfaceStyle.minHeight,
+        badgeWidth: getComputedStyle(badge).width,
+        surfaceHeight: Math.round(link.getBoundingClientRect().height)
+      };
+    });
+    const mobile = viewport.width < 640;
+    await expect.poll(read).toMatchObject({
+      columns: mobile ? 1 : 2,
+      gap: mobile ? "10px" : "14px",
+      radius: "20px",
+      minHeight: mobile ? "82px" : "112px",
+      badgeWidth: mobile ? "44px" : "48px"
+    });
+    expect((await read()).surfaceHeight).toBeGreaterThanOrEqual(mobile ? 82 : 112);
+    await page.screenshot({ path: testInfo.outputPath(`questions-hub-${viewport.width}-${locale}.png`) });
+    await card.getByRole("link").click();
+    await expect(page.getByRole("link", { name: /Oral Histology/ })).toBeVisible();
+    await page.goBack();
+    await expect(card).toBeVisible();
+    await expect.poll(read).toMatchObject({ minHeight: mobile ? "82px" : "112px", columns: mobile ? 1 : 2 });
+  });
+}

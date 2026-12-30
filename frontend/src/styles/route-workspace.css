@@ -902,7 +902,7 @@ html.ix-hover .paper-option:hover:not(:disabled) { border: 0; background: var(--
 .catalog-sheet-grid > div > .sheet-library-card { min-height: 242px; }
   .catalog-sheet-grid .sheet-library-cover { min-height: 56px; padding-inline: 18px; }
   .catalog-sheet-grid .sheet-library-body { padding: 18px; } }
-.question-directory .catalog-tile__surface { min-height: 136px; padding: 22px; align-items: center; }
+.question-directory .catalog-tile__surface:not(.qcat-card__surface) { min-height: 136px; padding: 22px; align-items: center; }
 .question-directory .catalog-tile__copy strong { font-size: 19px; }
 .question-directory .catalog-tile__copy small { margin-top: 8px; line-height: 1.6; }
 .question-directory .catalog-tile__icon { width: 44px; height: 44px; border-radius: 12px; }

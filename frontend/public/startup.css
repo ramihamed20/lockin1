@@ -7,7 +7,7 @@
  * the opening screen, not the shell, decided how tall the document was.
  * Register the complete layer order before Vite's split stylesheets arrive.
  * Keep it in sync with styles/layers.css, which also serves standalone entries. */
-@layer startup, primitives, app, tokens, system, interaction;
+@layer startup, primitives, app, tokens, system, assessment, interaction;
 
 @layer startup {
 :root {

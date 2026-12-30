@@ -16,6 +16,8 @@
 /* `tokens` and `system` sit above `app`: tokens.css owns every colour, space
    and type value, and system.css owns the shared components (shell, buttons,
    fields, panels, lists, skeletons, dialogs). The historical rules in `app`
-   still apply wherever the system layer is silent, which is what lets screens
+   still apply wherever the system layer is silent. The assessment layer
+   owns its dedicated components above shared system/catalog styles, while
+   interaction remains the final state authority. This lets screens
    migrate one at a time. */
-@layer startup, primitives, app, tokens, system, interaction;
+@layer startup, primitives, app, tokens, system, assessment, interaction;

@@ -454,8 +454,8 @@
 }
 .question-player-card .choices.is-multiple .choice-prefix { border-radius: 8px; }
 }
-.questions-category-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
-@media (max-width:639px) { .questions-category-grid { grid-template-columns: 1fr; }
+.questions-category-grid:not(.questions-category-grid--assessment) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+@media (max-width:639px) { .questions-category-grid:not(.questions-category-grid--assessment) { grid-template-columns: 1fr; }
 }
 
 /* Extracted from styles.css (Wave 2 route-level CSS split) */
