@@ -1302,6 +1302,13 @@
     box-shadow: 0 24px 80px rgb(0 0 0 / 25%);
     animation: qr-dialog-in 320ms cubic-bezier(.2,.78,.25,1) both;
   }
+  .auth-qr-dialog[data-qr-deep-link]:focus { outline: none; }
+  .auth-qr-dialog[data-qr-deep-link] { gap: 12px; }
+  .auth-qr-dialog[data-qr-deep-link] .auth-qr-review { gap: 11px; }
+  .auth-qr-dialog[data-qr-deep-link] .auth-qr-review .auth-qr-symbol { width: 64px; height: 64px; border-radius: 20px; }
+  .auth-qr-dialog[data-qr-deep-link] .auth-qr-review .auth-qr-symbol > svg { width: 36px; height: 36px; }
+  .auth-qr-dialog[data-qr-deep-link] .auth-qr-details-row { padding-block: 9px; }
+  .auth-qr-dialog[data-qr-deep-link] .auth-qr-warning { padding-block: 9px; }
   .auth-qr-dialog-head h2 { letter-spacing: normal; line-height: 1.35; min-width: 0; }
   .auth-qr-close { flex: 0 0 44px; }
   .auth-qr-progress { display: flex; gap: 5px; }
@@ -1360,8 +1367,6 @@
   .auth-qr-result { text-align: center; justify-items: center; gap: 16px; }
   .auth-qr-result > p { line-height: 1.6; }
   .auth-qr-result .auth-qr-actions { margin-top: 12px; }
-  .auth-qr-approval-page .auth-v2-stage { justify-content: center; }
-  .auth-qr-approval-page .auth-v2-card { width: min(440px, 100%); }
   .auth-qr-scanner-content { text-align: start; }
   .auth-qr-scanner-content .auth-qr-instruction { text-align: start; }
   .auth-qr-camera {
@@ -1401,13 +1406,12 @@
   @media (max-width: 699px) {
     .auth-qr-backdrop, .auth-v2.auth-qr-scanner-backdrop { padding: 0; align-items: flex-end; }
     .auth-qr-dialog { width: 100%; max-height: 94vh; max-height: 94dvh; animation-name: qr-sheet-in; }
-    .auth-qr-approval-page .auth-v2-card { padding: 12px 0; }
   }
   @media (max-height: 620px) {
     .auth-qr-frame { width: min(180px, 100%); }
     .auth-qr-dialog { gap: 11px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .auth-qr-backdrop, .auth-qr-backdrop *, .auth-qr-approval-page * { animation: none !important; transition: none !important; }
+    .auth-qr-backdrop, .auth-qr-backdrop * { animation: none !important; transition: none !important; }
   }
 }

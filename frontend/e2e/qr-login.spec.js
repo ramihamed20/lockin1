@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { waitForStartupReady } from "./helpers/startupReady.js";
 import { fulfillAccessContract } from "./fixtures/productionApi.js";
+import { POLICY_VERSION } from "../src/lib/policyContent.js";
 
 function userPayload(overrides = {}) {
   return {
@@ -17,6 +18,8 @@ function userPayload(overrides = {}) {
     },
     status: "active",
     is_email_verified: true,
+    policy_version: POLICY_VERSION,
+    policy_accepted_at: "2026-10-26T10:00:00Z",
     onboarding_required: false,
     welcome_required: false,
     required_profile_fields: [],
@@ -261,6 +264,9 @@ test("complete cross-device QR login across two isolated browser sessions (appro
     await expect(iphonePage.getByText("iPadOS")).toBeVisible();
     await expect(iphonePage.getByText("Safari")).toBeVisible();
     expect(iphonePage.url()).not.toContain("#t=");
+    await expect(iphonePage).toHaveURL(/#\/settings\?section=devices/);
+    await expect(iphonePage.locator("[data-qr-deep-link]")).toBeVisible();
+    await expect(iphonePage.getByRole("main", { name: "Lock-in page content" })).toBeVisible();
     await expect(iphonePage.locator(".auth-qr-review .auth-qr-symbol")).toBeVisible();
     expect(await iphonePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await iphonePage.screenshot({ path: testInfo.outputPath("qr-review-phone.png"), animations: "disabled" });
@@ -280,6 +286,10 @@ test("complete cross-device QR login across two isolated browser sessions (appro
     await expect(iphonePage.locator(".auth-qr-result .auth-qr-symbol[data-tone=success]")).toBeVisible();
     await iphonePage.screenshot({ path: testInfo.outputPath("qr-approved-phone.png"), animations: "disabled" });
 
+    await iphonePage.getByRole("button", { name: "Back to Lock-in" }).click();
+    await expect(iphonePage.locator("[data-qr-deep-link]")).toHaveCount(0);
+    await expect(iphonePage).toHaveURL(/#\/settings\?section=devices/);
+
     // 5. iPad automatically completes sign-in and leaves the login screen
     await expect(ipadPage.getByRole("dialog", { name: "Log in with QR code" })).toBeHidden({ timeout: 6000 });
     await expect(ipadPage.getByRole("heading", { name: "Log in to Lock-in" })).toBeHidden({ timeout: 6000 });
@@ -296,10 +306,19 @@ test("complete cross-device QR login across two isolated browser sessions (appro
       await expect(deniedQrFrame).toHaveAttribute("data-qr-url", /\/qr-login#t=/);
       const deniedQrUrl = await deniedQrFrame.getAttribute("data-qr-url");
 
-      await iphonePage.goto(deniedQrUrl);
+      // A link received in a running app tab should keep its existing section.
+      await iphonePage.goto("/#/settings?section=security");
+      await expect(iphonePage).toHaveURL(/section=security/);
+      const token = new URL(deniedQrUrl).hash.slice(1);
+      await iphonePage.evaluate(query => { window.location.hash = "#/qr-login?" + query; }, token);
       await expect(iphonePage.getByRole("heading", { name: "Sign in on another device?" })).toBeVisible();
+      await expect(iphonePage).toHaveURL(/#\/settings\?section=security/);
+      await expect(iphonePage.locator("[data-qr-deep-link]")).toBeVisible();
       await iphonePage.getByRole("button", { name: "Deny" }).click();
       await expect(iphonePage.getByRole("heading", { name: "Sign-in denied" })).toBeVisible();
+      await iphonePage.keyboard.press("Escape");
+      await expect(iphonePage.locator("[data-qr-deep-link]")).toHaveCount(0);
+      await expect(iphonePage).toHaveURL(/section=security/);
 
       await expect(deniedPage.getByRole("button", { name: "Generate new code" })).toBeVisible({ timeout: 5000 });
       await deniedPage.getByRole("button", { name: "Generate new code" }).click();
@@ -331,4 +350,17 @@ test("QR sheet remains usable on a short RTL phone with reduced motion", async (
   }))).toEqual({ fits: true, motion: "none" });
   await dialog.getByRole("button", { name: "إلغاء" }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+
+test("invalid direct QR link opens a dismissible dialog over Settings, not a separate page", async ({ page }) => {
+  const broker = createQrBroker(userPayload());
+  await broker.attach(page.context(), { authenticated: true });
+  await page.goto("/qr-login#t=invalid");
+  await expect(page.locator("[data-qr-deep-link]")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("invalid");
+  await expect(page).toHaveURL(/#\/settings\?section=devices/);
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("[data-qr-deep-link]")).toHaveCount(0);
+  await expect(page).toHaveURL(/section=devices/);
 });
