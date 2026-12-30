@@ -221,6 +221,12 @@
     border-radius: 20px 20px 0 0;
     padding-bottom: max(8px, var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
   }
+  .workspace-v2 #workspace-settings-popover {
+    inset-inline: auto var(--panel-gutter);
+    width: min(300px, calc(100% - 2 * var(--panel-gutter)));
+    max-height: min(52dvh, var(--panel-room));
+    overflow-y: auto;
+  }
   .workspace-v2 .summary-panel { top: auto; max-height: var(--panel-room); }
   .workspace-v2 :is(.marks-backdrop, .workspace-v2-mode-backdrop) { align-items: end; padding: 0; }
   .workspace-v2 :is(.summary-dialog, .marks-panel, .workspace-v2-mode-dialog) {

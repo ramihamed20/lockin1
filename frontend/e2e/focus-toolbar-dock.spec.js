@@ -173,3 +173,43 @@ test('a pen can drag a collapsed top toolbar without expanding it @chromium-only
   await expect(grip(page)).toBeVisible();
   await expect.poll(() => fits(page)).toBe(true);
 });
+
+test('anchored zones preserve the bubble through rotation and repeated toggles', async ({page}) => {
+  test.setTimeout(120000);
+  await openWorkspace(page,{width:820,height:1180});
+  const toggle = rail(page).locator('.workspace-dock-toggle');
+  await toggle.click();
+  const shot = async name => {
+    if (process.env.LOCKIN_ZONE_SHOTS) await page.screenshot({path: '../' + name + '.png'});
+  };
+  for (const [width,height] of [[820,1180],[1180,820],[390,844],[844,390]]) {
+    await page.setViewportSize({width,height});
+    await page.waitForTimeout(300);
+    for (const [x,y] of [[width-36,height-110],[width*.36,height*.42]]) {
+      await toggle.hover();
+      await page.mouse.down();
+      await page.mouse.move(x,y,{steps:5});
+      await page.mouse.up();
+      await expect(rail(page)).toHaveAttribute('data-collapsed','true');
+      await page.waitForTimeout(350);
+      const before = await toggle.boundingBox();
+      if (width === 820 && x > width/2) await shot('bubble');
+      await toggle.click();
+      await expect(rail(page)).toHaveAttribute('data-expansion', /up|down|left|right/);
+      await page.waitForTimeout(300);
+      const after = await toggle.boundingBox();
+      const size = await rail(page).boundingBox();
+      expect.soft(Math.min(size.width, size.height)).toBeCloseTo(50, 0);
+      if (x > width/2) await expect(rail(page)).toHaveAttribute('data-expansion','up');
+      await shot('rail-' + width + (x > width/2 ? '-corner' : '-middle'));
+      expect.soft(Math.abs(after.x-before.x)).toBeLessThan(4);
+      expect.soft(Math.abs(after.y-before.y)).toBeLessThan(4);
+      expect.soft(await fits(page)).toBe(true);
+      await toggle.click();
+      await expect(rail(page)).toHaveAttribute('data-collapsed','true');
+      await page.waitForTimeout(300);
+      const restored = await toggle.boundingBox();
+      expect.soft(Math.abs(restored.y-before.y)).toBeLessThan(2);
+    }
+  }
+});

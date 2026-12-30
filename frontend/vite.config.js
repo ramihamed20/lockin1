@@ -169,6 +169,8 @@ export default defineConfig(async ({ mode, command }) => {
   // pages in E2E-only builds so they exercise the production React bundle.
   // These pages are never emitted by an ordinary production build.
   build: {
+    // The offline shell's img-src policy permits same-origin files, not data URIs.
+    assetsInlineLimit: file => /[\\/]study-cards[\\/].*\.svg$/.test(file) ? false : undefined,
     target: ["es2020", "safari15"],
     cssTarget: ["safari15"],
     sourcemap: false,

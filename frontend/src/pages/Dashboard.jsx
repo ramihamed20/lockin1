@@ -170,7 +170,7 @@ function HomeSummaryPair({
         </span>
         {!planLoading && totalTasks > 0 && (
           <span className="home-summary-progress">
-            <span className="daily-ring" style={{ "--pct": `${percent}%` }}>
+            <span className="daily-ring" style={/** @type {import("react").CSSProperties & { "--pct": string }} */ ({ "--pct": `${percent}%` })}>
               <b dir="ltr">{formatNumber(percent)}%</b>
             </span>
             <span className="home-summary-bar" aria-hidden="true">

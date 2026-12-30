@@ -22,7 +22,8 @@
   height: 100vh;
   height: var(--app-viewport-height, 100dvh);
   overflow: hidden;
-  padding: 0 0 env(safe-area-inset-bottom);
+  overflow: clip;
+  padding: 0 0 var(--safe-bottom, 0px);
   color: #f4f6ff;
   background: var(--workspace-bg);
 }
@@ -30,7 +31,7 @@
 .workspace-v2 *, .workspace-v2 *::before, .workspace-v2 *::after { box-sizing: border-box; }
 .workspace-v2 button, .workspace-v2 input, .workspace-v2 textarea, .workspace-v2 select { font: inherit; }
 .workspace-v2 button { touch-action: manipulation; }
-.workspace-v2-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.workspace-v2-visually-hidden { position: absolute; top: 0; inset-inline-start: 0; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .workspace-v2-toolbar,
 .workspace-v2-tool-options,
@@ -70,7 +71,7 @@
 .workspace-v2-reader { position: relative; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; border-block-end: 1px solid var(--workspace-border); background: #090f1e; }
 .workspace-v2:fullscreen,
 .workspace-v2.is-document-fullscreen {
-  padding: 0 0 env(safe-area-inset-bottom);
+  padding: 0 0 var(--safe-bottom, 0px);
 }
 .workspace-v2:fullscreen .workspace-v2-body,
 .workspace-v2:fullscreen .workspace-v2-body.has-side,
@@ -82,7 +83,7 @@
 /* Three fixed regions: exit, the scrolling tool rail, workspace actions. The
    rail is the only part that ever scrolls, at every width, so the tools stay
    on one line and the page itself never gains a sideways scrollbar. */
-.workspace-v2-toolbar { z-index: 8; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; min-width: 0; min-height: calc(52px + env(safe-area-inset-top)); margin: 0; padding: env(safe-area-inset-top) max(5px, env(safe-area-inset-right)) 5px max(5px, env(safe-area-inset-left)); border-width: 0 0 1px; overflow: hidden; overscroll-behavior: contain; }
+.workspace-v2-toolbar { z-index: 8; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; min-width: 0; min-height: calc(52px + var(--safe-top, 0px)); margin: 0; padding: var(--safe-top, 0px) max(5px, var(--safe-right, 0px)) 5px max(5px, var(--safe-left, 0px)); border-width: 0 0 1px; overflow: hidden; overscroll-behavior: contain; }
 /* The fades are driven from the component: it publishes how much track is
    hidden on each physical side, so the affordance is correct in RTL too and
    the first and last tool are never dimmed when everything already fits. */
@@ -95,7 +96,7 @@
 /* Docked flush under the rail with only its lower corners rounded and a gold
    hairline along the seam, so opening a tool reads as the toolbar unfolding
    rather than a floating panel arriving from somewhere else. */
-.workspace-v2-tool-options { position: absolute; z-index: 7; inset-inline: max(6px, env(safe-area-inset-left)) max(6px, env(safe-area-inset-right)); display: flex; align-items: center; gap: 6px; padding: 5px 8px; overflow-x: auto; border-block-start: 0; scrollbar-width: none; overscroll-behavior-inline: contain; touch-action: pan-x; }
+.workspace-v2-tool-options { position: absolute; z-index: 7; inset-inline: max(6px, var(--safe-left, 0px)) max(6px, var(--safe-right, 0px)); display: flex; align-items: center; gap: 6px; padding: 5px 8px; overflow-x: auto; border-block-start: 0; scrollbar-width: none; overscroll-behavior-inline: contain; touch-action: pan-x; }
 .workspace-v2-tool-options-title { display: grid; min-width: 54px; gap: 0; padding-inline: 7px 4px; line-height: 1.05; }
 .workspace-v2-tool-options-title strong { color: var(--workspace-chrome-text); font-size: .72rem; }
 .workspace-v2-tool-options-title span { color: var(--workspace-chrome-muted); font-size: .58rem; }
@@ -136,11 +137,11 @@
 .workspace-v2-tool-range input::-moz-range-track { height: 4px; border-radius: 99px; background: var(--workspace-track); }
 .workspace-v2-tool-range input::-moz-range-progress { height: 4px; border-radius: 99px; background: var(--workspace-gold); }
 .workspace-v2-tool-range input::-moz-range-thumb { width: 13px; height: 13px; border: 2px solid var(--workspace-panel); border-radius: 50%; background: var(--workspace-gold-bright); }
-.workspace-v2-settings-popover { position: absolute; z-index: 9; top: var(--workspace-toolbar-height, calc(52px + env(safe-area-inset-top))); inset-inline-end: max(6px, env(safe-area-inset-right)); width: min(330px, calc(100% - 12px)); max-height: calc(100% - 62px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: hidden; border: 1px solid var(--workspace-border); border-block-start: 0; border-radius: 0 0 var(--workspace-panel-radius) var(--workspace-panel-radius); color: var(--workspace-chrome-text); background: var(--workspace-panel); box-shadow: inset 0 1px 0 0 color-mix(in srgb, var(--workspace-gold) 20%, transparent), 0 14px 26px -14px rgba(0, 0, 0, .62); animation: workspace-options-in 150ms cubic-bezier(.16,1,.3,1); }
+.workspace-v2-settings-popover { position: absolute; z-index: 9; top: var(--workspace-toolbar-height, calc(52px + var(--safe-top, 0px))); inset-inline-end: max(6px, var(--safe-right, 0px)); width: min(330px, calc(100% - 12px)); max-height: calc(100% - 62px - var(--safe-top, 0px) - var(--safe-bottom, 0px)); overflow: hidden; border: 1px solid var(--workspace-border); border-block-start: 0; border-radius: 0 0 var(--workspace-panel-radius) var(--workspace-panel-radius); color: var(--workspace-chrome-text); background: var(--workspace-panel); box-shadow: inset 0 1px 0 0 color-mix(in srgb, var(--workspace-gold) 20%, transparent), 0 14px 26px -14px rgba(0, 0, 0, .62); animation: workspace-options-in 150ms cubic-bezier(.16,1,.3,1); }
 .workspace-v2-settings-popover > header { display: flex; align-items: center; justify-content: space-between; padding-inline-start: 12px; border-bottom: 1px solid var(--workspace-border); }
 .workspace-v2-settings-popover > header > span { display: inline-flex; align-items: center; font-weight: 750; }
 .workspace-v2-settings-popover > header button { display: grid; width: 44px; height: 44px; place-items: center; border: 0; background: transparent; cursor: pointer; }
-.workspace-v2-settings-content { max-height: calc(var(--app-viewport-height, 100dvh) - 120px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; padding: 8px; scrollbar-width: none; }
+.workspace-v2-settings-content { max-height: calc(var(--app-viewport-height, 100dvh) - 120px - var(--safe-top, 0px) - var(--safe-bottom, 0px)); overflow-y: auto; padding: 8px; scrollbar-width: none; }
 .workspace-v2-settings-content section + section { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--workspace-border); }
 .workspace-v2-settings-content h2 { margin: 2px 4px 6px; color: var(--workspace-chrome-muted); font-size: .65rem; font-weight: 750; }
 .workspace-v2-settings-toggle, .workspace-v2-settings-action { display: grid; width: 100%; min-height: 48px; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 7px; padding: 5px 7px; border: 0; border-radius: var(--workspace-toolbar-radius); color: var(--workspace-chrome-text); background: transparent; cursor: pointer; text-align: start; }
@@ -214,8 +215,8 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 .workspace-v2-page-input input::-webkit-outer-spin-button, .workspace-v2-page-input input::-webkit-inner-spin-button { margin: 0; appearance: none; }
 .workspace-v2-page-total { min-width: 34px; color: #9ba6be; font-size: .66rem; font-variant-numeric: tabular-nums; }
 .workspace-v2-zoom-control output { min-width: 52px; color: #eef1fb; font-size: .7rem; font-variant-numeric: tabular-nums; font-weight: 700; text-align: center; }
-.workspace-v2-save-warning { position: absolute; z-index: 7; inset-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right)); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 40px); display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 8px 10px; border-radius: 9px; color: #2a1206; background: #f3ba55; box-shadow: 0 6px 14px rgba(0,0,0,.3); pointer-events: none; font-size: .68rem; font-weight: 700; }
-.workspace-v2-toast { position: absolute; z-index: 6; inset-inline-start: 50%; bottom: max(10px, env(safe-area-inset-bottom)); max-width: min(420px, calc(100% - 130px)); margin: 0; padding: 7px 11px; border-radius: 9px; color: #e9edfb; background: rgba(13,19,39,.94); box-shadow: 0 4px 12px rgba(0,0,0,.34); transform: translateX(-50%); pointer-events: none; font-size: .68rem; text-align: center; animation: workspace-options-in 150ms cubic-bezier(.16,1,.3,1); }
+.workspace-v2-save-warning { position: absolute; z-index: 7; inset-inline: max(10px, var(--safe-left, 0px)) max(10px, var(--safe-right, 0px)); bottom: calc(max(10px, var(--safe-bottom, 0px)) + 40px); display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 8px 10px; border-radius: 9px; color: #2a1206; background: #f3ba55; box-shadow: 0 6px 14px rgba(0,0,0,.3); pointer-events: none; font-size: .68rem; font-weight: 700; }
+.workspace-v2-toast { position: absolute; z-index: 6; inset-inline-start: 50%; bottom: max(10px, var(--safe-bottom, 0px)); max-width: min(420px, calc(100% - 130px)); margin: 0; padding: 7px 11px; border-radius: 9px; color: #e9edfb; background: rgba(13,19,39,.94); box-shadow: 0 4px 12px rgba(0,0,0,.34); transform: translateX(-50%); pointer-events: none; font-size: .68rem; text-align: center; animation: workspace-options-in 150ms cubic-bezier(.16,1,.3,1); }
 .workspace-v2-toast .action-confirmed-icon { margin-inline-end: .4em; vertical-align: middle; }
 .workspace-v2-document-stage { min-width: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: none; touch-action: none; padding: 10px 0 0; background: #090f1e; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* The stage is a physical canvas: its scroll axis runs left-to-right in every
@@ -248,6 +249,7 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 .workspace-v6-page-pattern.is-lined { background-image: repeating-linear-gradient(to bottom, transparent 0 6px, #cddbe8 6px 7px); }
 .workspace-v6-page-pattern.is-grid { background-image: linear-gradient(to right, #dce5ef 1px, transparent 1px), linear-gradient(to bottom, #dce5ef 1px, transparent 1px); background-size: 7px 7px; }
 .workspace-v6-page-pattern.is-dot { background-image: radial-gradient(circle, #bdcad8 1px, transparent 1px); background-size: 7px 7px; }
+.workspace-pdf-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: #687389; font: 500 24px system-ui; pointer-events: none; background: linear-gradient(#f4f5f8, #fff); }
 .workspace-v2-a4-canvas { position: absolute; z-index: 1; inset: 0; display: block; width: 100%; height: 100%; visibility: hidden; opacity: 0; pointer-events: none; background: #fff; backface-visibility: hidden; }
 .workspace-v2-a4-canvas.is-visible { visibility: visible; opacity: 1; }
 /* The sharp on-screen part of a zoomed page; placed in page units by ContinuousA4Pdf. */
@@ -293,7 +295,7 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 .workspace-v2-document li::marker { color: #7650ed; }
 
 
-.workspace-v2-side { position: fixed; z-index: var(--z-drawer); inset-block: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-bottom)); inset-inline-end: calc(max(8px, env(safe-area-inset-right)) + var(--workspace-visible-end-gap, 0px)); width: min(280px, calc(100vw - 20px)); min-width: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; box-shadow: 0 0 12px rgba(0,0,0,.42); transform: translateX(100%); clip-path: inset(-24px 100% -24px -24px); visibility: hidden; transition: transform 220ms cubic-bezier(.4,0,1,1), clip-path 220ms cubic-bezier(.4,0,1,1), visibility 0s linear 220ms; pointer-events: none; }
+.workspace-v2-side { position: fixed; z-index: var(--z-drawer); inset-block: max(10px, var(--safe-top, 0px)) max(10px, var(--safe-bottom, 0px)); inset-inline-end: calc(max(8px, var(--safe-right, 0px)) + var(--workspace-visible-end-gap, 0px)); width: min(280px, calc(100vw - 20px)); min-width: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; box-shadow: 0 0 12px rgba(0,0,0,.42); transform: translateX(100%); clip-path: inset(-24px 100% -24px -24px); visibility: hidden; transition: transform 220ms cubic-bezier(.4,0,1,1), clip-path 220ms cubic-bezier(.4,0,1,1), visibility 0s linear 220ms; pointer-events: none; }
 /* The drawer slides out from its own edge, and clip-path keeps everything that
    paints inside the box it opens into. In an iPad split view the window edge is
    not the layout edge, and a drawer travelling in from beyond it crossed the
@@ -306,7 +308,7 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 .workspace-v2:fullscreen .workspace-v2-side,
 .workspace-v2:fullscreen .workspace-v2-body.has-side .workspace-v2-side,
 .workspace-v2.is-document-fullscreen .workspace-v2-side,
-.workspace-v2.is-document-fullscreen .workspace-v2-body.has-side .workspace-v2-side { position: fixed; z-index: var(--z-drawer); inset-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); inset-inline-end: calc(max(8px, env(safe-area-inset-right)) + var(--workspace-visible-end-gap, 0px)); width: min(280px, calc(100vw - 20px)); height: auto; box-shadow: 0 0 12px rgba(0,0,0,.42); }
+.workspace-v2.is-document-fullscreen .workspace-v2-body.has-side .workspace-v2-side { position: fixed; z-index: var(--z-drawer); inset-block: max(8px, var(--safe-top, 0px)) max(8px, var(--safe-bottom, 0px)); inset-inline-end: calc(max(8px, var(--safe-right, 0px)) + var(--workspace-visible-end-gap, 0px)); width: min(280px, calc(100vw - 20px)); height: auto; box-shadow: 0 0 12px rgba(0,0,0,.42); }
 .workspace-v2:fullscreen .workspace-v2-side-backdrop,
 .workspace-v2.is-document-fullscreen .workspace-v2-side-backdrop { display: block; }
 .workspace-v2-side-close { position: absolute; z-index: 2; inset-block-start: 6px; inset-inline-end: 6px; display: grid; width: 44px; height: 44px; place-items: center; border: 0; color: #dce2f3; background: transparent; cursor: pointer; }
@@ -344,19 +346,19 @@ html.ix-hover .workspace-v2-settings-action:not(:disabled):hover { background: c
 .workspace-v2-highlight-card small { grid-column: 2 / -1; color: #8d98b5; font-size: .64rem; }
 .workspace-v2-highlight-color { position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; }
 .workspace-v2-empty-panel { margin: 8px; color: #aeb8d0; font-size: .78rem; line-height: 1.55; }
-.workspace-v2-status { margin: 0; padding: 7px 10px max(7px, env(safe-area-inset-bottom)); border-top: 1px solid var(--workspace-border); color: #c3cbed; font-size: .68rem; }
+.workspace-v2-status { margin: 0; padding: 7px 10px max(7px, var(--safe-bottom, 0px)); border-top: 1px solid var(--workspace-border); color: #c3cbed; font-size: .68rem; }
 .workspace-v2-missing { display: grid; place-content: center; gap: 16px; text-align: center; }
 .workspace-v2-missing button { min-height: 44px; border: 0; border-radius: 8px; color: #fff; background: #7650ed; }
 
 .workspace-v2-study-mode-button { display: inline-grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; padding: 0; border: 1px solid var(--workspace-control-border); border-radius: var(--workspace-toolbar-radius); color: color-mix(in srgb, var(--purple) 45%, var(--workspace-chrome-text)); background: color-mix(in srgb, var(--purple) 14%, transparent); cursor: pointer; transition: color 160ms var(--workspace-ease), background-color 160ms var(--workspace-ease); }
 .workspace-v2-study-mode-button.is-normal { color: var(--workspace-chrome-secondary); border-color: var(--workspace-border); background: var(--workspace-control-bg); }
-.workspace-v2-checkpoint-dock { position: fixed; z-index: calc(var(--z-immersive) + 4); right: 0; bottom: max(18px, env(safe-area-inset-bottom)); left: auto; display: flex; width: auto; padding: 0; pointer-events: none; }
+.workspace-v2-checkpoint-dock { position: fixed; z-index: calc(var(--z-immersive) + 4); right: 0; bottom: max(18px, var(--safe-bottom, 0px)); left: auto; display: flex; width: auto; padding: 0; pointer-events: none; }
 .workspace-v2-checkpoint-button { display: inline-flex; min-width: min(288px, calc(100vw - 32px)); min-height: 48px; align-items: center; justify-content: center; gap: 8px; padding: 0 18px; border: 0; border-radius: 10px; color: #75809b; background: #171f36; box-shadow: 0 6px 8px rgba(0,0,0,.25); cursor: not-allowed; font-size: .8rem; font-weight: 800; pointer-events: auto; }
 .workspace-v2-checkpoint-button.is-ready { color: #fff; background: linear-gradient(135deg, #6e49e6, #8f60fa); cursor: pointer; }
 .workspace-v2-checkpoint-button:disabled { cursor: not-allowed; }
 
 .workspace-v2-mode-backdrop,
-.workspace-v2-quiz-backdrop { position: fixed; z-index: calc(var(--z-immersive) + 10); inset: 0; display: grid; place-items: center; padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); color: var(--workspace-chrome-text); background: var(--workspace-overlay, rgba(3,6,15,.82)); }
+.workspace-v2-quiz-backdrop { position: fixed; z-index: calc(var(--z-immersive) + 10); inset: 0; display: grid; place-items: center; padding: max(18px, var(--safe-top, 0px)) max(18px, var(--safe-right, 0px)) max(18px, var(--safe-bottom, 0px)) max(18px, var(--safe-left, 0px)); color: var(--workspace-chrome-text); background: var(--workspace-overlay, rgba(3,6,15,.82)); }
 .workspace-v2-mode-dialog { max-height: 100%; overflow: auto; color: var(--workspace-chrome-text); }
 .workspace-v2-mode-grid { display: grid; }
 .workspace-v2-mode-back { justify-self: start; display: inline-flex; margin: 14px 0 12px; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 8px; color: var(--workspace-chrome-text); border: 0; border-radius: 999px; background: var(--workspace-panel-2); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; }
@@ -429,9 +431,9 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
   .workspace-v2-tool-options .workspace-v2-custom-color { min-height: 44px; height: 44px; }
   .workspace-v2-body, .workspace-v2-body.has-side { grid-template-columns: 1fr; gap: 0; height: 100%; }
   .workspace-v2-side,
-  .workspace-v2-body.has-side .workspace-v2-side { position: fixed; z-index: var(--z-drawer); inset-block-start: calc(var(--workspace-toolbar-height, calc(52px + env(safe-area-inset-top))) + 8px); inset-block-end: auto; inset-inline-end: calc(max(8px, env(safe-area-inset-right)) + var(--workspace-visible-end-gap, 0px)); width: min(280px, calc(100vw - 16px)); height: auto; max-height: min(440px, calc(100% - 74px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); box-shadow: 0 8px 24px rgba(0,0,0,.38); }
+  .workspace-v2-body.has-side .workspace-v2-side { position: fixed; z-index: var(--z-drawer); inset-block-start: calc(var(--workspace-toolbar-height, calc(52px + var(--safe-top, 0px))) + 8px); inset-block-end: auto; inset-inline-end: calc(max(8px, var(--safe-right, 0px)) + var(--workspace-visible-end-gap, 0px)); width: min(280px, calc(100vw - 16px)); height: auto; max-height: min(440px, calc(100% - 74px - var(--safe-top, 0px) - var(--safe-bottom, 0px))); box-shadow: 0 8px 24px rgba(0,0,0,.38); }
   .workspace-v2-side-backdrop { display: none !important; }
-  .workspace-v2-checkpoint-dock { right: 0; bottom: max(12px, env(safe-area-inset-bottom)); left: auto; width: 48px; padding: 0; }
+  .workspace-v2-checkpoint-dock { right: 0; bottom: max(12px, var(--safe-bottom, 0px)); left: auto; width: 48px; padding: 0; }
   .workspace-v2-checkpoint-button { width: 48px; min-width: 48px; min-height: 48px; padding: 0; border-radius: 12px 0 0 12px; font-size: 0; }
   .workspace-v2-checkpoint-copy { display: none; }
   .workspace-v2-checkpoint-button svg { width: 20px; height: 20px; }
@@ -458,7 +460,7 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
 @media (max-width: 560px) {
   .workspace-v2-toolbar {
     align-items: center;
-    padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+    padding-inline: max(4px, var(--safe-left, 0px)) max(4px, var(--safe-right, 0px));
     padding-block-end: 5px;
   }
   .workspace-v2-tool-list, .workspace-v2-history { gap: 2px; }
@@ -471,25 +473,25 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
   .workspace-v2-tool-options-title { display: none; }
   .workspace-v2-document { min-height: 680px; padding: 28px 22px; }
   .workspace-v2-side,
-  .workspace-v2-body.has-side .workspace-v2-side { top: auto; right: 0; bottom: 0; left: 0; inset-inline-start: var(--workspace-visible-start-gap, 0px); inset-inline-end: var(--workspace-visible-end-gap, 0px); width: auto; height: min(46dvh, 340px); padding-bottom: env(safe-area-inset-bottom); border-radius: 16px 16px 0 0; }
+  .workspace-v2-body.has-side .workspace-v2-side { top: auto; right: 0; bottom: 0; left: 0; inset-inline-start: var(--workspace-visible-start-gap, 0px); inset-inline-end: var(--workspace-visible-end-gap, 0px); width: auto; height: min(46dvh, 340px); padding-bottom: var(--safe-bottom, 0px); border-radius: 16px 16px 0 0; }
   .workspace-v2-side-backdrop { display: block !important; }
   .workspace-v2-side, [dir="rtl"] .workspace-v2-side { transform: translateY(100%); clip-path: inset(-24px -24px 100% -24px); }
   .workspace-v2-side.is-open, [dir="rtl"] .workspace-v2-side.is-open { transform: none; clip-path: inset(-24px); }
   .workspace-v2-side::before { width: 42px; height: 4px; flex: 0 0 auto; margin: 8px auto 0; border-radius: 99px; content: ""; background: #69738e; }
   .workspace-v2-side-content { padding: 6px 8px 8px; }
   .workspace-v2-note-editor textarea { min-height: calc((2 * 1.5em) + 22px); max-height: 34dvh; resize: none; }
-  .workspace-v2-settings-popover { inset-inline: 4px; width: auto; max-height: calc(100% - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-  .workspace-v2-checkpoint-dock { right: 0; bottom: max(12px, env(safe-area-inset-bottom)); left: auto; width: 48px; padding: 0; }
+  .workspace-v2-settings-popover { inset-inline: 4px; width: auto; max-height: calc(100% - 68px - var(--safe-top, 0px) - var(--safe-bottom, 0px)); }
+  .workspace-v2-checkpoint-dock { right: 0; bottom: max(12px, var(--safe-bottom, 0px)); left: auto; width: 48px; padding: 0; }
   .workspace-v2-checkpoint-button { width: 48px; min-width: 48px; min-height: 48px; padding: 0; border-radius: 12px 0 0 12px; font-size: 0; }
   .workspace-v2-checkpoint-copy { display: none; }
   .workspace-v2-checkpoint-button svg { width: 20px; height: 20px; }
   .workspace-v2-page-navigator { padding: 5px; }
   .workspace-v2-page-navigator button { width: 40px; height: 40px; flex-basis: 40px; }
   .workspace-v2-page-input input { height: 40px; }
-  .workspace-v2-toast { inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); max-width: none; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 40px); transform: none; }
-  .workspace-v2-mode-backdrop, .workspace-v2-quiz-backdrop { align-items: end; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .workspace-v2-toast { inset-inline: max(8px, var(--safe-left, 0px)) max(8px, var(--safe-right, 0px)); max-width: none; bottom: calc(max(10px, var(--safe-bottom, 0px)) + 40px); transform: none; }
+  .workspace-v2-mode-backdrop, .workspace-v2-quiz-backdrop { align-items: end; padding: max(8px, var(--safe-top, 0px)) max(8px, var(--safe-right, 0px)) max(8px, var(--safe-bottom, 0px)) max(8px, var(--safe-left, 0px)); }
   .workspace-v2-mode-dialog, .workspace-v2-quiz-dialog, .workspace-v2-quiz-result { width: 100%; max-height: 94dvh; border-radius: 16px; }
-  .workspace-v2-mode-dialog { max-height: min(88dvh, 430px); padding: 16px 14px max(14px, env(safe-area-inset-bottom)); }
+  .workspace-v2-mode-dialog { max-height: min(88dvh, 430px); padding: 16px 14px max(14px, var(--safe-bottom, 0px)); }
   .workspace-v2-mode-dialog > h1 { font-size: 1.15rem; }
   .workspace-v2-mode-dialog > p { margin-bottom: 12px; }
   .workspace-v2-mode-card.is-active-study { gap: 10px; padding: 10px; }
@@ -508,9 +510,9 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
 
 @media (max-height: 500px) and (max-width: 900px) {
   .workspace-v2-toolbar { padding-block-end: 3px; }
-  .workspace-v2-settings-popover { max-height: calc(100% - 58px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+  .workspace-v2-settings-popover { max-height: calc(100% - 58px - var(--safe-top, 0px) - var(--safe-bottom, 0px)); }
   .workspace-v2-side,
-  .workspace-v2-body.has-side .workspace-v2-side { inset-block-start: calc(var(--workspace-toolbar-height, calc(52px + env(safe-area-inset-top))) + 4px); }
+  .workspace-v2-body.has-side .workspace-v2-side { inset-block-start: calc(var(--workspace-toolbar-height, calc(52px + var(--safe-top, 0px))) + 4px); }
 }
 
 @media (pointer: coarse) {
@@ -779,7 +781,7 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
    pinch zoom, so the page popover contains navigation only. */
 .workspace-v2-zoom-bar { display: none; }
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-  .workspace-v2-zoom-bar { position: absolute; z-index: 6; inset-inline-end: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--workspace-border); border-radius: 12px; color: #e8ecf8; background: rgba(13,19,39,.92); box-shadow: 0 6px 16px rgba(0,0,0,.32); }
+  .workspace-v2-zoom-bar { position: absolute; z-index: 6; inset-inline-end: max(12px, var(--safe-right, 0px)); bottom: max(12px, var(--safe-bottom, 0px)); display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--workspace-border); border-radius: 12px; color: #e8ecf8; background: rgba(13,19,39,.92); box-shadow: 0 6px 16px rgba(0,0,0,.32); }
   .workspace-v2-zoom-bar button { display: inline-flex; min-width: 34px; height: 34px; align-items: center; justify-content: center; gap: 5px; padding: 0 8px; border: 0; border-radius: 8px; color: #cbd3e6; background: transparent; cursor: pointer; font: inherit; font-size: .7rem; font-weight: 700; }
   .workspace-v2-zoom-bar button:hover:not(:disabled) { color: #fff; background: rgba(118,80,237,.28); }
   .workspace-v2-zoom-bar button:focus-visible { outline: 2px solid var(--workspace-gold); outline-offset: 1px; }
@@ -803,7 +805,7 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
    changes the PDF geometry. */
 .workspace-v2-toolbar {
   gap: 4px;
-  min-height: calc(54px + env(safe-area-inset-top));
+  min-height: calc(54px + var(--safe-top, 0px));
   padding-block-end: 5px;
   background-image: none;
   touch-action: manipulation;
@@ -837,7 +839,7 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
 }
 .workspace-v2-action-popover.is-add,
 .workspace-v2-action-popover.is-text { left: 50%; transform: translateX(-50%); }
-.workspace-v2-action-popover.is-more { inset-inline-end: max(8px, env(safe-area-inset-right)); }
+.workspace-v2-action-popover.is-more { inset-inline-end: max(8px, var(--safe-right, 0px)); }
 .workspace-v2-action-popover > header { display: flex; min-height: 42px; align-items: center; justify-content: space-between; padding-inline-start: 12px; border-bottom: 1px solid var(--workspace-border); }
 .workspace-v2-action-popover > header strong { font-size: .74rem; }
 .workspace-v2-action-popover > header button { display: grid; width: 42px; height: 42px; place-items: center; padding: 0; border: 0; color: var(--workspace-chrome-secondary); background: transparent; cursor: pointer; }
@@ -885,7 +887,7 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
 }
 
 @media (max-width: 560px) {
-  .workspace-v2-toolbar { gap: 0; padding-inline: max(1px, env(safe-area-inset-left)) max(1px, env(safe-area-inset-right)); }
+  .workspace-v2-toolbar { gap: 0; padding-inline: max(1px, var(--safe-left, 0px)) max(1px, var(--safe-right, 0px)); }
   .workspace-v2-control-group.is-exit { padding-inline-end: 0; }
   .workspace-v2-toolbar-actions { gap: 0; padding-inline-start: 0; }
   .workspace-v2-icon-button,
@@ -895,9 +897,9 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
   .workspace-v2-study-mode-status { display: none; }
   .workspace-v2-tool-options {
     top: auto;
-    right: max(6px, env(safe-area-inset-right));
-    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 58px);
-    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, var(--safe-right, 0px));
+    bottom: calc(max(10px, var(--safe-bottom, 0px)) + 58px);
+    left: max(6px, var(--safe-left, 0px));
     width: auto;
     max-width: none;
     max-height: min(58dvh, 430px);
@@ -918,9 +920,9 @@ button.workspace-v2-mode-card:disabled { opacity: .55; cursor: progress; }
 @media (max-height: 500px) and (max-width: 900px) {
   .workspace-v2-tool-options {
     top: auto;
-    right: max(6px, env(safe-area-inset-right));
-    bottom: calc(max(6px, env(safe-area-inset-bottom)) + 52px);
-    left: max(6px, env(safe-area-inset-left));
+    right: max(6px, var(--safe-right, 0px));
+    bottom: calc(max(6px, var(--safe-bottom, 0px)) + 52px);
+    left: max(6px, var(--safe-left, 0px));
     width: auto;
     max-width: none;
     max-height: calc(100% - var(--workspace-toolbar-height, 54px) - 64px);
@@ -1338,7 +1340,7 @@ html.ix-hover .workspace-v2-action-popover .workspace-v3-menu-list > button:not(
   --settings-muted: #647592;
   --settings-active: #e6f1ff;
 }
-.workspace-v2-settings-popover > header { min-height: 60px; padding-inline: max(20px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); border-color: var(--settings-border); }
+.workspace-v2-settings-popover > header { min-height: 60px; padding-inline: max(20px, var(--safe-left, 0px)) max(8px, var(--safe-right, 0px)); border-color: var(--settings-border); }
 .workspace-v2-settings-popover > header > span { gap: 10px; color: var(--settings-text); font-size: 1.1rem; }
 .workspace-v2-settings-popover > header button { color: var(--settings-text); }
 .workspace-v2-settings-popover .workspace-v2-settings-content { max-height: none; height: 100%; overflow-y: auto; padding: 18px; }
@@ -1369,8 +1371,8 @@ html.ix-hover .workspace-v2-action-popover .workspace-v3-menu-list > button:not(
 
 @media (max-width: 699px), (max-height: 599px) and (max-width: 900px) {
   .workspace-v2 .workspace-v2-tool-options {
-    left: max(6px, env(safe-area-inset-left));
-    right: max(6px, env(safe-area-inset-right));
+    left: max(6px, var(--safe-left, 0px));
+    right: max(6px, var(--safe-right, 0px));
     width: auto;
     max-width: none;
     transform: none;
@@ -1382,7 +1384,7 @@ html.ix-hover .workspace-v2-action-popover .workspace-v3-menu-list > button:not(
    the status-bar region. Keep the toolbar's whole hit area below that region. */
 @media (max-width: 1199px) {
   .workspace-v2-toolbar {
-    margin-block-start: max(34px, calc(env(safe-area-inset-top) + 12px));
+    margin-block-start: max(34px, calc(var(--safe-top, 0px) + 12px));
     padding-block-start: 6px;
   }
 }

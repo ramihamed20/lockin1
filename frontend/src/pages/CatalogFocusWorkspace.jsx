@@ -247,7 +247,7 @@ import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { AUTOSAVE_IDLE_MS, COLORS, CONFIGURABLE_TOOLS, DRAWING_TOOLS, FAVORITE_COLORS_KEY, FINGER_SCROLL_HINT_KEY, HOLD_ENDPOINT_TOLERANCE_PX, HOLD_RECOGNITION_MS, HORIZONTAL_READING_ZOOM_FLOOR, MAX_FOCUS_ZOOM, MAX_PALETTE_COLORS, MIN_FOCUS_ZOOM, NO_ANNOTATIONS, PAGE_BACKGROUND_CHOICES, PAGE_COUNT, PAGE_SPACE, PAGE_WIDTH, PEN_PROFILE_OPTIONS, POPOVER_SURFACES, PRIMARY_WRITE_TOOLS, RECENT_COLORS_KEY, SERVER_SYNC_DELAY_MS, SPRING_DEADLINE_MS, STATUS_MESSAGE_MS, SWATCH_TOOLS, TOOL_ITEMS, TOOL_MEMORY_KEY, WORKSPACE_SETTINGS_KEY, ZOOM_OVERSHOOT_RATIO, isStageControl, isUnfinished } from "./focus-workspace/constants.js";
 import { StudyModeDialog } from "./focus-workspace/studyDialogs.jsx";
 import { ACTIVE_RESULT_STAGES, clearActiveStudyDraft, clearActiveStudyEntry, clearActiveStudyResume, readActiveStudyDraft, readActiveStudyEntry, readActiveStudyResume, writeActiveStudyEntry, writeActiveStudyResume } from "./focus-workspace/activeStudyStorage.js";
-import { ActiveStudyQuiz } from "./focus-workspace/ActiveStudyQuiz.jsx";
+const ActiveStudyQuiz = lazy(() => import("./focus-workspace/ActiveStudyQuiz.jsx").then((module) => ({ default: module.ActiveStudyQuiz })));
 import { cloneAnnotation, copiedAnnotations, loadRecentColors, loadStoredWorkspace, loadStringList, loadToolMemory, loadWorkspaceSettings, persistRecentColors, WORKSPACE_PALETTE_CHANGE_EVENT } from "./focus-workspace/preferences.js";
 import { AnnotationVisuals, COVER_COLOR, DraftAnnotationLayer } from "./focus-workspace/annotationVisuals.jsx";
 import { DockableToolRail } from "./focus-workspace/DockableToolRail.jsx";
@@ -597,6 +597,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   const annotationStoreRef = useRef(null);
   const revisionIndexRef = useRef(null);
   const savedPageSignaturesRef = useRef(new Map());
+  const pendingPagesRef = useRef(new Set());
+  const saveSequenceRef = useRef(0);
   const hydratedRef = useRef(false);
   // Server mirror of the local store (see catalogServerSync.js).
   const serverSyncRef = useRef(null);
@@ -2397,8 +2399,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       }
       return;
     }
+    // Compare against both the last durable snapshot and outstanding writes.
+    // Undo/erase can restore the old signature before the first write resolves.
+    const sequence = ++saveSequenceRef.current;
+    const pending = pendingPagesRef.current;
+    for (const page of [...changed, ...removed]) pending.add(page);
     const pages = new Map();
-    for (const pageNumber of changed) pages.set(pageNumber, grouped.get(pageNumber) || []);
+    for (const pageNumber of pending) if (grouped.has(pageNumber)) pages.set(pageNumber, grouped.get(pageNumber) || []);
     try {
       await annotationStoreRef.current.writeDocument({
         owner: document.owner,
@@ -2408,15 +2415,18 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         notes: notesRef.current,
         virtualPages: virtualPagesRef.current,
         pages,
-        removedPages: removed
+        removedPages: [...pending].filter(page => !grouped.has(page))
       });
+      markDocumentDirty(target);
+      if (sequence !== saveSequenceRef.current) return;
+      pending.clear();
       savedPageSignaturesRef.current = signatures;
       setSaveState("saved");
       setSaveErrorReason("");
-      markDocumentDirty(target);
       // A save made for the sheet being left belongs to that sheet, not this sync.
       if (!target) scheduleServerSync();
     } catch (error) {
+      if (sequence !== saveSequenceRef.current) return;
       // The signatures are deliberately not advanced, so the next save retries
       // exactly the pages that failed.
       setSaveState("error");
@@ -2435,6 +2445,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       persistWorkspaceRef.current?.(previous);
     }
     hydratedRef.current = false;
+    saveSequenceRef.current++;
+    pendingPagesRef.current = new Set();
     savedPageSignaturesRef.current = new Map();
     setRestored(null);
     setRevealedCoverIds(new Set());
@@ -6836,10 +6848,9 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   function toolbarZoomFocalPoint(stage) {
     const bounds = stage.getBoundingClientRect();
     return {
-      x: bounds.left + bounds.width / 2,
-      y: pageDirection === "horizontal"
-        ? bounds.top + bounds.height / 2
-        : bounds.top + Math.min(180, bounds.height / 2)
+      x: bounds.left + stage.clientWidth / 2,
+      y: bounds.top + Math.min(stage.clientHeight / 2, pageDirection === "horizontal"
+        ? Infinity : Math.max(180, readerVisibleTopInset(stage)))
     };
   }
 
@@ -6847,14 +6858,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     if (zoomLockedRef.current) return;
     const stage = stageRef.current;
     if (!stage) return;
-    const focal = toolbarZoomFocalPoint(stage);
     flushPendingZoom({ finishPinch: true });
+    const focal = toolbarZoomFocalPoint(stage);
     zoomTo(zoomRef.current * factor, focal.x, focal.y);
   }
 
   function zoomToFitMultiple(multiplier) {
     const stage = stageRef.current;
     if (!stage) return;
+    flushPendingZoom({ finishPinch: true });
     const focal = toolbarZoomFocalPoint(stage);
     zoomTo(minimumPdfZoom() * multiplier, focal.x, focal.y, { mode: multiplier === 1 ? "fit" : "manual", label: multiplier === 1 ? t("focus.fitWidth") : `${multiplier}× fit` });
   }
@@ -7771,7 +7783,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       /></Suspense>}
       <ConfirmDialog open={deletePageConfirmOpen} title={t("focus.deleteBlankPageConfirm")} message={t("focus.deleteBlankPageUndo")} confirmLabel={t("common.delete")} onCancel={() => setDeletePageConfirmOpen(false)} onConfirm={() => deleteBlankPage({ confirmed: true })} />
       {activeExitOpen && <Suspense fallback={null}><ActiveStudyExitDialog open={activeExitOpen} busy={activeStudyBusy} onSave={exitActiveStudyAndSave} onDiscard={exitActiveStudyWithoutSaving} onCancel={() => setActiveExitOpen(false)} /></Suspense>}
-      {activeQuiz && activeStudy && <ActiveStudyQuiz key={activeQuiz.attempt_id} quiz={activeQuiz} answers={activeAnswers} setAnswers={setActiveAnswers} locked={activeLocked} result={activeResult} explainLinks={mcqExplain.links} explainAvailability={!readingMode && STUDY_TOOLS_ENABLED && !COMING_SOON_STUDY_TOOLS.includes("explain") ? mcqExplain.availability : ""} onExplain={openMistakeExplain} busy={activeStudyBusy} onSubmit={submitActiveQuiz} onDismiss={dismissActiveQuiz} onRetake={retakeActiveQuiz} onContinue={continueActiveStudyAnyway} onDiscard={(done) => discardActiveAttempt({ restart: false }, done)} onRestart={(done) => discardActiveAttempt({ restart: true }, done)} onOpenPage={activeStudy.study_mode === "pomodoro" ? openPageFromResult : undefined} />}
+      {activeQuiz && activeStudy && <Suspense fallback={<LoadingPanel />}><ActiveStudyQuiz key={activeQuiz.attempt_id} quiz={activeQuiz} answers={activeAnswers} setAnswers={setActiveAnswers} locked={activeLocked} result={activeResult} explainLinks={mcqExplain.links} explainAvailability={!readingMode && STUDY_TOOLS_ENABLED && !COMING_SOON_STUDY_TOOLS.includes("explain") ? mcqExplain.availability : ""} onExplain={openMistakeExplain} busy={activeStudyBusy} onSubmit={submitActiveQuiz} onDismiss={dismissActiveQuiz} onRetake={retakeActiveQuiz} onContinue={continueActiveStudyAnyway} onDiscard={(done) => discardActiveAttempt({ restart: false }, done)} onRestart={(done) => discardActiveAttempt({ restart: true }, done)} onOpenPage={activeStudy.study_mode === "pomodoro" ? openPageFromResult : undefined} /></Suspense>}
     </main>
   );
 }

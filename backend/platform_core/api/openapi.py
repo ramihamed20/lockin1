@@ -968,6 +968,13 @@ def _resolve_view_serializer(
 class LockinAutoSchema(AutoSchema):
     """Resolve concrete DRF serializers for registered legacy APIViews."""
 
+    def get_operation_id(self) -> str:
+        operation_id: str = super().get_operation_id()
+        # Keep canonical and compatibility routes distinct in generated clients.
+        if self.path.startswith("/api/v1/offline/") and not self.path.endswith("/"):
+            return f"{operation_id}_legacy"
+        return operation_id
+
     def _legacy_spec(self) -> ViewSchemaSpec | None:
         cls = self.view.__class__
         fqn = f"{cls.__module__}.{cls.__name__}"

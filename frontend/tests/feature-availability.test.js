@@ -35,5 +35,9 @@ test("Study Plan opens its functional entry route while scheduled features remai
   assert.match(app, /path="\/community\/\*" element=\{<FeatureComingSoon featureId="community" \/>\}/);
   assert.match(app, /path="\/lock-in\/\*" element=\{<FeatureComingSoon featureId="lock-in" \/>\}/);
   assert.match(layout, /getFeatureForNavigationPath/);
-  assert.match(layout, /<LockinIcon name="coming-soon" size=\{19\} \/>/);
+  // Shared study icons replaced the older generic clock; the guard must still
+  // render disabled, non-navigable entries in both rail and drawer.
+  assert.match(layout, /comingSoon \? <div role="link" aria-disabled="true" className="nav-btn nav-btn--coming-soon"/);
+  assert.match(layout, /if \(comingSoon\) return \([\s\S]*?<div[^>]+className="nav-btn nav-btn--coming-soon" role="link" aria-disabled="true"/);
+  assert.match(layout, /t\("features\.comingSoon"\)/);
 });

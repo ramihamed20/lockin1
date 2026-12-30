@@ -20,11 +20,6 @@
 .workspace-v2 .workspace-dock-menu { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 80; display: grid; min-width: clamp(136px, 38vw, 176px); max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--workspace-border); border-radius: 12px; background: var(--workspace-panel); box-shadow: 0 8px 28px rgb(0 0 0 / .22); }
 .workspace-v2 .workspace-dock-menu button { min-height: 44px; border: 0; border-radius: 7px; padding: 8px 14px; background: transparent; color: var(--workspace-chrome-text); text-align: start; cursor: pointer; }
 .workspace-v2 .workspace-dock-menu button[aria-pressed="true"] { background: var(--workspace-control-hover); }
-.workspace-dock-preview { position: fixed; pointer-events: none; background: color-mix(in srgb, var(--workspace-violet) 15%, transparent); border: 1px dashed var(--workspace-violet); border-radius: 8px; }
-.workspace-dock-preview.is-top { top: 4px; left: 10%; width: 80%; height: 10px; }
-.workspace-dock-preview.is-bottom { bottom: 8px; left: 10%; width: 80%; height: 10px; }
-.workspace-dock-preview.is-left { left: 4px; top: 15%; height: 70%; width: 10px; }
-.workspace-dock-preview.is-right { right: 4px; top: 15%; height: 70%; width: 10px; }
 @media (max-width: 560px) {
   .workspace-v2 .workspace-tool-dock:is([data-dock-edge="float"], [data-dock-edge="bottom"]) .workspace-v3-quick-colors { display: none; }
 }
@@ -44,7 +39,6 @@
   height: 14px;
 }
 .workspace-v2 .workspace-dock-menu { z-index: 100; }
-.workspace-v2 .workspace-dock-preview { z-index: 90; }
 .workspace-v2 .workspace-tool-dock[data-dragging="true"] { touch-action: none; }
 .workspace-v2 .workspace-tool-dock[data-dock-edge]:not([data-dock-edge="top"]) { mask-image: none; }
 /* Absolute grid children must use the header's padding box, not column 2/3. */
@@ -97,4 +91,34 @@
     animation: workspace-grip-lift 280ms cubic-bezier(.2, 1.65, .38, 1) both;
   }
   @keyframes workspace-grip-lift { from { scale: 1; } to { scale: 1.12; } }
+}
+
+/* Keep the anchored toggle at the physical start of the reveal in both locales. */
+.workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) > .workspace-tool-dock[data-collapsed="false"] {
+  padding: 2px; gap: 2px; border-radius: 14px; flex-wrap: nowrap;
+  min-height: 0; min-width: 0;
+}
+.workspace-v2 .workspace-v2-toolbar .workspace-tool-dock[data-expansion] { direction: ltr; }
+.workspace-v2 .workspace-tool-dock:is([data-expansion="right"], [data-expansion="down"]) > .workspace-dock-toggle { order: -2; }
+.workspace-v2 .workspace-tool-dock:is([data-expansion="left"], [data-expansion="up"]) > .workspace-dock-toggle { order: 20; }
+.workspace-v2 .workspace-tool-dock :is(.workspace-dock-grip, .workspace-dock-toggle) { -webkit-tap-highlight-color: transparent; }
+.workspace-v2 .workspace-tool-dock :is(.workspace-dock-grip, .workspace-dock-toggle):focus:not(:focus-visible) { outline: none; box-shadow: none; }
+
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) > .workspace-tool-dock {
+  transition: none !important;
+  padding: 2px !important;
+  gap: 2px !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) > .workspace-tool-dock.is-vertical {
+  width: 50px;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) > .workspace-tool-dock:not(.is-vertical) {
+  height: 50px;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) .workspace-tool-dock :is(.workspace-v3-tool-button, .workspace-dock-grip, .workspace-dock-toggle, .workspace-v2-history > button) {
+  box-sizing: border-box; flex: 0 0 44px !important;
+  width: 44px !important; height: 44px !important; margin: 0 !important;
+}
+:root[data-theme] .workspace-v2 .workspace-v2-toolbar[data-tool-dock]:not([data-tool-dock="top"]) .workspace-tool-dock :is(.workspace-v2-history, .workspace-v2-tool-list) {
+  padding: 0 !important; border: 0; gap: 2px !important;
 }

@@ -1,3 +1,4 @@
+import { pagePriority, rememberPreview, restorePreview } from "./pdfPreview.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWorkspacePaneVisible, useWorkspaceSplit } from "./workspacePane.js";
 import { assetPath } from "../../lib/utils.js";
@@ -7,7 +8,7 @@ import { PdfRenderQueue, pdfRenderGenerationIsCurrent, releasePdfPageResources }
 import { getSharedPdfWorker, loadPdfLibrary } from "./pdfJsAdapter.js";
 import { claimPreparedReaderDocument, setReaderGestureActive } from "../../offline/preparedReader.js";
 import { currentOfflineUserId } from "../../offline/sessionScope.js";
-import { catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, catalogPageBitmapScale, catalogRenderOverscan, deferDuringScroll, limitCatalogBitmapScale } from "./renderBudget.js";
+import { isConstrainedMobileDevice, catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, catalogPageBitmapScale, catalogRenderOverscan, deferDuringScroll, limitCatalogBitmapScale } from "./renderBudget.js";
 import { pdfDetailArea, pdfDetailCovers, pdfDetailNeeded, visiblePageArea } from "./pdfDetailArea.js";
 import { visiblePdfPages } from "./visiblePdfPages.js";
 import { recordWorkspacePdfLoadTiming } from "./workspacePerformance.js";
@@ -93,6 +94,9 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
   const paneActive = useWorkspacePaneVisible();
   const canvasRefs = useRef([null, null]);
   const visibleCanvasRef = useRef(0);
+  useLayoutEffect(() => {
+    if (paneActive && shouldRender) restorePreview(documentProxy, pageNumber, canvasRefs.current[visibleCanvasRef.current]);
+  }, [documentProxy, pageNumber, paneActive, shouldRender]);
   const loadedPageRef = useRef(null);
   const renderedRef = useRef({ documentProxy: null, qualityScale: 0 });
   /** @type {import("react").MutableRefObject<null | { documentProxy: any, revision: number, wakeToken: number }>} */
@@ -420,10 +424,10 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
               cancelScheduledContinuation = () => renderController.deferred.delete(resume);
             } else if (renderController.scrolling) {
               // The page being read still renders while scrolling, but it must
-              // not compete with the next compositor frame. A short timer
+              // not compete with the next compositor frame. A frame boundary
               // lets scrolling paint first without exposing an empty canvas.
-              const timeoutId = window.setTimeout(resume, 32);
-              cancelScheduledContinuation = () => window.clearTimeout(timeoutId);
+              const frame = requestAnimationFrame(resume);
+              cancelScheduledContinuation = () => cancelAnimationFrame(frame);
             } else {
               const frameId = requestAnimationFrame(resume);
               cancelScheduledContinuation = () => cancelAnimationFrame(frameId);
@@ -447,6 +451,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
           nextCanvas.style.zIndex = "1";
           visibleCanvasRef.current = nextCanvasIndex;
           renderedRef.current = { documentProxy, qualityScale };
+          rememberPreview(documentProxy, pageNumber, nextCanvas, isConstrainedMobileDevice());
 
           // Keep the previous bitmap through the first paint of the completed
           // back buffer, then release its GPU memory. It remains available for
@@ -574,6 +579,8 @@ export function ContinuousA4Pdf({
   const [failedPages, setFailedPages] = useState(() => new Set());
   const [nearbyPages, setNearbyPages] = useState(() => new Set([1, 2, 3]));
   const [primaryPage, setPrimaryPage] = useState(1);
+  const [travel, setTravel] = useState({ direction: 1, fast: false });
+  const lastPageTime = useRef(0);
   const [renderScale, setRenderScale] = useState(zoom);
   const [renderRevision, setRenderRevision] = useState(0);
   // Bumped when a kept pane or the browser page returns, see A4PdfCanvas.
@@ -746,11 +753,25 @@ export function ContinuousA4Pdf({
 
   const commitPrimaryPage = useCallback((key, pdfPage) => {
     if (!Number.isSafeInteger(key) || !Number.isSafeInteger(pdfPage) || pdfPage < 1 || primaryPageKeyRef.current === key) return;
+    const now = performance.now();
+    const delta = pdfPage - primaryPageRef.current;
+    if (delta) setTravel({ direction: Math.sign(delta), fast: now - lastPageTime.current < 240 });
+    lastPageTime.current = now;
     primaryPageKeyRef.current = key;
     primaryPageRef.current = pdfPage;
     setPrimaryPage(pdfPage);
     onCurrentPageChange(pdfPage, key < 0 ? key : null);
   }, [onCurrentPageChange]);
+
+  // A deferred continuation owns the only queue slot. Let it yield again
+  // against the updated priority, or cancel it if outside the new window.
+  useEffect(() => {
+    const controller = renderControllerRef.current;
+    if (controller.suspended) return;
+    const waiting = [...controller.deferred];
+    controller.deferred.clear();
+    waiting.forEach(resume => resume());
+  }, [primaryPage]);
 
   const commitNearbyPages = useCallback((nextPages) => {
     setNearbyPages((current) => {
@@ -1579,6 +1600,7 @@ export function ContinuousA4Pdf({
             }}
             aria-label={entry.kind === "virtual" ? `${entry.background} workspace page after PDF page ${entry.pdfPage}` : `PDF page ${entry.pdfPage} of ${pageCount}`}
           >
+            {entry.kind === "pdf" && <span className="workspace-pdf-placeholder" aria-hidden="true">{entry.pdfPage} …</span>}
             {entry.kind === "pdf" && paneActive && (pagesToRender.has(entry.pdfPage) || Math.abs(entry.pdfPage - primaryPage) <= renderReach * 2) && <A4PdfCanvas
               documentProxy={documentProxy}
               pageNumber={entry.pdfPage}
@@ -1589,7 +1611,7 @@ export function ContinuousA4Pdf({
               renderRevision={pagesToRender.has(entry.pdfPage) ? renderRevision : 0}
               wakeToken={wakeToken}
               renderController={renderControllerRef.current}
-              priority={entry.pdfPage === primaryPage ? 0 : Math.abs(entry.pdfPage - primaryPage) * 10 + (entry.pdfPage < primaryPage ? 1 : 0)}
+              priority={pagePriority(entry.pdfPage - primaryPage, travel.direction, travel.fast)}
               renderQueue={renderQueueRef.current}
               onPageGeometry={commitPageGeometry}
               onPageRendered={handlePageRendered}

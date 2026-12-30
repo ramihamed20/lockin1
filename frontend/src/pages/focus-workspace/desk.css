@@ -332,7 +332,7 @@
 .workspace-v2 .workspace-v2-page-number[aria-expanded=true] .desk-chevron {transform:rotate(180deg)}
 :root[data-theme] .workspace-v2 .workspace-v2-page-number .desk-lock-state {color:var(--desk-gold) !important}
 :root[data-theme] .workspace-v2 .workspace-v2-reader .workspace-v2-page-navigator {
-  max-height: calc(100dvh - 134px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  max-height: calc(100dvh - 134px - var(--safe-bottom, 0px) - var(--safe-top, 0px));
   overflow-y:auto;
   overscroll-behavior:contain;
   scrollbar-width:thin;
@@ -434,7 +434,7 @@
 /* The fixed writing row keeps its touch targets even at high magnification.
    Separate tool families with tonal surfaces, not extra rows. */
 :root[data-theme] .workspace-v2 .focus-desk[data-tool-dock=top] .workspace-v2-tool-list {
-  background: var(--desk-tint) !important;
+  background: transparent !important;
   border-radius: 12px !important;
   box-shadow: none !important;
 }
@@ -509,7 +509,7 @@
     background:var(--desk-tint) !important;
   }
   :root[data-theme] .workspace-v2 .focus-desk[data-tool-dock=top] .workspace-v2-tool-list {
-    background:var(--desk-tint) !important;
+    background:transparent !important;
     border-radius:15px !important;
   }
 }
@@ -521,5 +521,15 @@
     padding-inline:8px !important;
     background:var(--desk-tint);
     border-radius:20px;
+  }
+}
+
+@media (min-width: 601px) and (max-width: 940px) {
+  :root[data-theme] .workspace-v2 .focus-desk[data-tool-dock=top] > .workspace-tool-dock {
+    gap: 2px !important;
+    padding-inline: 0 !important;
+  }
+  :root[data-theme] .workspace-v2 .focus-desk[data-tool-dock=top] .workspace-v3-quick-colors {
+    min-width: 0 !important; flex-shrink: 1 !important; overflow-x: auto;
   }
 }
