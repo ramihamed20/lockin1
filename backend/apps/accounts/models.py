@@ -712,4 +712,3 @@ class MobileSessionToken(models.Model):
 
     def __str__(self) -> str:
         return f"Mobile session token {self.id} ({self.platform})"
-

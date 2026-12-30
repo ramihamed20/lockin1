@@ -252,7 +252,7 @@ test("directional routes work smoothly across LTR and Arabic RTL with zero leake
   expect(consoleErrors).toEqual([]);
 });
 
-test("opening a material scales its sheets into place without a slide", async ({ page }) => {
+test("opening a material preserves its stable surface without route scale or slide", async ({ page }) => {
   await mockStudentApp(page);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/#/materials");
@@ -281,8 +281,8 @@ test("opening a material scales its sheets into place without a slide", async ({
   await expect(page.locator("#catalog-subject-heading")).toHaveText("Human Anatomy");
   await expect.poll(() => page.evaluate(() => window.__sheetEntrance.length)).toBe(40);
   const samples = await page.evaluate(() => window.__sheetEntrance);
-  expect(samples.some(({ scale }) => scale < .99)).toBe(true);
-  expect(samples.every(({ x, y, originY, coverInFlight }) => Math.abs(x) < .1 && Math.abs(y) < .1 && originY === 0 && !coverInFlight)).toBe(true);
+  await expect(page.locator("[data-materials-subject-view]")).toHaveAttribute("data-loading-state", "ready");
+  expect(samples.every(({ scale, x, y, coverInFlight }) => Math.abs(scale - 1) < .01 && Math.abs(x) < .1 && Math.abs(y) < .1 && !coverInFlight)).toBe(true);
 });
 
 test("mobile viewport drawer and bottom navigation remain smooth and leak-free", async ({ page }) => {

@@ -334,9 +334,9 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   assert.match(continuousPdf, /width=\{0\} height=\{0\}/);
   assert.doesNotMatch(continuousPdf, /setRenderSuspension\("scroll"/);
   assert.match(continuousPdf, /renderController\.scrolling = true/);
-  assert.match(continuousPdf, /renderController\.scrolling[\s\S]*window\.setTimeout\(resume, 32\)/);
+  assert.match(continuousPdf, /renderController\.scrolling[\s\S]*requestAnimationFrame\(resume\)/);
   assert.doesNotMatch(continuousPdf, /applyPreviewScale/);
-  assert.match(styles, /safe-area-inset-bottom/);
+  assert.match(styles, /--safe-bottom/);
   assert.match(styles, /workspace-v2-annotation-layer\.is-interactive/);
   assert.match(styles, /workspace-v2:fullscreen/);
   assert.match(styles, /workspace-v2-body\.has-side/);
@@ -392,7 +392,7 @@ test("Catalog Focus Workspace uses a compact contextual toolbar and persistent c
   // height. The reader row still measures the toolbar instead of assuming one,
   // and the surfaces below it follow that measurement.
   assert.match(styles, /\.workspace-v2-reader \{[^}]*grid-template-rows: auto minmax\(0, 1fr\)/);
-  assert.match(styles, /\.workspace-v2-toolbar \{[^}]*min-height: calc\(52px \+ env\(safe-area-inset-top\)\)/);
+  assert.match(styles, /\.workspace-v2-toolbar \{[^}]*min-height: calc\(52px \+ var\(--safe-top, 0px\)\)/);
   assert.match(styles, /\.workspace-v2-tool-options \{[^}]*var\(--workspace-toolbar-height/);
   assert.doesNotMatch(styles, /display: contents/);
   // The rail itself is .workspace-v3-primary (the old .workspace-v2-toolbar-scroll

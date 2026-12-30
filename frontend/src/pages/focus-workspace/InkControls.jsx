@@ -32,15 +32,15 @@ export function SizePresets({ tool, value, onChange, color, t }) {
   const eraser = tool === "eraser";
   const sizes = eraser ? [8, 16, 28, 44] : tool === "highlighter" ? [2, 4, 8, 12] : [1, 2, 4, 8];
   return <div className={`workspace-size-presets is-${tool}`} role="group" aria-label={t("focus.inkSize")}>
-    {!eraser && <span>{t("focus.size")}</span>}
     {sizes.map((size) => {
-      const label = eraser ? size + "px" : formatThickness(size);
-      return <button type="button" key={size} aria-label={label} aria-pressed={value === size} title={label}
-        style={cssVars({ "--ink": color, "--sample": (eraser ? 6 + size * .52 : 2 + size * 1.2) + "px" })}
+      const label = eraser ? `${size}px` : formatThickness(size);
+      const selected = Math.abs(Number(value) - size) < 0.05;
+      return <button type="button" key={size} className={selected ? "is-active" : undefined} aria-label={label} aria-pressed={selected} title={label}
+        style={cssVars({ "--ink": color, "--sample": `${eraser ? 6 + size * .52 : 2 + size * 1.2}px` })}
         onClick={() => onChange(size)}>
         {eraser ? <i aria-hidden="true" /> :
           <svg viewBox="0 0 48 22" width="36" height="22" aria-hidden="true">
-            <path d="M9 11H39" stroke={color} strokeWidth={Math.min(13, 1.7 + size * 1.4)} strokeLinecap={tool === "highlighter" ? "square" : "round"} fill="none" />
+            <path d="M8 11H40" stroke={color} strokeWidth={Math.min(13, 1.8 + size * 1.35)} strokeLinecap={tool === "highlighter" ? "square" : "round"} fill="none" />
           </svg>}
       </button>;
     })}

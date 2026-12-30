@@ -487,6 +487,32 @@
   .workspace-v2 .workspace-tool-dock[data-dragging="true"] {
     transition: none !important;
   }
+
+  /* 2n. Scroll-based contextual interface visibility (never discards unsaved editor drafts) */
+  .workspace-v2 :is(
+    .workspace-v2-action-popover,
+    .workspace-v8-settings,
+    .workspace-v2-tool-options.lockin-tool-inspector,
+    .workspace-v2-page-navigator,
+    .workspace-v8-selection-toolbar
+  ) {
+    transition:
+      opacity var(--fwm-dur-exit) var(--fwm-ease-out),
+      translate var(--fwm-dur-exit) var(--fwm-ease-out),
+      scale var(--fwm-dur-exit) var(--fwm-ease-out);
+  }
+  .workspace-v2[data-scroll-hidden="true"] :is(
+    .workspace-v2-action-popover,
+    .workspace-v8-settings,
+    .workspace-v2-tool-options.lockin-tool-inspector,
+    .workspace-v2-page-navigator,
+    .workspace-v8-selection-toolbar
+  ) {
+    opacity: 0 !important;
+    translate: 0 -6px;
+    scale: 0.985;
+    pointer-events: none !important;
+  }
 }
 
 /* ==========================================================================

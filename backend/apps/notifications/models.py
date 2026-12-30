@@ -248,9 +248,7 @@ class MobilePushDevice(models.Model):
         on_delete=models.CASCADE,
         related_name="mobile_push_devices",
     )
-    platform = models.CharField(
-        max_length=16, choices=Platform.choices, default=Platform.ANDROID
-    )
+    platform = models.CharField(max_length=16, choices=Platform.choices, default=Platform.ANDROID)
     token_hash = models.CharField(max_length=64, unique=True, editable=False)
     device_token = models.TextField()
     app_version = models.CharField(max_length=32, blank=True)
@@ -298,4 +296,3 @@ class MobilePushDelivery(models.Model):
 
     def __str__(self) -> str:
         return f"{self.notification_id}:{self.device_id}:{self.status}"
-

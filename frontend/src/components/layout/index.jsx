@@ -94,15 +94,16 @@ export function NavList({ tabIndex = undefined, onNavigate = undefined, user, op
         const active = activeKey === item.path;
         const feature = getFeatureForNavigationPath(item.path);
         const comingSoon = isFeatureComingSoon(feature);
+        const label = "labelKey" in item ? item.labelKey : item.label;
         return (
           <div className="nav-entry" key={item.path} data-group={item.group}>
             {showGroup && <span className="nav-section-label">{t(item.groupKey || `group.${item.group.toLowerCase()}`)}</span>}
             {comingSoon ? <div role="link" aria-disabled="true" className="nav-btn nav-btn--coming-soon" data-feature-id={feature.id} data-feature-status="coming-soon">
-              <StudyNavIcon item={item} size={20} /><span>{t(item.labelKey || item.label)}</span>
+              <StudyNavIcon item={item} size={20} /><span>{t(label)}</span>
               <small className="nav-coming-soon-label">{t("features.comingSoon")}</small><i className="nav-soon-dot" aria-hidden="true" />
-            </div> : <NavItem to={item.path} current={active} className={active ? "nav-btn active" : "nav-btn"} aria-label={t(item.labelKey || item.label)} tabIndex={tabIndex} onClick={onNavigate} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id}>
+            </div> : <NavItem to={item.path} current={active} className={active ? "nav-btn active" : "nav-btn"} aria-label={t(label)} tabIndex={tabIndex} onClick={onNavigate} {...navigationWarmHandlers(item.path)} data-feature-id={feature?.id}>
               <StudyNavIcon item={item} size={20} />
-              <span>{t(item.labelKey || item.label)}</span>
+              <span>{t(label)}</span>
             </NavItem>}
           </div>
         );
@@ -263,7 +264,7 @@ function MobileDrawerNavigation({ user, operationsSession, pathname, tabIndex, o
 
 // --- StreakCard ---
 
-export function StreakCard({ user, compact = false, drawer = false, onShowStreak, expanded }) {
+export function StreakCard({ user, compact = false, drawer = false, onShowStreak = undefined, expanded = undefined }) {
   const { t, locale } = useI18n();
   const [state, setState] = useState({ loading: true, error: "", data: null });
   const userRef = useRef(user);

@@ -95,8 +95,8 @@ test("blank workspace pages hold ink and text across reload without entering PDF
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await page.getByRole("button", { name: "Add text", exact: true }).click();
   await page.getByRole("dialog", { name: "Add text annotation" }).getByRole("textbox", { name: "Annotation text" }).fill("Blank page writing");
-  await page.getByRole("dialog", { name: "Add text annotation" }).getByRole("button", { name: "B Bold" }).click();
-  await page.getByRole("dialog", { name: "Add text annotation" }).getByRole("combobox", { name: "Align" }).selectOption("right");
+  await page.getByRole("dialog", { name: "Add text annotation" }).getByRole("button", { name: "Bold", exact: true }).click();
+  await page.getByRole("dialog", { name: "Add text annotation" }).getByRole("button", { name: "Right", exact: true }).click();
   await page.getByRole("button", { name: "Add text", exact: true }).click();
   await expect(blank.getByText("Blank page writing")).toBeVisible();
   await expect(blank.locator('[data-annotation-type="text"]')).toHaveAttribute("font-weight", "700");

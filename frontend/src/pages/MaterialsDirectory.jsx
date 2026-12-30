@@ -11,7 +11,8 @@ import { learnFromOthersApi } from "../api/learnFromOthers.js";
 import { catalogWorkspaceApi } from "../api/catalogWorkspace.js";
 import { Link, useSearchParams } from "react-router-dom";
 import { Icon } from "../lib/icons.jsx";
-import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
+import { preloadCatalogSubject, useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
+import { useNavigationCache } from "../hooks/navigationData.js";
 import { LoadingPanel, EmptyState, ErrorPanel, Page } from "../components/ui/index.jsx";
 import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
 import { SubjectCardArt } from "../components/learning/SubjectCardArt.jsx";
@@ -128,7 +129,7 @@ function PrimaryMaterials({ user, destination = null, university = "", selectedC
         ? <EmptyState icon="study" title={t("materials.noCohortMaterialsTitle")} text={t("materials.noCohortMaterialsText")} />
         : (
           <section className="sheet-grid catalog-sheet-grid" data-materials-render-grid aria-label={t("materials.catalogLabel")}>
-            {admin && !selectedYear ? years.map(year => <AcademicYearCard key={year.key} year={year} ar={ar} />) : visibleMaterials.map((material) => <CatalogMaterialCard key={material.slug} material={material} />)}
+            {admin && !selectedYear ? years.map(year => <AcademicYearCard key={year.key} year={year} ar={ar} />) : visibleMaterials.map((material) => <CatalogMaterialCard key={material.slug} material={material} userId={user?.id || ""} />)}
           </section>
         )}
       {!admin && canAddSubjects(user) && <AddFirstYearSubject />}
@@ -153,9 +154,10 @@ function AcademicYearCard({ year, ar }) {
 }
 
 const CatalogMaterialCard = memo(
-  /** @param {{ material: any }} props */
-  function CatalogMaterialCard({ material }) {
+  /** @param {{ material: any, userId?: string }} props */
+  function CatalogMaterialCard({ material, userId = "" }) {
   const { t, locale } = useI18n();
+  const cache = useNavigationCache();
   const to = `/materials/catalog/${material.slug}`;
   const total = Number(material.sheetCount ?? material.sheet_count ?? material.sheets?.length ?? 0);
   const done = Number(material.completedSheets ?? material.completed_sheets ?? 0);
@@ -165,11 +167,18 @@ const CatalogMaterialCard = memo(
   const count = t("materials.sheetCount", { count: total });
   const meta = material.added ? `${t("materials.addedFromFirstYear")} · ${count}` : count;
   const pctLabel = new Intl.NumberFormat(locale === "ar" ? "ar" : "en").format(pct);
+  const warmSubject = () => {
+    void import("./Materials.jsx");
+    preloadCatalogSubject(cache, userId, material.slug);
+  };
   return (
     <Link
       className="sheet-card catalog-sheet-card sheet-library-card subject-library-card--colorful"
       to={to}
+      state={{ subjectSummary: { slug: material.slug, title: material.title, sheetCount: total, cohort: material.cohort } }}
       style={subjectCardStyle(material)}
+      onPointerEnter={warmSubject}
+      onFocus={warmSubject}
     >
       <span className="sheet-library-body">
         <strong className="sheet-library-title" dir="auto">{material.title}</strong>

@@ -20,10 +20,12 @@ test("every catalogue screen separates 'not loaded yet' from 'nothing here'", as
   // Materials directory and its independently loaded detail screens. The
   // Sheet Summary is now the study reader in summary mode, so it gates in the
   // workspace with every other reader screen.
-  const gates = materials.match(/if \(loading\) return/g) || [];
-  assert.equal(gates.length, 3, "each catalogue screen gates on loading");
-  const errorGates = materials.match(/if \(error\) return/g) || [];
-  assert.equal(errorGates.length, 3, "each screen offers a retry instead of 404");
+  const earlyGates = materials.match(/if \(loading\) return/g) || [];
+  const inlineGates = materials.match(/const showSkeleton = loading && !material;/g) || [];
+  assert.equal(earlyGates.length + inlineGates.length, 3, "each catalogue screen gates on loading");
+  const earlyErrorGates = materials.match(/if \(error\) return/g) || [];
+  const inlineErrorGates = materials.match(/:\s*error\s*\?\s*\(\s*<ErrorPanel message=\{error\} onRetry=\{reload\}/g) || [];
+  assert.equal(earlyErrorGates.length + inlineErrorGates.length, 3, "each screen offers a retry instead of 404");
   assert.match(materials, /onRetry=\{reload\}/);
   // The empty state is only reachable after a successful, genuinely empty load.
   assert.ok(

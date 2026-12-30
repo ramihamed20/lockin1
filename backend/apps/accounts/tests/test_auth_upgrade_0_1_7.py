@@ -424,6 +424,31 @@ def test_passkey_full_registration_authentication_and_removal_lifecycle() -> Non
     assert login_done.status_code == 200
     assert login_done.json()["user"]["email"] == user.email
 
+    # Native passkeys use the same verified challenge and issue mobile tokens
+    # without creating a browser cookie session.
+    mobile = APIClient()
+    mobile_opts = mobile.post(
+        "/api/v1/auth/mobile/passkey/options", {"remember_me": False}, format="json"
+    )
+    assert mobile_opts.status_code == 200
+    with patch(
+        "apps.accounts.passkeys.verify_authentication_response",
+        return_value=SimpleNamespace(new_sign_count=3, credential_backed_up=True),
+    ):
+        mobile_done = mobile.post(
+            "/api/v1/auth/mobile/passkey/verify",
+            {
+                "challenge_id": mobile_opts.json()["challenge_id"],
+                "credential": {"id": cred_id_b64},
+                "platform": "android",
+            },
+            format="json",
+        )
+    assert mobile_done.status_code == 200, mobile_done.content
+    assert mobile_done.json()["user"]["email"] == user.email
+    assert mobile_done.json()["token_type"] == "Bearer"
+    assert settings.SESSION_COOKIE_NAME not in mobile_done.cookies
+
     # Unknown credential & WebAuthnException are authentication failures (403)
     login_opts2 = anon.post("/api/v1/auth/passkeys/login/options", {}, format="json")
     unknown = anon.post(

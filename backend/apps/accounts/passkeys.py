@@ -246,13 +246,12 @@ def begin_passkey_authentication(
     }
 
 
-@transaction.atomic
-def finish_passkey_authentication(
+def _verify_passkey_authentication(
     *,
     request: HttpRequest,
     challenge_id: str,
     credential: dict[str, Any],
-) -> User:
+) -> tuple[User, bool, str]:
     try:
         challenge_row = WebAuthnChallenge.objects.select_for_update().get(
             id=challenge_id,
@@ -303,17 +302,44 @@ def finish_passkey_authentication(
     passkey.last_used_at = timezone.now()
     passkey.save(update_fields=("sign_count", "backup_state", "last_used_at"))
 
+    return user, challenge_row.remember_me, str(passkey.id)
+
+
+@transaction.atomic
+def finish_passkey_authentication(
+    *,
+    request: HttpRequest,
+    challenge_id: str,
+    credential: dict[str, Any],
+) -> User:
+    user, remember_me, passkey_id = _verify_passkey_authentication(
+        request=request, challenge_id=challenge_id, credential=credential
+    )
     try:
         establish_account_session(
             request=request,
             user=user,
-            remember_me=challenge_row.remember_me,
+            remember_me=remember_me,
             event_type=AccountSecurityEvent.EventType.PASSKEY_LOGIN_SUCCEEDED,
-            metadata={"passkey_id": str(passkey.id)},
+            metadata={"passkey_id": passkey_id},
         )
     except AccountStateError as error:
         raise PasskeyError("This account cannot sign in.", code="account_inactive") from error
     return user
+
+
+@transaction.atomic
+def finish_mobile_passkey_authentication(
+    *,
+    request: HttpRequest,
+    challenge_id: str,
+    credential: dict[str, Any],
+) -> tuple[User, bool]:
+    """Verify the same one-use challenge without creating a browser cookie session."""
+    user, remember_me, _ = _verify_passkey_authentication(
+        request=request, challenge_id=challenge_id, credential=credential
+    )
+    return user, remember_me
 
 
 @transaction.atomic

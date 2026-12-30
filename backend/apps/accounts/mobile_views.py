@@ -37,7 +37,7 @@ from .oauth import (
     OAuthSignupRequired,
     verify_google_onetap_credential,
 )
-from .passkeys import PasskeyError, finish_passkey_authentication
+from .passkeys import PasskeyError, finish_mobile_passkey_authentication
 from .rate_limits import AttemptBudget, reserve_attempts
 from .serializers import (
     GoogleOneTapSerializer,
@@ -254,7 +254,7 @@ class MobilePasskeyVerifyView(APIView):
         )
         data = serializer.validated_data
         try:
-            user, remember_me = finish_passkey_authentication(
+            user, remember_me = finish_mobile_passkey_authentication(
                 request=_http_request(request),
                 challenge_id=str(data["challenge_id"]),
                 credential=dict(data["credential"]),

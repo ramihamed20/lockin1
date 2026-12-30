@@ -213,6 +213,7 @@ export function subjectCardTheme(material) {
 /**
  * CSS custom property map for styling a colorful 3D subject card.
  * @param {{ slug?: string, title?: string } | null | undefined} material
+ * @returns {import("react").CSSProperties & Record<`--${string}`, string>}
  */
 export function subjectCardStyle(material) {
   const theme = subjectCardTheme(material);

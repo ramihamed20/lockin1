@@ -246,15 +246,20 @@ test("material loading reserves the return link and respects reduced motion", as
     await route.fallback();
   });
   await page.goto("/#/materials/catalog/anatomy");
-  const placeholder = page.locator(".material-placeholder-back");
+  const subject = page.locator("[data-materials-subject-view]");
+  const back = subject.locator(".catalog-back-link");
   try {
-    await expect(placeholder).toBeVisible();
-    await expect(placeholder).toHaveCSS("min-height", "44px");
-    await expect(placeholder.locator(".material-placeholder-arrow")).toHaveCSS("animation-name", "none");
+    await expect(subject).toHaveAttribute("data-loading-state", "skeleton");
+    await expect(subject.locator("[data-materials-sheets-skeleton]")).toBeVisible();
+    await expect(back).toBeVisible();
+    await expect(back).toHaveAttribute("href", "#/materials");
+    await expect(back).toHaveCSS("animation-name", "none");
+    await subject.evaluate(node => { node.dataset.testMountedShell = "1"; });
   } finally {
     release();
   }
-  const back = page.locator(".catalog-back-link");
+  await expect(subject).toHaveAttribute("data-loading-state", "ready");
+  await expect(subject).toHaveAttribute("data-test-mounted-shell", "1");
   await expect(back).toHaveAttribute("href", "#/materials");
   await back.hover();
   await expect(back).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");

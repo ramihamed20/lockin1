@@ -27,6 +27,7 @@ from django.utils import timezone
 
 from apps.accounts.models import AccountSession
 
+from .delivery_policy import STUDY_TEMPLATES
 from .models import (
     MobilePushDelivery,
     MobilePushDevice,
@@ -227,9 +228,7 @@ def _send_fcm_message(
     """
     access_token = _obtain_fcm_access_token(sa, timeout)
     channel_id = (
-        "lockin_reminders"
-        if notification.category == Notification.Category.STUDY_REMINDER
-        else "lockin_general"
+        "lockin_reminders" if notification.template_key in STUDY_TEMPLATES else "lockin_general"
     )
     url = f"https://fcm.googleapis.com/v1/projects/{sa['project_id']}/messages:send"
     message_payload = {
@@ -313,9 +312,9 @@ def dispatch_mobile_push(*, limit: int = 50) -> dict[str, int]:
         )
 
     deliveries = list(
-        MobilePushDelivery.objects.select_related(
-            "notification", "device__account_session"
-        ).filter(id__in=due_ids, lock_token=lock_token)
+        MobilePushDelivery.objects.select_related("notification", "device__account_session").filter(
+            id__in=due_ids, lock_token=lock_token
+        )
     )
     timeout = int(getattr(settings, "FCM_HTTP_TIMEOUT_SECONDS", DEFAULT_HTTP_TIMEOUT_SECONDS))
     stats = {"claimed": len(deliveries), "accepted": 0, "failed": 0, "cancelled": 0}

@@ -345,16 +345,23 @@ DEFINITIONS = {
         ConfigurationDefinition(
             key="mobile.android.update_message_ar",
             name="Android update notice (Arabic)",
-            description="Optional Arabic notice shown when an Android update is recommended or required.",
+            description=(
+                "Optional Arabic notice shown when an Android update is recommended or required."
+            ),
             value_type="string",
             default="يتوفر تحديث جديد لتطبيق Lock-in يتضمن تحسينات في الأداء والأمان.",
         ),
         ConfigurationDefinition(
             key="mobile.android.update_message_en",
             name="Android update notice (English)",
-            description="Optional English notice shown when an Android update is recommended or required.",
+            description=(
+                "Optional English notice shown when an Android update is recommended or required."
+            ),
             value_type="string",
-            default="A new Lock-in Android update is available with performance and security improvements.",
+            default=(
+                "A new Lock-in Android update is available with performance "
+                "and security improvements."
+            ),
         ),
     )
 }

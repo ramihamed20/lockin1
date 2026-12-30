@@ -12,37 +12,76 @@ import { progressApi } from "../api/progress.js";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { Icon } from "../lib/icons.jsx";
 import { rememberLastOpenedCatalogSheet, resolveSheetEdition } from "../lib/materialCatalog.js";
-import { useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
+import { useCachedSubjectSummary, useCatalogMaterials } from "../hooks/useCatalogMaterials.js";
 import { preloadCatalogDocument } from "../hooks/useCatalogDocument.js";
 import { setOfflinePriorityContext } from "../offline/coordinator.js";
-import { EmptyState, ErrorPanel, Page, RouteLoadingPage } from "../components/ui/index.jsx";
+import { EmptyState, ErrorPanel, Page, RouteLoadingPage, Skeleton } from "../components/ui/index.jsx";
 import { CatalogSheetCard } from "../components/learning/CatalogSheetCard.jsx";
 import { SubjectCardArt } from "../components/learning/SubjectCardArt.jsx";
 import { subjectCardStyle } from "../lib/subjectCards.js";
+import { cssVars } from "../lib/utils.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import OfflineSheetAction from "../offline/OfflineSheetAction.jsx";
 import { PersonalSheetsBranch } from "../components/learning/PersonalSheets.jsx";
 
 export { PersonalSheetsPage } from "../components/learning/PersonalSheets.jsx";
 
-function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLabel = "", breadcrumb = null, artwork = null, detailVariant = "" }) {
+function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLabel = "", breadcrumb = null, artwork = null, detailVariant = "", loading = false }) {
   return (
     <header className={!backTo && !breadcrumb ? "visually-hidden" : `catalog-directory-header${detailVariant ? ` catalog-detail-header catalog-detail-header--${detailVariant}` : ""}`}>
       {backTo && <Link className="catalog-back-link" to={backTo}><Icon name="arrow-left" size={18} aria-hidden="true" /><span dir="auto">{backLabel}</span></Link>}
       {breadcrumb}
-      {detailVariant ? <div className="catalog-detail-heading">
-        <div className="catalog-directory-title" data-p2-route-unit><h1 id={id}><bdi>{title}</bdi></h1>{subtitle && <p><bdi>{subtitle}</bdi></p>}</div>
-        {artwork}
+      {detailVariant ? <div className={`catalog-detail-heading${loading && !title ? " catalog-detail-heading--skeleton" : ""}`}>
+        <div className="catalog-directory-title" data-p2-route-unit>
+          {title ? <h1 id={id}><bdi>{title}</bdi></h1> : <>
+            <h1 id={id} className="visually-hidden">{backLabel}</h1>
+            <Skeleton className="catalog-header-skeleton-title" />
+          </>}
+          {subtitle ? <p><bdi>{subtitle}</bdi></p> : loading ? <Skeleton className="catalog-header-skeleton-sub" /> : null}
+        </div>
+        {artwork || (loading ? <Skeleton className="catalog-header-skeleton-art" /> : null)}
       </div> : <div className="catalog-directory-title" data-p2-route-unit><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto">{title}</h1>{subtitle && <p><bdi>{subtitle}</bdi></p>}</div>}
     </header>
   );
 }
 
+function SubjectSheetsSkeleton({ count = 4, label }) {
+  return (
+    <section
+      className="sheet-grid catalog-sheet-grid catalog-sheets-skeleton"
+      data-materials-sheets-skeleton=""
+      aria-busy="true"
+      aria-label={label}
+    >
+      <span className="visually-hidden" role="status">{label}</span>
+      {Array.from({ length: count }, (_, index) => (
+        <article key={index} className="skeleton-card catalog-sheet-skeleton-card" aria-hidden="true">
+          <div className="catalog-sheet-skeleton-card__top">
+            <Skeleton className="catalog-sheet-skeleton-card__icon" />
+            <div className="catalog-sheet-skeleton-card__lines">
+              <Skeleton className="catalog-sheet-skeleton-card__title" />
+              <Skeleton className="catalog-sheet-skeleton-card__meta" />
+            </div>
+          </div>
+          <div className="catalog-sheet-skeleton-card__footer">
+            <Skeleton className="catalog-sheet-skeleton-card__bar" />
+            <Skeleton className="catalog-sheet-skeleton-card__cta" />
+          </div>
+        </article>
+      ))}
+    </section>
+  );
+}
+
 export function CatalogMaterialSheets({ user = null }) {
   const { materialSlug } = useParams();
+  const location = useLocation();
   const { t } = useI18n();
   const { materials, loading, error, reload } = useCatalogMaterials(user, { materialSlug });
   const material = materials.find((item) => item.slug === materialSlug) || null;
+  const cachedSummary = useCachedSubjectSummary(materialSlug);
+  const routeSummary = location.state?.subjectSummary?.slug === materialSlug ? location.state.subjectSummary : null;
+  const headerMaterial = material || cachedSummary || routeSummary || null;
   const recentStudy = useAsyncData(signal => progressApi.recentCatalogStudy({ signal }), [user?.id], { cacheKey: "progress:recent" });
   const history = Array.isArray(recentStudy.data?.results) ? recentStudy.data.results : [];
   const readingFor = sheet => history.find(entry => entry.material_slug === materialSlug && (entry.sheet_slug === sheet.slug || sheet.editions?.some(edition => edition.slug === entry.sheet_slug)));
@@ -61,44 +100,74 @@ export function CatalogMaterialSheets({ user = null }) {
     void preloadCatalogDocument(material.slug, primaryEdition.slug || sheet.slug, "", user?.id || "", { prepareReader: true });
   };
 
-  if (loading) return <RouteLoadingPage />;
-  if (error) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={error} onRetry={reload} /></Page>;
-  if (!material) return <Page width="reading" title={t("materials.notFoundTitle")}><ErrorPanel message={t("materials.notFoundText")} /></Page>;
+  const backTo = headerMaterial && hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR)
+    ? materialYearPath(headerMaterial)
+    : "/materials";
+  const showSkeleton = loading && !material;
+  const skeletonCount = Math.min(6, Math.max(4, Number(headerMaterial?.sheetCount ?? headerMaterial?.sheet_count ?? 4) || 4));
+  const subtitle = material
+    ? t("materials.sheetCount", { count: material.sheets.length })
+    : (Number.isFinite(Number(headerMaterial?.sheetCount ?? headerMaterial?.sheet_count))
+      ? t("materials.sheetCount", { count: Number(headerMaterial.sheetCount ?? headerMaterial.sheet_count) })
+      : "");
 
   return (
-    <Page width="sheets" title={material.title} headingHandled motionStage="content">
-      <section className="catalog-directory catalog-sheet-directory catalog-material-detail" style={subjectCardStyle(material)} aria-labelledby="catalog-subject-heading">
+    <Page width="sheets" title={headerMaterial?.title || t("route.materials")} headingHandled motionStage="content">
+      <section
+        className="catalog-directory catalog-sheet-directory catalog-material-detail"
+        data-materials-subject-view=""
+        data-subject-slug={materialSlug || ""}
+        data-loading-state={showSkeleton ? "skeleton" : error ? "error" : material ? "ready" : "missing"}
+        style={headerMaterial ? subjectCardStyle(headerMaterial) : undefined}
+        aria-labelledby="catalog-subject-heading"
+        aria-busy={showSkeleton}
+      >
         <CatalogDirectoryHeader
           id="catalog-subject-heading"
-          title={material.title}
-          subtitle={t("materials.sheetCount", { count: material.sheets.length })}
-          backTo={hasProductRole(user, PRODUCT_ROLES.ADMINISTRATOR) ? materialYearPath(material) : "/materials"}
+          title={headerMaterial?.title || ""}
+          subtitle={subtitle}
+          backTo={backTo}
           backLabel={t("route.materials")}
-
           detailVariant="subject"
-          artwork={<SubjectCardArt material={material} className="library-hero-art" />}
+          loading={showSkeleton}
+          artwork={headerMaterial ? <SubjectCardArt material={headerMaterial} className="library-hero-art" /> : null}
         />
-        {/* The student's own sheets are a branch of every subject, so the
-            subject is never a dead end even before anything is published. */}
-        <PersonalSheetsBranch material={material} user={user} />
-        {material.sheets.length
-          ? (
-            <section className="sheet-grid catalog-sheet-grid" aria-label={t("materials.sheetsOf", { name: material.title })}>
-              {material.sheets.map((sheet) => {
-                const entry = readingFor(sheet);
-                return (
-                  <div
-                    key={sheet.slug}
-                    onPointerEnter={() => prepareSheetHover(sheet)}
-                    onFocus={() => prepareSheetHover(sheet)}
-                  >
-                    <CatalogSheetCard material={material} sheet={sheet} readingEntry={entry ? { currentPage: entry.current_page, pageCount: entry.page_count } : null} to={`/materials/catalog/${material.slug}/sheets/${sheet.slug}`} />
-                  </div>
-                );
-              })}
-            </section>
-          )
-          : <div className="catalog-detail-empty"><EmptyState icon="study" title={t("materials.noSheetsTitle")} text={t("materials.noSheetsText")} /></div>}
+        {showSkeleton ? (
+          <SubjectSheetsSkeleton count={skeletonCount} label={t("common.loading")} />
+        ) : error ? (
+          <ErrorPanel message={error} onRetry={reload} />
+        ) : !material ? (
+          <ErrorPanel message={t("materials.notFoundText")} />
+        ) : (
+          <>
+            {/* The student's own sheets are a branch of every subject, so the
+                subject is never a dead end even before anything is published. */}
+            <PersonalSheetsBranch material={material} user={user} />
+            {material.sheets.length
+              ? (
+                <section
+                  key={material.slug}
+                  className="sheet-grid catalog-sheet-grid catalog-sheet-grid--reveal"
+                  aria-label={t("materials.sheetsOf", { name: material.title })}
+                >
+                  {material.sheets.map((sheet, index) => {
+                    const entry = readingFor(sheet);
+                    return (
+                      <div
+                        key={sheet.slug}
+                        style={cssVars({ "--sheet-index": index })}
+                        onPointerEnter={() => prepareSheetHover(sheet)}
+                        onFocus={() => prepareSheetHover(sheet)}
+                      >
+                        <CatalogSheetCard material={material} sheet={sheet} readingEntry={entry ? { currentPage: entry.current_page, pageCount: entry.page_count } : null} to={`/materials/catalog/${material.slug}/sheets/${sheet.slug}`} />
+                      </div>
+                    );
+                  })}
+                </section>
+              )
+              : <div className="catalog-detail-empty"><EmptyState icon="study" title={t("materials.noSheetsTitle")} text={t("materials.noSheetsText")} /></div>}
+          </>
+        )}
       </section>
     </Page>
   );

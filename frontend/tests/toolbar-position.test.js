@@ -27,3 +27,13 @@ test('orientation follows dock and is remembered while floating',()=>{
   assert.equal(readDock({...side,edge:'bottom'}).orientation,'horizontal');
   assert.equal(readDock({edge:'left',collapsed:'false'}).collapsed,false);
 });
+
+import { expansionPlan } from '../src/pages/focus-workspace/toolbarPosition.js';
+
+test('16 zones expand away from the closest edge, with short axis fallback', () => {
+  for (const y of [.125,.375,.625,.875]) for (const x of [.125,.375,.625,.875]) {
+    const plan = expansionPlan({edge:'float',x,y}, {left:28,top:80,right:848,bottom:1140});
+    assert.equal(plan.direction, x < .25 || x > .75 ? y < .5 ? 'down' : 'up' : x < .5 ? 'right' : 'left');
+  }
+  assert.equal(expansionPlan({x:.49,y:.25}, {left:0,top:0,right:320,bottom:700}).direction,'down');
+});
