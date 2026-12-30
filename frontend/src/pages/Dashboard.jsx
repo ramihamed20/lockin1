@@ -178,7 +178,9 @@ function HomeSummaryPair({
             </span>
           </span>
         )}
-        <DashboardCardArt variant="plan" className="home-summary-art" />
+        <span className="home-summary-art-well" aria-hidden="true">
+          <DashboardCardArt variant="plan" className="home-summary-art" />
+        </span>
       </Link>
 
       {reviewError ? (
@@ -200,7 +202,9 @@ function HomeSummaryPair({
           >
             {t(reviewRefreshing ? "common.loading" : "common.tryAgain")}
           </button>
-          <DashboardCardArt variant="review" className="home-summary-art" />
+          <span className="home-summary-art-well" aria-hidden="true">
+            <DashboardCardArt variant="review" className="home-summary-art" />
+          </span>
         </div>
       ) : (
         <Link
@@ -221,7 +225,9 @@ function HomeSummaryPair({
               </span>
             </span>
           )}
-          <DashboardCardArt variant="review" className="home-summary-art" />
+          <span className="home-summary-art-well" aria-hidden="true">
+            <DashboardCardArt variant="review" className="home-summary-art" />
+          </span>
         </Link>
       )}
     </section>
@@ -268,6 +274,7 @@ function RecentSubjectsSection({ materials, recentEntries, loading = false, loca
             const pct = Number.isFinite(mat.progressPercent)
               ? Math.round(mat.progressPercent)
               : (total > 0 ? Math.round((done / total) * 100) : 0);
+            const fillWidth = pct > 0 ? Math.min(100, Math.max(8, pct)) : 0;
             const href = mat.slug ? `/materials/catalog/${encodeURIComponent(mat.slug)}` : "/materials";
             return (
               <Link
@@ -276,23 +283,27 @@ function RecentSubjectsSection({ materials, recentEntries, loading = false, loca
                 to={href}
                 style={subjectCardStyle(mat)}
               >
-                <div className="home-subject-copy">
-                  <strong dir="auto">{mat.title}</strong>
-                  {total > 0 && (
-                    <small>
-                      {isAr
-                        ? `${formatNumber(done)} من ${formatNumber(total)} شيت`
-                        : `${formatNumber(done)} of ${formatNumber(total)} sheets`}
-                    </small>
-                  )}
+                <div className="home-subject-head">
+                  <div className="home-subject-copy">
+                    <strong dir="auto">{mat.title}</strong>
+                    {total > 0 && (
+                      <small>
+                        {isAr
+                          ? `${formatNumber(done)} من ${formatNumber(total)} شيت`
+                          : `${formatNumber(done)} of ${formatNumber(total)} sheets`}
+                      </small>
+                    )}
+                  </div>
+                  <span className="home-subject-art-well" aria-hidden="true">
+                    <SubjectCardArt material={mat} className="home-subject-art" />
+                  </span>
                 </div>
                 <div className="home-subject-progress">
-                  <span className="home-subject-pct" dir="ltr">{formatNumber(pct)}%</span>
                   <div className="home-subject-bar" aria-hidden="true">
-                    <span style={{ width: `${Math.min(100, Math.max(pct > 0 ? 10 : 6, pct))}%` }} />
+                    <span style={{ width: `${fillWidth}%` }} />
                   </div>
+                  <span className="home-subject-pct" dir="ltr">{formatNumber(pct)}%</span>
                 </div>
-                <SubjectCardArt material={mat} className="home-subject-art" />
               </Link>
             );
           })
@@ -346,7 +357,9 @@ function RecentMistakesSection({ mistakes = [], loading = false, locale }) {
                   <span>{isAr ? "راجع الآن" : "Review now"}</span>
                   <Icon className="dashboard-forward" name="chevron-right" size={15} />
                 </span>
-                <SubjectCardArt artKey="mistakes" className="home-mistake-art" />
+                <span className="home-mistake-art-well" aria-hidden="true">
+                  <SubjectCardArt artKey="mistakes" className="home-mistake-art" />
+                </span>
               </Link>
             );
           })}
@@ -362,7 +375,9 @@ function RecentMistakesSection({ mistakes = [], loading = false, locale }) {
             <span>{isAr ? "افتح المراجعة" : "Open review"}</span>
             <Icon className="dashboard-forward" name="chevron-right" size={15} />
           </span>
-          <SubjectCardArt artKey="mistakes" className="home-mistake-art" />
+          <span className="home-mistake-art-well" aria-hidden="true">
+            <SubjectCardArt artKey="mistakes" className="home-mistake-art" />
+          </span>
         </Link>
       )}
     </section>
@@ -418,7 +433,9 @@ function ContinueCard({ sheetEntry, materials = [], character = "none", theme, l
                 <Icon className="dashboard-forward" name="chevron-right" size={17} aria-hidden="true" />
               </Link>
             </div>
-            <DashboardCardArt variant="sheet" className="continue-sheet-art" />
+            <span className="continue-sheet-art-frame" aria-hidden="true">
+              <DashboardCardArt variant="sheet" className="continue-sheet-art" />
+            </span>
           </>
         ) : (
           <>

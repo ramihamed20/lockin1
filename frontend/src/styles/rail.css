@@ -424,29 +424,34 @@
   width: auto;
   height: 44px;
   min-height: 44px;
-  border: 1px solid var(--border-strong);
-  border-radius: 15px;
-  background: var(--surface-2);
-  color: var(--text);
+  border: 1px solid var(--nav-control-border, var(--border));
+  border-radius: 999px;
+  background: var(--nav-control-bg, var(--surface-2));
+  color: var(--nav-control-ink, var(--text));
 }
 .topbar.study-bar .global-search-mobile-trigger {
   grid-auto-flow: column;
   align-items: center;
   justify-content: start;
   gap: 9px;
-  padding-inline: 12px;
+  padding-inline: 15px;
+}
+.topbar.study-bar .global-search-mobile-trigger > svg,
+.topbar.study-bar .global-search-desktop-input > svg {
+  color: var(--nav-control-ink, var(--text));
+  opacity: 0.78;
 }
 .topbar.study-bar .global-search-mobile-trigger::after {
   content: attr(aria-label);
-  font-size: var(--text-base);
+  font-size: var(--text-md);
   font-weight: var(--weight-medium);
-  color: var(--muted);
+  color: var(--nav-item-ink, var(--muted));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .topbar.study-bar .global-search-desktop-input:focus-within {
-  outline: 2px solid var(--accent-text);
+  outline: 2px solid var(--nav-active-ink, var(--accent-text));
 }
 @media (min-width: 900px), (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .app-shell--rail .topbar.study-bar .global-search-desktop-input {
