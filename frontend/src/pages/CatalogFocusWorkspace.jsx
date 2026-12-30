@@ -1285,10 +1285,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
   // reader at tablet widths. Preserve its anchored coordinates while exiting so
   // the panel never teleports to the center during its close animation.
   useLayoutEffect(() => {
-    if (!toolOptionsOpen) return undefined;
-    const panel = toolOptionsRef.current;
+    const adding = activePopoverSurface === "add";
+    if (!toolOptionsOpen && !adding) return undefined;
     const reader = readerRef.current;
-    const source = toolbarRef.current?.querySelector(`[data-workspace-tool="${toolOptionsOpen}"]`);
+    const panel = adding ? (overlayHost || reader)?.querySelector("#workspace-add-popover") : toolOptionsRef.current;
+    const source = toolbarRef.current?.querySelector(adding ? '[data-workspace-surface="add"]' : `[data-workspace-tool="${toolOptionsOpen}"]`);
     if (!panel || !reader || !source) return undefined;
     panel.scrollTop = 0;
     const resetScroll = window.requestAnimationFrame(() => { panel.scrollTop = 0; });
@@ -1310,7 +1311,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const viewTop = viewport?.offsetTop || 0;
       const left = Math.max(host.left, viewLeft) + 8;
       const right = Math.min(host.right, viewLeft + (viewport?.width || window.innerWidth)) - 8;
-      const top = Math.max(host.top, viewTop) + 8;
+      const top = Math.max(host.top, viewTop, toolbarRef.current?.getBoundingClientRect().bottom || 0) + 8;
       const bottom = Math.min(host.bottom, viewTop + (viewport?.height || window.innerHeight)) - 8;
       if (right <= left || bottom <= top) return;
       const button = source.getBoundingClientRect();
@@ -1325,7 +1326,11 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       const belowTop = Math.max(button.bottom, toolbarBounds?.bottom || button.bottom) + gap;
       const topRoom = bottom - belowTop;
       const useBelow = edge === "top" && (topRoom >= 100 || topRoom >= button.top - top);
-      const availableHeight = edge === "top" ? (useBelow ? topRoom : button.top - top - gap) : bottom - top;
+      const sideRoom = vertical && dockBounds
+        ? Math.max(right - dockBounds.right, dockBounds.left - left) - gap
+        : right - left;
+      const availableHeight = edge === "top" ? (useBelow ? topRoom : button.top - top - gap)
+        : !vertical && dockBounds ? Math.max(bottom - dockBounds.bottom, dockBounds.top - top) - gap : bottom - top;
       panel.dataset.viewportBound = "";
       setStyle("position", "absolute");
       setStyle("transform", "none");
@@ -1336,7 +1341,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       setStyle("inset-block-end", "auto");
       setStyle("right", "auto");
       setStyle("bottom", "auto");
-      setStyle("max-width", `${Math.floor(right - left)}px`);
+      setStyle("min-width", "0");
+      setStyle("max-width", Math.floor(Math.min(right - left, Math.max(240, sideRoom))) + "px");
       const compactLimit = panel.classList.contains("is-compact-ink") ? 430 : Infinity;
       setStyle("max-height", `${Math.floor(Math.min(compactLimit, bottom - top, Math.max(100, availableHeight)))}px`);
       const width = Math.min(panel.offsetWidth, right - left);
@@ -1383,6 +1389,13 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
     const toolbar = toolbarRef.current;
     if (toolbar) notchObserver.observe(toolbar);
     notchObserver.observe(source);
+    const rail = toolRailRef.current;
+    const movement = new window.MutationObserver(schedulePosition);
+    if (rail) {
+      notchObserver.observe(rail);
+      movement.observe(rail, { attributes: true, attributeFilter: ["style"] });
+      rail.addEventListener("transitionend", schedulePosition);
+    }
     toolbar?.addEventListener("scroll", schedulePosition, { capture: true, passive: true });
     window.addEventListener("resize", schedulePosition, { passive: true });
     window.addEventListener("orientationchange", schedulePosition);
@@ -1392,13 +1405,15 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       window.cancelAnimationFrame(resetScroll);
       window.cancelAnimationFrame(frame);
       notchObserver.disconnect();
+      movement.disconnect();
+      rail?.removeEventListener("transitionend", schedulePosition);
       toolbar?.removeEventListener("scroll", schedulePosition, true);
       window.removeEventListener("resize", schedulePosition);
       window.removeEventListener("orientationchange", schedulePosition);
       viewport?.removeEventListener("resize", schedulePosition);
       viewport?.removeEventListener("scroll", schedulePosition);
     };
-  }, [toolOptionsOpen, isMulti, overlayHost]);
+  }, [toolOptionsOpen, activePopoverSurface, isMulti, overlayHost]);
   // The inspector stays mounted while switching writing tools. Interpolate its
   // own height after content changes; it is absolutely positioned and does not
   // resize the reader or trigger PDF canvas work during this transition.
@@ -7201,7 +7216,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
                 <span>{whiteboard ? t("workspaceTabs.whiteboardStoredHere") : personal ? t("personalSheets.readerLabel") : summaryMode ? t("materials.sheetSummary") : sheetEdition?.edition === "lockin" ? t("focus.lockinEdition") : t("focus.universityEdition")}</span>
               </div>
             </div>
-            <DockableToolRail railRef={toolRailRef} readerRef={readerRef} userId={user?.id} arabic={currentAppLocale() === "ar"} onMove={() => setOpenSurface(null)} inert={workspaceReady ? undefined : ""}>
+            <DockableToolRail activeTool={activeTool} activeToolLabel={activeToolLabel} railRef={toolRailRef} readerRef={readerRef} userId={user?.id} arabic={currentAppLocale() === "ar"} onMove={() => setOpenSurface(null)} inert={workspaceReady ? undefined : ""}>
               <div className="workspace-v2-tool-list" ref={toolListRef} aria-label={t("focus.writingTools")} data-active-tool={activeTool}>
                 <span className="workspace-v2-tool-indicator" ref={toolIndicatorRef} style={cssVars({ "--indicator-ink": SWATCH_TOOLS.has(activeTool) ? activeColor : undefined })} aria-hidden="true" />
                 {PRIMARY_WRITE_TOOLS.map(([id, labelKey, ToolIcon, responsiveClass]) => {
