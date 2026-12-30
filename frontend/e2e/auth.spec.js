@@ -813,6 +813,35 @@ test("a failed logout keeps the reader signed in and says why", async ({ page })
   expect(captured.logouts).toBe(1);
 });
 
+for (const config of [
+  { locale: "en", width: 1180, height: 820, label: "Log out", cancel: "Cancel" },
+  { locale: "ar", width: 390, height: 844, label: "تسجيل الخروج", cancel: "إلغاء" }
+]) {
+  test(`Settings logout is the final action and uses the existing confirmation (${config.locale})`, async ({ page }, testInfo) => {
+    const captured = await mockAuth(page, { sessionUser: userPayload({ preferred_language: config.locale }) });
+    await page.addInitScript(locale => localStorage.setItem("lock-in.locale", locale), config.locale);
+    await page.setViewportSize({ width: config.width, height: config.height });
+    await page.goto("/#/settings");
+    const nav = page.locator(".settings-v2-nav");
+    const logout = nav.getByRole("button", { name: config.label, exact: true });
+    await expect(logout).toBeVisible();
+    await expect(nav.locator("button").last()).toHaveClass("settings-logout");
+    await logout.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`settings-logout-${config.locale}.png`), animations: "disabled" });
+    await logout.click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toBeVisible();
+    expect(captured.logouts).toBe(0);
+    await dialog.getByRole("button", { name: config.cancel }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(captured.logouts).toBe(0);
+    await logout.click();
+    await dialog.locator(".btn-danger").click();
+    await expect.poll(() => captured.logouts).toBe(1);
+    await expect(nav).toHaveCount(0);
+  });
+}
+
 test("the logout confirmation reads correctly in Arabic", async ({ page }) => {
   await mockAuth(page, { sessionUser: userPayload({ preferred_language: "ar" }) });
   await page.addInitScript(() => localStorage.setItem("lock-in.locale", "ar"));

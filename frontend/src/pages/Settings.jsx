@@ -66,6 +66,7 @@ export default function Settings({
   activeStoreTheme = null,
   onActiveThemeApplied,
   onSettingsChange,
+  onLogout,
   onSignedOut
 }) {
   const { t, locale } = useI18n();
@@ -232,6 +233,10 @@ export default function Settings({
             })}
           </ul>
           </div>)}
+          {!query.trim() && onLogout && <button type="button" className="settings-logout" onClick={onLogout}>
+            <Icon name="logout" size={21} aria-hidden="true" />
+            <span>{t("common.logout")}</span>
+          </button>}
           <p className="settings-version" dir="ltr">Lockin · {BUILD_INFO.version}</p>
         </nav>
 
