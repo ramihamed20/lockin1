@@ -347,6 +347,7 @@ class UserSerializer(serializers.ModelSerializer[User]):
             "preferred_language",
             "cohort",
             "status",
+            "is_demo",
             "is_email_verified",
             "onboarding_required",
             "required_profile_fields",

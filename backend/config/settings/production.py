@@ -15,6 +15,7 @@ from .env import env, env_bool, env_int, env_list, require_env, require_secret_e
 
 DEBUG = False
 ENVIRONMENT = "production"
+DEMO_ACCOUNTS_ENABLED = False
 # Store/Lock Coin use non-monetary balances and must migrate under the release owner.
 # Keep the API explicitly disabled unless the operator enables Store 1.0.
 INSTALLED_APPS = [*INSTALLED_APPS, "apps.cosmetics.apps.CosmeticsConfig"]  # noqa: F405

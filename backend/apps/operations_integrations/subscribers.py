@@ -12,7 +12,17 @@ from platform_core.events import domain_events
 _registered = False
 
 
+def _is_demo_actor(user_id: object) -> bool:
+    if user_id is None:
+        return False
+    from apps.accounts.models import User
+
+    return User.objects.filter(pk=user_id, is_demo=True).exists()
+
+
 def _registered_user(event: UserRegistered) -> None:
+    if _is_demo_actor(event.user_id):
+        return
     record_metric(
         event_id=event.event_id,
         metric=Metric.REGISTRATIONS,
@@ -24,6 +34,8 @@ def _registered_user(event: UserRegistered) -> None:
 
 
 def _lesson_completed(event: LessonCompleted) -> None:
+    if _is_demo_actor(event.user_id):
+        return
     record_metric(
         event_id=event.event_id,
         metric=Metric.LESSON_COMPLETIONS,
@@ -35,6 +47,8 @@ def _lesson_completed(event: LessonCompleted) -> None:
 
 
 def _focus_completed(event: FocusSessionCompleted) -> None:
+    if _is_demo_actor(event.user_id):
+        return
     record_metric(
         event_id=event.event_id,
         metric=Metric.FOCUS_SESSIONS,
@@ -57,6 +71,8 @@ def _focus_completed(event: FocusSessionCompleted) -> None:
 
 
 def _quiz_submitted(event: QuizAttemptSubmitted) -> None:
+    if _is_demo_actor(event.user_id):
+        return
     record_metric(
         event_id=event.event_id,
         metric=Metric.QUIZ_SUBMISSIONS,
@@ -79,6 +95,8 @@ def _quiz_submitted(event: QuizAttemptSubmitted) -> None:
 
 
 def _discussion_created(event: DiscussionCreated) -> None:
+    if _is_demo_actor(event.author_id):
+        return
     record_metric(
         event_id=event.event_id,
         metric=Metric.COMMUNITY_CONTRIBUTIONS,
@@ -91,6 +109,8 @@ def _discussion_created(event: DiscussionCreated) -> None:
 
 
 def _reply_created(event: DiscussionReplyCreated) -> None:
+    if _is_demo_actor(event.author_id):
+        return
     record_metric(
         event_id=event.event_id,
         metric=Metric.COMMUNITY_CONTRIBUTIONS,

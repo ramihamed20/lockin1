@@ -7,7 +7,12 @@ import {
 } from "./client.js";
 import { normalizeCohort, normalizeSessionResponse, normalizeUser } from "./contracts.js";
 import { isNativeApp } from "../platform/mobile/bridge.js";
-import { clearMobileTokens, saveMobileTokens } from "../platform/mobile/authStorage.js";
+import {
+  clearMobileTokens,
+  getDemoRestoreToken,
+  saveDemoRestoreToken,
+  saveMobileTokens
+} from "../platform/mobile/authStorage.js";
 
 const OAUTH_AUTHORIZATION_ORIGINS = Object.freeze({
   google: "https://accounts.google.com",
@@ -32,6 +37,7 @@ export function isTrustedOAuthAuthorizationUrl(provider, value) {
 export function toAppUser(user) {
   const normalized = normalizeUser(user);
   if (!normalized) return null;
+  const raw = user && typeof user === "object" ? user : null;
   return {
     id: normalized.id,
     email: normalized.email,
@@ -40,6 +46,7 @@ export function toAppUser(user) {
     roles: normalized.roles,
     preferredLanguage: normalized.preferred_language,
     cohort: normalized.cohort,
+    isDemo: Boolean(raw && "is_demo" in raw ? raw.is_demo : false),
     onboardingRequired: normalized.onboarding_required,
     requiredProfileFields: normalized.required_profile_fields,
     usernameRequired: normalized.username_required,
@@ -272,6 +279,37 @@ export const accountsApi = {
     clearCsrfToken();
     setSessionMarker(true);
     return { user };
+  },
+
+  async demoStatus() {
+    const payload = await request("/auth/demo/status", { timeoutMs: 8000 });
+    return { enabled: Boolean(payload?.enabled) };
+  },
+
+  async demoLogin({ preferredLanguage = "en" } = {}) {
+    const native = isNativeApp();
+    const restoreToken = getDemoRestoreToken();
+    const payload = await request(native ? "/auth/mobile/demo" : "/auth/demo", {
+      method: "POST",
+      body: {
+        preferred_language: preferredLanguage === "ar" ? "ar" : "en",
+        ...(restoreToken ? { restore_token: restoreToken } : {})
+      }
+    });
+    const user = userFromPayload(payload, "The demo sign-in response was incomplete.");
+    if (native && payload?.access_token && payload?.refresh_token) {
+      await saveMobileTokens({
+        accessToken: payload.access_token,
+        refreshToken: payload.refresh_token,
+        sessionId: payload.session_id || "",
+      });
+    }
+    if (payload?.demo_restore_token) {
+      await saveDemoRestoreToken(payload.demo_restore_token);
+    }
+    clearCsrfToken();
+    setSessionMarker(true);
+    return { user, restored: Boolean(payload?.restored) };
   },
 
   async logout() {

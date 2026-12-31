@@ -31,6 +31,11 @@ class CompletionSerializer(serializers.Serializer[Any]):
 class PrivateView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def get_permissions(self) -> list[Any]:
+        from apps.entitlements.access_permissions import DemoFinancialIsolationPermission
+
+        return [IsAuthenticated(), DemoFinancialIsolationPermission()]
+
     def finalize_response(
         self, request: Request, response: Response, *args: Any, **kwargs: Any
     ) -> Response:

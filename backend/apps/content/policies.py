@@ -20,32 +20,36 @@ def viewable_content_node_paths(*, user: User) -> tuple[str, ...] | None:
 
     Returns ``None`` when no cohort restriction applies (enforcement disabled or
     content administrator). Returns ``()`` when the user cannot view any
-    cohort-scoped content. Preserves cohort nodes and eligible AddedSubject
-    branches exactly like ``can_view_learning_object``.
+    cohort-scoped content. Demo users are always strictly isolated to their
+    demo cohort's content nodes regardless of COHORT_CONTENT_ENFORCEMENT.
     """
 
     if not getattr(user, "is_authenticated", False):
         return ()
-    if not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
+    is_demo_user = bool(getattr(user, "is_demo", False))
+    if not is_demo_user and not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
         return None
-    if is_content_administrator(user):
+    if not is_demo_user and is_content_administrator(user):
         return None
     cohort = user.cohort
     if cohort is None or not cohort.is_active:
+        return ()
+    if is_demo_user and not cohort.is_demo:
         return ()
     paths = [
         _normalized_prefix(path)
         for path in cohort.content_nodes.values_list("path", flat=True)
         if path
     ]
-    from .added_subjects import added_subjects, can_add_subjects
+    if not is_demo_user:
+        from .added_subjects import added_subjects, can_add_subjects
 
-    if can_add_subjects(user):
-        paths.extend(
-            _normalized_prefix(path)
-            for path in added_subjects(user).values_list("source_node__path", flat=True)
-            if path
-        )
+        if can_add_subjects(user):
+            paths.extend(
+                _normalized_prefix(path)
+                for path in added_subjects(user).values_list("source_node__path", flat=True)
+                if path
+            )
     return tuple(dict.fromkeys(paths))
 
 
@@ -56,9 +60,12 @@ def viewable_academic_node_q(
 
     Returns ``None`` when no additional restriction is required.
     """
+    from platform_core.demo_environment import DEMO_ROOT_PATH_PREFIX
 
     paths = viewable_content_node_paths(user=user)
     if paths is None:
+        if not bool(getattr(user, "is_demo", False)) and not is_content_administrator(user):
+            return ~Q(**{f"{path_field}__startswith": DEMO_ROOT_PATH_PREFIX})
         return None
     if not paths:
         return Q(pk__in=[])
@@ -76,6 +83,8 @@ def is_version_available(version: LearningObjectVersion, *, at: datetime | None 
 
 
 def can_view_learning_object(*, user: User, learning_object: LearningObject) -> bool:
+    from platform_core.demo_environment import DEMO_ROOT_PATH_PREFIX
+
     version = learning_object.published_version
     baseline = bool(
         user.is_authenticated
@@ -86,19 +95,26 @@ def can_view_learning_object(*, user: User, learning_object: LearningObject) -> 
     )
     if not baseline or version is None:
         return False
-    if not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
-        return True
+    is_demo_user = bool(getattr(user, "is_demo", False))
+    if not is_demo_user and not getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False):
+        return is_content_administrator(user) or not version.academic_node.path.startswith(
+            DEMO_ROOT_PATH_PREFIX
+        )
     # Founders and operators who can manage content retain their intentional
     # cross-cohort operational access. Every ordinary reader is evaluated
     # against a database relationship, never a frontend catalogue or label.
-    if is_content_administrator(user):
+    if not is_demo_user and is_content_administrator(user):
         return True
     cohort = user.cohort
     if cohort is None or not cohort.is_active:
         return False
+    if is_demo_user and not cohort.is_demo:
+        return False
     paths = ancestor_paths(version.academic_node.path)
     if cohort.content_nodes.filter(path__in=paths).exists():
         return True
+    if is_demo_user:
+        return False
     # A First Year subject a Second Year student added to their own list.
     from .added_subjects import added_subjects
 

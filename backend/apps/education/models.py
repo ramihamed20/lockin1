@@ -39,6 +39,7 @@ class StudentCohort(models.Model):
     name_en = models.CharField(max_length=120)
     name_ar = models.CharField(max_length=120)
     is_active = models.BooleanField(default=True, db_index=True)
+    is_demo = models.BooleanField(default=False, db_index=True)
     # Authoritative access scopes.  A scope may be any education subtree, so
     # shared foundation material is linked once to each intended cohort rather
     # than copied per student or inferred from a presentation name.

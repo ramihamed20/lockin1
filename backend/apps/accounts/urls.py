@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .demo_views import DemoStatusView, MobileDemoLoginView, WebDemoLoginView
 from .friend_views import FriendRequestView, FriendResponseView, FriendSearchView, FriendsView
 from .mobile_views import (
     MobileGoogleAuthView,
@@ -181,6 +182,9 @@ urlpatterns = [
     path("auth/mobile/refresh", MobileRefreshView.as_view(), name="mobile-refresh"),
     path("auth/mobile/logout", MobileLogoutView.as_view(), name="mobile-logout"),
     path("auth/mobile/exchange", MobileSessionExchangeView.as_view(), name="mobile-exchange"),
+    path("auth/demo/status", DemoStatusView.as_view(), name="demo-status"),
+    path("auth/demo", WebDemoLoginView.as_view(), name="demo-login"),
+    path("auth/mobile/demo", MobileDemoLoginView.as_view(), name="mobile-demo-login"),
     path("auth/logout", LogoutView.as_view(), name="logout"),
     path("auth/logout-all", LogoutAllView.as_view(), name="logout-all"),
     path("auth/session", CurrentSessionView.as_view(), name="session"),

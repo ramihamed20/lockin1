@@ -639,6 +639,8 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   const [cohortError, setCohortError] = useState(false);
   const [cohortRetry, setCohortRetry] = useState(0);
   const [providers, setProviders] = useState({ google: null, apple: false, telegram: false, googleClientId: "", passkeys: true });
+  const [demoEnabled, setDemoEnabled] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
   const [telegramPending, setTelegramPending] = useState(null);
   const [errorState, setErrorState] = useState(null);
   const [messageState, setMessageState] = useState(null);
@@ -842,6 +844,7 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
   useEffect(() => {
     let active = true;
     authApi.oauthProviders().then((status) => { if (active) setProviders(status); }).catch(() => { if (active) setProviders({ google: false, apple: false, telegram: false, googleClientId: "", passkeys: true }); });
+    authApi.demoStatus().then((status) => { if (active) setDemoEnabled(Boolean(status?.enabled)); }).catch(() => { if (active) setDemoEnabled(false); });
     return () => { active = false; };
   }, []);
 
@@ -1393,7 +1396,33 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
     }
   }
 
-  const busy = loading || Boolean(socialLoading) || passkeyLoading;
+  const beginDemoLogin = useCallback(async () => {
+    if (submitting.current || demoLoading) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setErrorState({
+        kind: "server",
+        mode: "login",
+        raw: new Error(t("auth.demoOfflineError")),
+        clearedFields: []
+      });
+      return;
+    }
+    setErrorState(null);
+    setMessageState(null);
+    setDemoLoading(true);
+    try {
+      const result = await authApi.demoLogin({ preferredLanguage: locale });
+      if (result?.user) {
+        onAuthed(result.user);
+      }
+    } catch (err) {
+      setErrorState({ kind: "server", mode: "login", raw: err, clearedFields: [] });
+    } finally {
+      setDemoLoading(false);
+    }
+  }, [demoLoading, locale, onAuthed, t]);
+
+  const busy = loading || Boolean(socialLoading) || passkeyLoading || demoLoading;
   const signedUp = verificationPending && (mode === "signup" || mode === "login");
   const resettingWithCode = mode === "forgot" && resetStage !== "email";
   // Only immutable staging builds preview the unconfigured Google button.
@@ -1769,6 +1798,21 @@ export function AuthPage({ onAuthed, completionUser = null, onSignOut = null, no
               <>
                 <div className="auth-v2-divider"><span>{t("auth.or")}</span></div>
                 <div className="auth-v2-alt-methods" aria-label={t("auth.or")}>
+                  {mode === "login" && demoEnabled && (
+                    <button
+                      type="button"
+                      className="auth-v2-social-button auth-v2-demo-button"
+                      onClick={() => void beginDemoLogin()}
+                      disabled={busy}
+                      aria-busy={demoLoading || undefined}
+                      data-testid="use-demo-account-button"
+                    >
+                      {demoLoading
+                        ? <span className="auth-v2-spinner" aria-hidden="true" />
+                        : <Icon name="user" size={18} aria-hidden="true" />}
+                      <span>{demoLoading ? t("auth.demoWorking") : t("auth.useDemoAccount")}</span>
+                    </button>
+                  )}
                   {showGoogle && (
                     <button
                       type="button"

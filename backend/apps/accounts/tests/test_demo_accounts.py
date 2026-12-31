@@ -1,0 +1,340 @@
+"""Tests for Lock-in Demo catalog seeding, account provisioning, and strict isolation."""
+
+from __future__ import annotations
+
+import pytest
+from django.core.management import CommandError, call_command
+from django.test import override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from apps.accounts.models import MobileSessionToken, User
+from apps.accounts.tests.helpers import create_user
+from apps.analytics.models import DailyActiveLearner, DailyMetric
+from apps.assessments.models import Quiz
+from apps.content.models import (
+    ActiveStudyQuestionContent,
+    ActiveStudySettings,
+    CatalogSubject,
+    LearningObject,
+)
+from apps.content.policies import can_view_learning_object
+from apps.cosmetics.models import LockCoinAccount
+from apps.education.models import AcademicProgram, EducationNode, StudentCohort
+from apps.education.selectors import selectable_cohorts
+from apps.education.tests.helpers import create_admin
+from apps.files.models import ManagedFile
+from apps.notifications.models import Notification
+from apps.operations_integrations.subscribers import _lesson_completed
+from apps.progress.events import LessonCompleted
+from apps.questions.models import Question, WrittenExam, WrittenQuestion
+from apps.rankings.models import RankingDefinition, RankingEntry, RankingFact
+from apps.rankings.services import build_snapshot
+
+pytestmark = pytest.mark.django_db
+
+
+def _seed_demo_catalog() -> None:
+    call_command("seed_lockin_demo")
+
+
+def test_seed_lockin_demo_is_idempotent_and_validates_catalog() -> None:
+    _seed_demo_catalog()
+    first_subjects = CatalogSubject.objects.filter(cohort__is_demo=True).count()
+    first_sheets = LearningObject.objects.filter(
+        published_version__academic_node__path__startswith="/lockin-demo/"
+    ).count()
+    first_questions = Question.objects.filter(
+        published_version__academic_node__path__startswith="/lockin-demo/"
+    ).count()
+    first_exams = Quiz.objects.filter(
+        published_version__academic_node__path__startswith="/lockin-demo/"
+    ).count()
+    first_written_q = WrittenQuestion.objects.filter(subject__cohort__is_demo=True).count()
+    first_written_e = WrittenExam.objects.filter(subject__cohort__is_demo=True).count()
+    first_as_settings = ActiveStudySettings.objects.filter(enabled=True).count()
+    first_as_banks = ActiveStudyQuestionContent.objects.count()
+
+    assert first_subjects == 4
+    assert first_sheets == 8
+    assert first_questions == 96
+    assert first_exams == 4
+    assert first_written_q == 40
+    assert first_written_e == 4
+    assert first_as_settings == 8
+    assert first_as_banks == 24
+
+    # Re-running must produce identical counts with zero duplication.
+    _seed_demo_catalog()
+    assert CatalogSubject.objects.filter(cohort__is_demo=True).count() == first_subjects
+    assert (
+        LearningObject.objects.filter(
+            published_version__academic_node__path__startswith="/lockin-demo/"
+        ).count()
+        == first_sheets
+    )
+    assert (
+        Question.objects.filter(
+            published_version__academic_node__path__startswith="/lockin-demo/"
+        ).count()
+        == first_questions
+    )
+    assert (
+        Quiz.objects.filter(
+            published_version__academic_node__path__startswith="/lockin-demo/"
+        ).count()
+        == first_exams
+    )
+    assert WrittenQuestion.objects.filter(subject__cohort__is_demo=True).count() == first_written_q
+    assert WrittenExam.objects.filter(subject__cohort__is_demo=True).count() == first_written_e
+
+    # Validate-only mode succeeds without errors.
+    call_command("seed_lockin_demo", "--validate-only")
+
+
+@override_settings(ENVIRONMENT="production", DEPLOYMENT_ENVIRONMENT="", DEMO_ACCOUNTS_ENABLED=True)
+def test_demo_provisioning_fails_closed_in_production() -> None:
+    with pytest.raises(CommandError):
+        call_command("seed_lockin_demo")
+
+    client = APIClient()
+    status_res = client.get("/api/v1/auth/demo/status")
+    assert status_res.status_code == 200
+    assert status_res.json()["enabled"] is False
+
+    web_res = client.post("/api/v1/auth/demo", {"preferred_language": "en"}, format="json")
+    assert web_res.status_code in (400, 403)
+
+    mobile_res = client.post(
+        "/api/v1/auth/mobile/demo",
+        {"preferred_language": "ar", "platform": "android"},
+        format="json",
+    )
+    assert mobile_res.status_code in (400, 403)
+
+
+def test_mobile_demo_creates_independent_accounts_and_restores_same_tester() -> None:
+    _seed_demo_catalog()
+    client = APIClient()
+
+    status_res = client.get("/api/v1/auth/demo/status")
+    assert status_res.status_code == 200
+    assert status_res.json()["enabled"] is True
+
+    res_a = client.post(
+        "/api/v1/auth/mobile/demo",
+        {"preferred_language": "en", "platform": "android", "device_name": "Pixel 9"},
+        format="json",
+    )
+    assert res_a.status_code == 200, res_a.content
+    body_a = res_a.json()
+    assert body_a["restored"] is False
+    assert body_a["user"]["is_demo"] is True
+    assert body_a["user"]["cohort"]["code"] == "lockin-demo"
+    assert body_a["access_token"].startswith("lka_")
+    assert body_a["refresh_token"].startswith("lkr_")
+    assert body_a["demo_restore_token"].startswith("lkd_")
+
+    # Second tester without restore token gets a brand-new independent account.
+    res_b = client.post(
+        "/api/v1/auth/mobile/demo",
+        {"preferred_language": "ar", "platform": "android", "device_name": "Galaxy Tab"},
+        format="json",
+    )
+    assert res_b.status_code == 200, res_b.content
+    body_b = res_b.json()
+    assert body_b["restored"] is False
+    assert body_b["user"]["id"] != body_a["user"]["id"]
+    assert body_b["user"]["email"] != body_a["user"]["email"]
+    assert body_b["user"]["preferred_language"] == "ar"
+
+    # Tester A restores the exact same account using their restore token.
+    res_a_restore = client.post(
+        "/api/v1/auth/mobile/demo",
+        {
+            "preferred_language": "en",
+            "restore_token": body_a["demo_restore_token"],
+            "platform": "android",
+        },
+        format="json",
+    )
+    assert res_a_restore.status_code == 200
+    body_a_restore = res_a_restore.json()
+    assert body_a_restore["restored"] is True
+    assert body_a_restore["user"]["id"] == body_a["user"]["id"]
+
+    # Bearer token authenticates /auth/session cleanly.
+    authed = APIClient()
+    authed.credentials(HTTP_AUTHORIZATION=f"Bearer {body_a_restore['access_token']}")
+    me = authed.get("/api/v1/auth/session")
+    assert me.status_code == 200
+    assert me.json()["user"]["id"] == body_a["user"]["id"]
+    assert MobileSessionToken.objects.filter(user_id=body_a["user"]["id"]).exists()
+
+    # Simulated demo Lock Coins & starter notifications were seeded.
+    coin_account = LockCoinAccount.objects.get(user_id=body_a["user"]["id"])
+    assert coin_account.balance == 1500
+    assert Notification.objects.filter(recipient_id=body_a["user"]["id"]).count() >= 2
+
+
+def test_demo_isolation_blocks_production_content_and_real_cohort_visibility() -> None:
+    _seed_demo_catalog()
+
+    # Create a real university cohort + private production sheet.
+    admin = create_admin(email="real.admin@lockin.local")
+    real_program = AcademicProgram.objects.create(
+        code="tripoli-med", name_en="Tripoli Medicine", name_ar="طب طرابلس", is_active=True
+    )
+    real_cohort = StudentCohort.objects.create(
+        program=real_program,
+        code="med-year-1",
+        name_en="First Year Medicine",
+        name_ar="سنة أولى طب",
+        is_active=True,
+        is_demo=False,
+    )
+    real_root = EducationNode.objects.create(
+        parent=None,
+        kind=EducationNode.Kind.INSTITUTION,
+        title="Tripoli University",
+        slug="tripoli-univ",
+        path="/tripoli-univ/",
+        depth=0,
+        status=EducationNode.Status.PUBLISHED,
+        is_discoverable=True,
+    )
+    real_subject = EducationNode.objects.create(
+        parent=real_root,
+        kind=EducationNode.Kind.SUBJECT,
+        title="Private Production Biochemistry",
+        slug="private-biochem",
+        path="/tripoli-univ/private-biochem/",
+        depth=1,
+        status=EducationNode.Status.PUBLISHED,
+        is_discoverable=True,
+    )
+    real_cohort.content_nodes.add(real_subject)
+
+    from django.core.files.base import ContentFile
+
+    from apps.content.admin_services import create_sheet
+
+    pdf_payload = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n%%EOF\n"
+    managed = ManagedFile.objects.create(
+        owner=admin,
+        original_name="private.pdf",
+        kind=ManagedFile.Kind.PDF,
+        content_type="application/pdf",
+        size_bytes=len(pdf_payload),
+        checksum_sha256="a" * 64,
+        validation_status=ManagedFile.ValidationStatus.READY,
+        scan_status=ManagedFile.ScanStatus.NOT_CONFIGURED,
+        pdf_page_count=1,
+        blob=ContentFile(pdf_payload, name="private.pdf"),
+    )
+    private_sheet = create_sheet(
+        actor=admin,
+        subject=real_subject,
+        managed_file=managed,
+        title="Private Paid Sheet",
+        summary="Production only",
+        position=1,
+        publish=True,
+        notify_students=False,
+        allow_download=False,
+    )
+
+    # Demo cohort MUST NOT appear in public signup selectable_cohorts().
+    cohort_codes = set(selectable_cohorts().values_list("code", flat=True))
+    assert "lockin-demo" not in cohort_codes
+    assert "med-year-1" in cohort_codes
+
+    # Provision a demo user via mobile endpoint.
+    client = APIClient()
+    res = client.post("/api/v1/auth/mobile/demo", {"preferred_language": "en"}, format="json")
+    assert res.status_code == 200
+    demo_user = User.objects.select_related("cohort").get(pk=res.json()["user"]["id"])
+
+    demo_sheet = LearningObject.objects.filter(
+        published_version__academic_node__path__startswith="/lockin-demo/"
+    ).first()
+    assert demo_sheet is not None
+
+    # Demo user CAN view demo sheet, CANNOT view private production sheet
+    # (even when COHORT_CONTENT_ENFORCEMENT=False).
+    assert can_view_learning_object(user=demo_user, learning_object=demo_sheet) is True
+    assert can_view_learning_object(user=demo_user, learning_object=private_sheet) is False
+
+    # Real user CANNOT view demo sheet.
+    real_student = create_user(
+        email="real.student@lockin.local", cohort=real_cohort, with_trial=True
+    )
+    assert can_view_learning_object(user=real_student, learning_object=demo_sheet) is False
+
+
+def test_demo_isolation_excludes_global_rankings_analytics_and_blocks_financial_mutations() -> None:
+    _seed_demo_catalog()
+    client = APIClient()
+    res = client.post("/api/v1/auth/mobile/demo", {"preferred_language": "en"}, format="json")
+    assert res.status_code == 200
+    token = res.json()["access_token"]
+    demo_user = User.objects.get(pk=res.json()["user"]["id"])
+
+    # 1. Global ranking snapshots exclude demo users.
+    definition, _ = RankingDefinition.objects.get_or_create(
+        code="global-xp-all-time",
+        defaults={
+            "title": "Global XP",
+            "metric": RankingDefinition.Metric.XP,
+            "period": RankingDefinition.Period.ALL_TIME,
+            "scope": RankingDefinition.Scope.GLOBAL,
+            "is_active": True,
+        },
+    )
+    import uuid
+
+    RankingFact.objects.create(
+        user=demo_user,
+        cohort=demo_user.cohort,
+        source_transaction_id=uuid.uuid4(),
+        source_key="demo-test-fact",
+        points=500,
+        category="study",
+        occurred_at=timezone.now(),
+        is_valid=True,
+    )
+    snapshot = build_snapshot(definition=definition)
+    assert not RankingEntry.objects.filter(snapshot=snapshot, user=demo_user).exists()
+
+    # 2. Platform analytics ignore demo actors.
+    before_metrics = DailyMetric.objects.count()
+    before_active = DailyActiveLearner.objects.count()
+    _lesson_completed(
+        LessonCompleted(
+            event_id=uuid.uuid4(),
+            occurred_at=timezone.now(),
+            user_id=demo_user.id,
+            lesson_id=uuid.uuid4(),
+        )
+    )
+    assert DailyMetric.objects.count() == before_metrics
+    assert DailyActiveLearner.objects.count() == before_active
+
+    # 3. Financial mutation endpoints are blocked for demo users.
+    authed = APIClient()
+    authed.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    pay_res = authed.post("/api/v1/payments/checkout", {}, format="json")
+    assert pay_res.status_code == 403
+    assert pay_res.json().get("error", {}).get("code") == "demo_financial_blocked" or (
+        "demo" in str(pay_res.content).lower()
+    )
+
+
+@override_settings(DEMO_PROVISION_ATTEMPT_LIMIT=2, DEMO_PROVISION_WINDOW_SECONDS=900)
+def test_demo_provisioning_is_rate_limited() -> None:
+    _seed_demo_catalog()
+    client = APIClient()
+    assert client.post("/api/v1/auth/mobile/demo", {}, format="json").status_code == 200
+    assert client.post("/api/v1/auth/mobile/demo", {}, format="json").status_code == 200
+    third = client.post("/api/v1/auth/mobile/demo", {}, format="json")
+    assert third.status_code == 429

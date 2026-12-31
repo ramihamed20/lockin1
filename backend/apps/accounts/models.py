@@ -94,6 +94,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     )
     is_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
+    is_demo = models.BooleanField(default=False, db_index=True)
+    demo_restore_token_hash = models.CharField(
+        max_length=64, blank=True, default="", db_index=True
+    )
     memory_epoch = models.PositiveIntegerField(default=1)
     date_joined = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

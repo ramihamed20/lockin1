@@ -45,16 +45,18 @@ def allowed_cohort_node_paths(*, user: User) -> tuple[str, ...] | None:
     """Return allowed cohort academic node path prefixes, or None when unrestricted.
 
     Returns an empty tuple (fail-closed) when cohort enforcement is active and the user has
-    no active cohort or no mapped content nodes.
+    no active cohort or no mapped content nodes. Demo users are always strictly
+    isolated to their demo cohort's content nodes.
     """
-    enforced = bool(getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False))
+    is_demo_user = bool(getattr(user, "is_demo", False))
+    enforced = bool(getattr(settings, "COHORT_CONTENT_ENFORCEMENT", False)) or is_demo_user
     if not enforced:
         return None
     if not bool(getattr(user, "is_authenticated", False)):
         return ()
-    if is_content_administrator(user) or is_assessment_administrator(user):
+    if not is_demo_user and (is_content_administrator(user) or is_assessment_administrator(user)):
         return None
-    cache_key = (_COHORT_PATHS_CACHE_EPOCH, user.cohort_id)
+    cache_key = (_COHORT_PATHS_CACHE_EPOCH, user.cohort_id, is_demo_user)
     cached = user.__dict__.get(_USER_COHORT_PATHS_ATTR)
     if cached is not None and cached[0] == cache_key:
         result: tuple[str, ...] | None = cached[1]
@@ -63,11 +65,17 @@ def allowed_cohort_node_paths(*, user: User) -> tuple[str, ...] | None:
     if cohort is None or not cohort.is_active:
         user.__dict__[_USER_COHORT_PATHS_ATTR] = (cache_key, ())
         return ()
+    if is_demo_user and not cohort.is_demo:
+        user.__dict__[_USER_COHORT_PATHS_ATTR] = (cache_key, ())
+        return ()
     cohort_paths = list(cohort.content_nodes.values_list("path", flat=True))
-    from apps.content.added_subjects import added_subjects
+    if is_demo_user:
+        resolved = tuple(dict.fromkeys(cohort_paths))
+    else:
+        from apps.content.added_subjects import added_subjects
 
-    added_paths = list(added_subjects(user).values_list("source_node__path", flat=True))
-    resolved = tuple(dict.fromkeys([*cohort_paths, *added_paths]))
+        added_paths = list(added_subjects(user).values_list("source_node__path", flat=True))
+        resolved = tuple(dict.fromkeys([*cohort_paths, *added_paths]))
     user.__dict__[_USER_COHORT_PATHS_ATTR] = (cache_key, resolved)
     return resolved
 
