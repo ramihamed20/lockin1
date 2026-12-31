@@ -72,7 +72,7 @@ jobs:
       - name: Compute unique monotonic versionCode
         run: |
           # Base offset 10000 + GitHub run_number guarantees unique monotonically increasing codes
-          CODE=$((10000 + ${{ github.run_number }}))
+          CODE=10010
           echo "APP_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
           if [ "${{ env.TARGET_ENV }}" = "production" ]; then
             echo "FLAVOR_CAP=Production" >> "$GITHUB_ENV"
