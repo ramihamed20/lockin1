@@ -539,9 +539,6 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
   const suppressProfileClickRef = useRef(false);
   const location = useLocation();
   const isStoreRoute = location.pathname === "/store";
-  const showStudyBar = DASHBOARD_PATHS.has(location.pathname) || hasStudentReturn(location.pathname);
-  const studioArea = STUDIO_AREAS.find(([key]) => key === studioAreaFromPath(location.pathname));
-  const currentRoute = routeMetadata(location.pathname, t);
   const profileMenuOpen = profileMenuState !== "closed";
 
   const updateProfileMenuPosition = useCallback(() => {
@@ -879,41 +876,11 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
 
   return (
     <>
-    <header className={`topbar ${showStudyBar ? "study-bar" : ""} ${isStoreRoute && storeCommerceEnabled ? "store-topbar" : ""}`} ref={topbarRef}>
+    <header className={`topbar study-bar ${isStoreRoute && storeCommerceEnabled ? "store-topbar" : ""}`} ref={topbarRef}>
       <button className="icon-btn mobile-menu" ref={menuButtonRef} onClick={onMenu} aria-label={t("shell.openNavigation")} aria-expanded={menuOpen} aria-controls="mobile-drawer">
         <Icon name="menu" />
       </button>
-      {studioArea ? (
-        <div className="page-title">
-          <strong><Icon name={studioArea[3]} size={20} />{studioArea[1]}</strong>
-          <p>Creator Studio</p>
-        </div>
-      ) : showStudyBar ? null : (
-        <div className="page-title">
-          <strong><LockinIcon name={pageIcons[currentRoute.key]} size={21} />{currentRoute.shellLabel}</strong>
-        </div>
-      )}
       <GlobalSearch onOpenChange={setGlobalSearchOpen} operationsSession={operationsSession} />
-      {!showStudyBar && <>
-      <div className="topbar-theme-dots" role="radiogroup" aria-label={t("common.appearance")}>
-        {themeOptions.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="radio"
-            aria-checked={theme === option.id}
-            className={`topbar-theme-dot${theme === option.id ? " is-active" : ""}`}
-            data-theme-dot={option.id}
-            aria-label={option.label}
-            title={option.label}
-            onClick={() => onThemeChange(option.id)}
-          />
-        ))}
-      </div>
-      <button className="icon-btn topbar-theme-toggle" onClick={() => onThemeChange(theme === "night" ? "day" : "night")} aria-label={t("shell.toggleTheme")}>
-        <Icon name={theme === "night" ? "sun" : "moon"} />
-      </button>
-      </>}
       {isStoreRoute && storeCommerceEnabled && <>
         <div className="store-balance" aria-label={`${formatNumber(lockBalance, {}, locale)} LOCK`}>
           <Icon name="coins" size={18} />
@@ -924,7 +891,9 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
           {storeCartCount > 0 && <span className="store-cart-count">{storeCartCount}</span>}
         </button>
       </>}
-      
+      <button type="button" className="icon-btn topbar-theme-toggle" onClick={() => onThemeChange(theme === "night" ? "day" : "night")} aria-label={t("shell.toggleTheme")}>
+        <Icon name={theme === "night" ? "sun" : "moon"} />
+      </button>
       <NotificationBell open={notificationsOpen} onOpenChange={changeNotificationsOpen} />
 
       <div className="profile-menu-wrap" ref={profileMenuRef}>
