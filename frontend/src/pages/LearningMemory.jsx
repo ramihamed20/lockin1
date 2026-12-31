@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { intelligenceApi } from "../api/intelligence.js";
 import { useI18n } from "../components/I18nProvider.jsx";
+import { ProgressHeroArt } from "../components/learning/ProgressArt.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
 import { ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
 import { useDebouncedValue } from "../hooks/useAsyncData.js";
+import { Icon } from "../lib/icons.jsx";
+import { formatNumber } from "../lib/i18n.js";
 import "./learning-memory.css";
 
 const STATUS_LABELS = {
@@ -107,7 +110,7 @@ export default function LearningMemory() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      setNotice(tr("Your learning memory export has been downloaded.", "تم تنزيل نسخة من ذاكرة التعلّم الخاصة بك."));
+      setNotice(tr("Learning memory exported.", "تم تنزيل نسخة ذاكرة التعلّم."));
     } catch (err) {
       setError(err?.message || tr("Export failed.", "تعذر التصدير."));
     } finally {
@@ -124,8 +127,8 @@ export default function LearningMemory() {
       setSelectedDetail(null);
       setNotice(
         tr(
-          `Learning memory reset complete (epoch ${res.memory_epoch}). Pending jobs cancelled.`,
-          `تمت إعادة ضبط ذاكرة التعلّم بنجاح (الحقبة ${res.memory_epoch}) وإلغاء المهام المعلّقة.`
+          `Memory reset (epoch ${res.memory_epoch}). Pending updates cleared.`,
+          `تمت إعادة ضبط الذاكرة (الحقبة ${res.memory_epoch}) وإلغاء التحديثات المعلّقة.`
         )
       );
       await loadMemory();
@@ -142,7 +145,7 @@ export default function LearningMemory() {
     try {
       const res = await intelligenceApi.updateProfile(patch);
       setData((prev) => (prev ? { ...prev, profile: res.profile } : prev));
-      setNotice(tr("Memory preferences updated.", "تم حفظ تفضيلات ذاكرة التعلّم."));
+      setNotice(tr("Preferences saved.", "تم حفظ التفضيلات."));
       window.dispatchEvent(
         new window.CustomEvent("lockin:starmo-state-changed", {
           detail: { patch, source: "memory_page" },
@@ -173,56 +176,43 @@ export default function LearningMemory() {
   const profile = data?.profile;
   const summary = data?.summary;
   const states = data?.concept_states || [];
-  const calibrationText = isAr ? data?.calibration_notice?.ar : data?.calibration_notice?.en;
+  const hasCalibrationNotice = Boolean(isAr ? data?.calibration_notice?.ar : data?.calibration_notice?.en);
+  const goodImprovingCount = (summary?.by_status?.good_evidence ?? 0) + (summary?.by_status?.improving ?? 0);
 
   return (
-    <Page title={tr("Learning Memory", "ذاكرة التعلّم")}>
-      <div className="lm-page" data-testid="learning-memory-page">
+    <Page width="reading" title={tr("Learning Memory", "ذاكرة التعلّم")} showHeading={false}>
+      <div className="lm-page lm-v2" data-testid="learning-memory-page">
         <section className="lm-hero">
-          <div>
-            <h2>{tr("Long-Term Learning Memory", "ذاكرة التعلّم طويلة المدى")}</h2>
+          <div className="lm-hero__copy">
+            <h2>{tr("Learning Memory", "ذاكرة التعلّم")}</h2>
             <p>
               {tr(
-                "Track your deterministic 4-dimensional mastery across published scientific concepts. You always retain access to view, export, or reset your personal memory.",
-                "تابع إتقانك الرباعي الحتمي عبر المفاهيم العلمية المعتمدة. تحتفظ دائماً بحق الاطلاع على ذاكرة تعلّمك أو تصديرها أو إعادة ضبطها."
+                "See what you understand, remember, and need to practise.",
+                "تعرّف على ما تفهمه وتتذكره وما يحتاج إلى تدريب."
               )}
             </p>
           </div>
-          <div className="lm-actions">
-            <button
-              type="button"
-              className="lm-btn lm-btn--primary"
-              onClick={handleExport}
-              disabled={busy}
-              data-testid="lm-export-btn"
-            >
-              {tr("Export JSON", "تصدير JSON")}
-            </button>
-            <button
-              type="button"
-              className="lm-btn lm-btn--danger"
-              onClick={() => setResetOpen(true)}
-              disabled={busy}
-              data-testid="lm-reset-btn"
-            >
-              {tr("Reset Memory", "إعادة ضبط الذاكرة")}
-            </button>
+          <div className="lm-hero__art" aria-hidden="true">
+            <ProgressHeroArt variant="memory" />
           </div>
         </section>
 
         {data?.post_expiry_readonly_notice && (
           <div className="lm-banner lm-banner--warning" role="status" data-testid="lm-post-expiry-banner">
             {tr(
-              "Your subscription is not currently active. Your personal learning memory remains preserved and you can still view, export, or reset it anytime; premium study links require an active subscription.",
-              "اشتراكك غير نشط حالياً. تبقى ذاكرة تعلّمك الشخصية محفوظة ويمكنك الاطلاع عليها أو تصديرها أو إعادة ضبطها في أي وقت؛ بينما يتطلب فتح المواد المدفوعة اشتراكاً نشطاً."
+              "Subscription inactive — your memory stays saved to view, export, or reset. Paid links need an active plan.",
+              "اشتراكك غير نشط — ذاكرتك محفوظة ويمكنك عرضها أو تصديرها أو إعادة ضبطها. فتح الروابط المدفوعة يتطلب اشتراكاً نشطاً."
             )}
           </div>
         )}
 
-        {calibrationText && (
-          <div className="lm-banner" role="note" data-testid="lm-calibration-notice">
-            {calibrationText}
-          </div>
+        {hasCalibrationNotice && (
+          <p className="lm-calibration-note" role="note" data-testid="lm-calibration-notice">
+            {tr(
+              "Study guides, not certified exam scores. View, export, or reset anytime.",
+              "مؤشرات دراسية إرشادية وليست تقييماً امتحانياً معتمداً. يمكنك عرضها أو تصديرها أو إعادة ضبطها بأي وقت."
+            )}
+          </p>
         )}
 
         {notice && (
@@ -237,66 +227,65 @@ export default function LearningMemory() {
         {data && (
           <>
             <section className="lm-summary-grid" aria-label={tr("Memory summary", "ملخص الذاكرة")}>
-              <div className="lm-stat-card">
+              <div className="lm-stat-card lm-stat-card--neutral">
+                <strong>{formatNumber(summary?.total_concepts_tracked ?? 0)}</strong>
                 <small>{tr("Concepts Tracked", "المفاهيم المتابعة")}</small>
-                <strong>{summary?.total_concepts_tracked ?? 0}</strong>
               </div>
-              <div className="lm-stat-card">
+              <div className="lm-stat-card lm-stat-card--good">
+                <strong>{formatNumber(goodImprovingCount)}</strong>
                 <small>{tr("Good Evidence / Improving", "أدلة جيدة / في تحسّن")}</small>
-                <strong>
-                  {(summary?.by_status?.good_evidence ?? 0) + (summary?.by_status?.improving ?? 0)}
-                </strong>
               </div>
-              <div className="lm-stat-card">
+              <div className="lm-stat-card lm-stat-card--verify">
+                <strong>{formatNumber(summary?.by_status?.needs_verification ?? 0)}</strong>
                 <small>{tr("Needs Verification", "يحتاج تحققاً")}</small>
-                <strong>{summary?.by_status?.needs_verification ?? 0}</strong>
               </div>
-              <div className="lm-stat-card">
+              <div className="lm-stat-card lm-stat-card--practice">
+                <strong>{formatNumber(summary?.by_status?.needs_practice ?? 0)}</strong>
                 <small>{tr("Needs Practice", "يحتاج تدريباً")}</small>
-                <strong>{summary?.by_status?.needs_practice ?? 0}</strong>
               </div>
-              <div className="lm-stat-card">
+              <div className="lm-stat-card lm-stat-card--wide">
+                <strong>{formatNumber(summary?.valid_evidence_count ?? 0)}</strong>
                 <small>{tr("Valid Evidence", "أدلة معتمدة")}</small>
-                <strong>{summary?.valid_evidence_count ?? 0}</strong>
-              </div>
-              <div className="lm-stat-card">
-                <small>{tr("Memory Epoch", "حقبة الذاكرة")}</small>
-                <strong>#{profile?.memory_epoch ?? 1}</strong>
               </div>
             </section>
 
             <section className="lm-filters" aria-label={tr("Filter concepts", "تصفية المفاهيم")}>
-              <input
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={tr("Search concept title or key…", "ابحث باسم المفهوم…")}
-                aria-label={tr("Search concepts", "ابحث في المفاهيم")}
-              />
-              <select
-                value={domainFilter}
-                onChange={(e) => setDomainFilter(e.target.value)}
-                aria-label={tr("Filter by domain", "تصفية حسب المجال")}
-              >
-                <option value="">{tr("All domains", "كل المجالات")}</option>
-                {(summary?.domains || []).map((dom) => (
-                  <option key={dom} value={dom}>
-                    {dom}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label={tr("Filter by status", "تصفية حسب الحالة")}
-              >
-                <option value="">{tr("All statuses", "كل الحالات")}</option>
-                {Object.entries(STATUS_LABELS).map(([k, [en, ar]]) => (
-                  <option key={k} value={k}>
-                    {isAr ? ar : en}
-                  </option>
-                ))}
-              </select>
+              <div className="lm-search-field">
+                <Icon name="search" size={17} className="lm-search-icon" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={tr("Search concept title or key…", "ابحث باسم المفهوم…")}
+                  aria-label={tr("Search concepts", "ابحث في المفاهيم")}
+                />
+              </div>
+              <div className="lm-filter-selects">
+                <select
+                  value={domainFilter}
+                  onChange={(e) => setDomainFilter(e.target.value)}
+                  aria-label={tr("Filter by domain", "تصفية حسب المجال")}
+                >
+                  <option value="">{tr("All domains", "كل المجالات")}</option>
+                  {(summary?.domains || []).map((dom) => (
+                    <option key={dom} value={dom}>
+                      {dom}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  aria-label={tr("Filter by status", "تصفية حسب الحالة")}
+                >
+                  <option value="">{tr("All statuses", "كل الحالات")}</option>
+                  {Object.entries(STATUS_LABELS).map(([k, [en, ar]]) => (
+                    <option key={k} value={k}>
+                      {isAr ? ar : en}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </section>
 
             {detailLoading && <LoadingPanel />}
@@ -315,15 +304,15 @@ export default function LearningMemory() {
                   </div>
                   <button
                     type="button"
-                    className="lm-btn"
+                    className="lm-btn lm-btn--outline"
                     onClick={() => setSelectedDetail(null)}
                   >
                     {tr("Close", "إغلاق")}
                   </button>
                 </div>
                 {selectedDetail.prerequisites?.length > 0 && (
-                  <div>
-                    <strong>{tr("Prerequisites (up to 2 hops):", "المتطلبات السابقة:")}</strong>
+                  <div className="lm-detail-block">
+                    <strong>{tr("Prerequisites:", "المتطلبات السابقة:")}</strong>
                     <div className="lm-chip-list">
                       {selectedDetail.prerequisites.map((p) => (
                         <span className="lm-chip" key={p.concept_id}>
@@ -333,8 +322,8 @@ export default function LearningMemory() {
                     </div>
                   </div>
                 )}
-                <div>
-                  <strong>{tr("Authorized Study Anchors:", "مصادر الدراسة المتاحة لك:")}</strong>
+                <div className="lm-detail-block">
+                  <strong>{tr("Study Anchors:", "مصادر الدراسة المتاحة:")}</strong>
                   {selectedDetail.authorized_anchors?.length > 0 ? (
                     <div className="lm-chip-list">
                       {selectedDetail.authorized_anchors.map((a) => (
@@ -347,8 +336,8 @@ export default function LearningMemory() {
                   ) : (
                     <p className="lm-concept-meta">
                       {tr(
-                        "No study anchors available under your current cohort and subscription entitlements.",
-                        "لا توجد مصادر مرتبطة متاحة ضمن دفعتك واشتراكك الحالي."
+                        "No study anchors available for your current cohort and plan.",
+                        "لا توجد مصادر مرتبطة ضمن دفعتك واشتراكك الحالي."
                       )}
                     </p>
                   )}
@@ -357,12 +346,12 @@ export default function LearningMemory() {
             )}
 
             {states.length === 0 ? (
-              <div className="lm-stat-card" data-testid="lm-empty-state">
+              <div className="lm-empty-card" data-testid="lm-empty-state">
                 <strong>{tr("No concept states recorded yet", "لا توجد مفاهيم مسجلة بعد")}</strong>
                 <p className="lm-concept-meta">
                   {tr(
-                    "As you practice anchored questions, quizzes, and reviews, your deterministic mastery profile will appear here.",
-                    "مع حلّ الأسئلة والاختبارات والمراجعات المرتبطة بالمفاهيم، سيظهر ملف إتقانك الحتمي هنا."
+                    "Practice questions, quizzes, and reviews to build your mastery profile.",
+                    "حلّ الأسئلة والاختبارات والمراجعات ليظهر ملف إتقانك هنا."
                   )}
                 </p>
               </div>
@@ -377,9 +366,9 @@ export default function LearningMemory() {
                       data-testid={`lm-concept-${st.canonical_key}`}
                     >
                       <div className="lm-concept-head">
-                        <div>
-                          <h3>{isAr ? st.title_ar || st.title_en : st.title_en}</h3>
-                          <div className="lm-concept-meta">
+                        <div className="lm-concept-title-wrap">
+                          <h3 dir="auto">{isAr ? st.title_ar || st.title_en : st.title_en}</h3>
+                          <div className="lm-concept-meta" dir="auto">
                             {st.domain}
                             {st.academic_year ? ` · ${tr("Year", "السنة")} ${st.academic_year}` : ""}
                           </div>
@@ -413,7 +402,7 @@ export default function LearningMemory() {
                         </span>
                         <button
                           type="button"
-                          className="lm-btn"
+                          className="lm-btn lm-btn--outline"
                           onClick={() => openConcept(st.concept_id)}
                         >
                           {tr("Details", "التفاصيل")}
@@ -427,27 +416,27 @@ export default function LearningMemory() {
 
             {data?.pagination && data.pagination.total_pages > 1 && (
               <nav
-                className="lm-actions"
+                className="lm-pagination"
                 aria-label={tr("Memory pagination", "تصفح صفحات الذاكرة")}
                 data-testid="lm-pagination"
               >
                 <button
                   type="button"
-                  className="lm-btn"
+                  className="lm-btn lm-btn--outline"
                   disabled={!data.pagination.has_previous || loading}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                 >
                   {tr("Previous", "السابق")}
                 </button>
-                <span className="lm-concept-meta" style={{ alignSelf: "center" }}>
+                <span className="lm-concept-meta">
                   {tr(
-                    `Page ${data.pagination.page} of ${data.pagination.total_pages} (${data.pagination.total})`,
-                    `الصفحة ${data.pagination.page} من ${data.pagination.total_pages} (${data.pagination.total})`
+                    `Page ${data.pagination.page} of ${data.pagination.total_pages}`,
+                    `الصفحة ${data.pagination.page} من ${data.pagination.total_pages}`
                   )}
                 </span>
                 <button
                   type="button"
-                  className="lm-btn"
+                  className="lm-btn lm-btn--outline"
                   disabled={!data.pagination.has_next || loading}
                   onClick={() => setPage((p) => p + 1)}
                 >
@@ -462,31 +451,21 @@ export default function LearningMemory() {
                 data-testid="lm-p2-recommendations"
                 aria-label={tr("Smart Recovery & Personal Bundles", "التعويض الذكي والحزم الشخصية")}
               >
-                <h3>{tr("Smart Recovery Recommendations & Personal Bundles", "توصيات التعويض الذكي والحزم الشخصية")}</h3>
+                <h3>{tr("Smart Recovery & Bundles", "التعويض الذكي والحزم")}</h3>
                 {recommendations.length > 0 && (
-                  <div style={{ display: "grid", gap: 10, marginBottom: 14 }}>
+                  <div className="lm-sub-stack">
                     {recommendations.map((rec) => (
-                      <article
-                        key={rec.id}
-                        data-testid={`rec-card-${rec.id}`}
-                        style={{
-                          padding: 12,
-                          borderRadius: 12,
-                          border: "1px solid var(--border)",
-                          display: "grid",
-                          gap: 8,
-                        }}
-                      >
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <article key={rec.id} data-testid={`rec-card-${rec.id}`} className="lm-sub-row">
+                        <div className="lm-sub-row__head">
                           <strong dir="auto">{isAr ? rec.title_ar : rec.title_en}</strong>
                           <span className="lm-pill">
                             {rec.status} · {Math.round(Number(rec.priority_score || 0) * 100)}%
                           </span>
                         </div>
-                        <p style={{ margin: 0, fontSize: "0.88rem", opacity: 0.85 }} dir="auto">
+                        <p className="lm-sub-row__copy" dir="auto">
                           {isAr ? rec.body_ar : rec.body_en}
                         </p>
-                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <div className="lm-actions">
                           <button
                             type="button"
                             className="lm-btn lm-btn--primary"
@@ -506,13 +485,13 @@ export default function LearningMemory() {
                           </button>
                           <button
                             type="button"
-                            className="lm-btn"
+                            className="lm-btn lm-btn--outline"
                             disabled={busy}
                             onClick={async () => {
                               setBusy(true);
                               try {
                                 await intelligenceApi.respondRecommendation(rec.id, "dismiss");
-                                setNotice(tr("Dismissed with 48h cooldown.", "تم التجاهل مع فترة تهدئة 48 ساعة."));
+                                setNotice(tr("Dismissed for 48h.", "تم التجاهل لمدة 48 ساعة."));
                                 await loadMemory();
                               } finally {
                                 setBusy(false);
@@ -523,7 +502,7 @@ export default function LearningMemory() {
                           </button>
                           <button
                             type="button"
-                            className="lm-btn"
+                            className="lm-btn lm-btn--outline"
                             disabled={busy}
                             onClick={async () => {
                               setBusy(true);
@@ -533,7 +512,7 @@ export default function LearningMemory() {
                                   intervention_id: rec.id,
                                   trigger: "auto_recovery",
                                 });
-                                setNotice(tr(`Personal bundle created: ${b.title_en}`, `تم إنشاء حزمة التعويض: ${b.title_ar}`));
+                                setNotice(tr(`Bundle ready: ${b.title_en}`, `تم إنشاء الحزمة: ${b.title_ar}`));
                                 await loadMemory();
                               } catch (err) {
                                 setError(err?.message || tr("Could not assemble bundle.", "تعذر تجميع الحزمة."));
@@ -551,25 +530,13 @@ export default function LearningMemory() {
                 )}
 
                 {bundles.length > 0 && (
-                  <div style={{ display: "grid", gap: 8 }} data-testid="lm-bundles-list">
+                  <div className="lm-sub-stack" data-testid="lm-bundles-list">
                     <strong>{tr("Your Personal Bundles", "حزم التعويض الخاصة بك")}</strong>
                     {bundles.map((b) => (
-                      <div
-                        key={b.id}
-                        style={{
-                          padding: 10,
-                          borderRadius: 10,
-                          border: "1px solid var(--border)",
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: 8,
-                          flexWrap: "wrap",
-                        }}
-                      >
+                      <div key={b.id} className="lm-bundle-row">
                         <div>
                           <strong dir="auto">{isAr ? b.title_ar : b.title_en}</strong>
-                          <div style={{ fontSize: "0.8rem", opacity: 0.78 }}>
+                          <div className="lm-concept-meta">
                             {b.tier} · {b.status} · {b.estimated_minutes} {tr("min", "د")}
                           </div>
                         </div>
@@ -589,11 +556,11 @@ export default function LearningMemory() {
                 data-testid="lm-adaptive-strategy"
                 aria-label={tr("Observational Learning Strategy", "مؤشرات استراتيجية التعلّم")}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                  <h3>{tr("Observational Strategy Insights (Non-Causal · Non-VARK)", "مؤشرات الاستراتيجية الرصدية (غير سببية)")}</h3>
+                <div className="lm-sub-row__head">
+                  <h3>{tr("Strategy Insights", "مؤشرات الاستراتيجية")}</h3>
                   <button
                     type="button"
-                    className="lm-btn"
+                    className="lm-btn lm-btn--outline"
                     disabled={busy}
                     data-testid="lm-reset-strategy-btn"
                     onClick={async () => {
@@ -601,7 +568,7 @@ export default function LearningMemory() {
                       try {
                         const res = await intelligenceApi.resetStrategy();
                         setStrategy(res.profile);
-                        setNotice(tr("Strategy weights reset to neutral defaults.", "تمت إعادة ضبط أوزان الاستراتيجية للوضع المحايد."));
+                        setNotice(tr("Strategy weights reset.", "تمت إعادة ضبط أوزان الاستراتيجية."));
                       } finally {
                         setBusy(false);
                       }
@@ -610,32 +577,20 @@ export default function LearningMemory() {
                     {tr("Reset Strategy Weights", "إعادة ضبط الاستراتيجية")}
                   </button>
                 </div>
-                <p style={{ fontSize: "0.85rem", opacity: 0.82 }} dir="auto">
+                <p className="lm-sub-row__copy" dir="auto">
                   {isAr ? strategy.disclaimer_ar : strategy.disclaimer_en}
                 </p>
                 {(strategy.activities || []).length > 0 ? (
-                  <div style={{ display: "grid", gap: 8 }}>
+                  <div className="lm-sub-stack">
                     {strategy.activities.map((act) => (
-                      <div
-                        key={act.activity_type}
-                        style={{
-                          padding: 10,
-                          borderRadius: 10,
-                          border: "1px solid var(--border)",
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          flexWrap: "wrap",
-                          gap: 8,
-                        }}
-                      >
+                      <div key={act.activity_type} className="lm-bundle-row">
                         <div>
                           <strong>{act.activity_type}</strong>
-                          <div style={{ fontSize: "0.8rem", opacity: 0.8 }}>
-                            {tr("Samples", "العينات")}: {act.sample_count} / {act.min_samples_required} ·{" "}
+                          <div className="lm-concept-meta">
+                            {tr("Samples", "العينات")}: {act.sample_count}/{act.min_samples_required} ·{" "}
                             {act.adjustment_active
-                              ? tr("Weight active", "الوزن مفعّل")
-                              : tr("Observing (below minimum samples)", "قيد الملاحظة (أقل من الحد الأدنى)")}
+                              ? tr("Active", "مفعّل")
+                              : tr("Observing", "قيد الملاحظة")}
                           </div>
                         </div>
                         <span className="lm-pill">×{act.recommended_weight}</span>
@@ -643,10 +598,10 @@ export default function LearningMemory() {
                     ))}
                   </div>
                 ) : (
-                  <p style={{ margin: 0, fontSize: "0.84rem", opacity: 0.75 }}>
+                  <p className="lm-concept-meta">
                     {tr(
-                      `No delayed-recall activity comparisons yet (minimum ${strategy.min_samples_required ?? 4} samples per activity required).`,
-                      `لا توجد مقارنات استدعاء مؤجل كافية بعد (يتطلب ${strategy.min_samples_required ?? 4} عينات لكل نشاط).`
+                      `Needs ${strategy.min_samples_required ?? 4} samples per activity for comparisons.`,
+                      `يتطلب ${strategy.min_samples_required ?? 4} عينات لكل نشاط لعرض المقارنات.`
                     )}
                   </p>
                 )}
@@ -656,26 +611,38 @@ export default function LearningMemory() {
             <section className="lm-privacy-card" aria-label={tr("Privacy & Preferences", "الخصوصية والتفضيلات")}>
               <h3>{tr("Privacy & Personalization Controls", "إعدادات الخصوصية والتخصيص")}</h3>
               <div className="lm-privacy-grid">
-                <label className="lm-toggle">
-                  <span>{tr("Adaptive personalization", "التخصيص التكيّفي")}</span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(profile?.personalization_enabled)}
-                    disabled={busy}
-                    onChange={(e) => handleToggle({ personalization_enabled: e.target.checked })}
-                  />
+                <label className="lm-toggle-row">
+                  <span className="lm-toggle-row__label">{tr("Adaptive personalization", "التخصيص التكيّفي")}</span>
+                  <span className="lm-switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="lm-switch__input"
+                      checked={Boolean(profile?.personalization_enabled)}
+                      disabled={busy}
+                      onChange={(e) => handleToggle({ personalization_enabled: e.target.checked })}
+                    />
+                    <span className="lm-switch__track" aria-hidden="true" />
+                  </span>
                 </label>
-                <label className="lm-toggle">
-                  <span>{tr("Active reading tracking", "تتبع القراءة النشطة")}</span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(profile?.active_reading_enabled)}
-                    disabled={busy}
-                    onChange={(e) => handleToggle({ active_reading_enabled: e.target.checked })}
-                  />
+
+                <label className="lm-toggle-row">
+                  <span className="lm-toggle-row__label">{tr("Active reading tracking", "تتبع القراءة النشطة")}</span>
+                  <span className="lm-switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="lm-switch__input"
+                      checked={Boolean(profile?.active_reading_enabled)}
+                      disabled={busy}
+                      onChange={(e) => handleToggle({ active_reading_enabled: e.target.checked })}
+                    />
+                    <span className="lm-switch__track" aria-hidden="true" />
+                  </span>
                 </label>
-                <label className="lm-toggle">
-                  <span>{tr("Starmo guidance mode", "نمط ستارمو")}</span>
+
+                <label className="lm-toggle-row lm-toggle-row--select">
+                  <span className="lm-toggle-row__label">{tr("Starmo guidance mode", "نمط ستارمو")}</span>
                   <select
                     value={profile?.starmo_mode || "balanced"}
                     disabled={busy}
@@ -687,6 +654,29 @@ export default function LearningMemory() {
                   </select>
                 </label>
               </div>
+
+              <div className="lm-privacy-actions">
+                <button
+                  type="button"
+                  className="lm-action-btn lm-action-btn--export"
+                  onClick={handleExport}
+                  disabled={busy}
+                  data-testid="lm-export-btn"
+                >
+                  <Icon name="download" size={16} aria-hidden="true" />
+                  <span>{tr("Export JSON", "تصدير JSON")}</span>
+                </button>
+                <button
+                  type="button"
+                  className="lm-action-btn lm-action-btn--reset"
+                  onClick={() => setResetOpen(true)}
+                  disabled={busy}
+                  data-testid="lm-reset-btn"
+                >
+                  <Icon name="reset" size={16} aria-hidden="true" />
+                  <span>{tr("Reset Memory", "إعادة ضبط الذاكرة")}</span>
+                </button>
+              </div>
             </section>
           </>
         )}
@@ -695,8 +685,8 @@ export default function LearningMemory() {
           open={resetOpen}
           title={tr("Reset Learning Memory?", "إعادة ضبط ذاكرة التعلّم؟")}
           message={tr(
-            "This permanently clears your derived concept mastery scores and cancels pending memory jobs. Historical quiz receipts remain untouched, and future backfill will not resurrect pre-reset scores.",
-            "سيؤدي هذا إلى مسح درجات إتقان المفاهيم المشتقة وإلغاء مهام التحديث المعلّقة. لن تُعاد استعادة السجلات السابقة عبر المزامنة أو التعبئة التاريخية."
+            "This clears derived mastery scores and pending memory jobs. Past quiz receipts stay intact.",
+            "سيؤدي هذا إلى مسح درجات الإتقان المشتقة وإلغاء المهام المعلّقة، مع بقاء سجل الاختبارات السابقة كما هو."
           )}
           confirmLabel={tr("Reset Memory", "إعادة الضبط")}
           onCancel={() => setResetOpen(false)}

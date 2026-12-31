@@ -7,6 +7,7 @@ import { Icon } from "../lib/icons.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { ErrorPanel, LoadingPanel, Page, Tab, TabList } from "../components/ui/index.jsx";
 import { PaginationControls } from "../components/learning/PaginationControls.jsx";
+import { ProgressHeroArt } from "../components/learning/ProgressArt.jsx";
 import { formatDate, formatDateTime, formatNumber } from "../lib/i18n.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 
@@ -85,7 +86,7 @@ function ledgerIcon(category) {
   if (category === "focus") return "target";
   if (category === "assessment") return "award";
   if (category === "learning") return "book-open";
-  return "sparkles";
+  return "award";
 }
 
 export default function Progress({ user = null }) {
@@ -101,7 +102,7 @@ export default function Progress({ user = null }) {
   const xp = xpState.data;
   const streak = streakState.data;
   const ledger = ledgerState.loading ? null : ledgerState.data;
-  const levelProgress = xp?.level_target > 0 ? Math.round(xp.level_progress * 100 / xp.level_target) : 0;
+  const levelProgress = xp?.level_target > 0 ? Math.min(100, Math.round(xp.level_progress * 100 / xp.level_target)) : 0;
   const currentDays = streak?.current_days ?? 0;
   const longestDays = streak?.longest_days ?? 0;
   const activity = activityCalendar(streak?.calendar, streak?.last_qualified_on, t, formatDate);
@@ -111,74 +112,202 @@ export default function Progress({ user = null }) {
     ?? calendarDays.find((day) => day.key === today);
   const ledgerPreview = ledger?.results || [];
   const consistencyRate = activity?.consistencyRate ?? 0;
+  const policyTitle = !streak?.policy?.title || streak.policy.title === "Meaningful learning days"
+    ? t(streak?.policy?.title ? "progress.meaningfulDays" : "progress.learningDays")
+    : streak.policy.title;
 
   return (
-    <Page title={t("progress.title")} showHeading={false} headingHandled>
-      <h1 className="visually-hidden">{t("progress.title")}</h1>
+    <Page width="reading" title={t("progress.title")} showHeading={false} headingHandled>
+      <div className="progress-v2">
+        <h1 className="visually-hidden">{t("progress.title")}</h1>
 
-      <TabList className="progress-mobile-nav" label={t("progress.sections")} value={progressSection} onChange={setProgressSection}>
-        {[["summary", "progress.summary"], ["history", "progress.history"], ["calendar", "progress.calendar"]].map(([id, labelKey]) => (
-          <Tab key={id} value={id}>{t(labelKey)}</Tab>
-        ))}
-      </TabList>
+        <TabList className="progress-mobile-nav" label={t("progress.sections")} value={progressSection} onChange={setProgressSection}>
+          {[["summary", "progress.summary"], ["history", "progress.history"], ["calendar", "progress.calendar"]].map(([id, labelKey]) => (
+            <Tab key={id} value={id}>{t(labelKey)}</Tab>
+          ))}
+        </TabList>
 
-      {xpState.loading && <LoadingPanel variant="progress" routePending={streakState.loading} />}
-      {xpState.error && <ErrorPanel message={xpState.errorDetails || xpState.error} onRetry={xpState.reload} />}
-      {xp && <section className={`progress-level-hero progress-mobile-section ${progressSection === "summary" ? "is-active" : ""}`}>
-        <div className="progress-level-orb" aria-label={t("progress.levelLabel", { level: xp.level ?? 1 })}><strong>{xp.level ?? 1}</strong></div>
-        <div className="progress-level-copy"><h2 dir="auto">{t("progress.levelTitle", { level: xp.level ?? 1 })}</h2><div className="progress-level-bar" role="progressbar" aria-label={t("progress.xpProgress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={levelProgress}><i style={{ width: String(levelProgress) + "%" }} /></div><small dir="auto">{t("progress.xpToNext", { current: formatNumber(xp.level_progress || 0), target: formatNumber(xp.level_target || 0), next: Number(xp.level ?? 1) + 1 })}</small></div>
-      </section>}
+        {xpState.loading && <LoadingPanel variant="progress" routePending={streakState.loading} />}
+        {xpState.error && <ErrorPanel message={xpState.errorDetails || xpState.error} onRetry={xpState.reload} />}
 
-      <section className={`progress-stat-grid progress-mobile-section ${progressSection === "summary" ? "is-active" : ""}`}>
-        {xp && <article className="progress-stat-card progress-stat-card--xp"><span className="progress-stat-icon"><Icon name="award" size={25} /></span><div><small>{t("progress.totalXp")}</small><strong dir="auto">{formatNumber(xp.total_points || 0)} <em>{t("progress.xp")}</em></strong><p dir="auto">{t("progress.fromAwards", { count: formatNumber(xp.transaction_count ?? 0) })}</p></div><Icon name="analytics" size={26} /></article>}
-        {streak && <article className="progress-stat-card progress-stat-card--streak"><span className="progress-stat-icon"><Icon name="flame" size={25} /></span><div><small>{t("progress.currentStreak")}</small><strong dir="auto">{currentDays} <em>{t("progress.dayCount", { count: currentDays })}</em></strong><p dir="auto">{t("progress.personalBest", { count: longestDays })}</p></div><Icon name="activity" size={26} /></article>}
-        {streak && <article className="progress-stat-card progress-stat-card--policy"><span className="progress-stat-icon"><Icon name="calendar" size={25} /></span><div><small>{t("progress.streakPolicy")}</small><strong dir="auto">{!streak.policy?.title || streak.policy.title === "Meaningful learning days" ? t(streak.policy?.title ? "progress.meaningfulDays" : "progress.learningDays") : streak.policy.title}</strong><p dir="auto">{t("progress.graceDays", { count: streak?.policy?.grace_days ?? 0 })}</p></div><Icon name="help" size={19} /></article>}
-      </section>
-      <div style={{ margin: "0.5rem 0 1rem" }}>
-        <Link to="/memory" className="btn btn-secondary" data-testid="progress-memory-link">
-          {document.documentElement.dir === "rtl" ? "ذاكرة التعلّم طويلة المدى" : "Long-Term Learning Memory"}
-        </Link>
+        <div className={`progress-summary-stack progress-mobile-section ${progressSection === "summary" ? "is-active" : ""}`}>
+          {xp && (
+            <section className="progress-level-hero-v2" aria-label={t("progress.levelLabel", { level: xp.level ?? 1 })}>
+              <div className="progress-level-copy-v2">
+                <p className="progress-hero-kicker">{t("progress.yourStudyProgress")}</p>
+                <h2 dir="auto">{t("progress.levelLabel", { level: formatNumber(xp.level ?? 1) })}</h2>
+                <p className="progress-hero-rank" dir="auto">{xp.rank_title || t("progress.rankExplorer")}</p>
+                <div
+                  className="progress-level-bar-v2"
+                  role="progressbar"
+                  aria-label={t("progress.xpProgress")}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={levelProgress}
+                >
+                  <i style={{ width: `${levelProgress}%` }} />
+                </div>
+                <small dir="auto">
+                  {t("progress.xpToNext", {
+                    current: formatNumber(xp.level_progress || 0),
+                    target: formatNumber(xp.level_target || 0),
+                    next: formatNumber(Number(xp.level ?? 1) + 1)
+                  })}
+                </small>
+              </div>
+              <div className="progress-hero-art-wrap" aria-hidden="true">
+                <ProgressHeroArt variant="trophy" className="progress-hero-trophy" />
+              </div>
+            </section>
+          )}
+
+          {(xp || streak) && (
+            <section className="progress-stat-grid-v2" aria-label={t("progress.summary")}>
+              {xp && (
+                <article className="progress-stat-card-v2 progress-stat-card-v2--xp">
+                  <div className="progress-stat-card-v2__head">
+                    <span className="progress-stat-card-v2__label">{t("progress.totalXp")}</span>
+                    <span className="progress-stat-card-v2__icon progress-stat-card-v2__icon--xp" aria-hidden="true">
+                      <Icon name="award" size={20} />
+                    </span>
+                  </div>
+                  <strong className="progress-stat-card-v2__value" dir="auto">
+                    {formatNumber(xp.total_points || 0)} <em>{t("progress.xp")}</em>
+                  </strong>
+                  <p className="progress-stat-card-v2__meta" dir="auto">
+                    {t("progress.fromAwards", { count: formatNumber(xp.transaction_count ?? 0) })}
+                  </p>
+                </article>
+              )}
+              {streak && (
+                <article className="progress-stat-card-v2 progress-stat-card-v2--streak">
+                  <div className="progress-stat-card-v2__head">
+                    <span className="progress-stat-card-v2__label">{t("progress.currentStreak")}</span>
+                    <span className="progress-stat-card-v2__icon progress-stat-card-v2__icon--streak" aria-hidden="true">
+                      <Icon name="flame" size={20} />
+                    </span>
+                  </div>
+                  <strong className="progress-stat-card-v2__value" dir="auto">
+                    {formatNumber(currentDays)} <em>{t("progress.dayCount", { count: currentDays })}</em>
+                  </strong>
+                  <p className="progress-stat-card-v2__meta" dir="auto">
+                    {t("progress.personalBest", { count: longestDays })}
+                  </p>
+                </article>
+              )}
+            </section>
+          )}
+
+          {streak && (
+            <div className="progress-policy-strip" role="note">
+              <span className="progress-policy-strip__icon" aria-hidden="true">
+                <Icon name="calendar" size={18} />
+              </span>
+              <strong dir="auto">{policyTitle}</strong>
+              <span className="progress-policy-strip__meta" dir="auto">
+                {t("progress.graceDays", { count: streak?.policy?.grace_days ?? 0 })}
+              </span>
+            </div>
+          )}
+
+          <Link to="/memory" className="progress-memory-card" data-testid="progress-memory-link">
+            <span className="progress-memory-card__art" aria-hidden="true">
+              <ProgressHeroArt variant="memory" />
+            </span>
+            <span className="progress-memory-card__copy">
+              <strong>{t("progress.memoryCardTitle")}</strong>
+              <small>{t("progress.memoryCardSubtitle")}</small>
+            </span>
+            <Icon name="chevron-right" size={19} className="progress-memory-card__arrow" aria-hidden="true" />
+          </Link>
+
+          <ContextualIntelligenceStrip surface="progress" limit={1} compact />
+        </div>
+
+        <section className="progress-detail-grid progress-detail-grid-v2">
+          <article className={`progress-ledger-panel progress-mobile-section ${progressSection === "history" ? "is-active" : ""}`}>
+            <header>
+              <h2>{t("progress.awardHistory")}</h2>
+              <label className="progress-range-control">
+                <Icon name="calendar" size={16} />
+                <select value={range} onChange={(event) => { setRange(event.target.value); setPage(1); }} aria-label={t("progress.period")}>
+                  <option value="week">{t("progress.weekThis")}</option>
+                  <option value="month">{t("progress.rangeMonth")}</option>
+                  <option value="all">{t("progress.rangeAll")}</option>
+                </select>
+              </label>
+            </header>
+            {ledgerState.loading && <LoadingPanel variant="list" />}
+            {ledgerState.error && <ErrorPanel message={ledgerState.errorDetails || ledgerState.error} onRetry={ledgerState.reload} />}
+            {ledger && (
+              <div className="progress-ledger-list">
+                {ledgerPreview.length ? ledgerPreview.map((entry) => (
+                  <article className="progress-ledger-row" key={entry.id}>
+                    <span className={"progress-ledger-icon progress-ledger-icon--" + (entry.category || "default")} aria-hidden="true">
+                      <Icon name={ledgerIcon(entry.category)} size={18} />
+                    </span>
+                    <div>
+                      <strong dir="auto">{/^(Easy|Medium|Hard) question answered$/.test(entry.reason) ? t("review.correctAnswer") : entry.reason || t("progress.xpAward")}</strong>
+                      <small dir="auto">{dateLabel(entry.occurred_at, t)}</small>
+                    </div>
+                    <b><bdi dir="ltr">{Number(entry.points || 0) >= 0 ? "+" : ""}{formatNumber(entry.points ?? 0)}</bdi> {t("progress.xp")}</b>
+                  </article>
+                )) : <p className="progress-empty-ledger">{t("progress.noAwards")}</p>}
+              </div>
+            )}
+            <PaginationControls page={page} pageData={ledger} onPageChange={setPage} label={t("progress.ledgerPages")} />
+          </article>
+
+          <article className={`progress-calendar-panel progress-mobile-section ${progressSection === "calendar" ? "is-active" : ""}`}>
+            <header>
+              <h2>{t("progress.meaningfulDays")}</h2>
+              {activity && (
+                <span className="progress-calendar-period" dir="auto">
+                  {formatDate(streak.calendar.start, { month: "short", day: "numeric", timeZone: "UTC" })}
+                  {" – "}
+                  {formatDate(today, { month: "short", day: "numeric", timeZone: "UTC" })}
+                </span>
+              )}
+            </header>
+            {streakState.loading && <LoadingPanel variant="list" />}
+            {streakState.error && <ErrorPanel message={streakState.errorDetails || streakState.error} onRetry={streakState.reload} />}
+            {streak && !activity && <p role="status">{t("progress.calendarUnavailable")}</p>}
+            {activity && (
+              <>
+                <ProgressCalendarGrid activity={activity} today={today} selectedDay={selectedDay} onSelect={setSelectedDate} />
+                {selectedDay && (
+                  <p className="activity-cell-detail" role="status">
+                    <strong dir="auto">
+                      {selectedDay.key === today && `${t("studyPlan.today")} · `}
+                      {formatDate(selectedDay.key, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}
+                    </strong>
+                    <span>{t(selectedDay.state === "active" || selectedDay.state === "qualified" ? "progress.dayActivity" : selectedDay.state === "future" ? "progress.dayFuture" : "progress.dayNone")}</span>
+                  </p>
+                )}
+                <div className="progress-calendar-legend">
+                  <span><i className="active" /> {t("progress.legendActivity")}</span>
+                  <span><i className="qualified" /> {t("progress.legendQualified")}</span>
+                  <span><i className="empty" /> {t("progress.legendNone")}</span>
+                </div>
+                <div className="progress-calendar-metrics">
+                  <div>
+                    <strong>{formatNumber(activity.activeDays)}</strong>
+                    <span>{t("progress.activeDays")}</span>
+                  </div>
+                  <div>
+                    <strong>{formatNumber(streak?.policy?.grace_days ?? 0)}</strong>
+                    <span>{t("progress.graceAllowance")}</span>
+                  </div>
+                  <div>
+                    <strong>{formatNumber(consistencyRate)}%</strong>
+                    <span>{t("progress.consistencyRate")}</span>
+                  </div>
+                </div>
+              </>
+            )}
+          </article>
+        </section>
       </div>
-      <ContextualIntelligenceStrip surface="progress" limit={1} compact />
-
-      <section className="progress-detail-grid">
-        <article className={`progress-ledger-panel progress-mobile-section ${progressSection === "history" ? "is-active" : ""}`}>
-          <header>
-            <h2>{t("progress.awardHistory")}</h2>
-            <label className="progress-range-control"><Icon name="calendar" size={16} /><select value={range} onChange={(event) => { setRange(event.target.value); setPage(1); }} aria-label={t("progress.period")}><option value="week">{t("progress.weekThis")}</option><option value="month">{t("progress.rangeMonth")}</option><option value="all">{t("progress.rangeAll")}</option></select></label>
-          </header>
-          {ledgerState.loading && <LoadingPanel variant="list" />}
-          {ledgerState.error && <ErrorPanel message={ledgerState.errorDetails || ledgerState.error} onRetry={ledgerState.reload} />}
-          {ledger && <div className="progress-ledger-list">
-            {ledgerPreview.length ? ledgerPreview.map((entry) => <article className="progress-ledger-row" key={entry.id}><span className={"progress-ledger-icon progress-ledger-icon--" + (entry.category || "default")}><Icon name={ledgerIcon(entry.category)} size={17} /></span><div><strong dir="auto">{/^(Easy|Medium|Hard) question answered$/.test(entry.reason) ? t("review.correctAnswer") : entry.reason || t("progress.xpAward")}</strong><small dir="auto">{dateLabel(entry.occurred_at, t)}</small></div><b><bdi dir="ltr">{Number(entry.points || 0) >= 0 ? "+" : ""}{formatNumber(entry.points ?? 0)}</bdi> {t("progress.xp")}</b></article>) : <p className="progress-empty-ledger">{t("progress.noAwards")}</p>}
-          </div>}
-          <PaginationControls page={page} pageData={ledger} onPageChange={setPage} label={t("progress.ledgerPages")} />
-        </article>
-
-        <article className={`progress-calendar-panel progress-mobile-section ${progressSection === "calendar" ? "is-active" : ""}`}>
-          <header>
-            <h2>{t("progress.meaningfulDays")}</h2>
-            {activity && <span className="progress-calendar-period" dir="auto">
-              {formatDate(streak.calendar.start, { month: "short", day: "numeric", timeZone: "UTC" })}
-              {" – "}
-              {formatDate(today, { month: "short", day: "numeric", timeZone: "UTC" })}
-            </span>}
-          </header>
-          {streakState.loading && <LoadingPanel variant="list" />}
-          {streakState.error && <ErrorPanel message={streakState.errorDetails || streakState.error} onRetry={streakState.reload} />}
-          {streak && !activity && <p role="status">{t("progress.calendarUnavailable")}</p>}
-          {activity && <>
-          <ProgressCalendarGrid activity={activity} today={today} selectedDay={selectedDay} onSelect={setSelectedDate} />
-          {selectedDay && <p className="activity-cell-detail" role="status"><strong dir="auto">
-            {selectedDay.key === today && `${t("studyPlan.today")} · `}
-            {formatDate(selectedDay.key, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}
-          </strong><span>{t(selectedDay.state === "active" || selectedDay.state === "qualified" ? "progress.dayActivity" : selectedDay.state === "future" ? "progress.dayFuture" : "progress.dayNone")}</span></p>}
-          <div className="progress-calendar-legend"><span><i className="active" /> {t("progress.legendActivity")}</span><span><i className="qualified" /> {t("progress.legendQualified")}</span><span><i className="empty" /> {t("progress.legendNone")}</span></div>
-          <div className="progress-calendar-metrics"><div><strong>{activity.activeDays}</strong><span>{t("progress.activeDays")}</span></div><div><strong>{streak?.policy?.grace_days ?? 0}</strong><span>{t("progress.graceAllowance")}</span></div><div><strong>{consistencyRate}%</strong><span>{t("progress.consistencyRate")}</span></div></div>
-          </>}
-        </article>
-      </section>
-
     </Page>
   );
 }

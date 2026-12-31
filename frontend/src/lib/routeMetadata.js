@@ -42,6 +42,7 @@ const prefixRoutes = [
 ];
 
 function routeKey(path) {
+  if (path === "/weekly-summary") return "weekly.title";
   if (path === "/materials/summaries") return "summary.mine";
   if (path.endsWith("/workspace") && (path.startsWith("/materials/catalog/") || path.startsWith("/whiteboards/"))) return "route.focus";
   if (path === "/wallet" && import.meta.env?.VITE_WALLET_PILOT === "true") return "route.wallet";

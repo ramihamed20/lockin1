@@ -1,5 +1,29 @@
 import { subscriptionAmount } from "../pages/walletMoney.js";
 
+export function subscriptionInvoiceAmounts(quote) {
+  const total = BigInt(quote?.amount_millimes ?? 0);
+  // A next-installment quote only describes the amount due, not the full
+  // agreement or unpaid balance. Never present unavailable totals as zero.
+  const subscriptionTotal = quote?.mode === "next_installment" && quote?.total_millimes == null
+    ? null : BigInt(quote?.total_millimes ?? quote?.amount_millimes ?? 0);
+  const remainingAmount = quote?.mode === "next_installment"
+    ? (quote?.remaining_millimes == null ? null : BigInt(quote.remaining_millimes))
+    : subscriptionTotal > total ? subscriptionTotal - total : 0n;
+  return { total, subscriptionTotal, remainingAmount };
+}
+
+export function addInstallmentMonths(anchorDate, count) {
+  // Server agreement anchor is the payment time in UTC, not paid access start.
+  const next = new Date(anchorDate);
+  const day = next.getUTCDate();
+  next.setUTCDate(1);
+  next.setUTCMonth(next.getUTCMonth() + count);
+  const last = new Date(next);
+  last.setUTCMonth(last.getUTCMonth() + 1, 0);
+  next.setUTCDate(Math.min(day, last.getUTCDate()));
+  return next;
+}
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -25,9 +49,10 @@ export function safeReceiptFilename(invoiceNumber) {
  *   number?: string,
  *   title?: string,
  *   paidAt?: string,
- *   subscriptionTotal?: bigint | string | number,
+ *   subscriptionTotal?: bigint | string | number | null,
  *   total?: bigint | string | number,
- *   remainingAmount?: bigint | string | number,
+ *   remainingAmount?: bigint | string | number | null,
+ *   scheduleEstimated?: boolean,
  *   walletShare?: bigint | string | number,
  *   codesShare?: bigint | string | number,
  *   schedule?: Array<{ number: number, amountMillimes: bigint | string | number, dueLabel: string }>
@@ -42,8 +67,8 @@ export function buildPaymentReceiptHtml(receipt, locale = "en") {
     ? new Intl.DateTimeFormat(ar ? "ar-LY-u-nu-latn" : "en-LY", { dateStyle: "medium", timeStyle: "short" }).format(new Date(receipt.paidAt))
     : new Intl.DateTimeFormat(ar ? "ar-LY-u-nu-latn" : "en-LY", { dateStyle: "medium", timeStyle: "short" }).format(new Date());
   const dueToday = BigInt(receipt?.total ?? 0);
-  const subscriptionTotal = BigInt(receipt?.subscriptionTotal ?? dueToday);
-  const remainingAmount = BigInt(receipt?.remainingAmount ?? (subscriptionTotal > dueToday ? subscriptionTotal - dueToday : 0n));
+  const subscriptionTotal = receipt?.subscriptionTotal === null ? null : BigInt(receipt?.subscriptionTotal ?? dueToday);
+  const remainingAmount = receipt?.remainingAmount === null ? null : BigInt(receipt?.remainingAmount ?? (subscriptionTotal != null && subscriptionTotal > dueToday ? subscriptionTotal - dueToday : 0n));
   const walletShare = BigInt(receipt?.walletShare ?? 0);
   const codesShare = BigInt(receipt?.codesShare ?? 0);
   const schedule = Array.isArray(receipt?.schedule) ? receipt.schedule : [];
@@ -54,6 +79,7 @@ export function buildPaymentReceiptHtml(receipt, locale = "en") {
   const scheduleRows = schedule.length
     ? `<section class="section">
         <h2>${ar ? "جدول الأقساط" : "Installment schedule"}</h2>
+        ${receipt?.scheduleEstimated ? `<p>${ar ? "التواريخ تقديرية؛ يرجى الرجوع إلى مواعيد الأقساط في حسابك." : "Dates are estimates; see your account for the confirmed installment dates."}</p>` : ""}
         <table>
           <thead>
             <tr>
@@ -177,10 +203,10 @@ export function buildPaymentReceiptHtml(receipt, locale = "en") {
       <div><span>${ar ? "تاريخ الإصدار" : "Issued"}</span><strong>${escapeHtml(issuedAt)}</strong></div>
     </section>
     <dl>
-      <div class="row"><dt>${ar ? "إجمالي الاشتراك" : "Subscription total"}</dt><dd dir="ltr">${escapeHtml(money(subscriptionTotal))}</dd></div>
+      ${subscriptionTotal != null ? `<div class="row"><dt>${ar ? "إجمالي الاشتراك" : "Subscription total"}</dt><dd dir="ltr">${escapeHtml(money(subscriptionTotal))}</dd></div>` : ""}
       <div class="row"><dt>${ar ? "من المحفظة" : "From wallet"}</dt><dd dir="ltr">${escapeHtml(money(walletShare))}</dd></div>
       <div class="row"><dt>${ar ? "من الكروت والرموز" : "From cards and codes"}</dt><dd dir="ltr">${escapeHtml(money(codesShare))}</dd></div>
-      <div class="row"><dt>${ar ? "المبلغ المتبقي" : "Remaining amount"}</dt><dd dir="ltr">${escapeHtml(money(remainingAmount))}</dd></div>
+      ${remainingAmount != null ? `<div class="row"><dt>${ar ? "المبلغ المتبقي" : "Remaining amount"}</dt><dd dir="ltr">${escapeHtml(money(remainingAmount))}</dd></div>` : ""}
       <div class="row total"><dt>${ar ? "المدفوع اليوم" : "Paid today"}</dt><dd dir="ltr">${escapeHtml(money(dueToday))}</dd></div>
     </dl>
     ${scheduleRows}

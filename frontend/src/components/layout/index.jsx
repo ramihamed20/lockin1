@@ -10,7 +10,7 @@ import { Icon } from "../../lib/icons.jsx";
 import { getStreakTier } from "../../lib/streakTier.js";
 import { motivationApi } from "../../api/motivation.js";
 import { PROGRESSION_UPDATED_EVENT } from "../../lib/progressionEvents.js";
-import { COMPACT_SHELL_QUERY, bottomNavPaths, hubForPath, hubMemberPaths, navItems, railExtraItems, themeOptions } from "../../lib/constants.js";
+import { COMPACT_SHELL_QUERY, bottomNavPaths, hubExtraPaths, hubForPath, hubMemberPaths, navItems, railExtraItems, themeOptions } from "../../lib/constants.js";
 import { assetPath, cssVars } from "../../lib/utils.js";
 import { PRODUCT_ROLES } from "../../api/contracts.js";
 import { hasProductRole } from "../../lib/authz.js";
@@ -73,7 +73,7 @@ function navigationWarmHandlers(path) {
 
 function isNavigationItemActive(pathname, path, { hubs = true } = {}) {
   if (path === "/") return DASHBOARD_PATHS.has(pathname);
-  if (!hubs) return pathname.startsWith(path);
+  if (!hubs) return [path, ...hubExtraPaths(path)].some((member) => pathname.startsWith(member));
   // A hub's rail entry stays current on every one of its sections.
   return [path, ...hubMemberPaths(path)].some((member) => pathname.startsWith(member));
 }
@@ -434,7 +434,7 @@ export function HubTabs({ pathname }) {
   const { t } = useI18n();
   const navRef = useRef(null);
   const hub = hubForPath(pathname);
-  const isUnifiedHub = hub?.path === "/materials" || hub?.path === "/review";
+  const isUnifiedHub = hub?.path === "/materials" || hub?.path === "/review" || hub?.path === "/progress";
   useGlide(navRef, "[aria-current='page']", hub && !isUnifiedHub ? pathname : "");
   // Do not parse the paper workspace or summaries while the directory is
   // entering. Warm only the sibling the student intends to open.

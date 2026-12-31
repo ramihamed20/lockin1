@@ -156,3 +156,20 @@ test("wallet checkout adopts 0.1.7 Subscriptions UX requirements without droppin
   assert.match(walletCheckoutSource, /تنزيل إيصال الدفع/);
 });
 
+
+
+test("invoice keeps unknown installment totals out of screen and receipt; dates clamp in UTC", async () => {
+  const { subscriptionInvoiceAmounts, addInstallmentMonths, buildPaymentReceiptHtml } = await import("../src/lib/paymentReceipt.js");
+  const installment = subscriptionInvoiceAmounts({ mode: "next_installment", amount_millimes: "10000" });
+  assert.equal(installment.total, 10000n);
+  assert.equal(installment.subscriptionTotal, null);
+  assert.equal(installment.remainingAmount, null);
+  const receipt = buildPaymentReceiptHtml({ ...installment, number: "INV-1", walletShare: 10000n, codesShare: 0n });
+  assert.doesNotMatch(receipt, /Subscription total|Remaining amount/);
+  assert.match(receipt, /Paid today/);
+  assert.match(receipt, /10 LYD/);
+  const purchase = subscriptionInvoiceAmounts({ mode: "trial_installments", amount_millimes: "20000", total_millimes: "60000" });
+  assert.deepEqual(purchase, { total: 20000n, subscriptionTotal: 60000n, remainingAmount: 40000n });
+  assert.equal(addInstallmentMonths(new Date("2027-01-31T23:30:00Z"), 1).toISOString(), "2027-02-28T23:30:00.000Z");
+  assert.match(buildPaymentReceiptHtml({ ...purchase, scheduleEstimated: true, schedule: [{ number: 1, amountMillimes: "20000", dueLabel: "Now" }] }), /Dates are estimates/);
+});

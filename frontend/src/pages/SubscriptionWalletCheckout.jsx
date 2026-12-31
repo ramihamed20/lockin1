@@ -25,21 +25,12 @@ import { RefundRequests } from "../components/subscription/RefundRequests.jsx";
 import { LockinCodeWallet } from "../components/subscription/LockinCodeWallet.jsx";
 import { SubscriptionArt } from "../components/subscription/SubscriptionArt.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
-import { downloadPaymentReceipt } from "../lib/paymentReceipt.js";
+import { addInstallmentMonths, downloadPaymentReceipt, subscriptionInvoiceAmounts } from "../lib/paymentReceipt.js";
 import { normalizeWalletDigits, subscriptionAmount, walletMillimes } from "./walletMoney.js";
 import "./subscription-wallet-checkout.css";
 
 const fundingCode = /^(?:[0-9]{13}|LK-[A-Z2-7]{26})$/;
 const quoteKey = (item) => [item.mode, item.price_id || item.agreement_id, item.expected_revision || item.expected_number].join(":");
-
-function addMonths(anchorDate, count) {
-  const next = new Date(anchorDate);
-  const day = next.getDate();
-  next.setDate(1);
-  next.setMonth(next.getMonth() + count);
-  next.setDate(Math.min(day, new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()));
-  return next;
-}
 
 function quoteAction(quote) {
   const amount_millimes = quote.amount_millimes;
@@ -163,9 +154,7 @@ export default function SubscriptionWalletCheckout({
 
   const quotedPlans = new Set(quotes.map((item) => item.plan_id));
   const otherPlans = catalogOffers.filter(({ plan }) => !quotedPlans.has(plan.id));
-  const total = BigInt(quote?.amount_millimes ?? 0);
-  const subscriptionTotal = BigInt(quote?.total_millimes ?? quote?.amount_millimes ?? 0);
-  const remainingAmount = subscriptionTotal > total ? subscriptionTotal - total : 0n;
+  const { total, subscriptionTotal, remainingAmount } = subscriptionInvoiceAmounts(quote);
   const balance = BigInt(summary?.balance_millimes ?? 0);
   const nightBalance = BigInt(summary?.night_available_millimes ?? 0);
   const canNight =
@@ -193,16 +182,16 @@ export default function SubscriptionWalletCheckout({
 
   const scheduleItems = useMemo(() => {
     if (!quote?.schedule_millimes?.length) return [];
-    const anchor = quote.paid_starts_at ? new Date(quote.paid_starts_at) : new Date();
+    const anchor = new Date(); // Agreement schedule is anchored to payment, not the end of a trial.
     const explicitDates = Array.isArray(quote.schedule_due_dates) ? quote.schedule_due_dates : [];
     return quote.schedule_millimes.map((value, index) => {
       const dueDate = explicitDates[index]
         ? new Date(explicitDates[index])
         : index === 0
           ? anchor
-          : addMonths(anchor, index);
+          : addInstallmentMonths(anchor, index);
       const dueLabel =
-        index === 0 && !quote.paid_starts_at && !explicitDates[0]
+        index === 0 && !explicitDates[0]
           ? t("الآن", "Now")
           : date(dueDate);
       return {
@@ -213,7 +202,7 @@ export default function SubscriptionWalletCheckout({
       };
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quote?.schedule_millimes, quote?.paid_starts_at, quote?.schedule_due_dates, locale]);
+  }, [quote?.schedule_millimes, quote?.schedule_due_dates, locale]);
 
   const activePlanTitle = quoteTitle(quote);
   const invoice = receipt || {
@@ -223,7 +212,8 @@ export default function SubscriptionWalletCheckout({
     walletShare,
     codesShare: usingCodes ? codesShare : 0n,
     total,
-    schedule: scheduleItems
+    schedule: scheduleItems,
+    scheduleEstimated: scheduleItems.length > 0 && (!Array.isArray(quote?.schedule_due_dates) || quote.schedule_due_dates.length !== scheduleItems.length)
   };
 
   const labels = [t("الاشتراك", "Plan"), t("طريقة الدفع", "Payment"), t("مراجعة الفاتورة", "Review")];
@@ -342,7 +332,8 @@ export default function SubscriptionWalletCheckout({
         total: submitted.total,
         walletShare: submitted.walletShare,
         codesShare: submitted.codesShare,
-        schedule: submitted.schedule || []
+        schedule: submitted.schedule || [],
+        scheduleEstimated: submitted.scheduleEstimated
       });
       attempt.current = null;
       setUncertain(false);
@@ -451,10 +442,10 @@ export default function SubscriptionWalletCheckout({
 
   const breakdown = (
     <dl className="checkout-breakdown">
-      <div>
+      {invoice.subscriptionTotal != null && <div>
         <dt>{t("إجمالي الاشتراك", "Subscription total")}</dt>
         <dd dir="ltr">{money(invoice.subscriptionTotal)}</dd>
-      </div>
+      </div>}
       <div>
         <dt>{t("من المحفظة", "From wallet")}</dt>
         <dd dir="ltr">{money(invoice.walletShare)}</dd>
@@ -463,10 +454,10 @@ export default function SubscriptionWalletCheckout({
         <dt>{t("من الكروت والرموز", "From cards and codes")}</dt>
         <dd dir="ltr">{money(invoice.codesShare)}</dd>
       </div>
-      <div>
+      {invoice.remainingAmount != null && <div>
         <dt>{t("المبلغ المتبقي", "Remaining amount")}</dt>
         <dd dir="ltr">{money(invoice.remainingAmount)}</dd>
-      </div>
+      </div>}
       <div className="checkout-breakdown-total">
         <dt>{receipt ? t("المدفوع اليوم", "Paid today") : t("المستحق اليوم", "Due today")}</dt>
         <dd dir="ltr">{money(invoice.total)}</dd>
@@ -700,6 +691,7 @@ export default function SubscriptionWalletCheckout({
                 {!!receipt.schedule?.length && (
                   <div className="checkout-schedule checkout-schedule-compact">
                     <strong>{t("جدول الأقساط", "Installment schedule")}</strong>
+                    {invoice.scheduleEstimated && <p className="checkout-start-note">{t("التواريخ تقديرية؛ المواعيد المؤكدة في حسابك.", "Dates are estimates; confirmed dates are available in your account.")}</p>}
                     <ol className="checkout-schedule-grid">
                       {receipt.schedule.map((item) => (
                         <li key={item.number} className="checkout-schedule-tile">
@@ -1094,6 +1086,7 @@ export default function SubscriptionWalletCheckout({
                         {!!scheduleItems.length && (
                           <div className="checkout-schedule">
                             <strong>{t("جدول الأقساط", "Installment schedule")}</strong>
+                    {invoice.scheduleEstimated && <p className="checkout-start-note">{t("التواريخ تقديرية؛ المواعيد المؤكدة في حسابك.", "Dates are estimates; confirmed dates are available in your account.")}</p>}
                             <ol className="checkout-schedule-grid">
                               {scheduleItems.map((item) => (
                                 <li key={item.number} className="checkout-schedule-tile">
@@ -1200,6 +1193,7 @@ export default function SubscriptionWalletCheckout({
                     {step === 1 && !!scheduleItems.length && (
                       <div className="checkout-schedule checkout-schedule-compact">
                         <strong>{t("جدول الأقساط", "Installment schedule")}</strong>
+                    {invoice.scheduleEstimated && <p className="checkout-start-note">{t("التواريخ تقديرية؛ المواعيد المؤكدة في حسابك.", "Dates are estimates; confirmed dates are available in your account.")}</p>}
                         <ol className="checkout-schedule-grid">
                           {scheduleItems.map((item) => (
                             <li key={item.number} className="checkout-schedule-tile">

@@ -73,7 +73,7 @@ export const navHubs = [
     { path: "/progress", labelKey: "hub.overview" },
     { path: "/analysis", labelKey: "nav.analysis" },
     { path: "/achievements", labelKey: "nav.achievements" }
-  ] }
+  ], extraPaths: ["/memory", "/bundles"] }
 ];
 
 export function hubForPath(pathname) {
@@ -83,7 +83,13 @@ export function hubForPath(pathname) {
 /** Every path that keeps a primary destination current, beyond its own prefix. */
 export function hubMemberPaths(primaryPath) {
   const hub = navHubs.find((item) => item.path === primaryPath);
-  return hub ? hub.sections.map((section) => section.path) : [];
+  return hub ? [...hub.sections.map((section) => section.path), ...(hub.extraPaths || [])] : [];
+}
+
+/** Paths owned by a primary destination that do not have their own dedicated rail icon. */
+export function hubExtraPaths(primaryPath) {
+  const hub = navHubs.find((item) => item.path === primaryPath);
+  return hub?.extraPaths || [];
 }
 
 export const quotes = [
