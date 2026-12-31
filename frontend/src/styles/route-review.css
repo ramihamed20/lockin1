@@ -751,3 +751,788 @@
     contain-intrinsic-size: auto 84px;
   }
 }
+
+/* ==========================================================================
+   Lock-in 0.1.7 Review Center — Approved Visual System & 2×2 Hero Button Grid
+   ========================================================================== */
+.app-shell:has(.review-v2),
+.content-frame:has(.review-v2) {
+  background: #0e1117;
+}
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.review-v2),
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .content-frame:has(.review-v2) {
+  background: #f3f5f9;
+}
+
+.page--reading:has(.review-v2) {
+  max-width: 960px;
+}
+
+.review-v2 {
+  --rev-card: #1c2029;
+  --rev-card-hover: #222733;
+  --rev-border: rgb(255 255 255 / 0.075);
+  --rev-separator: rgb(255 255 255 / 0.08);
+  --rev-shadow: 0 1px 2px rgb(0 0 0 / 0.30), 0 10px 24px -14px rgb(0 0 0 / 0.54);
+  --rev-ink: #f8fafc;
+  --rev-muted: #94a3b8;
+  --rev-accent: #87a6ff;
+  --rev-accent-hover: #9eb8ff;
+  --rev-on-accent: #132038;
+  --rev-hero-bg: linear-gradient(145deg, #1b2438 0%, #151c2d 100%);
+  --rev-hero-border: rgb(135 166 255 / 0.14);
+  --rev-btn-bg: #1e2638;
+  --rev-btn-border: rgb(148 163 184 / 0.18);
+  --rev-btn-hover: #252f45;
+  --rev-well-base: #242a37;
+  --rev-success: #34d399;
+  --rev-danger: #f87171;
+  gap: 18px;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .review-v2 {
+  --rev-card: #ffffff;
+  --rev-card-hover: #fafcff;
+  --rev-border: rgb(23 36 60 / 0.07);
+  --rev-separator: rgb(23 36 60 / 0.08);
+  --rev-shadow: 0 1px 3px rgb(23 36 60 / 0.04), 0 10px 24px -14px rgb(23 36 60 / 0.13);
+  --rev-ink: #17243c;
+  --rev-muted: #64748b;
+  --rev-accent: #345ad6;
+  --rev-accent-hover: #294bc0;
+  --rev-on-accent: #ffffff;
+  --rev-hero-bg: linear-gradient(145deg, #eef3ff 0%, #e7eefc 100%);
+  --rev-hero-border: rgb(52 90 214 / 0.14);
+  --rev-btn-bg: #ffffff;
+  --rev-btn-border: rgb(23 36 60 / 0.10);
+  --rev-btn-hover: #f8faff;
+  --rev-well-base: #f4f6fc;
+  --rev-success: #0f7655;
+  --rev-danger: #c73b3b;
+}
+
+/* 1. Today's Review Hero Card */
+.review-v2 .review-daily-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--rev-hero-border);
+  border-radius: 22px;
+  background: var(--rev-hero-bg);
+  box-shadow: var(--rev-shadow);
+}
+
+.review-v2 .review-daily-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.review-v2 .review-daily-entry .review-bank-entry-copy {
+  display: block;
+  min-width: 0;
+  text-align: start;
+}
+
+.review-v2 .review-daily-entry .review-bank-entry-copy > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.review-v2 .review-daily-entry h2 {
+  margin: 0;
+  color: var(--rev-ink);
+  font-size: clamp(1.3rem, 2.2vw, 1.48rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.review-v2 .review-daily-entry .review-daily-estimate {
+  margin: 2px 0 0;
+  color: var(--rev-ink);
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.review-v2 .review-daily-entry .review-daily-subjects,
+.review-v2 .review-daily-entry .review-timing-note,
+.review-v2 .review-daily-entry .review-daily-small-steps {
+  margin: 0;
+  color: var(--rev-muted);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.review-v2 .review-daily-entry .review-priority-note {
+  margin: 0;
+  color: var(--rev-accent);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.review-v2 .review-daily-art {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.review-v2 .review-hero-art {
+  display: block;
+  width: 98px;
+  height: auto;
+  filter: drop-shadow(0 8px 14px rgb(23 36 60 / 0.14));
+}
+
+/* 2. Unified 2×2 Hero Button Grid (5 min, 10 min, Start review, Choose subject) */
+.review-v2 .review-daily-entry .review-bank-entry-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  flex: initial;
+}
+
+.review-v2 .review-daily-entry .review-duration-options,
+.review-v2 .review-daily-entry .review-daily-cta-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.review-v2 .review-daily-entry .review-daily-cta-row:has(> :only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.review-v2 .review-daily-entry .review-hero-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  height: 46px;
+  margin: 0;
+  padding: 0 10px;
+  border-radius: 13px;
+  border: 1px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-decoration: none;
+  box-shadow: none;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast);
+}
+
+.review-v2 .review-daily-entry .review-hero-btn > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.review-v2 .review-daily-entry .review-hero-btn svg {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  color: currentColor;
+  --icon-ink: currentColor;
+  transform: none;
+}
+
+[dir="rtl"] .review-v2 .review-daily-entry .review-hero-btn svg {
+  transform: none;
+}
+
+.review-v2 .review-daily-entry .review-duration-btn[aria-pressed="false"] {
+  background: var(--rev-btn-bg);
+  border-color: var(--rev-btn-border);
+  color: var(--rev-ink);
+  font-weight: 600;
+}
+
+.review-v2 .review-daily-entry .review-duration-btn[aria-pressed="true"] {
+  background: var(--rev-accent);
+  border-color: var(--rev-accent);
+  color: var(--rev-on-accent);
+  font-weight: 700;
+}
+
+.review-v2 .review-daily-entry .review-daily-start {
+  background: var(--rev-accent);
+  border-color: var(--rev-accent);
+  color: var(--rev-on-accent);
+  font-weight: 700;
+}
+
+.review-v2 .review-daily-entry .review-daily-customize {
+  background: var(--rev-btn-bg);
+  border-color: color-mix(in srgb, var(--rev-accent) 22%, var(--rev-btn-border));
+  color: var(--rev-accent);
+  font-weight: 650;
+}
+
+.review-v2 .review-daily-entry .review-hero-btn:focus-visible {
+  outline: 2px solid var(--rev-accent);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .review-v2 .review-daily-entry .review-duration-btn[aria-pressed="false"]:hover {
+    background: var(--rev-btn-hover);
+    border-color: color-mix(in srgb, var(--rev-accent) 36%, var(--rev-btn-border));
+  }
+
+  .review-v2 .review-daily-entry .review-daily-start:hover {
+    background: var(--rev-accent-hover);
+    border-color: var(--rev-accent-hover);
+  }
+
+  .review-v2 .review-daily-entry .review-daily-customize:hover {
+    background: var(--rev-btn-hover);
+    border-color: color-mix(in srgb, var(--rev-accent) 48%, var(--rev-btn-border));
+  }
+}
+
+/* 3. Weekly Progress Line */
+.review-v2 .review-week-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: -2px 4px;
+  color: var(--rev-success);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+:root .review-v2 .review-week-progress svg {
+  flex: 0 0 auto;
+  color: var(--rev-success);
+  --icon-ink: var(--rev-success);
+}
+
+/* 4. Subjects to Review Grid */
+.review-v2 .review-subjects-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.review-v2 .review-subjects-section .review-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 2px;
+}
+
+.review-v2 .review-subjects-section .review-section-heading h2 {
+  margin: 0;
+  color: var(--rev-ink);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.review-v2 .review-subjects-section .review-section-heading > a {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--rev-accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.review-v2 .review-subject-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.review-v2 .review-subject-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid var(--rev-border);
+  border-radius: 18px;
+  background: var(--rev-card);
+  box-shadow: var(--rev-shadow);
+  color: var(--rev-ink);
+  text-decoration: none;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast);
+}
+
+@media (hover: hover) {
+  .review-v2 .review-subject-card:hover {
+    background: var(--rev-card-hover);
+    border-color: color-mix(in srgb, var(--rev-accent) 28%, var(--rev-border));
+    transform: translateY(-1px);
+  }
+}
+
+.review-v2 .review-subject-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.review-v2 .review-subject-art-well {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sc-start, #87a6ff) 18%, var(--rev-well-base));
+  overflow: hidden;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .review-v2 .review-subject-art-well {
+  background: color-mix(in srgb, var(--sc-start, #345ad6) 13%, #f4f6fc);
+}
+
+.review-v2 .review-subject-art {
+  width: 40px;
+  height: 40px;
+  display: block;
+  filter: drop-shadow(0 3px 6px rgb(23 36 60 / 0.14));
+}
+
+.review-v2 .review-subject-chevron {
+  flex: 0 0 auto;
+  color: var(--rev-muted);
+  opacity: 0.85;
+  margin-top: 2px;
+}
+
+.review-v2 .review-subject-card-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.review-v2 .review-subject-card-body strong {
+  color: var(--rev-ink);
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.28;
+  overflow-wrap: break-word;
+}
+
+.review-v2 .review-subject-card-body small {
+  color: var(--rev-muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.review-v2 .review-subject-card .review-subject-count {
+  margin-top: auto;
+  padding-top: 8px;
+  color: var(--rev-muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 5. Mid 2-Column Pair: Weekly Recall + Review Report */
+.review-v2 .review-overview-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.review-v2 .review-overview-pair > :only-child {
+  grid-column: 1 / -1;
+}
+
+.review-v2 .weekly-recall-entry,
+.review-v2 .biweekly-current--compact {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--rev-border);
+  border-radius: 18px;
+  background: var(--rev-card);
+  box-shadow: var(--rev-shadow);
+}
+
+.review-v2 .weekly-recall-entry.is-available {
+  background: var(--rev-card);
+  border-color: var(--rev-border);
+}
+
+.review-v2 .weekly-recall-main,
+.review-v2 .biweekly-current--compact .biweekly-current-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.review-v2 .weekly-recall-main > div,
+.review-v2 .biweekly-current--compact .biweekly-current-main > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.review-v2 .weekly-recall-entry .review-feature-icon,
+.review-v2 .biweekly-current--compact .biweekly-current-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: auto;
+  height: auto;
+  flex: 0 0 auto;
+  border-radius: 0;
+  background: transparent;
+  color: var(--rev-accent);
+}
+
+:root .review-v2 .weekly-recall-entry .review-feature-icon svg,
+:root .review-v2 .biweekly-current--compact .biweekly-current-icon svg {
+  color: var(--rev-accent);
+  --icon-ink: var(--rev-accent);
+}
+
+.review-v2 .weekly-recall-entry h2,
+.review-v2 .biweekly-current--compact h2 {
+  margin: 0;
+  color: var(--rev-ink);
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+}
+
+.review-v2 .weekly-recall-entry p,
+.review-v2 .biweekly-current--compact .biweekly-kicker,
+.review-v2 .biweekly-current--compact .biweekly-current-main p:not(.biweekly-kicker) {
+  margin: 0;
+  color: var(--rev-muted);
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.review-v2 .weekly-recall-entry .weekly-recall-cta {
+  width: 100%;
+  min-height: 44px;
+  margin-top: auto;
+  border-radius: 12px;
+  border: 1px solid var(--rev-border);
+  background: var(--rev-btn-bg);
+  color: var(--rev-accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .review-v2 .weekly-recall-entry .weekly-recall-cta:hover {
+    background: var(--rev-btn-hover);
+    border-color: color-mix(in srgb, var(--rev-accent) 34%, var(--rev-border));
+  }
+}
+
+.review-v2 .weekly-recall-entry .pill {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+/* 6. Collapsible Recent Mistakes Card */
+.review-v2 .review-recent-card {
+  padding: 0;
+  border: 1px solid var(--rev-border);
+  border-radius: 18px;
+  background: var(--rev-card);
+  box-shadow: var(--rev-shadow);
+  overflow: hidden;
+}
+
+.review-v2 .review-recent-details {
+  margin: 0;
+}
+
+.review-v2 .review-recent-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 58px;
+  padding: 16px 20px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--rev-ink);
+}
+
+.review-v2 .review-recent-summary::-webkit-details-marker {
+  display: none;
+}
+
+.review-v2 .review-recent-summary h2 {
+  margin: 0;
+  color: var(--rev-ink);
+  font-size: 1.04rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.review-v2 .review-recent-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--rev-muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.review-v2 .review-recent-chevron {
+  transition: transform var(--motion-fast);
+}
+
+.review-v2 .review-recent-details[open] .review-recent-chevron {
+  transform: rotate(90deg);
+}
+
+[dir="rtl"] .review-v2 .review-recent-details[open] .review-recent-chevron {
+  transform: rotate(-90deg);
+}
+
+.review-v2 .recent-mistake-list {
+  display: grid;
+  padding: 0 20px 6px;
+}
+
+.review-v2 .recent-mistake {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 0;
+  border-block-start: 1px solid var(--rev-separator);
+  border-block-end: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.review-v2 .recent-mistake-copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.review-v2 .recent-mistake h3 {
+  margin: 0;
+  color: var(--rev-ink);
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.review-v2 .recent-mistake-answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+}
+
+.review-v2 .recent-mistake-answers div {
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.review-v2 .recent-mistake-answers dd {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.review-v2 .recent-mistake-answers .is-wrong dd {
+  color: var(--rev-danger);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.review-v2 .recent-mistake-answers .is-correct dd {
+  color: var(--rev-success);
+}
+
+.review-v2 .recent-mistake-arrow {
+  flex: 0 0 auto;
+  color: var(--rev-muted);
+}
+
+.review-v2 .recent-mistake-source {
+  margin: 0;
+  color: var(--rev-muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.review-v2 .recent-mistake-chevron {
+  display: block;
+  color: var(--rev-muted);
+}
+
+/* 7. Report History */
+.review-v2 .biweekly-history {
+  margin-block-start: 4px;
+  padding-inline: 2px;
+  gap: 10px;
+}
+
+.review-v2 .biweekly-history > h2 {
+  padding-inline: 0;
+  color: var(--rev-ink);
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.review-v2 .biweekly-empty {
+  padding-inline: 0;
+  color: var(--rev-muted);
+  font-size: 0.88rem;
+}
+
+/* Responsive breakpoints */
+@media (min-width: 760px) {
+  .review-v2 .review-daily-entry {
+    grid-template-columns: minmax(0, 1fr) clamp(348px, 47%, 396px);
+    gap: 18px;
+    padding: 22px 24px;
+  }
+
+  .review-v2 .review-daily-top {
+    gap: 14px;
+  }
+
+  .review-v2 .review-hero-art {
+    width: clamp(86px, 10vw, 112px);
+  }
+
+  .review-v2 .review-daily-entry .review-hero-btn {
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 0.86rem;
+  }
+
+  .review-v2 .review-daily-entry .review-hero-btn svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .review-v2 .review-subject-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .review-v2 .review-overview-pair {
+    gap: 14px;
+  }
+
+  .review-v2 .weekly-recall-entry,
+  .review-v2 .biweekly-current--compact {
+    padding: 18px 20px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .review-v2 .review-daily-entry .review-hero-btn {
+    gap: 7px;
+    padding: 0 12px;
+    font-size: 0.9rem;
+  }
+
+  .review-v2 .review-daily-entry .review-hero-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+@media (max-width: 420px) {
+  .review-v2 .review-daily-entry {
+    padding: 18px 14px;
+  }
+
+  .review-v2 .review-daily-entry .review-hero-btn {
+    padding: 0 7px;
+    gap: 5px;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 374px) {
+  .review-v2 .review-daily-entry {
+    padding: 14px 12px;
+  }
+
+  .review-v2 .review-hero-art {
+    width: 72px;
+  }
+
+  .review-v2 .review-daily-entry .review-bank-entry-actions,
+  .review-v2 .review-daily-entry .review-duration-options,
+  .review-v2 .review-daily-entry .review-daily-cta-row {
+    gap: 7px;
+  }
+
+  .review-v2 .review-daily-entry .review-hero-btn {
+    min-height: 44px;
+    height: 44px;
+    padding: 0 5px;
+    gap: 4px;
+    font-size: 0.72rem;
+  }
+
+  .review-v2 .review-daily-entry .review-hero-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+
+@media (max-width: 340px) {
+  .review-v2 .review-overview-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+

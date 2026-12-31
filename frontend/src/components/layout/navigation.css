@@ -33,18 +33,18 @@
 }
 
 .app-shell .topbar.study-bar,
-.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail) .topbar {
+.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .review-v2) .topbar {
   background: #0e1117;
   border-bottom-color: transparent;
 }
 
 .app-shell .topbar.study-bar[data-scrolled],
-.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail) .topbar[data-scrolled] {
+.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .review-v2) .topbar[data-scrolled] {
   border-bottom-color: var(--nav-bar-border);
 }
 
 :root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell .topbar.study-bar,
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail) .topbar {
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .review-v2) .topbar {
   background: #f3f5f9;
 }
 
@@ -82,23 +82,23 @@
 
 /* Align desktop/iPad sidebar active state with the unified cobalt identity while
    keeping each destination icon's distinct semantic hue intact. */
-.app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar {
+.app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail, .review-v2) .sidebar {
   background: var(--nav-bar-bg);
   border-inline-end-color: var(--nav-bar-border);
 }
 
-:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"] {
+:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail, .review-v2) .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"] {
   background-color: var(--nav-active-bg) !important;
   color: var(--nav-active-ink);
 }
 
-:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn.active,
-:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn[aria-current="page"] {
+:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail, .review-v2) .sidebar .nav-btn.active,
+:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail, .review-v2) .sidebar .nav-btn[aria-current="page"] {
   color: #87a6ff;
 }
 
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn.active,
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn[aria-current="page"] {
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail, .review-v2) .sidebar .nav-btn.active,
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail, .review-v2) .sidebar .nav-btn[aria-current="page"] {
   color: #345ad6;
 }
 
