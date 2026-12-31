@@ -60,7 +60,7 @@ Lock-in 0.1.7 (الاختبار المغلق)
 | **Minimal Permissions (Zero SMS)** | **Ready** | Only `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` (+ AndroidX biometric/FCM receiver permissions). Zero SMS, call-log, location, or broad storage permissions. |
 | **Data Safety & Privacy Policy** | **BLOCKED (Production 404)** | Staging `/privacy/` and `/en/privacy/` return `200 OK`; **Production `https://lockin.ly/privacy/` and `https://lockin.ly/en/privacy/` currently return `404`** (blocker for any Play Console listing pointing to Production URLs until Production is deployed by owner). Zero ad/tracking SDKs; `allowBackup="false"` with Keystore token exclusion in `data_extraction_rules.xml`. |
 | **Account Deletion** | **Request ready; reviewed erasure and public URL pending** | In-app deletion (*Settings → Privacy → Delete Account*) immediately revokes demo account access and confirms an erasure request without a password. Server-side erasure must be completed via the existing reviewed deletion workflow; do not claim erasure until it completes. Regular accounts retain password/Google + email confirmation. Staging `/delete-account/` returns `200 OK`; **Production `https://lockin.ly/delete-account/` currently returns `404`**. |
-| **Registered Application ID** | **Owner Confirmation Required** | Current closed-testing build uses `ly.lockin.app.staging` (pointing to `https://staging.lockin.ly`). Confirm against the existing Play Console listing whether closed testing is registered under `ly.lockin.app` or `ly.lockin.app.staging` before uploading; never change an established package ID or upload key without owner approval. |
+| **Registered Application ID** | **Closed-testing candidate** | The `closedTesting` flavor uses the permanent `ly.lockin.app` package with the Staging API and WebView origin. The regular `staging` flavor retains `ly.lockin.app.staging`. Confirm the Play Console listing before first upload; a closed test must use the same package ID as future production releases. |
 | **Payments Policy (`standard` vs `consumption_only`)** | **Owner Decision Required (Production)** | Demo accounts are strictly blocked at the backend (`403 demo_financial_blocked`) from real payments/wallet mutations (`/api/v1/payments/intents`, `/api/v1/payments/manual-libyana`, `wallet2`, `refunds`). Payment features are NOT concealed. Before public Production release, the owner must confirm Google Play Billing / `consumption_only` strategy for `ly.lockin.app`. |
 | **Upload Keystore Signing** | **Owner Action Required (Blocker for Upload)** | Signing keystores are never stored in the repository or sandbox VM. Local `app-staging-release.aab` is **unsigned** and must NOT be uploaded directly. Run `.github/workflows/android-student-release.yml` (or sign locally with the existing authorized upload keystore) to produce the signed AAB. Do **not** generate a replacement key. |
 
@@ -99,7 +99,7 @@ Lock-in 0.1.7 (الاختبار المغلق)
 ## 5. Remaining Play Console Checklist (Owner Actions)
 
 - [ ] Confirm the registered Play Console package ID (`ly.lockin.app` vs `ly.lockin.app.staging`) before uploading.
-- [ ] Sign the Release AAB using the existing authorized upload keystore via GitHub Actions (`android-student-release.yml`) with `ANDROID_STAGING_KEYSTORE_*` / `ANDROID_KEYSTORE_*` secrets.
+- [ ] Sign the `closedTestingRelease` AAB using the authorized `ANDROID_KEYSTORE_*` upload credentials (not the separate `ANDROID_STAGING_KEYSTORE_*` credentials). If no key exists, arrange secure first-key creation and owner backup before upload.
 - [ ] Run the Staging Deployment Runbook (Section 4) on `https://staging.lockin.ly`.
 - [ ] Configure the approved retention/erasure workflow and verify completed demo erasure after access revocation; a confirmed request is not completed deletion.
 - [ ] Resolve Production `404` on `https://lockin.ly/privacy/` and `https://lockin.ly/delete-account/` before referencing Production URLs in Play Console (or temporarily point Closed Testing listing to Staging URLs if permitted by owner).
@@ -110,3 +110,24 @@ Lock-in 0.1.7 (الاختبار المغلق)
 - [ ] Add Closed Testing testers (minimum 12 opted-in testers for 14 continuous days if using a personal Play developer account).
 - [ ] Verify `/.well-known/assetlinks.json` on Staging with the SHA-256 certificate fingerprint of the Play App Signing key.
 
+
+## 6. Permanent package, isolated closed-testing candidate
+
+The Android workflow now supports the explicit `closedTesting` flavor. It builds
+from the shared frontend, uses `ly.lockin.app`, targets `https://staging.lockin.ly`
+with the `staging-app.lockin.ly` WebView origin, and disables release WebView
+debugging. The candidate uses `consumption_only` for Play testing; the existing
+web, regular Staging, and Production payment modes are unchanged. The earned
+Lock Coin store remains available. Owner review of the payment strategy is
+required before any Play submission.
+
+Run **Android Student App CI & Release** with `environment=closedTesting` on the
+reviewed 0.1.7 code. The dedicated closed-testing PR automatically builds both
+APK and AAB without deployment or a Play upload. Version codes share the existing
+monotonic workflow sequence; the prior `.staging` package is a separate app.
+`SIGNED_UPLOAD_AAB=true` and the public certificate fingerprint are required for
+Play submission. The workflow does not create, print, or publish private signing
+keys. The regular debug APK is for direct device QA, not a Play upload.
+
+Artifacts: `mobile/android/app/build/outputs/apk/closedTesting/debug/app-closedTesting-debug.apk`
+and `mobile/android/app/build/outputs/bundle/closedTestingRelease/app-closedTesting-release.aab`.

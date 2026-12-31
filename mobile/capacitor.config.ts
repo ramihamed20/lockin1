@@ -2,7 +2,9 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const targetEnv = (process.env.LOCKIN_MOBILE_ENV || "production").trim().toLowerCase();
 const isStaging = targetEnv === "staging";
-const isDebugBuild = isStaging || process.env.LOCKIN_ANDROID_DEBUG === "true";
+const isClosedTesting = targetEnv === "closedtesting";
+const usesStagingBackend = isStaging || isClosedTesting;
+const isDebugBuild = !isClosedTesting && (isStaging || process.env.LOCKIN_ANDROID_DEBUG === "true");
 
 const config: CapacitorConfig = {
   appId: isStaging ? "ly.lockin.app.staging" : "ly.lockin.app",
@@ -12,7 +14,7 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: "https",
     iosScheme: "https",
-    hostname: isStaging ? "staging-app.lockin.ly" : "app.lockin.ly",
+    hostname: usesStagingBackend ? "staging-app.lockin.ly" : "app.lockin.ly",
     cleartext: false,
   },
   android: {

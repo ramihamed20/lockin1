@@ -15,6 +15,7 @@ on:
         type: choice
         options:
           - staging
+          - closedTesting
           - production
       build_type:
         description: "Artifact to build"
@@ -57,7 +58,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      TARGET_ENV: ${{ inputs.environment || 'staging' }}
+      TARGET_ENV: ${{ inputs.environment || (github.event_name == 'pull_request' && github.base_ref == '0.1.7' && github.head_ref == 'feat/android-play-closed-testing-017' && github.event.pull_request.head.repo.full_name == github.repository && 'closedTesting') || 'staging' }}
       BUILD_TYPE: ${{ inputs.build_type || 'debug_apk' }}
       PAYMENT_MODE: ${{ inputs.payment_mode || 'standard' }}
       APP_VERSION_NAME: ${{ inputs.version_name || '0.1.7' }}
@@ -77,6 +78,13 @@ jobs:
             echo "FLAVOR_CAP=Production" >> "$GITHUB_ENV"
             echo "EXPECTED_APP_ID=ly.lockin.app" >> "$GITHUB_ENV"
             echo "API_ORIGIN=https://lockin.ly" >> "$GITHUB_ENV"
+          elif [ "$TARGET_ENV" = "closedTesting" ]; then
+            echo "FLAVOR_CAP=ClosedTesting" >> "$GITHUB_ENV"
+            echo "EXPECTED_APP_ID=ly.lockin.app" >> "$GITHUB_ENV"
+            echo "API_ORIGIN=https://staging.lockin.ly" >> "$GITHUB_ENV"
+            # The closed release is free to test, with no external payment entry points.
+            echo "PAYMENT_MODE=consumption_only" >> "$GITHUB_ENV"
+            echo "BUILD_TYPE=both" >> "$GITHUB_ENV"
           else
             echo "FLAVOR_CAP=Staging" >> "$GITHUB_ENV"
             echo "EXPECTED_APP_ID=ly.lockin.app.staging" >> "$GITHUB_ENV"
@@ -141,7 +149,7 @@ jobs:
       - name: Sync Capacitor 8 Android project for flavor
         env:
           LOCKIN_MOBILE_ENV: ${{ env.TARGET_ENV }}
-          LOCKIN_ANDROID_DEBUG: ${{ env.TARGET_ENV != 'production' && 'true' || 'false' }}
+          LOCKIN_ANDROID_DEBUG: ${{ env.TARGET_ENV == 'staging' && 'true' || 'false' }}
         run: |
           pnpm --dir mobile exec cap sync android
 
@@ -169,7 +177,7 @@ jobs:
           PROD_KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           STAGING_KS_B64: ${{ secrets.ANDROID_STAGING_KEYSTORE_B64 }}
         run: |
-          if [ "${{ env.TARGET_ENV }}" = "production" ] && [ -n "$PROD_KS_B64" ]; then
+          if { [ "$TARGET_ENV" = "production" ] || [ "$TARGET_ENV" = "closedTesting" ]; } && [ -n "$PROD_KS_B64" ]; then
             echo "$PROD_KS_B64" | base64 -d > "$RUNNER_TEMP/lockin-prod-upload.jks"
             echo "LOCKIN_KEYSTORE_FILE=$RUNNER_TEMP/lockin-prod-upload.jks" >> "$GITHUB_ENV"
           elif [ "${{ env.TARGET_ENV }}" = "staging" ] && [ -n "$STAGING_KS_B64" ]; then
@@ -210,6 +218,24 @@ jobs:
               echo "ERROR: Student app must never request SMS permissions!" >&2
               exit 1
             fi
+          fi
+
+      - name: Validate closed-testing AAB and report signing status
+        if: env.TARGET_ENV == 'closedTesting'
+        run: |
+          set -euo pipefail
+          AAB="mobile/android/app/build/outputs/bundle/closedTestingRelease/app-closedTesting-release.aab"
+          APK="mobile/android/app/build/outputs/apk/closedTesting/debug/app-closedTesting-debug.apk"
+          test -s "$AAB" && test -s "$APK"
+          unzip -tq "$AAB"
+          unzip -p "$AAB" base/assets/capacitor.config.json | python3 -c 'import json,sys; c=json.load(sys.stdin); assert c["appId"]=="ly.lockin.app" and c["server"]["hostname"]=="staging-app.lockin.ly" and not c["android"]["webContentsDebuggingEnabled"]'
+          sha256sum "$AAB" "$APK"
+          if keytool -printcert -jarfile "$AAB" > "$RUNNER_TEMP/lockin-cert.txt" 2>&1 && grep -q 'SHA256:' "$RUNNER_TEMP/lockin-cert.txt"; then
+            jarsigner -verify "$AAB"
+            echo "SIGNED_UPLOAD_AAB=true"
+            grep 'SHA256:' "$RUNNER_TEMP/lockin-cert.txt"
+          else
+            echo "SIGNED_UPLOAD_AAB=false (upload key not configured; do not upload)"
           fi
 
       - name: Upload Debug APK artifact
