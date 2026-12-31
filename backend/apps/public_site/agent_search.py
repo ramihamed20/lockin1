@@ -104,11 +104,7 @@ def _load_help_center_entries() -> tuple[PublicSearchEntry, ...]:
     ar_path = repo_root / "frontend" / "content" / "public-knowledge.json"
     en_path = repo_root / "frontend" / "content" / "public-knowledge.en.json"
     if not ar_path.exists():
-        # Backend-only containers do not include the frontend source tree.
-        snapshot = Path(__file__).with_name("mcp_help.json")
-        return tuple(
-            PublicSearchEntry(**entry) for entry in json.loads(snapshot.read_text(encoding="utf8"))
-        )
+        return ()
 
     try:
         ar_data = json.loads(ar_path.read_text(encoding="utf-8-sig"))
@@ -202,7 +198,9 @@ def _public_page_entries(languages: tuple[str, ...]) -> list[PublicSearchEntry]:
     return entries
 
 
-def _public_academic_entries(languages: tuple[str, ...]) -> list[PublicSearchEntry]:
+def _public_academic_entries(
+    languages: tuple[str, ...], *, catalog_only: bool = False
+) -> list[PublicSearchEntry]:
     entries: list[PublicSearchEntry] = []
     try:
         cohorts = list(selectable_cohorts())
@@ -233,16 +231,17 @@ def _public_academic_entries(languages: tuple[str, ...]) -> list[PublicSearchEnt
             )
 
     try:
-        subjects = list(
-            CatalogSubject.objects.select_related("cohort", "cohort__program", "source_node")
-            .filter(
-                is_active=True,
-                cohort__in=selectable_cohorts(),
-            )
-            .filter(
+        query = CatalogSubject.objects.select_related("cohort", "cohort__program", "source_node")
+        if catalog_only:
+            query = query.filter(cohort__in=selectable_cohorts()).filter(
                 Q(source_node__isnull=True) | Q(source_node__status=EducationNode.Status.PUBLISHED)
             )
-            .order_by("cohort__position", "position", "title")[:250]
+        subjects = list(
+            query.filter(
+                is_active=True,
+                cohort__is_active=True,
+                cohort__program__is_active=True,
+            ).order_by("cohort__position", "position", "title")[:250]
         )
     except DatabaseError:
         subjects = []
@@ -274,17 +273,18 @@ def _public_academic_entries(languages: tuple[str, ...]) -> list[PublicSearchEnt
     if node_to_subject:
         now = timezone.now()
         try:
-            sheets = list(
-                LearningObject.objects.select_related("published_version")
-                .only(
+            sheet_query = LearningObject.objects.select_related("published_version")
+            if catalog_only:
+                sheet_query = sheet_query.filter(published_version__content_type="pdf").only(
                     "exam_classification",
                     "published_version__title",
                     "published_version__academic_node_id",
                 )
-                .filter(
+            sheets = list(
+                sheet_query.filter(
                     workflow_status=LearningObject.WorkflowStatus.PUBLISHED,
                     archived_at__isnull=True,
-                    published_version__content_type="pdf",
+                    published_version__isnull=False,
                     published_version__academic_node_id__in=list(node_to_subject.keys()),
                 )
                 .filter(
@@ -427,6 +427,17 @@ def search_public_documents(
     if not allowed_kinds or "pricing" in allowed_kinds:
         candidates.extend(_public_pricing_entries(languages))
 
+    return rank_documents(candidates, query_norm, tokens, allowed_kinds, limit, page)
+
+
+def rank_documents(
+    candidates: list[PublicSearchEntry],
+    query_norm: str,
+    tokens: list[str],
+    allowed_kinds: frozenset[str] | None,
+    limit: int,
+    page: int,
+) -> tuple[list[ScoredSearchResult], int]:
     scored: list[ScoredSearchResult] = []
     for entry in candidates:
         if allowed_kinds and entry.kind not in allowed_kinds:

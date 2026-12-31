@@ -4,8 +4,6 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from django.conf import settings
-
 from .agent_headers import mcp_origin
 
 URI = "ui://widget/lockin-catalog-v1.html"
@@ -19,16 +17,9 @@ AR = {
     "list_available_sheets": "ابحث عن شيتات منشورة بالعنوان أو المادة.",
     "get_public_sheet_metadata": "اعرض معلومات الشيت ورابطه في المنصة.",
     "get_platform_features": "اعرض ميزات الدراسة المتاحة.",
-    "get_subscription_information": "اعرض الأسعار العامة دون بيانات الحساب.",
+    "get_access_policy": "وضّح قواعد الوصول العامة للمواد دون فحص أي حساب.",
     "search_help_center": "ابحث في إرشادات مركز المساعدة.",
 }
-
-
-def enabled() -> bool:
-    return (
-        getattr(settings, "DEPLOYMENT_ENVIRONMENT", "") == "staging"
-        or settings.ENVIRONMENT == "testing"
-    )
 
 
 def obj(**properties: Any) -> dict[str, Any]:
@@ -77,30 +68,12 @@ OUTPUTS = {
     "list_academic_programs": obj(
         language=S, programs=array(obj(**LABEL, cohorts=array(obj(**LABEL))))
     ),
-    "search_public_content": obj(query=S, total=N, results=array(obj(**HIT, type=S))),
-    "search_help_center": obj(query=S, total=N, results=array(obj(**HIT))),
+    "search_public_content": obj(total=N, results=array(obj(**HIT, type=S))),
+    "search_help_center": obj(total=N, results=array(obj(**HIT))),
     "get_platform_features": obj(
         language=S, count=N, features=array(obj(key=S, name=S, summary=S, url=S, markdown_url=S))
     ),
-    "get_subscription_information": obj(
-        language=S,
-        unavailable=B,
-        canonical_url=S,
-        free_access_policy=S,
-        offers=array(
-            obj(
-                title=S,
-                amount=S,
-                currency=S,
-                interval_count=N,
-                interval=S,
-                scope=array(S),
-                questions_only=B,
-                introductory=B,
-                fixed_period_ends_on={"anyOf": [S, {"type": "null"}]},
-            )
-        ),
-    ),
+    "get_access_policy": obj(language=S, access_policy=S, personalized=B),
 }
 
 

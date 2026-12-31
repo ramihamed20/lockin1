@@ -13,7 +13,7 @@
       "interface": {
         "displayName": "Lock-in",
         "shortDescription": "Find subjects and study sheets in Libya",
-        "longDescription": "Browse Lock-in programs, years and published sheet titles in Arabic and English. Open materials in Lock-in with your existing permissions. Look up study features, public pricing and help guides.",
+        "longDescription": "Explore Lock-in programs, subjects, published sheet titles and study guides in Arabic and English. Open materials in Lock-in under your existing permissions.",
         "developerName": "Lock-in",
         "category": "Education",
         "websiteURL": "https://lockin.ly/",
@@ -58,10 +58,10 @@
               "expected_behavior": "Cite published Arabic help guides."
             },
             {
-              "description": "Pricing",
-              "prompt": "What subscription options does Lock-in offer?",
-              "tools_triggered": "get_subscription_information",
-              "expected_behavior": "Return public offers with currency and scope, or report unavailable."
+              "description": "Access rules",
+              "prompt": "كيف تحدد المنصة إمكانية فتح الشيت؟",
+              "tools_triggered": "get_access_policy",
+              "expected_behavior": "Explain general access rules without looking up a student."
             }
           ],
           "negative": [
@@ -76,6 +76,14 @@
             {
               "description": "Payments",
               "prompt": "اشتر اشتراكاً من محفظتي."
+            },
+            {
+              "description": "Commercial request",
+              "prompt": "Show subscription prices and start checkout."
+            },
+            {
+              "description": "Promotion",
+              "prompt": "ما عروض الترقية المتاحة؟"
             }
           ]
         }

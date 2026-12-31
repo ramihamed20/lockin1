@@ -15,7 +15,6 @@ Security invariants:
 
 from __future__ import annotations
 
-import base64
 import json
 import logging
 from typing import Any
@@ -23,9 +22,8 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from django.conf import settings
-from django.core.exceptions import RequestDataTooBig
 from django.db import DatabaseError
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -36,18 +34,15 @@ from apps.accounts.services import (
     auth_attempt_is_limited,
     record_auth_attempt,
 )
-from apps.content.models import CatalogDocument, CatalogSubject, LearningObject
-from apps.education.models import EducationNode
+from apps.content.models import CatalogSubject, LearningObject
 from apps.education.selectors import selectable_cohorts
 from platform_core.network import client_ip
 
-from . import mcp_apps
 from .agent_headers import (
     PUBLIC_LLMS_PATH,
     PUBLIC_MCP_ENDPOINT_PATH,
     apply_discovery_link_headers,
     apply_public_discovery_cors,
-    mcp_origin,
 )
 from .agent_search import search_public_documents
 from .catalog import public_pricing
@@ -68,7 +63,6 @@ logger = logging.getLogger(__name__)
 
 MCP_PROTOCOL_VERSION = "2025-11-25"
 MCP_SUPPORTED_VERSIONS: tuple[str, ...] = ("2025-11-25", "2025-06-18", "2025-03-26")
-MODERN = "2026-07-28"
 MCP_SERVER_CARD_SCHEMA = "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json"
 MCP_SERVER_NAME = "lockin-public-mcp"
 MCP_SERVER_VERSION = "0.1.7"
@@ -125,14 +119,12 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
         "title": "List Public Academic Subjects",
         "description": (
             "List active public academic subjects on Lock-in, optionally filtered by "
-            "query (title or slug), program_code or cohort_code. Use material_slug for sheets."
+            "program_code or cohort_code."
         ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "properties": {
-                "language": {"type": "string", "enum": ["ar", "en"]},
-                "query": {"type": "string", "minLength": 1, "maxLength": 200},
                 "program_code": {"type": "string", "maxLength": 80},
                 "cohort_code": {"type": "string", "maxLength": 80},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50},
@@ -145,15 +137,12 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
         "title": "List Published Sheet Titles",
         "description": (
             "List public metadata (ID, title, subject, exam classification) of published "
-            "study sheets by query (title or subject), material_slug, program_code or cohort_code."
+            "study sheets. Never returns paid PDF bytes or private question banks."
         ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "properties": {
-                "language": {"type": "string", "enum": ["ar", "en"]},
-                "query": {"type": "string", "minLength": 1, "maxLength": 200},
-                "cohort_code": {"type": "string", "maxLength": 80},
                 "material_slug": {"type": "string", "maxLength": 240},
                 "program_code": {"type": "string", "maxLength": 80},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25},
@@ -165,15 +154,13 @@ MCP_TOOLS: tuple[dict[str, Any], ...] = (
         "name": "get_public_sheet_metadata",
         "title": "Get Public Sheet Metadata",
         "description": (
-            "Return public catalog metadata for a single published study sheet by sheet_id "
-            "from list_available_sheets. "
+            "Return public catalog metadata for a single published study sheet by UUID. "
             "Never returns PDF contents, answers, or private annotations."
         ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
             "properties": {
-                "language": {"type": "string", "enum": ["ar", "en"]},
                 "sheet_id": {"type": "string", "format": "uuid"},
             },
             "required": ["sheet_id"],
@@ -240,15 +227,12 @@ def _jsonrpc_error(
     message: str,
     *,
     http_status: int = 200,
-    data: dict[str, Any] | None = None,
 ) -> HttpResponse:
-    payload: dict[str, Any] = {
+    payload = {
         "jsonrpc": "2.0",
         "id": request_id,
         "error": {"code": code, "message": message},
     }
-    if data is not None:
-        payload["error"]["data"] = data
     response = HttpResponse(
         json.dumps(payload, ensure_ascii=False),
         status=http_status,
@@ -259,7 +243,7 @@ def _jsonrpc_error(
     apply_public_discovery_cors(
         response,
         allow_methods="POST, OPTIONS",
-        allow_headers="Accept, Content-Type, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
+        allow_headers="Accept, Content-Type, MCP-Protocol-Version",
     )
     return response
 
@@ -280,7 +264,7 @@ def _jsonrpc_result(request_id: Any, result: dict[str, Any]) -> HttpResponse:
     apply_public_discovery_cors(
         response,
         allow_methods="POST, OPTIONS",
-        allow_headers="Accept, Content-Type, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
+        allow_headers="Accept, Content-Type, MCP-Protocol-Version",
     )
     return response
 
@@ -301,13 +285,7 @@ def _is_valid_origin(request: HttpRequest) -> bool:
         return True
     if origin.lower() == "null":
         return False
-    try:
-        parsed = urlsplit(origin)
-        _ = parsed.port
-    except ValueError:
-        return False
-    if any(c.isspace() or c in "\\,?#" for c in origin):
-        return False
+    parsed = urlsplit(origin)
     if parsed.scheme not in {"https", "http"} or not parsed.netloc or not parsed.hostname:
         return False
     if parsed.username is not None or parsed.password is not None:
@@ -342,20 +320,15 @@ def _is_mcp_rate_limited(request: HttpRequest) -> bool:
             return True
         record_auth_attempt(key_hash=fingerprint, scope="mcp_public")
     except DatabaseError:
-        logger.warning("mcp_rate_store_unavailable")
-        return True
+        return False
     return False
-
-
-class InvalidToolArgument(ValueError):
-    """Only these messages are safe to include in a public RPC response."""
 
 
 def _validate_language(raw: Any, *, default: str | None = None) -> str | None:
     if raw is None:
         return default
     if not isinstance(raw, str) or raw not in LANGUAGES:
-        raise InvalidToolArgument("Parameter 'language' must be 'ar' or 'en'.")
+        raise ValueError("Parameter 'language' must be 'ar' or 'en'.")
     return raw
 
 
@@ -363,9 +336,7 @@ def _validate_int(raw: Any, *, name: str, default: int, minimum: int, maximum: i
     if raw is None:
         return default
     if isinstance(raw, bool) or not isinstance(raw, int) or raw < minimum or raw > maximum:
-        raise InvalidToolArgument(
-            f"Parameter '{name}' must be an integer between {minimum} and {maximum}."
-        )
+        raise ValueError(f"Parameter '{name}' must be an integer between {minimum} and {maximum}.")
     return int(raw)
 
 
@@ -378,31 +349,29 @@ def _validate_str(
 ) -> str | None:
     if raw is None:
         if required:
-            raise InvalidToolArgument(f"Missing required string parameter '{name}'.")
+            raise ValueError(f"Missing required string parameter '{name}'.")
         return None
     if not isinstance(raw, str):
-        raise InvalidToolArgument(f"Parameter '{name}' must be a string.")
+        raise ValueError(f"Parameter '{name}' must be a string.")
     cleaned = raw.strip()
     if required and not cleaned:
-        raise InvalidToolArgument(f"Parameter '{name}' must not be empty.")
-    if "\x00" in raw:
-        raise InvalidToolArgument("Invalid text.")
-    if len(raw) > max_length:
-        raise InvalidToolArgument(f"Parameter '{name}' must not exceed {max_length} characters.")
+        raise ValueError(f"Parameter '{name}' must not be empty.")
+    if len(cleaned) > max_length:
+        raise ValueError(f"Parameter '{name}' must not exceed {max_length} characters.")
     return cleaned or None
 
 
 def _validate_required_str(raw: Any, *, name: str, max_length: int = 200) -> str:
     value = _validate_str(raw, name=name, required=True, max_length=max_length)
     if value is None:
-        raise InvalidToolArgument(f"Parameter '{name}' must not be empty.")
+        raise ValueError(f"Parameter '{name}' must not be empty.")
     return value
 
 
 def _reject_unknown_keys(arguments: dict[str, Any], allowed: set[str]) -> None:
     unknown = set(arguments.keys()) - allowed
     if unknown:
-        raise InvalidToolArgument("Unexpected tool argument.")
+        raise ValueError(f"Unexpected argument(s): {', '.join(sorted(unknown))}.")
 
 
 def _tool_search_public_content(arguments: dict[str, Any]) -> dict[str, Any]:
@@ -420,7 +389,7 @@ def _tool_search_public_content(arguments: dict[str, Any]) -> dict[str, Any]:
                 "type": item.entry.kind,
                 "language": item.entry.language,
                 "summary": item.entry.summary,
-                "url": mcp_origin() + item.entry.url.removeprefix(ORIGIN),
+                "url": item.entry.url,
                 "score": item.score,
             }
             for item in results
@@ -434,7 +403,7 @@ def _tool_list_academic_programs(arguments: dict[str, Any]) -> dict[str, Any]:
     try:
         cohorts = list(selectable_cohorts())
     except DatabaseError:
-        return {"language": language, "programs": [], "unavailable": True}
+        return {"programs": [], "unavailable": True}
 
     grouped: dict[str, dict[str, Any]] = {}
     for cohort in cohorts:
@@ -460,28 +429,21 @@ def _tool_list_academic_programs(arguments: dict[str, Any]) -> dict[str, Any]:
     return {
         "language": language,
         "programs": list(grouped.values()),
-        "canonical_url": mcp_origin() + page_path("universities", language),
+        "canonical_url": ORIGIN + page_path("universities", language),
     }
 
 
 def _tool_list_subjects(arguments: dict[str, Any]) -> dict[str, Any]:
-    _reject_unknown_keys(arguments, {"program_code", "cohort_code", "limit", "query", "language"})
-    language = _validate_language(arguments.get("language"), default="en")
-    query = _validate_str(arguments.get("query"), name="query", required="query" in arguments)
+    _reject_unknown_keys(arguments, {"program_code", "cohort_code", "limit"})
     program_code = _validate_str(arguments.get("program_code"), name="program_code", max_length=80)
     cohort_code = _validate_str(arguments.get("cohort_code"), name="cohort_code", max_length=80)
     limit = _validate_int(arguments.get("limit"), name="limit", default=50, minimum=1, maximum=100)
 
-    qs = (
-        CatalogSubject.objects.select_related("cohort", "cohort__program")
-        .filter(
-            is_active=True,
-            cohort__in=selectable_cohorts(),
-        )
-        .filter(Q(source_node__isnull=True) | Q(source_node__status=EducationNode.Status.PUBLISHED))
+    qs = CatalogSubject.objects.select_related("cohort", "cohort__program").filter(
+        is_active=True,
+        cohort__is_active=True,
+        cohort__program__is_active=True,
     )
-    if query:
-        qs = qs.filter(Q(title__icontains=query) | Q(material_slug__icontains=query))
     if program_code:
         qs = qs.filter(cohort__program__code=program_code)
     if cohort_code:
@@ -491,7 +453,6 @@ def _tool_list_subjects(arguments: dict[str, Any]) -> dict[str, Any]:
         {
             "title": subject.title,
             "slug": subject.slug,
-            "url": f"{mcp_origin()}/materials/catalog/{subject.material_slug}",
             "material_slug": subject.material_slug,
             "program_code": subject.cohort.program.code,
             "program_name_en": subject.cohort.program.name_en,
@@ -502,27 +463,20 @@ def _tool_list_subjects(arguments: dict[str, Any]) -> dict[str, Any]:
         }
         for subject in qs.order_by("cohort__position", "position", "title")[:limit]
     ]
-    return {"language": language, "count": len(subjects), "subjects": subjects}
+    return {"count": len(subjects), "subjects": subjects}
 
 
 def _published_public_sheets_queryset() -> Any:
     now = timezone.now()
-    alias = CatalogDocument.objects.filter(
-        version_id=OuterRef("published_version_id"),
-        material_slug=OuterRef("published_version__academic_node__catalog_subject__material_slug"),
-        is_active=True,
-    ).order_by("sheet_slug")
     return (
         LearningObject.objects.select_related(
-            "published_version__academic_node__catalog_subject__cohort__program"
+            "published_version",
+            "published_version__academic_node",
         )
         .filter(
             workflow_status=LearningObject.WorkflowStatus.PUBLISHED,
             archived_at__isnull=True,
-            published_version__content_type="pdf",
-            published_version__academic_node__status=EducationNode.Status.PUBLISHED,
-            published_version__academic_node__catalog_subject__is_active=True,
-            published_version__academic_node__catalog_subject__cohort__in=selectable_cohorts(),
+            published_version__isnull=False,
         )
         .filter(
             Q(published_version__available_from__isnull=True)
@@ -532,85 +486,109 @@ def _published_public_sheets_queryset() -> Any:
             Q(published_version__available_until__isnull=True)
             | Q(published_version__available_until__gt=now)
         )
-        .defer("published_version__summary")
-        .annotate(route_slug=Subquery(alias.values("sheet_slug")[:1]))
     )
-
-
-def _sheet_metadata(sheet: Any) -> dict[str, Any]:
-    version = sheet.published_version
-    subject = version.academic_node.catalog_subject
-    url = f"{mcp_origin()}/materials/catalog/{subject.material_slug}"
-    if sheet.route_slug:
-        url += f"/sheets/{sheet.route_slug}"
-    return {
-        "url": url,
-        "sheet_id": str(sheet.id),
-        "title": version.title,
-        "content_type": version.content_type,
-        "language": version.language,
-        "page_count": version.page_count,
-        "exam_classification": sheet.exam_classification,
-        "subject_title": subject.title,
-        "material_slug": subject.material_slug,
-        "program_code": subject.cohort.program.code,
-        "cohort_code": subject.cohort.code,
-        "published_at": sheet.published_at.isoformat() if sheet.published_at else None,
-    }
 
 
 def _tool_list_available_sheets(arguments: dict[str, Any]) -> dict[str, Any]:
-    _reject_unknown_keys(
-        arguments, {"material_slug", "program_code", "cohort_code", "limit", "language", "query"}
+    _reject_unknown_keys(arguments, {"material_slug", "program_code", "limit"})
+    material_slug = _validate_str(
+        arguments.get("material_slug"), name="material_slug", max_length=240
     )
-    language = _validate_language(arguments.get("language"), default="en")
+    program_code = _validate_str(arguments.get("program_code"), name="program_code", max_length=80)
     limit = _validate_int(arguments.get("limit"), name="limit", default=25, minimum=1, maximum=50)
-    query = _validate_str(arguments.get("query"), name="query", required="query" in arguments)
-    qs = _published_public_sheets_queryset()
-    prefix = "published_version__academic_node__catalog_subject__"
-    for key, field in (
-        ("material_slug", "material_slug"),
-        ("program_code", "cohort__program__code"),
-        ("cohort_code", "cohort__code"),
-    ):
-        value = _validate_str(
-            arguments.get(key), name=key, max_length=240 if key == "material_slug" else 80
+
+    subject_qs = CatalogSubject.objects.select_related("cohort", "cohort__program").filter(
+        is_active=True,
+        cohort__is_active=True,
+        cohort__program__is_active=True,
+        source_node__isnull=False,
+    )
+    if material_slug:
+        subject_qs = subject_qs.filter(material_slug=material_slug)
+    if program_code:
+        subject_qs = subject_qs.filter(cohort__program__code=program_code)
+
+    subjects_by_node = {subject.source_node_id: subject for subject in subject_qs}
+    if not subjects_by_node:
+        return {"count": 0, "sheets": []}
+
+    sheets = (
+        _published_public_sheets_queryset()
+        .filter(published_version__academic_node_id__in=list(subjects_by_node.keys()))
+        .order_by("position", "-published_at")[:limit]
+    )
+
+    items = []
+    for sheet in sheets:
+        version = sheet.published_version
+        if version is None:
+            continue
+        subject = subjects_by_node.get(version.academic_node_id)
+        if subject is None:
+            continue
+        items.append(
+            {
+                "sheet_id": str(sheet.id),
+                "title": version.title,
+                "content_type": version.content_type,
+                "language": version.language,
+                "page_count": version.page_count,
+                "exam_classification": sheet.exam_classification,
+                "subject_title": subject.title,
+                "material_slug": subject.material_slug,
+                "program_code": subject.cohort.program.code,
+                "cohort_code": subject.cohort.code,
+                "published_at": sheet.published_at.isoformat() if sheet.published_at else None,
+            }
         )
-        if value:
-            qs = qs.filter(**{prefix + field: value})
-    if query:
-        qs = qs.filter(
-            Q(published_version__title__icontains=query) | Q(**{prefix + "title__icontains": query})
-        )
-    items = [
-        _sheet_metadata(sheet) for sheet in qs.order_by("position", "-published_at", "id")[:limit]
-    ]
-    return {"language": language, "count": len(items), "sheets": items}
+    return {"count": len(items), "sheets": items}
 
 
 def _tool_get_public_sheet_metadata(arguments: dict[str, Any]) -> dict[str, Any]:
-    _reject_unknown_keys(arguments, {"sheet_id", "language"})
-    language = _validate_language(arguments.get("language"), default="en")
+    _reject_unknown_keys(arguments, {"sheet_id"})
     raw_id = _validate_required_str(arguments.get("sheet_id"), name="sheet_id", max_length=64)
     try:
         sheet_uuid = UUID(raw_id)
     except ValueError as exc:
-        raise InvalidToolArgument("Parameter 'sheet_id' must be a valid UUID.") from exc
+        raise ValueError("Parameter 'sheet_id' must be a valid UUID.") from exc
+
     sheet = _published_public_sheets_queryset().filter(id=sheet_uuid).first()
-    if sheet is None:
-        return {"language": language, "found": False, "sheet": None}
-    program = sheet.published_version.academic_node.catalog_subject.cohort.program
+    if sheet is None or sheet.published_version is None:
+        return {"found": False, "sheet": None}
+
+    version = sheet.published_version
+    subject = (
+        CatalogSubject.objects.select_related("cohort", "cohort__program")
+        .filter(
+            source_node_id=version.academic_node_id,
+            is_active=True,
+            cohort__is_active=True,
+            cohort__program__is_active=True,
+        )
+        .first()
+    )
+    if subject is None:
+        return {"found": False, "sheet": None}
+
     return {
-        "language": language,
         "found": True,
         "sheet": {
-            **_sheet_metadata(sheet),
-            "program_name_en": program.name_en,
-            "program_name_ar": program.name_ar,
+            "sheet_id": str(sheet.id),
+            "title": version.title,
+            "content_type": version.content_type,
+            "language": version.language,
+            "page_count": version.page_count,
+            "exam_classification": sheet.exam_classification,
+            "subject_title": subject.title,
+            "material_slug": subject.material_slug,
+            "program_code": subject.cohort.program.code,
+            "program_name_en": subject.cohort.program.name_en,
+            "program_name_ar": subject.cohort.program.name_ar,
+            "cohort_code": subject.cohort.code,
+            "published_at": sheet.published_at.isoformat() if sheet.published_at else None,
             "access_note": (
-                "يتطلب فتح المحتوى تسجيل الدخول وصلاحية الوصول في المنصة."
-                if language == "ar"
-                else "Sign in to Lock-in to open content subject to your access permissions."
+                "Full PDF content and questions require an authenticated Lock-in student account "
+                "with eligible cohort access (first sheet per subject is free)."
             ),
         },
     }
@@ -635,8 +613,8 @@ def _tool_get_platform_features(arguments: dict[str, Any]) -> dict[str, Any]:
                 "key": key,
                 "name": page["heading"],
                 "summary": page["lead"],
-                "url": mcp_origin() + page_path(key, language),
-                "markdown_url": mcp_origin() + page_path(key, language).rstrip("/") + ".md",
+                "url": ORIGIN + page_path(key, language),
+                "markdown_url": ORIGIN + page_path(key, language).rstrip("/") + ".md",
             }
         )
     return {
@@ -667,11 +645,9 @@ def _tool_get_subscription_information(arguments: dict[str, Any]) -> dict[str, A
     return {
         "language": language,
         "unavailable": bool(pricing.get("unavailable")),
-        "free_access_policy": "الشيت الأول لكل مادة مجاني."
-        if language == "ar"
-        else "First sheet per subject is free on Lock-in.",
+        "free_access_policy": "First sheet per subject is free on Lock-in.",
         "offers": offers,
-        "canonical_url": mcp_origin() + page_path("pricing", language),
+        "canonical_url": ORIGIN + page_path("pricing", language),
     }
 
 
@@ -691,7 +667,7 @@ def _tool_search_help_center(arguments: dict[str, Any]) -> dict[str, Any]:
                 "title": item.entry.title,
                 "language": item.entry.language,
                 "summary": item.entry.summary,
-                "url": mcp_origin() + item.entry.url.removeprefix(ORIGIN),
+                "url": item.entry.url,
                 "score": item.score,
             }
             for item in results
@@ -709,32 +685,6 @@ _TOOL_HANDLERS = {
     "get_subscription_information": _tool_get_subscription_information,
     "search_help_center": _tool_search_help_center,
 }
-
-
-def _versions() -> list[str]:
-    return [MODERN, *MCP_SUPPORTED_VERSIONS] if mcp_apps.enabled() else list(MCP_SUPPORTED_VERSIONS)
-
-
-def _capabilities() -> dict[str, Any]:
-    caps = {"tools": {"listChanged": False}}
-    if mcp_apps.enabled():
-        caps["resources"] = {"subscribe": False, "listChanged": False}
-    return caps
-
-
-def _matches_headers(request: HttpRequest, method: str, params: dict[str, Any]) -> bool:
-    if request.headers.get("Mcp-Method") != method:
-        return False
-    name = request.headers.get("Mcp-Name")
-    if name and name.startswith("=?base64?") and name.endswith("?="):
-        try:
-            name = base64.b64decode(name[9:-2], validate=True).decode()
-        except ValueError:
-            return False
-    if method in {"tools/call", "prompts/get", "resources/read"}:
-        key = "uri" if method == "resources/read" else "name"
-        return name is not None and name == params.get(key)
-    return name is None
 
 
 @require_http_methods(["GET", "HEAD", "OPTIONS"])
@@ -755,10 +705,10 @@ def mcp_server_card(request: HttpRequest) -> HttpResponse:
             "subjects, published sheet metadata, features, pricing, and Help Center search."
         ),
         "version": MCP_SERVER_VERSION,
-        "protocolVersion": _versions()[0],
-        "supportedProtocolVersions": _versions(),
-        "websiteUrl": f"{mcp_origin()}/",
-        "documentationUrl": f"{mcp_origin()}{PUBLIC_LLMS_PATH}",
+        "protocolVersion": MCP_PROTOCOL_VERSION,
+        "supportedProtocolVersions": list(MCP_SUPPORTED_VERSIONS),
+        "websiteUrl": f"{ORIGIN}/",
+        "documentationUrl": f"{ORIGIN}{PUBLIC_LLMS_PATH}",
         "serverInfo": {
             "name": MCP_SERVER_NAME,
             "version": MCP_SERVER_VERSION,
@@ -766,10 +716,12 @@ def mcp_server_card(request: HttpRequest) -> HttpResponse:
         "remotes": [
             {
                 "type": "streamable-http",
-                "url": f"{mcp_origin()}{PUBLIC_MCP_ENDPOINT_PATH}",
+                "url": f"{ORIGIN}{PUBLIC_MCP_ENDPOINT_PATH}",
             }
         ],
-        "capabilities": _capabilities(),
+        "capabilities": {
+            "tools": {"listChanged": False},
+        },
         "authentication": {
             "required": False,
         },
@@ -793,14 +745,12 @@ def mcp_server_card(request: HttpRequest) -> HttpResponse:
 @csrf_exempt
 def mcp_endpoint(request: HttpRequest) -> HttpResponse:
     """Handle MCP Streamable HTTP JSON-RPC 2.0 requests on /mcp."""
-    if not _is_valid_origin(request):
-        return _jsonrpc_error(None, -32600, "Invalid Origin header.", http_status=403)
     if request.method == "OPTIONS":
         response = HttpResponse(status=204)
         apply_public_discovery_cors(
             response,
             allow_methods="POST, OPTIONS",
-            allow_headers="Accept, Content-Type, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
+            allow_headers="Accept, Content-Type, MCP-Protocol-Version",
         )
         response.headers["Cache-Control"] = "public, max-age=3600"
         return response
@@ -814,6 +764,9 @@ def mcp_endpoint(request: HttpRequest) -> HttpResponse:
         response.headers["Allow"] = "POST, OPTIONS"
         return response
 
+    if not _is_valid_origin(request):
+        return _jsonrpc_error(None, -32600, "Invalid Origin header.", http_status=403)
+
     if _is_mcp_rate_limited(request):
         response = _jsonrpc_error(None, -32000, "Rate limit exceeded.", http_status=429)
         response.headers["Retry-After"] = str(
@@ -821,21 +774,12 @@ def mcp_endpoint(request: HttpRequest) -> HttpResponse:
         )
         return response
 
-    if request.content_type != "application/json":
-        return _jsonrpc_error(None, -32600, "Expected application/json.", http_status=415)
-    try:
-        if int(request.META.get("CONTENT_LENGTH") or 0) > _MCP_MAX_BODY_BYTES:
-            raise RequestDataTooBig
-        body = request.body
-        if len(body) > _MCP_MAX_BODY_BYTES:
-            raise RequestDataTooBig
-    except (RequestDataTooBig, ValueError):
+    if len(request.body) > _MCP_MAX_BODY_BYTES:
         return _jsonrpc_error(None, -32600, "Request payload too large.", http_status=413)
 
     try:
-        payload = json.loads(body.decode("utf-8"))
-        json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
-    except (ValueError, RecursionError):
+        payload = json.loads(request.body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
         return _jsonrpc_error(None, -32700, "Parse error: invalid JSON.", http_status=400)
 
     if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0":
@@ -845,86 +789,52 @@ def mcp_endpoint(request: HttpRequest) -> HttpResponse:
 
     method = payload.get("method")
     request_id = payload.get("id")
-    params = payload.get("params", {})
-    if (
-        not isinstance(method, str)
-        or not isinstance(params, dict)
-        or (
-            "id" in payload
-            and (isinstance(request_id, bool) or not isinstance(request_id, (str, int)))
-        )
-    ):
-        return _jsonrpc_error(None, -32600, "Invalid request.", http_status=400)
-    meta = params.get("_meta", {})
-    if not isinstance(meta, dict):
-        return _jsonrpc_error(request_id, -32602, "Invalid metadata.", http_status=400)
-    version = request.headers.get("MCP-Protocol-Version")
-    body_version = meta.get("io.modelcontextprotocol/protocolVersion")
-    modern = version == MODERN or body_version is not None
-    if modern and (version != body_version or not _matches_headers(request, method, params)):
-        return _jsonrpc_error(request_id, -32020, "Header mismatch.", http_status=400)
-    if version is not None and version not in _versions():
+    params = payload.get("params")
+
+    if not isinstance(method, str):
         return _jsonrpc_error(
-            request_id,
-            -32022,
-            "Unsupported protocol version",
-            http_status=400,
-            data={"supported": _versions(), "requested": version[:32]},
+            request_id, -32600, "Invalid Request: missing method.", http_status=400
         )
 
-    if "id" not in payload and method.startswith("notifications/"):
+    logger.info(
+        "mcp_public_request",
+        extra={
+            "mcp_method": method,
+            "request_id": request.META.get("LOCKIN_REQUEST_ID", ""),
+            "tool_name": params.get("name")
+            if isinstance(params, dict) and method == "tools/call"
+            else None,
+        },
+    )
+
+    if method == "notifications/initialized":
         response = HttpResponse(status=202)
-        response.headers["MCP-Protocol-Version"] = version or MCP_PROTOCOL_VERSION
+        response.headers["MCP-Protocol-Version"] = MCP_PROTOCOL_VERSION
         apply_public_discovery_cors(
             response,
             allow_methods="POST, OPTIONS",
-            allow_headers="Accept, Content-Type, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
+            allow_headers="Accept, Content-Type, MCP-Protocol-Version",
         )
         return response
 
-    if "id" not in payload:
-        return _jsonrpc_error(None, -32600, "Missing request ID.", http_status=400)
-    response = _dispatch(method, request_id, params, modern)
-    if method == "initialize" and params.get("protocolVersion") in MCP_SUPPORTED_VERSIONS:
-        version = params["protocolVersion"]
-    response.headers["MCP-Protocol-Version"] = version or MCP_PROTOCOL_VERSION
-    return response
-
-
-def _dispatch(method: str, request_id: Any, params: dict[str, Any], modern: bool) -> HttpResponse:
-    def success(result: dict[str, Any]) -> HttpResponse:
-        if modern:
-            result = {
-                **result,
-                "resultType": "complete",
-                "_meta": {
-                    "io.modelcontextprotocol/serverInfo": {
-                        "name": MCP_SERVER_NAME,
-                        "version": MCP_SERVER_VERSION,
-                    }
-                },
-            }
-        return _jsonrpc_result(request_id, result)
-
-    if modern and method == "server/discover":
-        return success({"supportedVersions": _versions(), "capabilities": _capabilities()})
-    if method == "initialize" and not modern:
-        requested_version = params.get("protocolVersion")
+    if method == "initialize":
+        requested_version = params.get("protocolVersion") if isinstance(params, dict) else None
         negotiated = (
             requested_version
             if isinstance(requested_version, str) and requested_version in MCP_SUPPORTED_VERSIONS
             else MCP_PROTOCOL_VERSION
         )
-        return success(
+        return _jsonrpc_result(
+            request_id,
             {
                 "protocolVersion": negotiated,
-                "capabilities": _capabilities(),
+                "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {
                     "name": MCP_SERVER_NAME,
                     "version": MCP_SERVER_VERSION,
                 },
                 "instructions": (
-                    "Read-only public MCP server for Lock-in. "
+                    "Read-only public MCP server for Lock-in (https://lockin.ly). "
                     "Use tools to discover supported Libyan academic programs, subjects, "
                     "published sheet titles, features, pricing, and Help Center guides."
                 ),
@@ -932,48 +842,30 @@ def _dispatch(method: str, request_id: Any, params: dict[str, Any], modern: bool
         )
 
     if method == "ping":
-        return success({})
+        return _jsonrpc_result(request_id, {})
 
     if method == "tools/list":
-        tools = [mcp_apps.describe(t) for t in MCP_TOOLS] if mcp_apps.enabled() else list(MCP_TOOLS)
-        return success({"tools": tools})
-
-    if mcp_apps.enabled():
-        if method == "resources/list":
-            return success({"resources": [mcp_apps.RESOURCE]})
-        if method == "resources/templates/list":
-            return success({"resourceTemplates": []})
-        if method == "resources/read":
-            if params.get("uri") != mcp_apps.URI:
-                return _jsonrpc_error(request_id, -32002, "Resource not found.")
-            return success({"contents": [mcp_apps.resource()]})
+        return _jsonrpc_result(request_id, {"tools": list(MCP_TOOLS)})
 
     if method == "tools/call":
+        if not isinstance(params, dict):
+            return _jsonrpc_error(request_id, -32602, "Invalid params: expected object.")
         tool_name = params.get("name")
         arguments = params.get("arguments", {})
         if not isinstance(tool_name, str) or tool_name not in _TOOL_HANDLERS:
-            return _jsonrpc_error(request_id, -32602, "Unknown public tool.")
+            return _jsonrpc_error(request_id, -32602, f"Unknown tool: {tool_name!r}.")
         if not isinstance(arguments, dict):
             return _jsonrpc_error(
                 request_id, -32602, "Invalid params: 'arguments' must be an object."
             )
-        if any(value is None for value in arguments.values()):
-            return _jsonrpc_error(request_id, -32602, "Omit unused parameters.")
-        meta_locale = params.get("_meta", {}).get("openai/locale")
-        if isinstance(meta_locale, str) and "language" not in arguments:
-            locale = meta_locale.lower().split("-")[0]
-            if locale in LANGUAGES:
-                arguments = {**arguments, "language": locale}
         handler = _TOOL_HANDLERS[tool_name]
         try:
             structured = handler(arguments)
-        except InvalidToolArgument as exc:
+        except ValueError as exc:
             return _jsonrpc_error(request_id, -32602, str(exc))
-        except Exception as exc:
-            logger.error(
-                "mcp_tool_failure", extra={"tool_name": tool_name, "error_type": type(exc).__name__}
-            )
-            return success(
+        except DatabaseError:
+            return _jsonrpc_result(
+                request_id,
                 {
                     "content": [
                         {
@@ -984,12 +876,13 @@ def _dispatch(method: str, request_id: Any, params: dict[str, Any], modern: bool
                     "isError": True,
                 },
             )
-        return success(
+        return _jsonrpc_result(
+            request_id,
             {
                 "content": [
                     {
                         "type": "text",
-                        "text": json.dumps(structured, ensure_ascii=False, separators=(",", ":")),
+                        "text": json.dumps(structured, ensure_ascii=False, indent=2),
                     }
                 ],
                 "structuredContent": structured,
@@ -997,6 +890,4 @@ def _dispatch(method: str, request_id: Any, params: dict[str, Any], modern: bool
             },
         )
 
-    return _jsonrpc_error(
-        request_id, -32601, "Method not found.", http_status=404 if modern else 200
-    )
+    return _jsonrpc_error(request_id, -32601, f"Method not found: {method}.")

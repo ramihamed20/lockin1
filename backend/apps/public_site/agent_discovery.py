@@ -33,6 +33,7 @@ from .agent_headers import (
     apply_discovery_link_headers,
     apply_public_discovery_cors,
     mcp_origin,
+    mcp_preview_enabled,
 )
 from .content import BRAND_DESCRIPTION, BRAND_NAME, ORIGIN
 from .views import NOINDEX, is_indexable_host
@@ -306,7 +307,9 @@ def ai_catalog(request: HttpRequest) -> HttpResponse:
                 "id": "urn:air:lockin.ly:mcp:public",
                 "name": "Lock-in Public MCP Server",
                 "description": (
-                    "Read-only Model Context Protocol server exposing public Lock-in academic "
+                    "Read-only Lock-in programs, study sheets, access rules and help."
+                    if mcp_preview_enabled()
+                    else "Read-only Model Context Protocol server exposing public Lock-in academic "
                     "programs, subjects, published sheet metadata, features, pricing, and help "
                     "center search over Streamable HTTP."
                 ),
@@ -319,7 +322,9 @@ def ai_catalog(request: HttpRequest) -> HttpResponse:
                 "authentication": {"required": False},
                 "representativeQueries": [
                     "Which Libyan universities and study paths does Lock-in support?",
-                    "What are the current Lock-in subscription plans and pricing?",
+                    "How does Lock-in determine access to study sheets?"
+                    if mcp_preview_enabled()
+                    else "What are the current Lock-in subscription plans and pricing?",
                     "How does Active Study work on Lock-in?",
                     "ما هي الجامعات والدفعات المدعومة في منصة Lock-in؟",
                 ],

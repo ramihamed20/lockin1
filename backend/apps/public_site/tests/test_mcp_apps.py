@@ -8,7 +8,7 @@ from django.test import Client
 
 from apps.content.models import CatalogDocument
 from apps.files.models import ManagedFile
-from apps.public_site import mcp_apps, mcp_server
+from apps.public_site import mcp_apps, mcp_preview
 from apps.public_site.agent_search import _load_help_center_entries
 from apps.public_site.tests.test_agent_readiness import _seed_academic_catalog
 
@@ -68,7 +68,7 @@ def test_discovery_and_resource(staging, settings):
 
 
 def test_stateless_version_and_headers(staging):
-    version = mcp_server.MODERN
+    version = mcp_preview.MODERN
     meta = {
         "io.modelcontextprotocol/protocolVersion": version,
         "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
@@ -99,7 +99,7 @@ def test_public_catalog_and_access(staging, django_assert_num_queries):
         sheet_slug="tooth",
     )
     with django_assert_num_queries(1):
-        rows = mcp_server._tool_list_available_sheets(
+        rows = mcp_preview._tool_list_available_sheets(
             {"cohort_code": cohort.code, "query": "Tooth"}
         )
     assert rows["count"] == 1 and rows["sheets"][0]["url"].endswith("/sheets/tooth")
@@ -127,7 +127,7 @@ def test_public_catalog_and_access(staging, django_assert_num_queries):
 
 def test_information_and_help(staging):
     assert call(staging, "get_platform_features", language="en")["features"]
-    assert "مجاني" in call(staging, "get_subscription_information")["free_access_policy"]
+    assert call(staging, "get_access_policy")["personalized"] is False
     assert "programs" in call(staging, "list_academic_programs")
     for lang, query in [("ar", "منصة"), ("en", "Lock-in")]:
         results = call(staging, "search_help_center", language=lang, query=query)["results"]
@@ -158,11 +158,58 @@ def test_errors(staging, monkeypatch, caplog):
     def fail(*args, **kwargs):
         raise DatabaseError("secret")
 
-    monkeypatch.setitem(mcp_server._TOOL_HANDLERS, "list_subjects", fail)
+    monkeypatch.setitem(mcp_preview._TOOL_HANDLERS, "list_subjects", fail)
     response = rpc(
         staging, "tools/call", {"name": "list_subjects", "arguments": {"query": "secret"}}
     )
     assert response.json()["result"]["isError"]
     assert "secret" not in caplog.text + str(response.content)
-    monkeypatch.setattr(mcp_server, "auth_attempt_is_limited", fail)
+    monkeypatch.setattr(mcp_preview, "auth_attempt_is_limited", fail)
     assert rpc(staging, "ping").status_code == 429
+
+
+def test_no_commerce_or_personal_tools(staging, settings, monkeypatch):
+    from apps.public_site import agent_search, mcp_server
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("No pricing or general CMS lookup in ChatGPT")
+
+    monkeypatch.setattr(agent_search, "_public_pricing_entries", forbidden)
+    monkeypatch.setattr(agent_search, "_public_page_entries", forbidden)
+    monkeypatch.setattr(mcp_server, "public_pricing", forbidden)
+    tools = rpc(staging, "tools/list").json()["result"]["tools"]
+    names = {tool["name"] for tool in tools}
+    assert names == set(mcp_apps.OUTPUTS)
+    assert "get_access_policy" in names and "get_subscription_information" not in names
+    assert "pricing" not in json.dumps(tools).lower()
+    for method in ["get_subscription_information", "checkout", "get_student_progress"]:
+        assert rpc(staging, "tools/call", {"name": method}).json()["error"]["code"] == -32602
+    for lang in ("ar", "en"):
+        for method in [
+            "get_access_policy",
+            "get_platform_features",
+            "search_public_content",
+            "search_help_center",
+        ]:
+            extra = (
+                {"query": "pricing 50 LYD checkout اشتراك"} if method.startswith("search") else {}
+            )
+            data = call(staging, method, language=lang, **extra)
+            rendered = json.dumps(data, ensure_ascii=False).lower()
+            for word in (
+                "checkout",
+                "pricing",
+                " lyd",
+                "/upgrade",
+                "/plans",
+                "offers",
+                "amount",
+                "اشتر الآن",
+            ):
+                assert word not in rendered
+    settings.DEPLOYMENT_ENVIRONMENT = "production"
+    legacy = rpc(staging, "tools/list").json()["result"]["tools"]
+    assert legacy == list(mcp_server.MCP_TOOLS)
+    assert "get_subscription_information" in {t["name"] for t in legacy}
+    assert "resources" not in staging.get("/.well-known/mcp.json").json()["capabilities"]
+    assert rpc(staging, "resources/read", {"uri": mcp_apps.URI}).json()["error"]["code"] == -32601

@@ -593,6 +593,9 @@ jobs:
             --build-arg VITE_OFFLINE_LEASE_PUBLIC_KEY=O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik= \
             --file frontend/Dockerfile --tag lockin-edge:ci .
           docker build --tag lockin-clamav:ci deploy/clamav
+      - name: Exercise staging MCP assets inside the backend image
+        run: |
+          docker run --rm --network none -i lockin-backend:ci python - --smoke < tools/lockin-widget/staging.py
       - name: Validate Nginx production configuration
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 \

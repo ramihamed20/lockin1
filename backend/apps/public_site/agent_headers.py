@@ -48,11 +48,12 @@ AGENT_SEARCH_META: dict[str, str] = {
 }
 
 
+def mcp_preview_enabled() -> bool:
+    return getattr(settings, "DEPLOYMENT_ENVIRONMENT", "") == "staging"
+
+
 def mcp_origin() -> str:
-    if (
-        getattr(settings, "DEPLOYMENT_ENVIRONMENT", "") == "staging"
-        or settings.ENVIRONMENT == "testing"
-    ):
+    if mcp_preview_enabled():
         return str(settings.PUBLIC_APP_URL).rstrip("/")
     return ORIGIN
 
