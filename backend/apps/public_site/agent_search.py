@@ -34,6 +34,7 @@ from apps.accounts.services import (
     record_auth_attempt,
 )
 from apps.content.models import CatalogSubject, LearningObject
+from apps.education.models import EducationNode
 from apps.education.selectors import selectable_cohorts
 from platform_core.network import client_ip
 
@@ -197,7 +198,9 @@ def _public_page_entries(languages: tuple[str, ...]) -> list[PublicSearchEntry]:
     return entries
 
 
-def _public_academic_entries(languages: tuple[str, ...]) -> list[PublicSearchEntry]:
+def _public_academic_entries(
+    languages: tuple[str, ...], *, catalog_only: bool = False
+) -> list[PublicSearchEntry]:
     entries: list[PublicSearchEntry] = []
     try:
         cohorts = list(selectable_cohorts())
@@ -228,14 +231,17 @@ def _public_academic_entries(languages: tuple[str, ...]) -> list[PublicSearchEnt
             )
 
     try:
+        query = CatalogSubject.objects.select_related("cohort", "cohort__program", "source_node")
+        if catalog_only:
+            query = query.filter(cohort__in=selectable_cohorts()).filter(
+                Q(source_node__isnull=True) | Q(source_node__status=EducationNode.Status.PUBLISHED)
+            )
         subjects = list(
-            CatalogSubject.objects.select_related("cohort", "cohort__program", "source_node")
-            .filter(
+            query.filter(
                 is_active=True,
                 cohort__is_active=True,
                 cohort__program__is_active=True,
-            )
-            .order_by("cohort__position", "position", "title")[:250]
+            ).order_by("cohort__position", "position", "title")[:250]
         )
     except DatabaseError:
         subjects = []
@@ -267,9 +273,15 @@ def _public_academic_entries(languages: tuple[str, ...]) -> list[PublicSearchEnt
     if node_to_subject:
         now = timezone.now()
         try:
+            sheet_query = LearningObject.objects.select_related("published_version")
+            if catalog_only:
+                sheet_query = sheet_query.filter(published_version__content_type="pdf").only(
+                    "exam_classification",
+                    "published_version__title",
+                    "published_version__academic_node_id",
+                )
             sheets = list(
-                LearningObject.objects.select_related("published_version")
-                .filter(
+                sheet_query.filter(
                     workflow_status=LearningObject.WorkflowStatus.PUBLISHED,
                     archived_at__isnull=True,
                     published_version__isnull=False,
@@ -415,6 +427,17 @@ def search_public_documents(
     if not allowed_kinds or "pricing" in allowed_kinds:
         candidates.extend(_public_pricing_entries(languages))
 
+    return rank_documents(candidates, query_norm, tokens, allowed_kinds, limit, page)
+
+
+def rank_documents(
+    candidates: list[PublicSearchEntry],
+    query_norm: str,
+    tokens: list[str],
+    allowed_kinds: frozenset[str] | None,
+    limit: int,
+    page: int,
+) -> tuple[list[ScoredSearchResult], int]:
     scored: list[ScoredSearchResult] = []
     for entry in candidates:
         if allowed_kinds and entry.kind not in allowed_kinds:

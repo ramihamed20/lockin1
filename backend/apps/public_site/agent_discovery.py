@@ -32,6 +32,8 @@ from .agent_headers import (
     PUBLIC_SEARCH_PATH,
     apply_discovery_link_headers,
     apply_public_discovery_cors,
+    mcp_origin,
+    mcp_preview_enabled,
 )
 from .content import BRAND_DESCRIPTION, BRAND_NAME, ORIGIN
 from .views import NOINDEX, is_indexable_host
@@ -94,10 +96,10 @@ def api_catalog(request: HttpRequest) -> HttpResponse:
                 ],
             },
             {
-                "anchor": f"{ORIGIN}{PUBLIC_MCP_ENDPOINT_PATH}",
+                "anchor": f"{mcp_origin()}{PUBLIC_MCP_ENDPOINT_PATH}",
                 "service-desc": [
                     {
-                        "href": f"{ORIGIN}{PUBLIC_MCP_SERVER_CARD_PATH}",
+                        "href": f"{mcp_origin()}{PUBLIC_MCP_SERVER_CARD_PATH}",
                         "type": "application/mcp-server-card+json",
                     }
                 ],
@@ -305,20 +307,24 @@ def ai_catalog(request: HttpRequest) -> HttpResponse:
                 "id": "urn:air:lockin.ly:mcp:public",
                 "name": "Lock-in Public MCP Server",
                 "description": (
-                    "Read-only Model Context Protocol server exposing public Lock-in academic "
+                    "Read-only Lock-in programs, study sheets, access rules and help."
+                    if mcp_preview_enabled()
+                    else "Read-only Model Context Protocol server exposing public Lock-in academic "
                     "programs, subjects, published sheet metadata, features, pricing, and help "
                     "center search over Streamable HTTP."
                 ),
                 "kind": "mcp",
                 "protocols": ["mcp"],
                 "transport": "streamable-http",
-                "endpoint": f"{ORIGIN}{PUBLIC_MCP_ENDPOINT_PATH}",
+                "endpoint": f"{mcp_origin()}{PUBLIC_MCP_ENDPOINT_PATH}",
                 "mediaType": "application/mcp-server-card+json",
-                "serverCardUrl": f"{ORIGIN}{PUBLIC_MCP_SERVER_CARD_PATH}",
+                "serverCardUrl": f"{mcp_origin()}{PUBLIC_MCP_SERVER_CARD_PATH}",
                 "authentication": {"required": False},
                 "representativeQueries": [
                     "Which Libyan universities and study paths does Lock-in support?",
-                    "What are the current Lock-in subscription plans and pricing?",
+                    "How does Lock-in determine access to study sheets?"
+                    if mcp_preview_enabled()
+                    else "What are the current Lock-in subscription plans and pricing?",
                     "How does Active Study work on Lock-in?",
                     "ما هي الجامعات والدفعات المدعومة في منصة Lock-in؟",
                 ],
@@ -421,8 +427,8 @@ def auth_md(request: HttpRequest) -> HttpResponse:
             "The following agent discovery and read-only endpoints require **no authentication**:",
             "",
             f"- Search for Agents: `{ORIGIN}{PUBLIC_SEARCH_PATH}?q={{query}}`",
-            f"- Public MCP Server (Streamable HTTP): `{ORIGIN}{PUBLIC_MCP_ENDPOINT_PATH}`",
-            f"- MCP Server Card: `{ORIGIN}{PUBLIC_MCP_SERVER_CARD_PATH}`",
+            f"- Public MCP Server (Streamable HTTP): `{mcp_origin()}{PUBLIC_MCP_ENDPOINT_PATH}`",
+            f"- MCP Server Card: `{mcp_origin()}{PUBLIC_MCP_SERVER_CARD_PATH}`",
             f"- AI Catalog (ARD): `{ORIGIN}{PUBLIC_AI_CATALOG_PATH}`",
             f"- API Catalog (RFC 9727): `{ORIGIN}{PUBLIC_API_CATALOG_PATH}`",
             f"- Agent Skills Index: `{ORIGIN}{PUBLIC_AGENT_SKILLS_INDEX_PATH}`",

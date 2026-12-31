@@ -8,7 +8,7 @@ from .agent_headers import apply_discovery_link_headers, ensure_vary_accept, wan
 from .agent_search import agent_search
 from .agent_skills import agent_skill_document, agent_skills_index
 from .knowledge_exports import feature_markdown, learning_markdown, llms_full, llms_index
-from .mcp_server import mcp_endpoint, mcp_server_card
+from .mcp_router import mcp_endpoint, mcp_server_card
 from .mobile_views import (
     android_assetlinks,
     public_account_deletion,

@@ -222,10 +222,14 @@ export default function Ranked() {
             aria-modal="true"
             aria-labelledby="rank-settings-title"
             data-testid="ranked-settings-modal"
-            onClick={(event) => {
-              if (event.target === event.currentTarget && !saving) setSettingsOpen(false);
-            }}
           >
+            <button
+              type="button"
+              aria-label={isAr ? "إغلاق النافذة" : "Dismiss dialog"}
+              disabled={saving}
+              style={{ position: "absolute", inset: 0, zIndex: -1, background: "transparent", border: 0 }}
+              onClick={() => setSettingsOpen(false)}
+            />
             <div className="rank-modal">
               <div className="rank-modal-head">
                 <h2 id="rank-settings-title">{isAr ? "إعدادات الترتيب" : "Ranking settings"}</h2>
