@@ -90,7 +90,7 @@ test("Active Study stays closed until a sheet has questions, and Quizzes is not 
   assert.deepEqual(getCohortQuestionCategories(humanMedicine60), ["practice", "years", "ai-sheet", "mix"]);
 });
 
-test("Catalog sheet prioritizes Focus Workspace and keeps only the page count", async () => {
+test("Catalog sheet prioritizes Focus Workspace with title-only edition choices", async () => {
   const [app, materials, catalogue] = await Promise.all([
     Promise.all([readFile(new URL("../src/App.jsx", import.meta.url), "utf8"), readFile(new URL("../src/AuthenticatedApp.jsx", import.meta.url), "utf8")]).then((parts) => parts.join("\n")),
     readFile(new URL("../src/pages/Materials.jsx", import.meta.url), "utf8"),
@@ -102,13 +102,15 @@ test("Catalog sheet prioritizes Focus Workspace and keeps only the page count", 
   assert.match(catalogue, /"common\.open": "Open"/);
   assert.match(materials, /CatalogSheetCard/);
   assert.doesNotMatch(materials, /catalog-lockin-card/);
-  assert.match(materials, /t\("materials\.pageCount", \{ count: item\.pageCount \}\)/);
+  assert.doesNotMatch(materials, /t\("materials\.pageCount", \{ count: item\.pageCount \}\)|materials\.editionDescription/);
   assert.match(catalogue, /"materials\.pageCount\.other": "\{count\} pages"/);
   assert.doesNotMatch(materials, /Sheet source|fileName.*attached|File-based actions/);
   assert.match(materials, /edition\.deliverable === false/);
   assert.match(materials, /if \(edition\?\.deliverable !== false\) rememberLastOpenedCatalogSheet/);
   assert.match(materials, /<ErrorPanel message=\{t\("materials\.sheetNotFoundText"\)\} \/>/);
   const sheetCard = await readFile(new URL("../src/components/learning/CatalogSheetCard.jsx", import.meta.url), "utf8");
+  assert.match(sheetCard, /t\("materials\.coverPages", \{ count: sheet\.pageCount \}\)/);
+  assert.doesNotMatch(sheetCard, /materials\.editionsAvailable/);
   assert.match(sheetCard, /const unavailable = sheet\.deliverable === false/);
   assert.match(sheetCard, /if \(unavailable\) \{\s*return <article/);
   assert.match(sheetCard, /data-unavailable="true"/);
