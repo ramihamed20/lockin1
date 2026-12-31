@@ -64,11 +64,25 @@ export function WrittenExamAnalysis({ session, onUpdate, children }) {
   </section>;
 }
 
+function formatMark(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value ?? 0);
+  return Number.isInteger(num) ? String(num) : Number(num.toFixed(2)).toString();
+}
+
 export function WrittenExamResult({ session, onPractice, busy, practiceAvailable = true }) {
   const label = useWrittenLabels();
   const result = session.result;
   const heading = useRef(null);
   useEffect(() => { heading.current?.focus(); }, []);
+  const numericTotal = Number(session.total) || 0;
+  const numericScore = session.score != null && Number.isFinite(Number(session.score))
+    ? Number(session.score)
+    : (numericTotal > 0 ? Number(((Number(result.percentage) || 0) / 100 * numericTotal).toFixed(2)) : 0);
+  const percentage = Number.isFinite(Number(result.percentage))
+    ? Number(result.percentage)
+    : (numericTotal > 0 ? (numericScore / numericTotal) * 100 : 0);
+  const scoreDisplay = `${formatMark(numericScore)} / ${formatMark(numericTotal)}`;
   const stats = [
     { label: label("Correct", "صحيحة"), value: result.counts.correct, tone: "success" },
     { label: label("Partial", "جزئية"), value: result.counts.partial, tone: result.counts.partial > 0 ? "warning" : "neutral" },
@@ -77,12 +91,12 @@ export function WrittenExamResult({ session, onPractice, busy, practiceAvailable
   return <div className="written-exam-results">
     <AssessmentCompletion
       className="written-exam-reveal"
-      scorePercent={result.percentage}
-      scoreSub={`${session.score} / ${session.total}`}
-      tone={Number(result.percentage) >= 75 ? "success" : "auto"}
+      scorePercent={percentage}
+      scoreSub={scoreDisplay}
+      tone={percentage >= 75 ? "success" : "auto"}
       headingRef={heading}
       title={label("Exam results", "نتيجة الامتحان")}
-      subtitle={`${result.percentage}% ${label("of available marks", "من الدرجة الكلية")}`}
+      subtitle={`${Math.round(percentage)}% ${label("of available marks", "من الدرجة الكلية")}`}
       stats={stats}
       actions={practiceAvailable ? (
         <button className="btn btn-primary" type="button" onClick={onPractice} disabled={busy}>
@@ -92,12 +106,19 @@ export function WrittenExamResult({ session, onPractice, busy, practiceAvailable
     />
     <ContextualIntelligenceStrip surface="written_result" limit={1} compact />
     <section className="written-exam-surface written-form">
-      <h2>{label("Performance by question type", "الأداء حسب نوع السؤال")}</h2>
-      {Object.entries(result.by_type).map(([kind, value]) => <div className="written-exam-breakdown" key={kind}>
-        <span>{label(...writtenKinds[kind])} · {value.count}</span>
-        <progress aria-label={label(...writtenKinds[kind])} max={10} value={value.average} />
-        <strong dir="ltr">{value.average} / 10</strong>
-      </div>)}
+      <div className="written-exam-section-head">
+        <h2>{label("Performance by question type", "الأداء حسب نوع السؤال")}</h2>
+        <span className="written-exam-muted">{label("Average out of 10", "المتوسط من 10")}</span>
+      </div>
+      {Object.entries(result.by_type).map(([kind, value]) => {
+        const avg = Number(value.average) || 0;
+        const avgPct = Math.round(Math.min(100, Math.max(0, avg * 10)));
+        return <div className="written-exam-breakdown" key={kind}>
+          <span>{label(...writtenKinds[kind])} · {value.count}</span>
+          <progress aria-label={label(...writtenKinds[kind])} max={10} value={avg} />
+          <strong dir="ltr">{formatMark(avg)} / 10 <small>({avgPct}%)</small></strong>
+        </div>;
+      })}
     </section>
     <section className="written-exam-surface written-form">
       <h2>{label("Question breakdown", "تفاصيل التصحيح")}</h2>

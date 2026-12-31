@@ -158,7 +158,9 @@ test("an admin slide and subject carry the mark and the preview slug", () => {
 
 test("the player keeps grading, hints and XP on the server and offers review and shuffle", () => {
   assert.match(player, /practiceApi\.hint/);
-  assert.match(player, /verdict\.xpAwarded/);
+  assert.match(player, /result\.xpAwarded/);
+  assert.match(player, /navigate\(backTo, \{ replace: true \}\)/);
+  assert.doesNotMatch(player, /<AssessmentCompletion/);
   assert.match(player, /reviewQueue\(set\.slides\)/);
   assert.match(player, /shuffled\(base\)/);
   assert.match(player, /<PracticeMark mark=\{mark\} \/>/);

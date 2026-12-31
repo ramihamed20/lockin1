@@ -5,11 +5,12 @@ import { useI18n } from "../I18nProvider.jsx";
 /** Shared Lock In tile language for study content and upcoming study features. */
 export function CatalogTile({ title, meta, icon, to = "", kind = "material", status = "" }) {
   const { t } = useI18n();
+  const showOpenPill = Boolean(to && !status && kind === "question");
   const content = <>
     <span className="catalog-tile__icon"><Icon name={icon} size={20} /></span>
     <span className="catalog-tile__copy"><strong dir="auto">{title}</strong><small dir="auto">{meta}</small></span>
-    <span className={`catalog-tile__end ${status ? "is-status" : ""}`} aria-hidden="true">
-      {status ? <><Icon name="lock" size={13} /><span>{status}</span></> : <Icon name="chevron-right" size={18} />}
+    <span className={`catalog-tile__end ${status ? "is-status" : showOpenPill ? "is-open-pill" : ""}`} aria-hidden="true">
+      {status ? <><Icon name="lock" size={13} /><span>{status}</span></> : showOpenPill ? <span>{t("common.open")}</span> : <Icon name="chevron-right" size={18} />}
     </span>
   </>;
 

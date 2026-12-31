@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { practiceApi } from "../../api/practice.js";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { normalizeUserError } from "../../lib/errors.js";
@@ -7,11 +7,11 @@ import { formatDate, formatNumber } from "../../lib/i18n.js";
 import { Icon } from "../../lib/icons.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../ui/index.jsx";
 import { CatalogTile } from "./CatalogTile.jsx";
+import { QuestionSubjectCard } from "./QuestionSubjectCard.jsx";
 import { DirectoryState, QuestionBreadcrumbs, QuestionDirectoryHeader } from "./QuestionDirectory.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 import { PracticeMark } from "./PracticeMark.jsx";
 import { AssessmentHeader } from "../assessment/AssessmentHeader.jsx";
-import { AssessmentCompletion } from "../assessment/AssessmentCompletion.jsx";
 import { ConfirmDialog } from "../shared/ConfirmDialog.jsx";
 import "./practice-questions.css";
 
@@ -35,7 +35,7 @@ const BACK_TO_QUESTIONS = "/questions";
 export function PracticeCategory({ user = null, category }) {
   const { t } = useI18n();
   const { subjects, loading, error, reload } = usePracticeDirectory(user?.id);
-  const back = { backTo: BACK_TO_QUESTIONS, backLabel: t("route.questions") };
+  const back = { backTo: category?.backTo || BACK_TO_QUESTIONS, backLabel: t(category?.backLabelKey || "route.questions") };
   if (!category) return <DirectoryState title={t("questions.sourceNotFoundTitle")} {...back}><ErrorPanel message={t("questions.sourceNotFoundText")} /></DirectoryState>;
   if (loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel routePending /></DirectoryState>;
   if (error) return <DirectoryState title={t(category.titleKey)} {...back}><ErrorPanel message={error} onRetry={reload} /></DirectoryState>;
@@ -44,14 +44,14 @@ export function PracticeCategory({ user = null, category }) {
   return (
     <Page width="reading" title={t(category.titleKey)} headingHandled>
       <section className="question-directory" aria-labelledby="question-category-heading">
-        <QuestionDirectoryHeader id="question-category-heading" title={t(category.titleKey)} backTo={BACK_TO_QUESTIONS} backLabel={t("route.questions")} breadcrumbs={<QuestionBreadcrumbs category={category} />} />
-        <section className="material-grid catalog-material-grid" aria-label={t("questions.subjectsLabel")}>
+        <QuestionDirectoryHeader id="question-category-heading" title={t(category.titleKey)} backTo={back.backTo} backLabel={back.backLabel} breadcrumbs={<QuestionBreadcrumbs category={category} />} />
+        <section className="sheet-grid catalog-sheet-grid question-subject-grid" aria-label={t("questions.subjectsLabel")}>
           {subjects.map((subject) => (
-            <CatalogTile
+            <QuestionSubjectCard
               key={subject.slug}
-              title={subject.title}
+              subject={subject}
               meta={t("practice.slideCount", { count: subject.slideCount })}
-              icon="book-open"
+              icon="layers"
               to={`/questions/categories/${category.id}/subjects/${subject.slug}`}
             />
           ))}
@@ -96,7 +96,8 @@ export function PracticeSubject({ user = null, category }) {
 export function PracticePlayerPage({ category }) {
   const { subjectId, sheetId } = useParams();
   const { t } = useI18n();
-  const data = useAsyncData((signal) => practiceApi.get(sheetId, { signal }), [sheetId]);
+  const navigate = useNavigate();
+  const data = useAsyncData((signal) => category ? practiceApi.get(sheetId, { signal }) : Promise.resolve(null), [sheetId, Boolean(category)]);
   const backTo = `/questions/categories/practice/subjects/${subjectId}`;
   const back = { backTo, backLabel: t("practice.backToSets") };
   if (!category) return <DirectoryState title={t("materials.notFoundTitle")} backTo={BACK_TO_QUESTIONS} backLabel={t("route.questions")}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
@@ -109,7 +110,7 @@ export function PracticePlayerPage({ category }) {
     <Page width="reading" title={set.title} headingHandled>
       <section className="question-session-shell" aria-labelledby="practice-heading">
         <QuestionDirectoryHeader id="practice-heading" title={set.title} subtitle={set.subject.title} backTo={backTo} backLabel={set.subject.title || t("practice.backToSets")} breadcrumbs={<QuestionBreadcrumbs category={category} material={{ slug: subjectId, title: set.subject.title }} sheetTitle={set.title} />} />
-        <PracticePlayer key={set.id} set={set} backTo={backTo} onRoundEnd={data.reload} />
+        <PracticePlayer key={set.id} set={set} onRoundEnd={() => navigate(backTo, { replace: true })} />
       </section>
     </Page>
   );
@@ -221,20 +222,16 @@ function PracticeStart({ set, onStart }) {
   );
 }
 
-/** @param {{ set: NonNullable<ReturnType<typeof import("../../api/practice.js").parseSet>>, backTo: string, onRoundEnd: () => void }} props */
-function PracticePlayer({ set, backTo, onRoundEnd }) {
+/** @param {{ set: NonNullable<ReturnType<typeof import("../../api/practice.js").parseSet>>, onRoundEnd: () => void }} props */
+function PracticePlayer({ set, onRoundEnd }) {
   const [queue, setQueue] = useState(/** @type {typeof set.slides | null} */ (null));
   const [round, setRound] = useState(0);
-  const [sessionXp, setSessionXp] = useState(0);
-  if (!queue) return <PracticeStart set={set} onStart={(slides) => { setQueue(slides); setRound(1); setSessionXp(0); }} />;
+  if (!queue) return <PracticeStart set={set} onStart={(slides) => { setQueue(slides); setRound(1); }} />;
   return (
     <PracticeRound
       key={round}
       set={set}
-      backTo={backTo}
       slides={queue}
-      sessionXp={sessionXp}
-      onXp={(points) => setSessionXp((current) => current + points)}
       onRestart={(slides) => { setQueue(slides); setRound((current) => current + 1); }}
       onFinish={onRoundEnd}
       onChangeMode={() => setQueue(null)}
@@ -245,9 +242,9 @@ function PracticePlayer({ set, backTo, onRoundEnd }) {
 /**
  * One pass through a queue of slides. A retry or restart is a new round, so a
  * round never has to reset its own state.
- * @param {{ set: NonNullable<ReturnType<typeof import("../../api/practice.js").parseSet>>, backTo: string, slides: any[], sessionXp: number, onXp: (points: number) => void, onRestart: (slides: any[]) => void, onFinish: () => void, onChangeMode: () => void }} props
+ * @param {{ set: NonNullable<ReturnType<typeof import("../../api/practice.js").parseSet>>, slides: any[], onRestart: (slides: any[]) => void, onFinish: () => void, onChangeMode: () => void }} props
  */
-function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart, onFinish, onChangeMode }) {
+function PracticeRound({ set, slides: queue, onRestart, onFinish, onChangeMode }) {
   const { t } = useI18n();
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState(/** @type {Record<string, { correct: boolean, expected: string, typed: string, nearMiss: boolean, hinted: boolean, xpAwarded: number, setXpAwarded: number }>} */ ({}));
@@ -255,7 +252,6 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
   const [typed, setTyped] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [finished, setFinished] = useState(false);
   const [confirmRestartOpen, setConfirmRestartOpen] = useState(false);
   const inFlight = useRef(false);
   const inputRef = useRef(null);
@@ -278,9 +274,9 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
   }, [queue, index]);
 
   useEffect(() => {
-    if (finished || confirmRestartOpen) return;
+    if (confirmRestartOpen) return;
     (result ? nextRef : inputRef).current?.focus({ preventScroll: true });
-  }, [index, result, finished, confirmRestartOpen]);
+  }, [index, result, confirmRestartOpen]);
 
   async function submit(event) {
     event.preventDefault();
@@ -292,7 +288,6 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
     try {
       const verdict = await practiceApi.check(set.id, slide.id, typed);
       setResults((current) => ({ ...current, [slide.id]: { ...verdict, typed } }));
-      if (verdict.xpAwarded + verdict.setXpAwarded > 0) onXp(verdict.xpAwarded + verdict.setXpAwarded);
     } catch (failure) {
       setError(normalizeUserError(failure, t("practice.checkFailed")));
     } finally {
@@ -322,58 +317,17 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
     setTyped("");
     setError("");
     if (index < total - 1) { setIndex(index + 1); return; }
-    setFinished(true);
+    // All slide answers and XP have already been recorded by the server.
+    // Return directly to the image-set directory instead of a group result.
     onFinish();
   }
 
   function requestRestart() {
-    if (Object.keys(results).length > 0 && !finished) {
+    if (Object.keys(results).length > 0) {
       setConfirmRestartOpen(true);
       return;
     }
     onRestart(queue);
-  }
-
-  if (finished) {
-    const correct = queue.filter((item) => results[item.id]?.correct).length;
-    const missed = queue.filter((item) => results[item.id] && !results[item.id].correct);
-    const hinted = queue.filter((item) => results[item.id]?.hinted).length;
-    const score = total ? Math.round((correct / total) * 100) : 0;
-    const stats = [
-      { label: t("questions.statCorrect"), value: correct, tone: "success" },
-      { label: t("questions.statIncorrect"), value: missed.length, tone: missed.length > 0 ? "danger" : "neutral" },
-      { label: t("questions.statAccuracy"), value: `${score}%`, tone: "accent" }
-    ];
-    return (
-      <AssessmentCompletion
-        className="practice-summary"
-        scorePercent={score}
-        tone={correct === total ? "success" : "auto"}
-        title={correct === total ? t("practice.allCorrect") : t("practice.complete")}
-        subtitle={t("practice.score", { correct, total })}
-        xpLabel={sessionXp > 0 ? t("practice.xpEarned", { xp: sessionXp }) : ""}
-        stats={stats}
-        railItems={railItems}
-        actions={
-          <>
-            {missed.length > 0 && <button className="btn btn-soft" type="button" onClick={() => onRestart(missed)}>{t("practice.retryMistakes", { count: missed.length })}</button>}
-            <button className="btn btn-soft" type="button" onClick={onChangeMode}><Icon name="reset" size={16} />{t("practice.playAgain")}</button>
-            <Link className="btn btn-primary" to={backTo}>{t("practice.backToSets")}</Link>
-          </>
-        }
-      >
-        {hinted > 0 && <p className="muted">{t("practice.hintsUsed", { count: hinted })}</p>}
-        {missed.length > 0 && <ul className="practice-missed" aria-label={t("practice.missedLabel")}>
-          {missed.map((item) => <li key={item.id}>
-            <img src={item.imageUrl} alt="" loading="lazy" draggable={false} />
-            <span className="practice-missed-text">
-              <strong dir="auto">{results[item.id].expected}</strong>
-              <span dir="auto" className="muted">{t("practice.youTyped", { text: results[item.id].typed.trim() || "—" })}</span>
-            </span>
-          </li>)}
-        </ul>}
-      </AssessmentCompletion>
-    );
   }
 
   const position = index + 1;

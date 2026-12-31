@@ -300,7 +300,7 @@ test("Review Bank stays responsive and preserves mistake and recall behavior", a
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/#/review");
   await waitForStartupReady(page);
-  await expect(page.getByRole("heading", { name: "Your review today", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Today's review", exact: true })).toBeVisible();
   for (const viewport of [
     { width: 320, height: 700 },
     { width: 375, height: 812 },
@@ -369,9 +369,9 @@ test("daily review limits a mixed session, grades normally and reports recovery"
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/review");
   await waitForStartupReady(page);
-  await expect(page.getByText("10 questions · About 5 min", { exact: true })).toBeVisible();
+  await expect(page.getByText("10 questions · 5 min", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "10 min", exact: true }).click();
-  await expect(page.getByText("12 questions · About 6 min", { exact: true })).toBeVisible();
+  await expect(page.getByText("12 questions · 6 min", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Start review", exact: true })).toHaveAttribute("href", "#/review/daily?limit=20");
   await page.getByRole("button", { name: "5 min", exact: true }).click();
   await page.getByRole("link", { name: "Start review", exact: true }).click();
@@ -433,7 +433,7 @@ test("daily review adapts its budget and keeps uncertainty separate from correct
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#/review");
   await waitForStartupReady(page);
-  await expect(page.getByText("5 questions · About 5 min", { exact: true })).toBeVisible();
+  await expect(page.getByText("5 questions · 5 min", { exact: true })).toBeVisible();
   await expect(page.getByText("Estimated from your recent answering pace", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Start review", exact: true }).click();
   for (let index = 0; index < 5; index += 1) {
@@ -533,4 +533,139 @@ test("Arabic mistake reflection and recovery controls reflow on a narrow phone",
   await page.locator(".review-submit-answer").click();
   await page.getByRole("button", { name: "إنهاء التدريب", exact: true }).click();
   await expect(page.getByText("التدريب الإضافي: 1 من 1 بشكل صحيح.", { exact: true })).toBeVisible();
+});
+
+test("Review Center hero 2x2 button grid aligns uniformly across viewports, themes, and EN/AR", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const fourSubjectsBank = {
+    active_count: 28,
+    due_count: 19,
+    mastered_this_week: 6,
+    subjects: [
+      { subject_key: "oral-histology", subject_label_snapshot: "Oral Histology", due_count: 7, question_count: 10, repeated_count: 2, latest_mistake_at: "2026-08-22T08:30:00Z" },
+      { subject_key: "dental-anatomy", subject_label_snapshot: "Dental Anatomy", due_count: 5, question_count: 8, repeated_count: 1, latest_mistake_at: "2026-08-21T16:10:00Z" },
+      { subject_key: "general-pathology", subject_label_snapshot: "General Pathology", due_count: 4, question_count: 6, repeated_count: 1, latest_mistake_at: "2026-08-20T11:00:00Z" },
+      { subject_key: "pharmacology", subject_label_snapshot: "Pharmacology", due_count: 3, question_count: 4, repeated_count: 0, latest_mistake_at: "2026-08-19T09:00:00Z" }
+    ]
+  };
+  const biweeklyPayload = {
+    current_period: {
+      period_start: "2026-12-28T00:00:00Z",
+      period_end: "2027-01-10T23:59:59Z",
+      next_report_at: new Date(Date.now() + 11 * 86_400_000).toISOString()
+    },
+    history: []
+  };
+
+  async function measureHeroGrid(targetPage) {
+    return targetPage.evaluate(() => {
+      const five = document.querySelector(".review-duration-btn:nth-child(1)");
+      const ten = document.querySelector(".review-duration-btn:nth-child(2)");
+      const start = document.querySelector(".review-daily-start");
+      const choose = document.querySelector(".review-daily-customize");
+      const buttons = [five, ten, start, choose];
+      if (buttons.some(button => !button)) return null;
+      return buttons.map(button => {
+        const rect = button.getBoundingClientRect();
+        const svg = button.querySelector("svg");
+        const label = button.querySelector("span");
+        const svgRect = svg?.getBoundingClientRect();
+        const style = getComputedStyle(button);
+        return {
+          text: label?.textContent || button.textContent,
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+          bg: style.backgroundColor,
+          color: style.color,
+          boxShadow: style.boxShadow,
+          hasIcon: Boolean(svgRect && svgRect.width >= 12 && svgRect.height >= 12),
+          textOverflows: button.scrollWidth > button.clientWidth + 1 || Boolean(label && label.scrollWidth > label.clientWidth + 1)
+        };
+      });
+    });
+  }
+
+  async function assertUniformGrid(targetPage, contextLabel) {
+    const boxes = await measureHeroGrid(targetPage);
+    expect(boxes).not.toBeNull();
+    const [five, ten, start, choose] = boxes;
+    // All four buttons share uniform height >= 44px, icons, no box-shadow halos, and no horizontal text clip or ellipsis.
+    for (const box of boxes) {
+      expect(box.height, `${contextLabel} ${box.text} height`).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(box.height - five.height), `${contextLabel} ${box.text} uniform height`).toBeLessThanOrEqual(1);
+      expect(box.hasIcon, `${contextLabel} ${box.text} icon`).toBe(true);
+      expect(box.boxShadow, `${contextLabel} ${box.text} halo`).toBe("none");
+      expect(box.textOverflows, `${contextLabel} ${box.text} overflow (w=${Math.round(box.width)})`).toBe(false);
+    }
+    // Row 1 aligns horizontally; Row 2 aligns horizontally; columns align vertically with equal widths.
+    expect(Math.abs(five.y - ten.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(start.y - choose.y)).toBeLessThanOrEqual(1);
+    expect(start.y).toBeGreaterThan(five.y + five.height + 4);
+    expect(Math.abs(five.x - start.x)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(ten.x - choose.x)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(five.width - ten.width)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(five.width - start.width)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(ten.width - choose.width)).toBeLessThanOrEqual(1.5);
+    // Active 5 min differs visually from inactive 10 min.
+    expect(five.bg).not.toBe(ten.bg);
+  }
+
+  for (const config of [
+    { locale: "en", theme: "day" },
+    { locale: "en", theme: "night" },
+    { locale: "ar", theme: "day" },
+    { locale: "ar", theme: "night" }
+  ]) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await context.addInitScript(({ locale, theme }) => {
+      localStorage.setItem("lock-in.locale", locale);
+      localStorage.setItem("lock-in.theme", theme);
+    }, config);
+    const targetPage = await context.newPage();
+    await mockReviewApi(targetPage, { language: config.locale });
+    await targetPage.route("**/api/v1/review-bank", async (route) => {
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify(fourSubjectsBank) });
+    });
+    await targetPage.route("**/api/v1/biweekly/review", async (route) => {
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify(biweeklyPayload) });
+    });
+
+    await targetPage.goto("/#/review");
+    await waitForStartupReady(targetPage);
+    await targetPage.evaluate((theme) => document.documentElement.setAttribute("data-theme", theme), config.theme);
+    await expect(targetPage.locator(".review-daily-entry")).toBeVisible();
+    await expect(targetPage.locator("html")).toHaveAttribute("dir", config.locale === "ar" ? "rtl" : "ltr");
+
+    for (const viewport of [
+      { width: 320, height: 700 },
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 820, height: 1180 },
+      { width: 1024, height: 768 },
+      { width: 1280, height: 800 }
+    ]) {
+      await targetPage.setViewportSize(viewport);
+      await expectNoHorizontalOverflow(targetPage);
+      await assertUniformGrid(targetPage, `${config.locale}/${config.theme}/${viewport.width}x${viewport.height}`);
+    }
+
+    await targetPage.setViewportSize({ width: 1280, height: 800 });
+    await targetPage.screenshot({ path: `${SCREENSHOT_DIR}/review-grid-${config.locale}-${config.theme}-desktop.png`, fullPage: true });
+    await targetPage.setViewportSize({ width: 820, height: 1180 });
+    await targetPage.screenshot({ path: `${SCREENSHOT_DIR}/review-grid-${config.locale}-${config.theme}-ipad.png`, fullPage: true });
+    await targetPage.setViewportSize({ width: 390, height: 844 });
+    await targetPage.screenshot({ path: `${SCREENSHOT_DIR}/review-grid-${config.locale}-${config.theme}-mobile.png`, fullPage: true });
+
+    if (config.locale === "en" && config.theme === "day") {
+      await targetPage.getByRole("button", { name: "10 min", exact: true }).click();
+      await expect(targetPage.getByRole("button", { name: "10 min", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(targetPage.getByRole("button", { name: "5 min", exact: true })).toHaveAttribute("aria-pressed", "false");
+      await targetPage.locator(".review-recent-summary").click();
+      await expect(targetPage.locator(".recent-mistake").first()).toBeVisible();
+      await targetPage.screenshot({ path: `${SCREENSHOT_DIR}/review-grid-en-day-mobile-10min-expanded.png`, fullPage: true });
+    }
+    await context.close();
+  }
 });

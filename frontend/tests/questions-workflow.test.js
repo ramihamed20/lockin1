@@ -7,7 +7,7 @@ test("Questions offers cohort question sources and lists subjects under Normal Q
     readFile(new URL("../src/pages/Questions.jsx", import.meta.url), "utf8"),
     readFile(new URL("../src/lib/i18n.js", import.meta.url), "utf8")
   ]);
-  for (const [id, label] of [["practice", "Practice"], ["years", "Exam Questions"], ["aiSheet", "Normal Questions"], ["mix", "Mix"]]) {
+  for (const [id, label] of [["lab", "Lab"], ["years", "Exam Questions"], ["aiSheet", "Normal Questions"], ["labImages", "Image Questions"]]) {
     assert.match(questions, new RegExp(`titleKey: "questions\.${id}"`));
     assert.match(catalogue, new RegExp(`"questions\.${id}": "${label}"`));
   }
@@ -16,6 +16,9 @@ test("Questions offers cohort question sources and lists subjects under Normal Q
   assert.doesNotMatch(catalogue, /"questions\.quizzes"/);
   assert.match(questions, /id: "ai-sheet".*available: true/);
   assert.match(questions, /id: "years".*available: true/);
+  assert.doesNotMatch(questions, /id: "mix"/);
+  assert.match(questions, /categoryId === "mix".*Navigate to="\/questions"/);
+  assert.match(questions, /imageCategory\(user\)/);
   // The subject list is the server's catalog, not a table compiled into the
   // client: a sheet reaches Questions because the reader's cohort owns the
   // subject it already sits under, so a published question is reachable.

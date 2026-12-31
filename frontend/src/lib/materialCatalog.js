@@ -33,7 +33,7 @@
  */
 
 /** Question categories a cohort can open, in the order they are shown. */
-const STANDARD_QUESTION_CATEGORIES = ["practice", "years", "ai-sheet", "mix"];
+const STANDARD_QUESTION_CATEGORIES = ["practice", "years", "ai-sheet"];
 
 /** @param {[string, string][]} entries */
 function buildMaterials(entries) {

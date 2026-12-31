@@ -4,7 +4,7 @@ import "../styles/study-flow.css";
 import { ContextualIntelligenceStrip } from "../components/intelligence/ContextualIntelligenceStrip.jsx";
 import { SearchableDirectory } from "../components/learning/SearchableDirectory.jsx";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { learnFromOthersApi } from "../api/learnFromOthers.js";
 import { catalogWorkspaceApi } from "../api/catalogWorkspace.js";
 import { getCohortQuestionCategories } from "../lib/materialCatalog.js";
@@ -12,6 +12,7 @@ import { useAsyncData } from "../hooks/useAsyncData.js";
 import { Icon } from "../lib/icons.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
 import { CatalogTile } from "../components/learning/CatalogTile.jsx";
+import { QuestionSubjectCard } from "../components/learning/QuestionSubjectCard.jsx";
 import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { QuestionPlayerCard } from "../components/shared/QuestionPlayerCard.jsx";
@@ -30,21 +31,34 @@ import { FreeAccessUpgradeModal } from "../components/subscription/FreeAccessUpg
  * Exam and AI sheet questions share the player, but use separate published banks.
  */
 const QUESTION_CATEGORIES = [
-  { id: "practice", titleKey: "questions.practice", metaKey: "questions.practiceMeta", icon: "brain", available: true },
-  { id: "years", titleKey: "questions.years", metaKey: "questions.yearsMeta", icon: "calendar", available: true },
-  { id: "ai-sheet", titleKey: "questions.aiSheet", metaKey: "questions.aiSheetMeta", icon: "file-question", available: true },
   { id: "lab", titleKey: "questions.lab", metaKey: "questions.labMeta", icon: "microscope", available: true },
-  { id: "mix", titleKey: "questions.mix", metaKey: "questions.mixMeta", icon: "shuffle", available: false }
+  { id: "years", titleKey: "questions.years", metaKey: "questions.yearsMeta", icon: "calendar", available: true },
+  { id: "ai-sheet", titleKey: "questions.aiSheet", metaKey: "questions.aiSheetMeta", icon: "file-question", available: true }
 ];
 
-/** A category the cohort is not enrolled in is not reachable at all. */
+// Lab is one entry point. Preserve the original cohort eligibility separately
+// for image sets and the lab multiple-choice bank, including legacy links.
 function cohortCategories(user) {
   const allowed = getCohortQuestionCategories(user);
-  return QUESTION_CATEGORIES.filter((category) => allowed.includes(category.id)).map((category) => (
-    category.id === "mix" && user?.cohort?.program?.code === "dentistry-tripoli" && user?.cohort?.code === "year-2"
-      ? { ...category, available: true }
-      : category
-  ));
+  return QUESTION_CATEGORIES.filter(category => category.id === "lab"
+    ? allowed.includes("lab") || allowed.includes("practice")
+    : allowed.includes(category.id));
+}
+
+function examCategory(user, categoryId) {
+  if (!getCohortQuestionCategories(user).includes(categoryId)) return undefined;
+  const category = QUESTION_CATEGORIES.find(item => item.id === categoryId);
+  return category ? { ...category, directoryPath: `/questions/categories/${categoryId}${categoryId === "lab" ? "?bank=questions" : ""}` } : undefined;
+}
+
+function imageCategory(user) {
+  const allowed = getCohortQuestionCategories(user);
+  return allowed.includes("practice") ? {
+    id: "practice", titleKey: "questions.labImages", metaKey: "questions.practiceMeta",
+    icon: "microscope", available: true,
+    backTo: allowed.includes("lab") ? "/questions/categories/lab" : "/questions",
+    backLabelKey: allowed.includes("lab") ? "questions.lab" : "route.questions"
+  } : undefined;
 }
 
 function categoryEmptyState(category, t) {
@@ -65,7 +79,8 @@ function sourceForCategory(categoryId) { return categoryId === "years" ? "exam" 
 
 function useQuestionMaterials(user, categoryId) {
   const key = [user?.id || "", user?.cohort?.id || "", categoryId].join("|");
-  const data = useAsyncData(signal => catalogWorkspaceApi.questionMaterials(sourceForCategory(categoryId), user?.id, { signal }), [key], { cacheKey: `questions:${key}` });
+  const permitted = Boolean(examCategory(user, categoryId));
+  const data = useAsyncData(signal => permitted ? catalogWorkspaceApi.questionMaterials(sourceForCategory(categoryId), user?.id, { signal }) : Promise.resolve(null), [key, permitted], { cacheKey: permitted ? `questions:${key}` : "" });
   const materials = useMemo(() => (Array.isArray(data.data?.results) ? data.data.results : []), [data.data]);
   return { ...data, materials };
 }
@@ -159,25 +174,27 @@ function CategoryCard({ category }) {
 export function QuestionCategory({ user = null }) {
   const { categoryId } = useParams();
   if (categoryId === "written") return <WrittenCategory user={user} />;
-  if (categoryId === "practice") return <PracticeCategory user={user} category={cohortCategories(user).find((item) => item.id === "practice")} />;
-  if (categoryId === "mix") return <MixedQuestions user={user} />;
+  if (categoryId === "mix") return <Navigate to="/questions" replace />;
+  if (categoryId === "practice") return <PracticeCategory user={user} category={imageCategory(user)} />;
+  if (categoryId === "lab") return <LabCategory user={user} />;
   return <ExamCategory user={user} />;
 }
 
-function MixedQuestions({ user = null }) {
+function LabCategory({ user = null }) {
   const { t } = useI18n();
-  const allowed = cohortCategories(user).find((item) => item.id === "mix")?.available;
-  const data = useAsyncData((signal) => catalogWorkspaceApi.mixedQuestions({ signal }), [user?.id]);
-  const questions = Array.isArray(data.data?.results) ? data.data.results : [];
-  const back = { backTo: "/questions", backLabel: t("route.questions") };
-  if (!allowed) return <DirectoryState title={t("questions.mix")} {...back}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
-  if (data.loading) return <DirectoryState title={t("questions.mix")} {...back}><LoadingPanel routePending /></DirectoryState>;
-  if (data.error) return <DirectoryState title={t("questions.mix")} {...back}><ErrorPanel message={data.error} onRetry={data.reload} /></DirectoryState>;
-  if (!questions.length) return <DirectoryState title={t("questions.mix")} {...back}><EmptyState icon="study" title={t("questions.noQuestionsTitle")} text={t("questions.noQuestionsText")} /></DirectoryState>;
-  return <Page width="reading" title={t("questions.mix")} headingHandled>
-    <section className="question-session-shell">
-      <QuestionDirectoryHeader id="mixed-questions-heading" title={t("questions.mix")} backTo="/questions" backLabel={t("route.questions")} />
-      <QuestionPlayer key={questions.map((item) => item.id).join(":")} sheetId={null} userId={user?.id} source="" questions={questions} backTo="/questions" />
+  const [params] = useSearchParams();
+  const images = imageCategory(user);
+  const mcq = examCategory(user, "lab");
+  if (mcq && (!images || params.get("bank") === "questions")) return <ExamCategory user={user} />;
+  if (images && !mcq) return <Navigate to="/questions/categories/practice" replace />;
+  if (!images || !mcq) return <DirectoryState title={t("questions.lab")} backTo="/questions" backLabel={t("route.questions")}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
+  return <Page width="reading" title={t("questions.lab")} headingHandled>
+    <section className="question-directory" aria-labelledby="lab-category-heading">
+      <QuestionDirectoryHeader id="lab-category-heading" title={t("questions.lab")} backTo="/questions" backLabel={t("route.questions")} />
+      <section className="questions-category-grid questions-category-grid--assessment" aria-label={t("questions.categoriesLabel")}>
+        <QuestionCategoryCard id="lab" title={t("questions.labImages")} to="/questions/categories/practice" />
+        <QuestionCategoryCard id="ai-sheet" title={t("questions.labMcq")} to="/questions/categories/lab?bank=questions" />
+      </section>
     </section>
   </Page>;
 }
@@ -185,10 +202,10 @@ function MixedQuestions({ user = null }) {
 function ExamCategory({ user = null }) {
   const { categoryId } = useParams();
   const { t } = useI18n();
-  const category = cohortCategories(user).find((item) => item.id === categoryId);
+  const category = examCategory(user, categoryId);
   const { materials, loading, error, reload } = useQuestionMaterials(user, categoryId);
 
-  const back = { backTo: "/questions", backLabel: t("route.questions") };
+  const back = categoryId === "lab" && imageCategory(user) ? { backTo: "/questions/categories/lab", backLabel: t("questions.lab") } : { backTo: "/questions", backLabel: t("route.questions") };
   if (!category) return <DirectoryState title={t("questions.sourceNotFoundTitle")} {...back}><ErrorPanel message={t("questions.sourceNotFoundText")} /></DirectoryState>;
   if (!category.available) return <DirectoryState title={t(category.titleKey)} {...back}>{categoryEmptyState(category, t)}</DirectoryState>;
   // A directory still in flight is not an empty directory, and a failed one is
@@ -200,15 +217,15 @@ function ExamCategory({ user = null }) {
   return (
     <Page width="reading" title={t(category.titleKey)} headingHandled>
       <section className="question-directory" aria-labelledby="question-category-heading">
-        <QuestionDirectoryHeader id="question-category-heading" title={t(category.titleKey)} backTo="/questions" backLabel={t("route.questions")} breadcrumbs={<QuestionBreadcrumbs category={category} />} />
+        <QuestionDirectoryHeader id="question-category-heading" title={t(category.titleKey)} backTo={back.backTo} backLabel={back.backLabel} breadcrumbs={<QuestionBreadcrumbs category={category} />} />
 <SearchableDirectory key={category.id} items={materials}>{(visible, listRef) => (
-        <section className="material-grid catalog-material-grid" ref={listRef} aria-label={t("questions.subjectsLabel")}>
+        <section className="sheet-grid catalog-sheet-grid question-subject-grid" ref={listRef} aria-label={t("questions.subjectsLabel")}>
           {visible.map((material) => (
-            <CatalogTile
+            <QuestionSubjectCard
               key={material.slug}
-              title={material.title}
+              subject={material}
               meta={t("questions.questionCount", { count: material.questionCount || 0 })}
-              icon="book-open"
+              icon="file-question"
               to={`/questions/categories/${category.id}/subjects/${material.slug}`}
             />
           ))}
@@ -222,7 +239,8 @@ function ExamCategory({ user = null }) {
 /** The sheets of one subject that carry questions, under their own names. */
 export function QuestionSubjectSheets({ user = null }) {
   const { categoryId } = useParams();
-  if (categoryId === "practice") return <PracticeSubject user={user} category={cohortCategories(user).find((item) => item.id === "practice")} />;
+  if (categoryId === "mix") return <Navigate to="/questions" replace />;
+  if (categoryId === "practice") return <PracticeSubject user={user} category={imageCategory(user)} />;
   return <ExamSubjectSheets user={user} />;
 }
 
@@ -230,11 +248,11 @@ function ExamSubjectSheets({ user = null }) {
   const { categoryId, subjectId } = useParams();
   const { t, locale } = useI18n();
   const [lockedSheet, setLockedSheet] = useState(null);
-  const category = cohortCategories(user).find((item) => item.id === categoryId);
+  const category = examCategory(user, categoryId);
   const { materials, loading, error, reload } = useQuestionMaterials(user, categoryId);
   const material = materials.find((item) => item.slug === subjectId) || null;
 
-  const back = category?.available ? { backTo: `/questions/categories/${category.id}`, backLabel: t(category.titleKey) } : { backTo: "/questions", backLabel: t("route.questions") };
+  const back = category?.available ? { backTo: category.directoryPath || `/questions/categories/${category.id}`, backLabel: t(category.titleKey) } : { backTo: "/questions", backLabel: t("route.questions") };
   if (!category?.available) return <DirectoryState title={t("materials.notFoundTitle")} {...back}><ErrorPanel message={t("questions.subjectUnavailable")} /></DirectoryState>;
   if (loading) return <DirectoryState title={t(category.titleKey)} {...back}><LoadingPanel routePending /></DirectoryState>;
   if (error) return <DirectoryState title={t(category.titleKey)} {...back}><ErrorPanel message={error} onRetry={reload} /></DirectoryState>;
@@ -244,7 +262,7 @@ function ExamSubjectSheets({ user = null }) {
   return (
     <Page width="reading" title={material.title} headingHandled>
       <section className="question-directory" aria-labelledby="question-subject-heading">
-        <QuestionDirectoryHeader id="question-subject-heading" title={material.title} backTo={`/questions/categories/${category.id}`} backLabel={t(category.titleKey)} breadcrumbs={<QuestionBreadcrumbs category={category} material={material} />} />
+        <QuestionDirectoryHeader id="question-subject-heading" title={material.title} backTo={category.directoryPath || `/questions/categories/${category.id}`} backLabel={t(category.titleKey)} breadcrumbs={<QuestionBreadcrumbs category={category} material={material} />} />
         <section className="material-grid catalog-material-grid" aria-label={t("questions.sheetsLabel")}>
           {material.sheets.map((sheet) => {
             const isLocked = sheet.is_locked === true;
@@ -252,20 +270,13 @@ function ExamSubjectSheets({ user = null }) {
             const metaText = t("questions.questionCount", { count: sheet.questionCount || 0 });
             const badgeText = isFreeBadge ? (locale === "ar" ? "مجاني" : "Free") : "";
             return isLocked ? (
-              <button
-                key={sheet.id}
-                type="button"
-                className="catalog-tile catalog-tile--question is-actionable is-locked"
-                data-locked="true"
-                onClick={() => setLockedSheet(sheet)}
-              >
-                <span className="catalog-tile-icon" aria-hidden="true"><Icon name="lock" size={20} /></span>
-                <span className="catalog-tile-copy" dir="auto">
-                  <strong>{sheet.title}</strong>
-                  <small>{metaText}</small>
-                </span>
-                <span className="locked-badge-pill">{locale === "ar" ? "للمشتركين" : "Locked"}</span>
-              </button>
+              <article key={sheet.id} className="catalog-tile catalog-tile--question is-actionable is-locked">
+                <button type="button" className="catalog-tile__surface" data-locked="true" onClick={() => setLockedSheet(sheet)}>
+                  <span className="catalog-tile__icon" aria-hidden="true"><Icon name="lock" size={20} /></span>
+                  <span className="catalog-tile__copy" dir="auto"><strong>{sheet.title}</strong><small>{metaText}</small></span>
+                  <span className="catalog-tile__end is-status">{locale === "ar" ? "للمشتركين" : "Locked"}</span>
+                </button>
+              </article>
             ) : (
               <CatalogTile
                 key={sheet.id}
@@ -301,7 +312,8 @@ function ExamSubjectSheets({ user = null }) {
  */
 export function QuestionSheetQuestions({ user = null }) {
   const { categoryId } = useParams();
-  if (categoryId === "practice") return <PracticePlayerPage category={cohortCategories(user).find((item) => item.id === "practice")} />;
+  if (categoryId === "mix") return <Navigate to="/questions" replace />;
+  if (categoryId === "practice") return <PracticePlayerPage category={imageCategory(user)} />;
   return <ExamSheetQuestions user={user} />;
 }
 
@@ -311,16 +323,16 @@ function ExamSheetQuestions({ user = null }) {
   const planTask = searchParams.get("plan_task") || "";
   const questionIds = searchParams.get("question_ids") || "";
   const { t } = useI18n();
-  const category = cohortCategories(user).find((item) => item.id === categoryId);
+  const category = examCategory(user, categoryId);
   const data = useAsyncData(
-    (signal) => catalogWorkspaceApi.sheetQuestions(sheetId, {
+    (signal) => category ? catalogWorkspaceApi.sheetQuestions(sheetId, {
       signal,
       source: sourceForCategory(categoryId),
       userId: user?.id,
       planTask,
       questionIds
-    }),
-    [sheetId, categoryId, user?.id, planTask, questionIds]
+    }) : Promise.resolve(null),
+    [sheetId, categoryId, user?.id, planTask, questionIds, Boolean(category)]
   );
   const questions = useMemo(() => (Array.isArray(data.data?.results) ? data.data.results : []), [data.data]);
   const sheetTitle = data.data?.sheet?.title || t("questions.aiSheet");
@@ -473,11 +485,11 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
   }
 
   if (finished) {
-    const results = Object.values(shown);
-    const correct = results.filter((answer) => answer.is_correct).length;
-    const incorrect = results.filter((answer) => !answer.is_correct).length;
-    const unanswered = Math.max(0, total - results.length);
-    const xp = results.reduce((sum, answer) => sum + (answer.xp_awarded || 0), 0);
+    const answeredEntries = questions.map((item) => shown[item.id]).filter(Boolean);
+    const correct = answeredEntries.filter((answer) => answer.is_correct).length;
+    const incorrect = answeredEntries.filter((answer) => !answer.is_correct).length;
+    const unanswered = Math.max(0, total - answeredEntries.length);
+    const xp = answeredEntries.reduce((sum, answer) => sum + (answer.xp_awarded || 0), 0);
     const firstMistake = questions.findIndex((item) => shown[item.id] && !shown[item.id].is_correct);
     const score = total ? Math.round((correct / total) * 100) : 0;
     const stats = [
@@ -489,6 +501,7 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
     return (
       <AssessmentCompletion
         scorePercent={score}
+        scoreSub={`${correct} / ${total}`}
         tone={correct === total ? "success" : "auto"}
         title={correct === total ? t("questions.allCorrect") : t("questions.sheetComplete")}
         subtitle={t("questions.sheetScore", { correct, total })}

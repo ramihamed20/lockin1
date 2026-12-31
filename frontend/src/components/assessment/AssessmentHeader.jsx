@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { BookOpen, Check, ChevronDown, MoreHorizontal, Sparkles, Target } from "lucide-react";
+import { BookOpen, ChevronDown, MoreHorizontal } from "lucide-react";
 import { Icon } from "../../lib/icons.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 import { usePresence } from "../../lib/motion.js";
 import { EXPRESSIVE_MOTION } from "../../lib/motionVariant.js";
+import { AssessmentResultArt } from "./AssessmentResultArt.jsx";
 import "../shared/question-flow.css";
 import "./assessment-system.css";
 
@@ -214,38 +215,44 @@ export function AssessmentCompletion({
       data-tone={effectiveTone}
       aria-live="polite"
     >
-      <div className="assessment-completion__visual" aria-hidden="true">
-        {clamped != null ? (
-          <div className="assessment-ring">
-            <svg viewBox="0 0 104 104" width="104" height="104" focusable="false">
-              <circle className="assessment-ring__track" cx="52" cy="52" r={RING_RADIUS} />
-              <circle
-                className="assessment-ring__value"
-                cx="52"
-                cy="52"
-                r={RING_RADIUS}
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={dashOffset}
-              />
-            </svg>
-            <div className="assessment-ring__center">
-              <strong dir="ltr">
-                {scoreLabel || <>{clamped}<small>%</small></>}
-              </strong>
-              {scoreSub && <span dir="ltr">{scoreSub}</span>}
+      <div className="assessment-completion__hero">
+        <div className="assessment-completion__visual" aria-hidden="true">
+          {clamped != null ? (
+            <div className="assessment-ring">
+              <svg viewBox="0 0 104 104" width="104" height="104" focusable="false">
+                <circle className="assessment-ring__track" cx="52" cy="52" r={RING_RADIUS} />
+                <circle
+                  className="assessment-ring__value"
+                  cx="52"
+                  cy="52"
+                  r={RING_RADIUS}
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={dashOffset}
+                />
+              </svg>
+              <div className="assessment-ring__center">
+                <strong dir="ltr">
+                  {scoreLabel || <>{clamped}<small>%</small></>}
+                </strong>
+                {scoreSub && <span dir="ltr">{scoreSub}</span>}
+              </div>
             </div>
-          </div>
-        ) : (
-          <span className="assessment-completion__emblem">
-            {effectiveTone === "success" ? <Check size={30} strokeWidth={2.4} /> : effectiveTone === "warning" ? <Target size={28} /> : <Sparkles size={28} />}
+          ) : (
+            <AssessmentResultArt tone={effectiveTone} />
+          )}
+        </div>
+
+        <div className="assessment-completion__copy">
+          <h2 ref={headingRef} id={headingId} tabIndex={headingRef ? -1 : undefined} dir="auto">{title}</h2>
+          {subtitle && <p className="assessment-completion__subtitle muted" dir="auto">{subtitle}</p>}
+          {xpLabel && <span className="question-xp-chip">{xpLabel}</span>}
+        </div>
+
+        {clamped != null && (
+          <span className="assessment-completion__art" aria-hidden="true">
+            <AssessmentResultArt tone={effectiveTone} />
           </span>
         )}
-      </div>
-
-      <div className="assessment-completion__copy">
-        <h2 ref={headingRef} id={headingId} tabIndex={headingRef ? -1 : undefined} dir="auto">{title}</h2>
-        {subtitle && <p className="assessment-completion__subtitle muted" dir="auto">{subtitle}</p>}
-        {xpLabel && <span className="question-xp-chip">{xpLabel}</span>}
       </div>
 
       {visibleStats.length > 0 && (

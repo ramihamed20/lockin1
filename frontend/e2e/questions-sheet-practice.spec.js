@@ -379,7 +379,7 @@ for (const { viewport, locale } of [
     const read = () => card.evaluate(node => {
       const grid = node.parentElement;
       const link = node.querySelector(".qcat-card__surface");
-      const badge = node.querySelector(".qcat-card__badge");
+      const art = node.querySelector("[data-question-category-art]");
       const cardStyle = getComputedStyle(node);
       const surfaceStyle = getComputedStyle(link);
       return {
@@ -387,24 +387,89 @@ for (const { viewport, locale } of [
         gap: getComputedStyle(grid).gap,
         radius: cardStyle.borderRadius,
         minHeight: surfaceStyle.minHeight,
-        badgeWidth: getComputedStyle(badge).width,
+        has3dArt: Boolean(art && art.getBoundingClientRect().width >= 60),
         surfaceHeight: Math.round(link.getBoundingClientRect().height)
       };
     });
     const mobile = viewport.width < 640;
     await expect.poll(read).toMatchObject({
-      columns: mobile ? 1 : 2,
-      gap: mobile ? "10px" : "14px",
+      columns: 2,
+      gap: mobile ? "12px" : "14px",
       radius: "20px",
-      minHeight: mobile ? "82px" : "112px",
-      badgeWidth: mobile ? "44px" : "48px"
+      minHeight: mobile ? "168px" : "176px",
+      has3dArt: true
     });
-    expect((await read()).surfaceHeight).toBeGreaterThanOrEqual(mobile ? 82 : 112);
+    expect((await read()).surfaceHeight).toBeGreaterThanOrEqual(mobile ? 168 : 176);
     await page.screenshot({ path: testInfo.outputPath(`questions-hub-${viewport.width}-${locale}.png`) });
     await card.getByRole("link").click();
     await expect(page.getByRole("link", { name: /Oral Histology/ })).toBeVisible();
     await page.goBack();
     await expect(card).toBeVisible();
-    await expect.poll(read).toMatchObject({ minHeight: mobile ? "82px" : "112px", columns: mobile ? 1 : 2 });
+    await expect.poll(read).toMatchObject({ minHeight: mobile ? "168px" : "176px", columns: 2, has3dArt: true });
   });
 }
+
+test("Lab keeps image sets available and finishes directly in the group list, without Mix or a separate Practice card", async ({ page }, testInfo) => {
+  await mockStudent(page, { policyAccepted: true });
+  await page.addInitScript(() => localStorage.setItem("lock-in.locale", "en"));
+  const setId = "9c4a0f92-2a2f-4a2a-8f4f-4bb1f0b5a001";
+  const slideId = "9c4a0f92-2a2f-4a2a-8f4f-4bb1f0b5a002";
+  const fileId = "9c4a0f92-2a2f-4a2a-8f4f-4bb1f0b5a003";
+  const slug = "oral-histology";
+  const stats = { total: 1, new: 1, missed: 0, due: 0, learned: 0, review: 0 };
+  let checks = 0;
+  let directoryReads = 0;
+  await page.route("**/api/v1/catalog/practice**", async route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/v1/catalog/practice") {
+      directoryReads++;
+      return route.fulfill({ json: { results: [{ slug, title: "Oral Histology", slideCount: 1, sets: [{ id: setId, title: "Enamel images", slideCount: 1, stats: checks ? { ...stats, new: 0, learned: 1 } : stats }] }] } });
+    }
+    if (pathname.endsWith("/check")) {
+      expect(route.request().postDataJSON().answer).toBe("Enamel");
+      checks++;
+      return route.fulfill({ json: { correct: true, expected: "Enamel", xp_awarded: 5, set_xp_awarded: 20 } });
+    }
+    return route.fulfill({ json: { id: setId, title: "Enamel images", subject: { slug, title: "Oral Histology" }, stats, slides: [{ id: slideId, position: 1, image_url: "/api/v1/files/" + fileId + "/view", state: "new" }] } });
+  });
+  await page.route("**/api/v1/files/" + fileId + "/view", route => route.fulfill({ contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+Xf2cAAAAASUVORK5CYII=", "base64") }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/questions");
+  const grid = page.locator(".questions-category-grid").first();
+  await expect(grid.locator(".qcat-card")).toHaveCount(4);
+  await expect(grid.locator('[data-category="mix"], [data-category="practice"]')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath("questions-four-sections.png") });
+  await grid.locator('[data-category="lab"] a').click();
+  await expect(page.getByRole("link", { name: /Oral Histology/ })).toBeVisible();
+  await page.getByRole("link", { name: /Oral Histology/ }).click();
+  await page.getByRole("link", { name: /Enamel images/ }).click();
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByRole("textbox", { name: /What is this called/ }).fill("Enamel");
+  await page.getByRole("button", { name: "Check answer", exact: true }).click();
+  await expect(page.locator(".practice-verdict.is-correct")).toBeVisible();
+  await expect(page.locator(".practice-xp-gain")).toBeVisible();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp("#/questions/categories/practice/subjects/" + slug + "$"));
+  await expect(page.getByRole("link", { name: /Enamel images/ })).toBeVisible();
+  await expect(page.locator(".practice-summary")).toHaveCount(0);
+  expect(checks).toBe(1);
+  await expect.poll(() => directoryReads).toBeGreaterThan(1);
+  await page.goto("/#/questions/categories/mix");
+  await expect(page).toHaveURL(/#\/questions$/);
+  await expect(grid.locator('[data-category="mix"]')).toHaveCount(0);
+});
+
+test("Tripoli Dentistry Year 2 can choose both Lab multiple-choice and image banks; Mix redirects", async ({ page }) => {
+  await mockStudent(page, { policyAccepted: true });
+  await page.route("**/api/v1/auth/session", route => route.fulfill({ json: { user: studentSession({ cohort: { id: "tripoli-2", code: "year-2", program: { code: "dentistry-tripoli" } }, policy_version: "2026.10", policy_accepted_at: "2026-12-01T00:00:00Z" }) } }));
+  await page.goto("/#/questions");
+  const grid = page.locator(".questions-category-grid").first();
+  await expect(grid.locator(".qcat-card")).toHaveCount(4);
+  await grid.locator('[data-category="lab"] a').click();
+  await expect(page.getByRole("link", { name: "Open Image Questions" })).toBeVisible();
+  await page.getByRole("link", { name: "Open Lab Questions" }).click();
+  await expect(page.getByRole("link", { name: /Oral Histology/ })).toBeVisible();
+  await page.goto("/#/questions/categories/mix");
+  await expect(page).toHaveURL(/#\/questions$/);
+  await expect(page.locator('[data-category="mix"]')).toHaveCount(0);
+});
