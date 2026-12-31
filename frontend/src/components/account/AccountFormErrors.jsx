@@ -1,6 +1,9 @@
+import { normalizeUserError } from "../../lib/errors.js";
+import { currentAppLocale } from "../../lib/i18n.js";
+import { errorCopy } from "../../lib/userErrors.js";
 export function fieldMessages(error, field) {
   if (!error || !error.fields || !Array.isArray(error.fields[field])) return [];
-  return error.fields[field].filter((message) => typeof message === "string" && message);
+  return error.fields[field].filter((message) => typeof message === "string" && message).map(message => normalizeUserError(message, errorCopy("invalid", currentAppLocale())));
 }
 
 export function fieldErrorAttributes(error, field, errorId, describedBy = "") {
@@ -28,7 +31,7 @@ export function AccountFormAlert({ error = null, message = "" }) {
     // code, which left an empty red box above the submit button.
     if (!error.message) return null;
     const fieldValues = Object.values(error.fields || {}).flat().filter((value) => typeof value === "string");
-    if (!fieldValues.includes(error.message)) return <p className="form-alert error" role="alert">{error.message}</p>;
+    if (!fieldValues.includes(error.message)) return <p className="form-alert error" role="alert">{normalizeUserError(error.message, errorCopy("unknown", currentAppLocale()))}</p>;
     return null;
   }
   return message ? <p className="form-alert success" role="status">{message}</p> : null;

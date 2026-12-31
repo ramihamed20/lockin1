@@ -1,3 +1,4 @@
+import { normalizeUserError } from "./errors.js";
 /**
  * Field-level validation and error translation for the sign-in / create-account form.
  *
@@ -176,7 +177,7 @@ function translateBackendMessage(message, t) {
   const text = typeof message === "string" ? message.trim() : "";
   if (!text) return "";
   const match = BACKEND_MESSAGE_KEYS.find(([pattern]) => pattern.test(text));
-  return match ? t(match[1]) : text;
+  return match ? t(match[1]) : normalizeUserError(text, t("auth.errorGeneric"));
 }
 
 function messageList(value, t) {

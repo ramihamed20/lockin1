@@ -518,3 +518,36 @@ body {
   100% { opacity: 1; transform: none; }
 }
 }
+
+/* Works before the entry module, even if startup-motion.js itself never loads.
+   No external fonts, application chunks or inline script are needed. */
+.startup-recovery-static {
+  box-sizing:border-box;
+  display:grid;
+  justify-items:center;
+  align-content:center;
+  gap:12px;
+  text-align:center;
+  color:#f4f7ff;
+  background:#0b1220;
+  font: 500 15px/1.55 system-ui,-apple-system,sans-serif;
+  padding: max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));
+}
+.standalone-recovery { margin:0; background:#0b1220; }
+.standalone-recovery .startup-recovery-static { min-height:100vh; min-height:100dvh; }
+.startup-recovery-static h1 { color:#f4f7ff; font-size:clamp(22px,5vw,28px); line-height:1.35; margin:0; font-weight:750; }
+.startup-recovery-static p { max-width:34ch; margin:0; color:#b7c3d6; overflow-wrap:anywhere; }
+.startup-recovery-static svg { margin-bottom:6px; }
+.startup-recovery-action {
+  display:grid; place-items:center; margin-top:4px;
+  box-sizing:border-box; width:min(240px,100%); min-height:44px; padding:8px 16px;
+  color:#fff; background:#2563ca; font-weight:700; text-decoration:none; border-radius:12px;
+}
+.startup-recovery-action:focus-visible { outline:3px solid #a9c9ff; outline-offset:4px; }
+.startup-intro [data-recovery-boot] {
+  position:absolute; inset:0; z-index:2; visibility:hidden; pointer-events:auto;
+  animation:lockin-startup-recovery 1ms 20s linear forwards;
+}
+@keyframes lockin-startup-recovery { from { visibility:hidden; } to { visibility:visible; } }
+.startup-intro[data-recovery="visible"] [data-recovery-boot] { visibility:visible; animation:none; }
+.startup-intro[data-exit] [data-recovery-boot] { pointer-events:none; }

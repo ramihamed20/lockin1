@@ -1,3 +1,4 @@
+import { normalizeUserError } from "../lib/errors.js";
 import "../styles/route-questions.css";
 import "../styles/study-flow.css";
 import { useMemo, useState } from "react";
@@ -27,7 +28,7 @@ function optionText(question, optionIds, t) {
 function errorText(error, t) {
   if (!error) return "";
   const field = error.fields && Object.values(error.fields).flat().find((value) => typeof value === "string");
-  return field || error.message || t("assessment.reportError");
+  return normalizeUserError(field || error.message, t("assessment.reportError"));
 }
 
 function returnPath(state) {

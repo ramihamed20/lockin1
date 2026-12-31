@@ -1,3 +1,4 @@
+import { normalizeUserError } from "../lib/errors.js";
 import "../styles/route-questions.css";
 import "../styles/study-flow.css";
 import { useEffect, useRef, useState } from "react";
@@ -30,7 +31,7 @@ function updateQuestion(attempt, questionId, answer) {
 function errorText(error, t) {
   if (!error) return "";
   const field = error.fields && Object.values(error.fields).flat().find((value) => typeof value === "string");
-  return field || error.message || t("assessment.saveError");
+  return normalizeUserError(field || error.message, t("assessment.saveError"));
 }
 
 function returnPath(state) {

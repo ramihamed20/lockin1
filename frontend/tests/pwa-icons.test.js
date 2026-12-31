@@ -186,6 +186,7 @@ async function optionalWorker({ cache, open, fetch, manifest = [] }) {
     cleanupOutdatedCaches() {},
     clientsClaim() {},
     precacheAndRoute() {},
+    addPlugins() {},
     self: {
       __WB_MANIFEST: manifest,
       location: { origin },

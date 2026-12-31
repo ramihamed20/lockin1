@@ -40,27 +40,31 @@ export function installStartupHandoff(root) {
     exitTimer = window.setTimeout(() => intro.remove(), INTRO_EXIT_FALLBACK_MS);
   }
 
+  function usableView() {
+    const view = root.querySelector(".pwa-app-root")?.firstElementChild;
+    return root.querySelector(".pwa-launch-screen, [data-root-recovery]") ||
+      (view && !view.hasAttribute("data-startup-pending") ? view : null);
+  }
+
   function onVisibility() {
-    if (document.hidden && root.querySelector(".pwa-app-root")?.firstElementChild) {
+    if (document.hidden && usableView()) {
       releaseIntro(true);
     }
   }
 
   function onPageHide() {
-    releaseIntro(true);
+    if (usableView()) releaseIntro(true);
   }
 
   function handoff() {
     // A session or route-chunk placeholder is part of the original opening.
     // The PWA install and recovery screens are usable views in their own right.
-    const view = root.querySelector(".pwa-app-root")?.firstElementChild;
-    const installScreen = root.querySelector(".pwa-launch-screen");
-    if (!installScreen && (!view || view.hasAttribute("data-startup-pending"))) return;
+    if (!usableView()) return;
 
     // Finish the original signature before starting its crossfade, even
     // when the route has already rendered behind it. Reduced motion and
     // background tabs bypass the animation rather than holding the route.
-    const immediate = reducedMotion.matches || document.hidden;
+    const immediate = reducedMotion.matches || document.hidden || intro.dataset.recovery === "visible";
     if (!immediate && intro.dataset.motion === "play") return;
     releaseIntro(immediate);
   }

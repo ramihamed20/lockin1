@@ -1,3 +1,4 @@
+import { StudentStateArt } from "./StudentStateArt.jsx";
 import SettingsSkeleton from "../settings/SettingsSkeleton.jsx";
 import { WorkspaceDocumentSkeleton } from "./WorkspaceDocumentSkeleton.jsx";
 import { userErrorMessage, userFieldErrors } from "../../lib/userErrors.js";
@@ -81,7 +82,7 @@ export function ListRow({ title, meta, icon, action }) {
 export function EmptyState({ title, text = "", icon = "", action = null }) {
   // `action` ({ label, to }) turns an ending into a next step: an empty list
   // offers the one place that would fill it.
-  return <article className="empty-state">{icon ? <LockinIcon name={icon} size={30} /> : <Icon name="sparkles" />}<h2 dir="auto">{title}</h2><p dir="auto">{text}</p>{action && <Link className="btn btn-soft compact empty-state-action" to={action.to}>{action.label}</Link>}</article>;
+  return <article className="empty-state student-state">{icon ? <LockinIcon name={icon} size={34} /> : <StudentStateArt kind="empty" />}<h2 dir="auto">{title}</h2>{text && <p dir="auto">{text}</p>}{action && <Link className="btn btn-soft compact empty-state-action" to={action.to}>{action.label}</Link>}</article>;
 }
 
 /** Shared decorative placeholder. Keep geometry with the loaded component;
@@ -554,18 +555,26 @@ export function ErrorPanel({ message, onRetry = null }) {
   const needsConnection = offline && typeof message !== "string" && ["offline", "network_error", "timeout"].includes(message?.code);
   const safeMessage = needsConnection ? t("offline.pageNeedsConnection") : userErrorMessage(message, { locale, fallback: t("error.default") });
   const fields = userFieldErrors(message, locale);
-  const reference = typeof message?.request_id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(message.request_id) ? message.request_id : "";
+  // References remain in the error object/reporting pipeline, not in student UI.
+  const ar = locale.startsWith("ar");
+  const status = Number(message?.status);
+  const missing = [404, 410].includes(status) || message?.code === "not_found";
+  const title = needsConnection ? (ar ? "لا يوجد اتصال" : "You’re offline")
+    : missing ? (ar ? "المحتوى غير متاح" : "Content unavailable")
+    : status === 429 ? (ar ? "لحظة من فضلك" : "Give it a moment")
+    : (ar ? "تعذر فتح المحتوى" : "Could not load");
+  const kind = needsConnection ? "offline" : missing ? "missing" : "error";
   const materialsHere = location.pathname === "/materials" || location.pathname.startsWith("/materials/");
   return (
-    <section className="panel error-panel" role="alert">
+    <section className="panel error-panel student-state" role="alert">
       {!hasPageIdentity && <h1 className="visually-hidden">{metadata.h1}</h1>}
-      <span className="error-panel-icon" aria-hidden="true"><Icon name="alert-triangle" size={20} /></span>
+      <StudentStateArt kind={kind} />
+      <h2>{title}</h2>
       <p dir="auto">{safeMessage}</p>
       {fields.length > 1 && <ul>{fields.map((item, index) => <li key={`${item.field}-${index}`} dir="auto">{item.label && <strong>{item.label}: </strong>}{item.message}</li>)}</ul>}
-      {reference && <p><small>{t("errors.reference")}: <bdi dir="ltr">{reference}</bdi></small></p>}
-      {waiting > 0 && <p aria-live="off">{t("errors.wait", { seconds: waiting })}</p>}
+      {waiting > 0 && <p className="student-state-wait" aria-live="off">{t("errors.wait", { seconds: waiting })}</p>}
       {needsConnection && !materialsHere && <Link className="btn btn-soft" to="/materials">{t("nav.materials")}</Link>}
-      {onRetry && !needsConnection && <button className="btn btn-soft" type="button" disabled={waiting > 0} onClick={onRetry}>{t("common.tryAgain")}</button>}
+      {onRetry && !needsConnection && <button className="btn btn-primary" type="button" disabled={waiting > 0} onClick={onRetry}>{t("common.tryAgain")}</button>}
     </section>
   );
 }
@@ -574,11 +583,12 @@ export function NotFoundPage({ variant = "default" }) {
   const { t } = useI18n();
   const materialLink = variant === "material-catalog";
   return (
-    <Page title={t("route.notFound")} showHeading>
-      <section className="panel error-panel route-not-found" role="status">
-        <Icon name="alert-triangle" size={24} />
+    <Page title={t("route.notFound")} headingHandled>
+      <section className="panel error-panel route-not-found student-state" role="status">
+        <StudentStateArt kind="missing" />
+        <h1>{t("route.notFound")}</h1>
         <p>{t(materialLink ? "error.materialCatalog" : "error.notFound")}</p>
-        <Link className="btn btn-soft" to={materialLink ? "/materials" : "/"}>
+        <Link className="btn btn-primary" to={materialLink ? "/materials" : "/"}>
           {t(materialLink ? "error.backToMaterials" : "error.backToDashboard")}
         </Link>
       </section>
