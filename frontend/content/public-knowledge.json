@@ -1876,10 +1876,10 @@
   "evidenceDigests": {
     "frontend/src/App.jsx": "afcf790fc2fdaa99aad2220abe3e495f59db8c03bcf9f4bd68574c5be305ac0e",
     "frontend/src/lib/materialCatalog.js": "665c22fea1719d7d9fd121a6fae9054d0a8bc31b2f76bf3fe5ceab508d639934",
-    "frontend/tests/materials-catalog.test.js": "aad28be2d8161fbb9457b182a91b4abb3f86785961a79b1e58cdea502be0b763",
-    "frontend/src/lib/i18n.js": "36f87b287705d60486a3b8b9b8ff459b54285ca32ea3bd69eade1c73fd7d2b34",
-    "frontend/src/pages/Materials.jsx": "61917af1a9c01edb56be689f1f12e8e6f767bcbdd0d310b98b9769b06488925f",
-    "frontend/src/components/learning/CatalogSheetCard.jsx": "34cb4d497eebd92c095519baf2469209f9c9d09e2c4424ad651171fa3ed6f2e7",
+    "frontend/tests/materials-catalog.test.js": "dace618c2ce8920d8397885d9f6de942a01805738c5e8649506bc2cbc136854f",
+    "frontend/src/lib/i18n.js": "63d352144cc815565406431e816f2626a42b26871fe7b45204f93eef3c4eec65",
+    "frontend/src/pages/Materials.jsx": "78e3ceff3ff79aed422c654060d64027df67a8fa11cc3c8533a3551a972f0565",
+    "frontend/src/components/learning/CatalogSheetCard.jsx": "7d363eebe5f695f076ab4b9b3e4d8fa641f36b97b77ce41a1055707ed1eb5ff5",
     "backend/apps/content/tests/test_catalog_workspace.py": "7817622250f10651441be944ffe93f30fe7381144d1ef9ef791e48ef4a791c99",
     "frontend/src/pages/CatalogFocusWorkspace.jsx": "3d89d5253ab2356e57625ca86aedfb332022d146043d3d27f34bf5327303c82a",
     "backend/apps/focus/annotation_services.py": "49522f5d98d1b7b0b9600dc1fce1c2dc8d920731235da03de245cc4e2b4aecff",
@@ -1943,7 +1943,7 @@
     "backend/apps/study_plans/review_priorities.py": "2fb5bbc0a9768fd66e1f069f1789f31ffa09eab0ba20ecf5167fb8af9231f5a4",
     "frontend/src/review/MistakeReflection.jsx": "ec784becdba011cce4a992d88ed724a0f233f81dbe663aa4c4cba4932e03436c",
     "frontend/src/review/RecoveryPass.jsx": "6dd817301f447b99277ec1d833196c51586bd08c4fbc3dc4490b1a9af54c7e53",
-    "frontend/src/pages/MaterialsDirectory.jsx": "39222f460f5841f6baf9248990938697ae9ea425a433e76c3ff1dff88efc91bc",
+    "frontend/src/pages/MaterialsDirectory.jsx": "9bc88e6748ac65b9e885f39d2c346833db6c462800a9a5231dab9f605fe4693f",
     "frontend/src/lib/navigationRoute.js": "b6d64632bbb551b52338cff6821640dfb5b7b1ed318f7512bb77aa3660630db7",
     "frontend/tests/catalog-visibility.test.js": "37ac58a3b70ce7e7c361a1da47ee121d7ebe62e4974cc54a2ec0ac780d4c0e04"
   }

@@ -522,7 +522,7 @@ function useLargeTitle(topbarRef, pathname) {
 }
 
 export function Topbar({ user, operationsSession = null, theme, onThemeChange, onLogout, onMenu, menuOpen, menuButtonRef, onDropdownOpenChange: _onDropdownOpenChange, storeCartCount = 0, lockBalance = 0, storeCommerceEnabled = false }) {
-  const { t, locale, setLocale } = useI18n();
+  const { t, locale } = useI18n();
   const [profileMenuState, setProfileMenuState] = useState("closed");
   const [isPhone, setIsPhone] = useState(() => window.matchMedia(COMPACT_SHELL_QUERY).matches);
   const [profileMenuPosition, setProfileMenuPosition] = useState({ left: 12, top: 12 });
@@ -910,14 +910,6 @@ export function Topbar({ user, operationsSession = null, theme, onThemeChange, o
           />
         ))}
       </div>
-      <button
-        className="topbar-lang-chip"
-        type="button"
-        onClick={() => setLocale(locale === "ar" ? "en" : "ar")}
-        aria-label={locale === "ar" ? "Switch to English" : "التبديل إلى العربية"}
-      >
-        {locale === "ar" ? "EN" : "عربي"}
-      </button>
       <button className="icon-btn topbar-theme-toggle" onClick={() => onThemeChange(theme === "night" ? "day" : "night")} aria-label={t("shell.toggleTheme")}>
         <Icon name={theme === "night" ? "sun" : "moon"} />
       </button>

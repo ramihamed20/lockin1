@@ -180,18 +180,22 @@ const CatalogMaterialCard = memo(
       onPointerEnter={warmSubject}
       onFocus={warmSubject}
     >
+      <span className="subject-library-head">
+        <span className="subject-library-art-well" aria-hidden="true">
+          <SubjectCardArt material={material} className="subject-library-art" />
+        </span>
+        <span className="sheet-library-open" aria-hidden="true"><Icon name="chevron-right" size={16} /></span>
+      </span>
       <span className="sheet-library-body">
         <strong className="sheet-library-title" dir="auto">{material.title}</strong>
-        <span className="sheet-library-detail"><Icon name="layers" size={15} aria-hidden="true" /><span dir="auto">{meta}</span></span>
+        <span className="sheet-library-detail"><Icon name="file" size={14} aria-hidden="true" /><span dir="auto">{meta}</span></span>
       </span>
       <span className="subject-library-progress">
-        <span className="subject-library-pct" dir="ltr">{pctLabel}%</span>
         <span className="subject-library-bar" aria-hidden="true">
-          <span style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
+          <span style={{ width: `${pct > 0 ? Math.min(100, Math.max(8, pct)) : 0}%` }} />
         </span>
+        <span className="subject-library-pct" dir="ltr">{pctLabel}%</span>
       </span>
-      <span className="sheet-library-open" aria-hidden="true"><Icon name="chevron-right" size={16} /></span>
-      <SubjectCardArt material={material} className="subject-library-art" />
     </Link>
   );
 });
