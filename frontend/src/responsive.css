@@ -339,7 +339,7 @@
     display: inline-grid;
   }
 
-  .topbar > .icon-btn:not(.mobile-menu):not(.topbar-search-action) {
+  .topbar > .icon-btn:not(.mobile-menu):not(.topbar-search-action):not(.topbar-theme-toggle) {
     display: none;
   }
 

@@ -239,3 +239,26 @@ test("global search keeps keyboard selection visible and restores focus on dismi
   await trigger.click();
   await expect(dialog.locator("input")).toBeFocused();
 });
+
+test("dashboard topbar keeps the theme switch next to notifications across routes", async ({ page }) => {
+  await mockInbox(page, "ar");
+  for (const [path, width] of [["/", 1280], ["/notifications", 320], ["/store", 390]]) {
+    await page.setViewportSize({ width, height: 840 });
+    await page.goto("/#" + path);
+    const bar = page.locator("header.topbar.study-bar");
+    const toggle = bar.locator(".topbar-theme-toggle");
+    const bell = bar.locator(".notification-bell");
+    await expect(toggle).toBeVisible();
+    await expect(bell).toBeVisible();
+    await expect(bar.locator(".page-title")).toHaveCount(0);
+    const a = await toggle.boundingBox();
+    const b = await bell.boundingBox();
+    expect(Math.abs(a.x - b.x)).toBeLessThan(70);
+    expect(Math.min(a.x, b.x)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(a.x + a.width, b.x + b.width)).toBeLessThanOrEqual(width);
+    const root = page.locator("html");
+    const theme = await root.getAttribute("data-theme");
+    await toggle.click();
+    await expect(root).toHaveAttribute("data-theme", theme === "night" ? "day" : "night");
+  }
+});
