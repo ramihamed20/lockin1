@@ -75,6 +75,7 @@ test("confirmed transfer updates the wallet, celebrates once and resumes subscri
   await success.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Choose how to pay" })).toBeFocused();
   await page.getByRole("button", { name: "Review invoice" }).click();
+  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Confirm payment" }).click();
   await expect(page.getByRole("heading", { name: "Payment complete" })).toBeVisible();
   expect(state.submissions[1]).toMatchObject({ action: "purchase", amount_millimes: "5000" });
@@ -134,7 +135,7 @@ test("compact wallet plan choice shows the server price and opens payment at pho
   await page.goto("/#/subscription");
   const choice = page.getByRole("button", { name: "Choose Test plan", exact: true });
   await expect(choice).toBeVisible({ timeout: 20000 });
-  await expect(choice).toContainText("5.000 LYD");
+  await expect(choice).toContainText("5 LYD");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await expect(page.locator("#startup-intro")).not.toBeVisible({ timeout: 15000 });
   await page.screenshot({ path: testInfo.outputPath("wallet-compact-plan.png"), fullPage: true });
@@ -142,6 +143,7 @@ test("compact wallet plan choice shows the server price and opens payment at pho
   await expect(page.getByRole("heading", { name: "Choose how to pay" })).toBeFocused();
   await expect(page.getByRole("radio", { name: /^Wallet Your available balance/ })).toBeChecked();
   await page.getByRole("button", { name: "Review invoice" }).click();
+  await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Confirm payment" }).click();
   await expect(page.getByRole("heading", { name: "Payment complete" })).toBeVisible();
   expect(state.submissions[0]).toMatchObject({ action: "purchase", amount_millimes: "5000" });

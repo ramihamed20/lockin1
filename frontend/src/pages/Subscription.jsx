@@ -288,7 +288,7 @@ function discountedMinorForOffer(offer, appliedDiscount) {
   return { applies: percent > 0, originalMinor, discountedMinor, discountPercent: percent };
 }
 
-export default function Subscription({ onPoliciesAccepted }) {
+export default function Subscription({ user, onPoliciesAccepted }) {
   const { locale, direction, t } = useI18n();
   const subscriptionSession = useSubscriptionSession();
   const details = useAsyncData(signal => billingApi.details({ signal }), [], { cacheKey: "billing:details", freshMs: 0, maxAge: 15_000 });
@@ -382,9 +382,36 @@ export default function Subscription({ onPoliciesAccepted }) {
   if (import.meta.env.VITE_WALLET_PILOT === "true" && (!walletLiveEnabled || liveWalletAvailable) && !legacyCheckout) {
     const reloadAccount = () => { details.reload(); void subscriptionSession.refresh(); };
     return <Page title={t("subscription.title")} headingHandled>
-      <SubscriptionWalletCheckout subscription={subscription?.access_allowed ? subscription : null} payments={payments}
-        catalogOffers={lydOffers(catalog)} planCopy={PLAN_COPY} onPaid={reloadAccount} onRefundChanged={reloadAccount}
-        onOtherPaymentMethods={liveWalletAvailable ? () => setLegacyCheckout(true) : undefined} />
+      <SubscriptionWalletCheckout
+        subscription={subscription?.access_allowed ? subscription : null}
+        payments={payments}
+        catalogOffers={lydOffers(catalog)}
+        planCopy={PLAN_COPY}
+        appliedDiscount={appliedDiscount}
+        onDiscountApplied={(preview) => {
+          setAppliedDiscount(preview);
+          setPayInInstallments(false);
+          if (preview.restricted_plan_id) setSelectedPlan(preview.restricted_plan_id);
+        }}
+        onDiscountCleared={() => setAppliedDiscount(null)}
+        onUseDiscountedManualCheckout={catalog.manualPaymentAvailable ? () => {
+          setLegacyCheckout(true);
+          setCheckoutStep(0);
+        } : undefined}
+        onFreeRedeemed={(result) => {
+          subscriptionSession.setAuthoritativeSubscription(result.subscription);
+          setAppliedDiscount(null);
+          reloadAccount();
+          myCodes.reload();
+        }}
+        onEnsurePoliciesAccepted={user && user.policyVersion !== POLICY_VERSION ? async () => {
+          const acceptedUser = await accountsApi.acceptPolicies(POLICY_VERSION);
+          onPoliciesAccepted?.(acceptedUser);
+        } : undefined}
+        onPaid={reloadAccount}
+        onRefundChanged={reloadAccount}
+        onOtherPaymentMethods={liveWalletAvailable ? () => setLegacyCheckout(true) : undefined}
+      />
     </Page>;
   }
 
