@@ -64,13 +64,21 @@ for (const [width, height, locale, theme] of [[320, 568, "ar", "night"], [390, 8
     await page.locator(".rank-mode-heading").scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`rank-mode-${width}-${locale}-${theme}.png`), fullPage: true });
     if (locale === "en") {
-      await page.locator(".rank-mode-panel").last().locator("summary").click();
+      await page.getByTestId("ranked-settings-btn").click();
+      await expect(page.getByTestId("ranked-settings-modal")).toBeVisible();
+      await page.getByRole("tab", { name: "Ranking rules", exact: true }).click();
       await expect(page.locator(".rank-mode-timing")).toContainText("12:00 AM");
-      await page.locator(".rank-mode-panel").last().locator("summary").click();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(page.getByTestId("ranked-settings-modal")).toHaveCount(0);
     }
     await page.getByRole("tab", { name: locale === "ar" ? "الإجمالي" : "All time", exact: true }).click();
     await expect(page.locator(".rank-mode-row.is-me")).toContainText("300");
-    await expect(page.locator(".rank-mode-timing > span")).toHaveCount(0);
+    if (locale === "en") {
+      await page.getByTestId("ranked-settings-btn").click();
+      await page.getByRole("tab", { name: "Ranking rules", exact: true }).click();
+      await expect(page.locator(".rank-mode-timing > span")).toHaveCount(0);
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+    }
   });
 }
 
@@ -78,18 +86,23 @@ test("privacy draft survives period changes and saving hides participation", asy
   await connect(page);
   await page.goto("/#/ranked");
   await expect(page.locator(".rank-mode-row.is-me")).toBeVisible();
-  await page.getByRole("button", { name: "Ranking privacy", exact: true }).click();
+  await page.getByTestId("ranked-settings-btn").click();
   const include = page.getByRole("switch", { name: "Include my score" });
   await include.click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("tab", { name: "This month", exact: true }).click();
   await expect(page.locator(".rank-mode-row.is-me")).toContainText("900");
+  await page.getByTestId("ranked-settings-btn").click();
   await expect(include).not.toBeChecked();
   await page.getByRole("button", { name: "Save visibility", exact: true }).click();
-  await expect(page.locator(".rank-mode-panel [role=status]")).toContainText("Privacy preferences saved.");
+  await expect(page.getByTestId("ranked-settings-modal").locator("[role=status]")).toContainText("Privacy preferences saved.");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.locator(".rank-mode-row.is-me")).toHaveCount(0);
   await expect(page.locator(".rank-mode-next")).toContainText("Your participation is hidden");
+  await page.getByTestId("ranked-settings-btn").click();
   await include.click();
   await page.getByRole("button", { name: "Save visibility", exact: true }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.locator(".rank-mode-row.is-me")).toBeVisible();
 });
 
@@ -97,12 +110,13 @@ test("failed privacy save preserves the displayed standings and supports retry",
   await connect(page, { failSave: true });
   await page.goto("/#/ranked");
   await expect(page.locator(".rank-mode-row.is-me")).toBeVisible();
-  await page.getByRole("button", { name: "Ranking privacy", exact: true }).click();
+  await page.getByTestId("ranked-settings-btn").click();
   await page.getByRole("switch", { name: "Include my score" }).click();
   await page.getByRole("button", { name: "Save visibility", exact: true }).click();
-  await expect(page.locator(".rank-mode-panel [role=alert]")).toBeVisible();
-  await expect(page.locator(".rank-mode-row.is-me")).toBeVisible();
+  await expect(page.getByTestId("ranked-settings-modal").locator("[role=alert]")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save visibility", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.locator(".rank-mode-row.is-me")).toBeVisible();
 });
 
 test("empty and unassigned cohorts have useful states", async ({ page }) => {
@@ -140,7 +154,7 @@ test("Find me focuses the student even beyond the top 100", async ({ page }) => 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test("keyboard tabs, disclosure and privacy choices work with reduced motion", async ({ page }) => {
+test("keyboard tabs, settings modal and privacy choices work with reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await connect(page);
   await page.goto("/#/ranked");
@@ -149,15 +163,17 @@ test("keyboard tabs, disclosure and privacy choices work with reduced motion", a
   await weekly.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "This month", exact: true })).toBeFocused();
   await expect(page.locator(".rank-mode-row.is-me")).toContainText("900");
-  const privacy = page.locator(".rank-mode-panel").first();
-  await expect(privacy).not.toHaveAttribute("open", "");
-  await privacy.locator("summary").focus();
+  const settingsBtn = page.getByTestId("ranked-settings-btn");
+  await settingsBtn.focus();
   await page.keyboard.press("Enter");
-  await expect(privacy).toHaveAttribute("open", "");
+  const modal = page.getByTestId("ranked-settings-modal");
+  await expect(modal).toBeVisible();
   const fullName = page.getByRole("radio", { name: "Full name", exact: true });
   await fullName.click();
   await expect(fullName).toBeChecked();
   await page.getByRole("button", { name: "Save visibility", exact: true }).click();
-  await expect(privacy.locator("[role=status]")).toContainText("Privacy preferences saved.");
+  await expect(modal.locator("[role=status]")).toContainText("Privacy preferences saved.");
   await expect(fullName).toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
 });

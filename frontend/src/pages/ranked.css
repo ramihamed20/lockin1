@@ -1,0 +1,1069 @@
+/* ==========================================================================
+   Lock-in 0.1.7 Ranked — Approved Blue Identity, 3D Trophy & Medals, Clean Modal
+   ========================================================================== */
+
+.app-shell:has(.rank-v2),
+.content-frame:has(.rank-v2) {
+  background: #0e1117;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.rank-v2),
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .content-frame:has(.rank-v2) {
+  background: #f3f5f9;
+}
+
+.rank-v2 {
+  --rk-card: #1c2029;
+  --rk-card-hover: #222733;
+  --rk-surface-soft: #242a38;
+  --rk-border: rgb(255 255 255 / 0.08);
+  --rk-border-strong: rgb(255 255 255 / 0.15);
+  --rk-shadow: 0 1px 2px rgb(0 0 0 / 0.30), 0 10px 24px -14px rgb(0 0 0 / 0.54);
+  --rk-ink: #f8fafc;
+  --rk-muted: #94a3b8;
+  --rk-blue: #3b6cf5;
+  --rk-blue-hover: #4e7cf8;
+  --rk-blue-text: #87a6ff;
+  --rk-blue-soft: rgb(59 108 245 / 0.18);
+  --rk-blue-border: rgb(135 166 255 / 0.42);
+  --rk-gold-bg: linear-gradient(165deg, rgb(251 191 36 / 0.14) 0%, #1c2029 64%);
+  --rk-gold-border: rgb(251 191 36 / 0.34);
+  --rk-silver-bg: linear-gradient(165deg, rgb(148 163 184 / 0.14) 0%, #1c2029 64%);
+  --rk-bronze-bg: linear-gradient(165deg, rgb(234 138 74 / 0.14) 0%, #1c2029 64%);
+  --rk-success: #34d399;
+  --rk-danger: #f87171;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  width: 100%;
+  max-inline-size: 920px;
+  margin-inline: auto;
+  padding-block: 6px 28px;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .rank-v2 {
+  --rk-card: #ffffff;
+  --rk-card-hover: #fafcff;
+  --rk-surface-soft: #eef2f9;
+  --rk-border: rgb(23 36 60 / 0.08);
+  --rk-border-strong: rgb(23 36 60 / 0.15);
+  --rk-shadow: 0 1px 3px rgb(23 36 60 / 0.04), 0 10px 24px -14px rgb(23 36 60 / 0.13);
+  --rk-ink: #17243c;
+  --rk-muted: #5b6980;
+  --rk-blue: #2563eb;
+  --rk-blue-hover: #1d4ed8;
+  --rk-blue-text: #2563eb;
+  --rk-blue-soft: #e8eefe;
+  --rk-blue-border: rgb(37 99 235 / 0.36);
+  --rk-gold-bg: linear-gradient(165deg, #fffbeb 0%, #ffffff 68%);
+  --rk-gold-border: rgb(217 119 6 / 0.28);
+  --rk-silver-bg: linear-gradient(165deg, #f8fafc 0%, #ffffff 68%);
+  --rk-bronze-bg: linear-gradient(165deg, #fff7ed 0%, #ffffff 68%);
+  --rk-success: #0f766e;
+  --rk-danger: #c73b3b;
+}
+
+.rank-v2 h1,
+.rank-v2 h2,
+.rank-v2 p {
+  margin: 0;
+}
+
+/* Unified Full Buttons (No icon halos) */
+.rank-v2-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 130ms ease;
+}
+
+.rank-v2-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.rank-v2-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rank-v2-btn-primary {
+  background: var(--rk-blue);
+  color: #ffffff;
+}
+
+.rank-v2-btn-primary:hover:not(:disabled) {
+  background: var(--rk-blue-hover);
+}
+
+.rank-v2-btn-surface {
+  background: var(--rk-card);
+  border-color: var(--rk-border);
+  color: var(--rk-ink);
+  box-shadow: var(--rk-shadow);
+}
+
+.rank-v2-btn-surface:hover:not(:disabled) {
+  background: var(--rk-surface-soft);
+}
+
+.rank-v2-btn-soft {
+  background: var(--rk-blue-soft);
+  color: var(--rk-blue-text);
+}
+
+.rank-v2-btn-soft:hover:not(:disabled) {
+  background: var(--rk-blue);
+  color: #ffffff;
+}
+
+.rank-v2-btn-hero {
+  background: #ffffff;
+  color: #1d4ed8;
+  font-weight: 800;
+  box-shadow: 0 8px 20px -10px rgb(7 19 56 / 0.5);
+}
+
+.rank-v2-btn-hero:hover:not(:disabled) {
+  background: #eef4ff;
+}
+
+/* 1. Header */
+.rank-v2 .rank-mode-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rank-heading-copy {
+  min-width: 0;
+}
+
+.rank-v2 .rank-mode-heading h1 {
+  color: var(--rk-ink);
+  font-size: clamp(28px, 4vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.rank-v2 .rank-mode-heading p {
+  color: var(--rk-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-block-start: 4px;
+}
+
+.rank-v2-settings-btn {
+  flex-shrink: 0;
+}
+
+/* 2. Improved Period Switcher Toolbar */
+.rank-v2 .rank-mode-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rank-v2 .rank-mode-periods {
+  flex: 1;
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 5px;
+  border-radius: 18px;
+  background: var(--rk-card);
+  border: 1px solid var(--rk-border);
+  box-shadow: var(--rk-shadow);
+}
+
+.rank-v2 .rank-mode-periods [role="tab"] {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--rk-muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+  justify-content: center;
+  box-shadow: none;
+  transition: background-color 180ms ease, color 180ms ease, transform 130ms ease;
+}
+
+.rank-v2 .rank-mode-periods [role="tab"]:hover:not([aria-selected="true"]) {
+  color: var(--rk-ink);
+  background: var(--rk-surface-soft);
+}
+
+.rank-v2 .rank-mode-periods .ix-tablist-thumb,
+.rank-v2 .rank-mode-periods::before,
+.rank-v2 .rank-mode-periods::after {
+  display: none !important;
+}
+
+:root .rank-v2 .rank-mode-periods [role="tab"][aria-selected="true"],
+:root .rank-v2 .rank-mode-periods [role="tab"][aria-selected="true"]:hover,
+:root .rank-v2 .rank-mode-periods [role="tab"][aria-selected="true"]:focus,
+:root .rank-v2 .rank-mode-periods [role="tab"][aria-selected="true"]:focus-visible {
+  background: var(--rk-blue) !important;
+  color: #ffffff !important;
+  font-weight: 800;
+  box-shadow: 0 4px 12px -4px rgb(37 99 235 / 0.55);
+}
+
+.rank-v2-refresh-btn {
+  flex: 0 0 48px;
+  padding: 0;
+  min-height: 54px;
+  border-radius: 16px;
+}
+
+/* 3. Main Standing Hero Card (Approved Royal Blue) */
+.rank-v2 .rank-mode-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.rank-v2 .rank-mode-standing {
+  position: relative;
+  border-radius: 24px;
+  padding: clamp(20px, 3.6vw, 28px);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background:
+    radial-gradient(ellipse 76% 96% at 14% 0%, rgb(255 255 255 / 0.16), transparent 68%),
+    linear-gradient(135deg, #2563eb 0%, #1d4ed8 54%, #17348f 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.28),
+    0 16px 34px -18px rgb(23 52 143 / 0.68);
+  overflow: hidden;
+}
+
+.rank-v2 .rank-mode-standing-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rank-standing-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: clamp(18px, 4vw, 38px);
+  min-width: 0;
+}
+
+.rank-v2 .rank-mode-position {
+  display: grid;
+  gap: 2px;
+}
+
+.rank-v2 .rank-mode-position > span {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: rgb(255 255 255 / 0.82);
+}
+
+.rank-v2 .rank-mode-position > strong {
+  color: #ffffff;
+  font-size: clamp(44px, 8vw, 68px);
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-v2 .rank-mode-position > strong[data-compact] {
+  font-size: clamp(32px, 6vw, 48px);
+}
+
+.rank-v2 .rank-mode-standing-info {
+  display: grid;
+  gap: 4px;
+}
+
+.rank-v2 .rank-mode-standing-info > p {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: rgb(255 255 255 / 0.82);
+}
+
+.rank-v2 .rank-mode-standing-info > strong {
+  color: #ffffff;
+  font-size: clamp(24px, 4vw, 34px);
+  line-height: 1.15;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-v2 .rank-mode-standing-info > strong small {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: rgb(255 255 255 / 0.84);
+}
+
+.rank-v2 .rank-mode-participant-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: rgb(255 255 255 / 0.84);
+}
+
+.rank-v2 .rank-mode-participant-count b {
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.rank-standing-art {
+  flex: none;
+}
+
+.rank-standing-art svg {
+  width: clamp(82px, 16vw, 118px);
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 10px 18px rgb(7 19 56 / 0.34));
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (hover: hover) {
+  .rank-v2 .rank-mode-standing:hover .rank-standing-art svg {
+    transform: translateY(-4px) scale(1.02);
+  }
+}
+
+.rank-v2 .rank-mode-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 22px;
+  margin-block-start: 18px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid rgb(255 255 255 / 0.18);
+}
+
+.rank-next-progress-col {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+
+.rank-v2 .rank-mode-next-title {
+  color: #ffffff;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.rank-v2 .rank-mode-goal progress {
+  display: block;
+  appearance: none;
+  -webkit-appearance: none;
+  inline-size: 100%;
+  block-size: 8px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.24);
+}
+
+.rank-v2 .rank-mode-goal progress::-webkit-progress-bar {
+  background: rgb(255 255 255 / 0.24);
+  border-radius: 999px;
+}
+
+.rank-v2 .rank-mode-goal progress::-webkit-progress-value {
+  background: #ffffff;
+  border-radius: 999px;
+}
+
+.rank-v2 .rank-mode-goal progress::-moz-progress-bar {
+  background: #ffffff;
+  border-radius: 999px;
+}
+
+[dir="rtl"] .rank-mode-forward {
+  transform: scaleX(-1);
+}
+
+/* 4. Leaderboard Board & Top 3 Podium */
+.rank-v2 .rank-mode-board {
+  display: grid;
+  gap: 14px;
+  min-inline-size: 0;
+}
+
+.rank-board-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rank-v2 .rank-mode-board h2 {
+  color: var(--rk-ink);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.rank-find-me-btn {
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 12px;
+  font-size: 0.84rem;
+}
+
+/* Top 3 Podium Grid */
+.rank-podium-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.rank-podium-grid--count-1 {
+  grid-template-columns: minmax(0, 320px);
+}
+
+.rank-podium-grid--count-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.rank-podium-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 9px;
+  padding: 18px 12px 16px;
+  border-radius: 22px;
+  border: 1px solid var(--rk-border);
+  background: var(--rk-card);
+  box-shadow: var(--rk-shadow);
+  outline-offset: -3px;
+  scroll-margin-block: 120px;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+
+/* Classic podium visual ordering when 3 entries exist: 2nd | 1st (tallest) | 3rd */
+.rank-podium-grid--count-3 .rank-podium-card--1 {
+  order: 2;
+  padding-top: 24px;
+  padding-bottom: 22px;
+  background: var(--rk-gold-bg);
+  border-color: var(--rk-gold-border);
+}
+
+.rank-podium-grid--count-3 .rank-podium-card--2 {
+  order: 1;
+  background: var(--rk-silver-bg);
+}
+
+.rank-podium-grid--count-3 .rank-podium-card--3 {
+  order: 3;
+  background: var(--rk-bronze-bg);
+}
+
+.rank-podium-card.is-me {
+  border-color: var(--rk-blue);
+  box-shadow: 0 0 0 2px var(--rk-blue-soft), var(--rk-shadow);
+}
+
+.rank-podium-card:focus-visible,
+.rank-list-row:focus-visible {
+  outline: 2px solid var(--rk-blue);
+}
+
+.rank-podium-medal svg {
+  width: 52px;
+  height: auto;
+  display: block;
+}
+
+.rank-podium-card--1 .rank-podium-medal svg {
+  width: 60px;
+}
+
+.rank-podium-person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rank-podium-person strong {
+  color: var(--rk-ink);
+  font-size: 0.96rem;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.rank-podium-score {
+  color: var(--rk-ink);
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-podium-score span {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--rk-muted);
+}
+
+/* 5. Remaining Ranks List */
+.rank-list-section {
+  display: grid;
+  gap: 8px;
+}
+
+.rank-v2 .rank-mode-column-labels {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 18px;
+  color: var(--rk-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.rank-v2 .rank-mode-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.rank-list-row {
+  display: grid;
+  grid-template-columns: 32px 42px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 68px;
+  padding: 12px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--rk-border);
+  background: var(--rk-card);
+  box-shadow: var(--rk-shadow);
+  outline-offset: -3px;
+  scroll-margin-block: 120px;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.rank-list-row.is-me {
+  background: var(--rk-blue-soft);
+  border-color: var(--rk-blue-border);
+}
+
+.rank-v2 .rank-mode-place {
+  color: var(--rk-muted);
+  font-size: 0.94rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.rank-list-row.is-me .rank-mode-place {
+  color: var(--rk-blue-text);
+}
+
+.rank-v2 .rank-mode-avatar {
+  display: grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border-radius: 14px;
+  background: var(--rk-surface-soft);
+  color: var(--rk-ink);
+  font-size: 0.95rem;
+  font-weight: 800;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.rank-v2 .rank-mode-avatar--lg {
+  inline-size: 46px;
+  block-size: 46px;
+  border-radius: 16px;
+}
+
+.rank-v2 .rank-mode-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.rank-mode-row.is-me .rank-mode-avatar {
+  background: var(--rk-blue);
+  color: #ffffff;
+}
+
+.rank-mode-row.is-me .rank-mode-avatar svg {
+  color: #ffffff;
+}
+
+.rank-v2 .rank-mode-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.rank-v2 .rank-mode-person strong {
+  color: var(--rk-ink);
+  font-size: 0.96rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.rank-me-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--rk-blue);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.rank-v2 .rank-mode-score {
+  color: var(--rk-ink);
+  font-size: 0.98rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rank-v2 .rank-mode-score span {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--rk-muted);
+}
+
+.rank-v2 .rank-mode-own {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 6px;
+}
+
+.rank-v2 .rank-mode-own > p {
+  color: var(--rk-muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+  padding-inline: 6px;
+}
+
+.rank-v2 .rank-mode-unassigned {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+
+/* 6. Settings Modal (Privacy + Ranking Rules) */
+.rank-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(6 10 22 / 0.68);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.rank-modal {
+  width: min(460px, 100%);
+  max-height: min(88dvh, 680px);
+  overflow-y: auto;
+  background: var(--rk-card);
+  color: var(--rk-ink);
+  border: 1px solid var(--rk-border-strong);
+  border-radius: 24px;
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+  box-shadow: 0 24px 56px -16px rgb(0 0 0 / 0.55);
+}
+
+.rank-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rank-modal-head h2 {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--rk-ink);
+}
+
+.rank-modal-close {
+  flex: 0 0 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.rank-modal-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  border-radius: 15px;
+  background: var(--rk-surface-soft);
+}
+
+.rank-modal-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--rk-muted);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.rank-modal-tab.is-active {
+  background: var(--rk-blue);
+  color: #ffffff;
+}
+
+.rank-modal-tab.is-active svg {
+  color: #ffffff;
+}
+
+.rank-modal-body {
+  display: grid;
+  gap: 14px;
+}
+
+.rank-modal-desc {
+  color: var(--rk-muted);
+  font-size: 0.88rem;
+  line-height: 1.65;
+}
+
+.rank-privacy-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.rank-v2 .rank-mode-inclusion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--rk-surface-soft);
+}
+
+.rank-v2 .rank-mode-inclusion label {
+  flex: 1;
+  color: var(--rk-ink);
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rank-v2 .rank-mode-choice-label {
+  color: var(--rk-muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.rank-v2 .rank-mode-display-options {
+  display: grid;
+  gap: 8px;
+}
+
+.rank-v2 .rank-mode-display-option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-block-size: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--rk-border);
+  border-radius: 14px;
+  color: var(--rk-ink);
+  background: var(--rk-card);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.rank-v2 .rank-mode-display-option[aria-checked="true"] {
+  border-color: var(--rk-blue);
+  background: var(--rk-blue-soft);
+  color: var(--rk-ink);
+  font-weight: 700;
+}
+
+.rank-v2 .rank-mode-check {
+  display: grid;
+  place-items: center;
+  min-inline-size: 22px;
+  color: var(--rk-blue-text);
+}
+
+.rank-save-btn {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.rank-v2 .rank-mode-save-success,
+.rank-v2 .rank-mode-save-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+.rank-v2 .rank-mode-save-success {
+  color: var(--rk-success);
+}
+
+.rank-v2 .rank-mode-save-error {
+  color: var(--rk-danger);
+}
+
+.rank-rules-list {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 10px;
+  color: var(--rk-muted);
+  font-size: 0.88rem;
+  line-height: 1.65;
+}
+
+.rank-v2 .rank-mode-timing {
+  display: grid;
+  gap: 4px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--rk-border);
+  color: var(--rk-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+/* Skeleton */
+.rank-v2 .rank-mode-skeleton {
+  display: grid;
+  gap: 14px;
+}
+
+.rank-v2 .rank-mode-skeleton-standing {
+  height: 220px;
+  background: var(--rk-card);
+  border-radius: 24px;
+}
+
+.rank-skeleton-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rank-skeleton-podium > div {
+  height: 168px;
+  border-radius: 22px;
+  background: var(--rk-card);
+}
+
+.rank-v2 .rank-mode-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 68px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--rk-card);
+}
+
+.rank-v2 .rank-mode-skeleton-row i {
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 14px;
+  background: var(--rk-surface-soft);
+}
+
+.rank-v2 .rank-mode-skeleton-row span {
+  inline-size: 38%;
+  block-size: 12px;
+  border-radius: 6px;
+  background: var(--rk-surface-soft);
+}
+
+.rank-v2 .rank-mode-skeleton-row b {
+  margin-inline-start: auto;
+  inline-size: 48px;
+  block-size: 12px;
+  border-radius: 6px;
+  background: var(--rk-surface-soft);
+}
+
+/* Mobile Responsive */
+@media (max-width: 600px) {
+  .rank-v2 {
+    gap: 14px;
+  }
+
+  .rank-v2 .rank-mode-periods [role="tab"] {
+    font-size: 0.8rem;
+    padding-inline: 6px;
+  }
+
+  .rank-v2 .rank-mode-next {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .rank-v2 .rank-mode-next .rank-v2-btn {
+    width: 100%;
+  }
+
+  .rank-mode-study .rank-mode-forward {
+    margin-inline-start: auto;
+  }
+
+  .rank-podium-grid {
+    gap: 8px;
+  }
+
+  .rank-podium-card {
+    padding: 14px 8px 12px;
+    border-radius: 18px;
+  }
+
+  .rank-podium-grid--count-3 .rank-podium-card--1 {
+    padding-top: 18px;
+    padding-bottom: 16px;
+  }
+
+  .rank-podium-medal svg {
+    width: 42px;
+  }
+
+  .rank-podium-card--1 .rank-podium-medal svg {
+    width: 48px;
+  }
+
+  .rank-podium-person strong {
+    font-size: 0.84rem;
+  }
+
+  .rank-podium-score {
+    font-size: 0.86rem;
+  }
+
+  .rank-list-row {
+    grid-template-columns: 26px 36px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 12px 14px;
+    min-block-size: 62px;
+  }
+
+  .rank-v2 .rank-mode-avatar {
+    inline-size: 36px;
+    block-size: 36px;
+    border-radius: 12px;
+  }
+
+  .rank-v2 .rank-mode-avatar--lg {
+    inline-size: 40px;
+    block-size: 40px;
+    border-radius: 13px;
+  }
+}
+
+@media (max-width: 360px) {
+  .rank-standing-art svg {
+    width: 68px;
+  }
+
+  .rank-v2-settings-btn span {
+    display: none;
+  }
+}
+
+/* Subtle 0.1.7 Entrance Transitions */
+@keyframes rank-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-lockin-motion="reduced"]) .rank-v2 .rank-mode-standing,
+  :root:not([data-lockin-motion="reduced"]) .rank-v2 .rank-podium-grid,
+  :root:not([data-lockin-motion="reduced"]) .rank-v2 .rank-mode-list,
+  :root:not([data-lockin-motion="reduced"]) .rank-v2 .rank-modal {
+    animation: rank-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rank-v2 *,
+  .rank-v2 *::before {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

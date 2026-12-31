@@ -1,6 +1,5 @@
 import { useSkeletonVisibility } from "../hooks/useSkeletonVisibility.js";
 import { Icon } from "../lib/icons.jsx";
-import "../styles/student-cards.css";
 /* global __E2E_CATALOG_MATERIALS__ */
 import "../styles/store-themes.css";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -8,11 +7,13 @@ import { useLocation } from "react-router-dom";
 import { storeApi } from "../api/store.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import LockCoinIcon from "../components/store/LockCoinIcon.jsx";
+import { LockCoinHeroArt, PurchaseSuccessArt } from "../components/store/StoreArt.jsx";
 import ThemePreviewCard from "../components/store/ThemePreviewCard.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
 import {
   applyStoreThemeToDocument,
+  deriveThemeCssVars,
   writeAccountThemeCache
 } from "../lib/themes/storeThemeEngine.js";
 
@@ -58,7 +59,7 @@ export default function Store(props) {
   const showPreview = ThemePreviewGallery && (preview === "themes" || preview === "studio");
   if (showPublished || showStore || showPreview) {
     return (
-      <Page title={t("nav.store")} subtitle={t("store.subtitle")}>
+      <Page title={t("nav.store")}>
         <Suspense fallback={<LoadingPanel routePending />}>
           {showPublished ? <PublishedThemeGallery /> : showStore ? <StorePreview allowInventory={STAGING_PREVIEW} initialCategory="decorations" /> : <ThemePreviewGallery allowStudio={STAGING_PREVIEW || preview === "studio"} />}
         </Suspense>
@@ -150,6 +151,18 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
     };
   }, []);
 
+  // Close active modal on Escape key
+  useEffect(() => {
+    if (!confirmTheme && !purchasedBanner) return;
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape" || actionBusy) return;
+      if (confirmTheme) setConfirmTheme(null);
+      else if (purchasedBanner) setPurchasedBanner(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [actionBusy, confirmTheme, purchasedBanner]);
+
   const stopPreview = useCallback(() => {
     setPreviewTheme(null);
     if (savedActiveThemeRef.current) {
@@ -175,11 +188,14 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
       const res = await storeApi.purchaseTheme(confirmTheme.id, idemKey);
       // Do NOT auto-apply after purchase; restore previous theme if previewing
       stopPreview();
+      const boughtTheme = confirmTheme;
       setConfirmTheme(null);
       setPurchasedBanner({
         code: res.code,
         title: res.title_en,
-        balance: res.balance
+        balance: res.balance,
+        palette: boughtTheme.palette,
+        color_scheme: boughtTheme.color_scheme
       });
       await loadStore();
       setLedger(null);
@@ -216,40 +232,38 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
   const themes = catalog?.themes ?? [];
   const storeEnabled = catalog?.store_v1_enabled !== false;
   const paidEnabled = catalog?.paid_themes_enabled !== false;
+  const formatCoins = (value) => Number(value || 0).toLocaleString(isAr ? "ar-EG" : "en-US");
+
+  const confirmPreviewVars = confirmTheme
+    ? deriveThemeCssVars(confirmTheme.palette, confirmTheme.color_scheme)
+    : null;
 
   return (
-    <Page
-      title={t("nav.store")}
-      subtitle={isAr ? "استبدل Lock Coin بثيمات مخصصة لواجهة Lock-in" : "Redeem Lock Coin for custom Lock-in themes"}
-    >
+    <Page title={t("nav.store")}>
       {showSkeleton ? (
         <LoadingPanel variant="store" />
       ) : error && !catalog ? (
         <ErrorPanel message={error} onRetry={() => void loadStore()} />
       ) : (
-        <div className="store-v1-root">
-          {/* Top Lock Coin Balance Header */}
+        <div className="store-v1-root store-v2">
+          {/* Lock Coin Balance Hero Card */}
           <section className="store-v1-header" aria-label={isAr ? "رصيد Lock Coin" : "Lock Coin balance"}>
             <div className="store-v1-balance-group">
-              <span className="store-v1-coin-badge">
-                <LockCoinIcon size={44} />
+              <span className="store-v1-balance-label">
+                {isAr ? "رصيدك الحالي" : "Your balance"}
               </span>
-              <div>
-                <span className="store-v1-balance-label">
-                  {isAr ? "رصيدك الحالي" : "Your balance"}
-                </span>
-                <div className="store-v1-balance-value" data-testid="store-coin-balance">
-                  <span dir="ltr">{balance.toLocaleString(isAr ? "ar-EG" : "en-US")}</span>
-                  <span className="store-v1-balance-unit">Lock Coin</span>
-                </div>
+              <div className="store-v1-balance-value" data-testid="store-coin-balance">
+                <strong dir="ltr">{formatCoins(balance)}</strong>
+                <span className="store-v1-balance-unit">Lock Coin</span>
               </div>
             </div>
-
-            <Icon name="shopping-bag" className="store-bag" size={54} />
+            <div className="store-hero-art-wrap" aria-hidden="true">
+              <LockCoinHeroArt className="store-hero-coin-art" />
+            </div>
           </section>
 
-          {/* Navigation tabs */}
-          <div className="store-v1-tabs" role="tablist">
+          {/* Segmented Navigation Tabs */}
+          <div className="store-v1-tabs" role="tablist" aria-label={t("nav.store")}>
             <button
               type="button"
               role="tab"
@@ -257,7 +271,8 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
               className={`store-v1-tab ${tab === "themes" ? "is-active" : ""}`}
               onClick={() => setTab("themes")}
             >
-              <Icon name="palette" />{isAr ? `الثيمات (${themes.length})` : `Themes (${themes.length})`}
+              <Icon name="palette" size={17} />
+              <span>{isAr ? `الثيمات (${themes.length})` : `Themes (${themes.length})`}</span>
             </button>
             <button
               type="button"
@@ -266,7 +281,8 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
               className={`store-v1-tab ${tab === "history" ? "is-active" : ""}`}
               onClick={() => setTab("history")}
             >
-              <Icon name="clock" />{isAr ? "سجل الحركة" : "History"}
+              <Icon name="clock" size={17} />
+              <span>{isAr ? "السجل" : "History"}</span>
             </button>
             <button
               type="button"
@@ -275,45 +291,19 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
               className={`store-v1-tab ${tab === "rules" ? "is-active" : ""}`}
               onClick={() => setTab("rules")}
             >
-              <Icon name="gift" />{isAr ? "كيف تكسب Lock Coin؟" : "How to earn"}
+              <Icon name="gift" size={17} />
+              <span>{isAr ? "المكافآت" : "Earn"}</span>
             </button>
           </div>
 
-          {/* Post-purchase success toast (never auto-applies) */}
-          {purchasedBanner && (
-            <div className="store-purchase-toast" role="status" data-testid="store-purchase-success">
-              <div>
-                <strong>{isAr ? "أصبح الثيم ملكك" : "Theme is now yours"}</strong>
-                <span> — <bdi lang="en">{purchasedBanner.title}</bdi></span>
-              </div>
-              <div className="store-v1-header-actions">
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={actionBusy}
-                  onClick={() => void handleApplyTheme(purchasedBanner.code)}
-                >
-                  {isAr ? "تطبيق الآن" : "Apply now"}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-soft"
-                  onClick={() => setPurchasedBanner(null)}
-                >
-                  {isAr ? "لاحقًا" : "Later"}
-                </button>
-              </div>
-            </div>
-          )}
-
           {actionError && <ErrorPanel message={actionError} />}
 
-          {/* TAB 1: 15 Store 1.0 Themes */}
+          {/* TAB 1: Store Themes Grid */}
           {tab === "themes" && (
             !storeEnabled && themes.length === 0 ? (
               <EmptyState
                 title={isAr ? "المتجر غير متاح حاليًا" : "Store is currently unavailable"}
-                text={isAr ? "رصيدك والثيمات التي تمتلكها محفوظة بأمان في حسابك." : "Your balance and owned themes remain safely preserved."}
+                text={isAr ? "رصيدك والثيمات التي تمتلكها محفوظة بأمان." : "Your balance and owned themes remain safely preserved."}
               />
             ) : (
               <div className="store-v1-grid" data-testid="store-themes-grid">
@@ -337,131 +327,184 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
             )
           )}
 
-          {/* TAB 2: Lock Coin Ledger History */}
+          {/* TAB 2: Simplified Lock Coin History */}
           {tab === "history" && (
             <section className="store-panel" aria-label={isAr ? "سجل حركة Lock Coin" : "Lock Coin history"}>
               {!ledger ? (
                 <LoadingPanel variant="list" />
               ) : ledger.results?.length ? (
                 <>
-                  {ledger.results.map((entry) => (
-                    <div key={entry.id} className="store-ledger-row">
-                      <div>
-                        <strong>{sourceLabel(entry.source, isAr)}</strong>
-                        <div className="store-theme-desc">
-                          {entry.study_date} · {isAr ? `السياسة v${entry.policy_version}` : `Policy v${entry.policy_version}`}
+                  <div className="store-list">
+                    {ledger.results.map((entry) => (
+                      <div key={entry.id} className="store-ledger-row">
+                        <div className="store-row-copy">
+                          <strong className="store-row-title">{sourceLabel(entry.source, isAr)}</strong>
+                          <span className="store-row-meta" dir="ltr">{entry.study_date}</span>
+                        </div>
+                        <div className="store-ledger-values">
+                          <span
+                            className={`store-ledger-amount ${entry.amount > 0 ? "is-positive" : "is-negative"}`}
+                            dir="ltr"
+                          >
+                            {entry.amount > 0 ? `+${entry.amount}` : entry.amount}
+                          </span>
+                          <span className="store-row-meta" dir="ltr">
+                            {isAr ? `الرصيد ${formatCoins(entry.balance_after)}` : `Bal. ${formatCoins(entry.balance_after)}`}
+                          </span>
                         </div>
                       </div>
-                      <div style={{ textAlign: "end" }}>
-                        <div
-                          className={`store-ledger-amount ${entry.amount > 0 ? "is-positive" : "is-negative"}`}
-                          dir="ltr"
-                        >
-                          {entry.amount > 0 ? `+${entry.amount}` : entry.amount} Lock Coin
-                        </div>
-                        <div className="store-theme-desc" dir="ltr">
-                          {isAr ? `الرصيد: ${entry.balance_after}` : `Balance: ${entry.balance_after}`}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  <div className="store-v1-header-actions">
-                    <button
-                      type="button"
-                      className="btn btn-soft"
-                      disabled={ledgerPage <= 1}
-                      onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
-                    >
-                      {isAr ? "السابق" : "Previous"}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-soft"
-                      disabled={!ledger.next}
-                      onClick={() => setLedgerPage((p) => p + 1)}
-                    >
-                      {isAr ? "التالي" : "Next"}
-                    </button>
+                    ))}
                   </div>
+                  {(ledgerPage > 1 || ledger.next) && (
+                    <div className="store-pagination">
+                      <button
+                        type="button"
+                        className="store-btn store-btn-secondary"
+                        disabled={ledgerPage <= 1}
+                        onClick={() => setLedgerPage((p) => Math.max(1, p - 1))}
+                      >
+                        {isAr ? "السابق" : "Previous"}
+                      </button>
+                      <button
+                        type="button"
+                        className="store-btn store-btn-secondary"
+                        disabled={!ledger.next}
+                        onClick={() => setLedgerPage((p) => p + 1)}
+                      >
+                        {isAr ? "التالي" : "Next"}
+                      </button>
+                    </div>
+                  )}
                 </>
               ) : (
                 <EmptyState
                   title={isAr ? "لا توجد حركات بعد" : "No transactions yet"}
-                  text={isAr ? "ابدأ الدراسة الموثقة لتكسب Lock Coin وتظهر حركاتك هنا." : "Complete verified study milestones to earn Lock Coin."}
+                  text={isAr ? "أكمل دراستك اليومية لكسب Lock Coin." : "Complete study milestones to earn Lock Coin."}
                 />
               )}
             </section>
           )}
 
-          {/* TAB 3: How to earn Lock Coin? (Live server policy) */}
+          {/* TAB 3: Simplified Earn Rules */}
           {tab === "rules" && (
-            <section className="store-panel" aria-label={isAr ? "كيف تكسب Lock Coin؟" : "How to earn Lock Coin?"}>
+            <section className="store-panel" aria-label={isAr ? "كيف تكسب Lock Coin؟" : "How to earn Lock Coin"}>
               {!rules ? (
                 <LoadingPanel variant="list" />
               ) : (
                 <>
-                  <p className="store-theme-desc" style={{ margin: 0 }}>
-                    {isAr
-                      ? `الحد اليومي العام: ${rules.daily_cap} Lock Coin يوميًا، إضافة إلى مكافأة الأسبوع (${rules.weekly_5day_reward} Lock Coin). Lock Coin نقاط دراسية غير قابلة للسحب أو التحويل ولا تنتهي صلاحيتها.`
-                      : `Global daily cap: ${rules.daily_cap} Lock Coin/day, plus the weekly bonus (${rules.weekly_5day_reward} Lock Coin). Lock Coin are non-monetary study rewards that never expire.`}
-                  </p>
-                  {rules.rules?.map((rule) => (
-                    <div key={rule.source} className="store-rule-row">
-                      <div>
-                        <strong>{isAr ? rule.title_ar : rule.title_en}</strong>
-                        <div className="store-theme-desc">
-                          {isAr ? rule.limit_ar : rule.limit_en}
-                        </div>
-                      </div>
-                      <span className="store-price-chip" dir="ltr">
-                        <LockCoinIcon size={16} />
-                        <span>+{rule.amount}</span>
-                      </span>
+                  <div className="store-earn-caps">
+                    <div className="store-earn-cap-pill">
+                      <span className="store-row-meta">{isAr ? "الحد اليومي" : "Daily cap"}</span>
+                      <strong dir="ltr">{rules.daily_cap} Lock Coin</strong>
                     </div>
-                  ))}
-                  <p className="store-theme-desc" style={{ margin: 0 }}>
-                    {isAr
-                      ? `المنطقة الزمنية المعتمدة: ${rules.timezone} · إصدار السياسة: v${rules.policy_version}`
-                      : `Canonical timezone: ${rules.timezone} · Policy version: v${rules.policy_version}`}
-                  </p>
+                    <div className="store-earn-cap-pill">
+                      <span className="store-row-meta">{isAr ? "مكافأة الأسبوع" : "Weekly bonus"}</span>
+                      <strong dir="ltr">+{rules.weekly_5day_reward} Lock Coin</strong>
+                    </div>
+                  </div>
+                  <div className="store-list">
+                    {rules.rules?.map((rule) => (
+                      <div key={rule.source} className="store-rule-row">
+                        <div className="store-row-copy">
+                          <strong className="store-row-title">{isAr ? rule.title_ar : rule.title_en}</strong>
+                          <span className="store-row-meta">{isAr ? rule.limit_ar : rule.limit_en}</span>
+                        </div>
+                        <span className="store-earn-badge" dir="ltr">
+                          <LockCoinIcon size={15} />
+                          <span>+{rule.amount}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </>
               )}
             </section>
           )}
 
-          {/* Live Temporary Preview Bar */}
+          {/* Redesigned Live Theme Preview Dock */}
           {previewTheme && (
-            <div className="store-preview-bar" role="region" aria-label={isAr ? "معاينة مؤقتة للثيم" : "Temporary theme preview"}>
-              <div>
-                <strong>
-                  {isAr ? "معاينة مؤقتة: " : "Live preview: "}
-                  <bdi lang="en">{previewTheme.title_en}</bdi>
-                </strong>
+            <div
+              className="store-preview-bar"
+              role="region"
+              aria-label={isAr ? "معاينة مؤقتة للثيم" : "Temporary theme preview"}
+              data-testid="store-preview-bar"
+            >
+              <div className="store-preview-bar-info">
+                <span className="store-preview-dots" aria-hidden="true">
+                  {[previewTheme.palette?.bg, previewTheme.palette?.accent].filter(Boolean).map((hex, i) => (
+                    <span key={i} style={{ backgroundColor: hex }} />
+                  ))}
+                </span>
+                <div className="store-preview-bar-copy">
+                  <span className="store-preview-bar-kicker">
+                    {isAr ? "معاينة مؤقتة" : "Live preview"}
+                  </span>
+                  <strong lang="en" dir="ltr">{previewTheme.title_en}</strong>
+                </div>
               </div>
-              <div className="store-v1-header-actions">
-                <button type="button" className="btn btn-soft" onClick={stopPreview}>
+              <div className="store-preview-bar-actions">
+                <button type="button" className="store-btn store-btn-secondary" onClick={stopPreview}>
                   {isAr ? "إنهاء المعاينة" : "Exit preview"}
                 </button>
+                {previewTheme.owned && !previewTheme.active && (
+                  <button
+                    type="button"
+                    className="store-btn store-btn-primary"
+                    disabled={actionBusy}
+                    onClick={() => void handleApplyTheme(previewTheme.code)}
+                  >
+                    {isAr ? "تطبيق" : "Apply"}
+                  </button>
+                )}
                 {!previewTheme.owned && storeEnabled && paidEnabled && previewTheme.can_afford && (
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="store-btn store-btn-primary"
                     onClick={() => setConfirmTheme(previewTheme)}
                   >
-                    {isAr ? `شراء · ${previewTheme.price_coins}` : `Buy · ${previewTheme.price_coins}`}
+                    <span>{isAr ? "شراء" : "Buy"}</span>
+                    <span className="store-price-chip" dir="ltr">
+                      <LockCoinIcon size={15} />
+                      <span>{previewTheme.price_coins}</span>
+                    </span>
                   </button>
                 )}
               </div>
             </div>
           )}
 
-          {/* Purchase Confirmation Dialog */}
+          {/* Redesigned Purchase Confirmation Modal */}
           {confirmTheme && (
-            <div className="store-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="store-confirm-title">
+            <div
+              className="store-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="store-confirm-title"
+              onClick={(event) => {
+                if (event.target === event.currentTarget && !actionBusy) setConfirmTheme(null);
+              }}
+            >
               <div className="store-modal">
-                <h2 id="store-confirm-title" style={{ margin: 0 }}>
+                {confirmPreviewVars && (
+                  <div
+                    className="store-modal-preview"
+                    style={/** @type {import("react").CSSProperties} */ (confirmPreviewVars)}
+                    aria-hidden="true"
+                  >
+                    <div className="store-theme-mockup-bar">
+                      <span className="store-theme-mockup-dot" />
+                      <span className="store-theme-mockup-title">{confirmTheme.title_en}</span>
+                      <span className="store-theme-mockup-pill">
+                        {confirmTheme.color_scheme === "dark" ? (isAr ? "داكن" : "Dark") : (isAr ? "فاتح" : "Light")}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <h2 id="store-confirm-title" className="store-modal-title">
                   {isAr ? "تأكيد شراء الثيم" : "Confirm theme purchase"}
                 </h2>
+
                 <div className="store-modal-summary">
                   <div className="store-modal-row">
                     <span>{isAr ? "الثيم" : "Theme"}</span>
@@ -469,17 +512,18 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
                   </div>
                   <div className="store-modal-row">
                     <span>{isAr ? "السعر" : "Price"}</span>
-                    <strong dir="ltr">{confirmTheme.price_coins} Lock Coin</strong>
+                    <strong dir="ltr">{formatCoins(confirmTheme.price_coins)} Lock Coin</strong>
                   </div>
                   <div className="store-modal-row">
                     <span>{isAr ? "الرصيد بعد الشراء" : "Balance after purchase"}</span>
-                    <strong dir="ltr">{Math.max(0, balance - confirmTheme.price_coins)} Lock Coin</strong>
+                    <strong dir="ltr">{formatCoins(Math.max(0, balance - confirmTheme.price_coins))} Lock Coin</strong>
                   </div>
                 </div>
+
                 <div className="store-modal-actions">
                   <button
                     type="button"
-                    className="btn btn-soft"
+                    className="store-btn store-btn-secondary"
                     disabled={actionBusy}
                     onClick={() => setConfirmTheme(null)}
                   >
@@ -487,7 +531,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
                   </button>
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="store-btn store-btn-primary"
                     disabled={actionBusy}
                     onClick={() => void handleConfirmPurchase()}
                     data-testid="store-confirm-buy-btn"
@@ -495,6 +539,57 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
                     {actionBusy
                       ? (isAr ? "جارٍ الشراء..." : "Purchasing...")
                       : (isAr ? "تأكيد الشراء" : "Confirm purchase")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Redesigned Purchase Result Modal (never auto-applies) */}
+          {purchasedBanner && (
+            <div
+              className="store-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="store-result-title"
+              data-testid="store-purchase-success"
+              onClick={(event) => {
+                if (event.target === event.currentTarget && !actionBusy) setPurchasedBanner(null);
+              }}
+            >
+              <div className="store-modal store-modal--result">
+                <div className="store-result-art">
+                  <PurchaseSuccessArt />
+                </div>
+                <h2 id="store-result-title" className="store-modal-title store-modal-title--center">
+                  {isAr ? "أصبح الثيم ملكك" : "Theme is now yours"}
+                </h2>
+                <div className="store-modal-summary">
+                  <div className="store-modal-row">
+                    <span>{isAr ? "الثيم" : "Theme"}</span>
+                    <strong lang="en" dir="ltr">{purchasedBanner.title}</strong>
+                  </div>
+                  <div className="store-modal-row">
+                    <span>{isAr ? "الرصيد الحالي" : "Current balance"}</span>
+                    <strong dir="ltr">{formatCoins(purchasedBanner.balance ?? balance)} Lock Coin</strong>
+                  </div>
+                </div>
+                <div className="store-modal-actions">
+                  <button
+                    type="button"
+                    className="store-btn store-btn-secondary"
+                    disabled={actionBusy}
+                    onClick={() => setPurchasedBanner(null)}
+                  >
+                    {isAr ? "لاحقًا" : "Later"}
+                  </button>
+                  <button
+                    type="button"
+                    className="store-btn store-btn-primary"
+                    disabled={actionBusy}
+                    onClick={() => void handleApplyTheme(purchasedBanner.code)}
+                  >
+                    {isAr ? "تطبيق الآن" : "Apply now"}
                   </button>
                 </div>
               </div>
