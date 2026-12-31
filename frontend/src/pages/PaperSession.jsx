@@ -92,7 +92,7 @@ export default function PaperSession({ session, onSessionChange, onEnd }) {
 
   return (
     // Notes never occupy workspace space until the student chooses to show them.
-    <div className={`paper-workspace${notesOpen ? " has-notes" : ""}`} data-motion6-protected="">
+    <div className={`paper-workspace paper-017${notesOpen ? " has-notes" : ""}`} data-motion6-protected="">
         <div className={`paper-timer${timer.running ? "" : " is-paused"}`} role="group" aria-label={t("paper.timer")}>
           <span className="paper-ring" style={cssVars({ "--paper-progress": progress })} aria-hidden="true"><Icon name="clock" size={18} /></span>
           <span className="paper-time" role="timer" aria-label={t("paper.timer")}>{formatClock(timer.left)}</span>
@@ -108,7 +108,7 @@ export default function PaperSession({ session, onSessionChange, onEnd }) {
         </div>
 
         <PaperPlayer sessionOver={!timer.running && timer.left <= 0} />
-        {notesOpen && <PaperNotes sheetId={session.sheet.learningObjectId} />}
+        {notesOpen && <PaperNotes sheetId={session.sheet.learningObjectId} onClose={() => setNotesOpen(false)} />}
         <PaperStatus session={session} focusedMinutes={timer.focusedMinutes} onCheckpoint={() => setStudyOpen(true)} onChangeSheet={onEnd} />
 
       {studyOpen && (
@@ -475,7 +475,7 @@ function ScenePicker({ scenes, current, onChoose, onClose }) {
 
 /* ------------------------------------------------------------------ Notes */
 
-function PaperNotes({ sheetId }) {
+function PaperNotes({ sheetId, onClose }) {
   const { t } = useI18n();
   const key = NOTES_KEY_PREFIX + sheetId;
   const [value, setValue] = useState(() => readStorage(key) || "");
@@ -495,7 +495,14 @@ function PaperNotes({ sheetId }) {
     <section id="paper-notes-panel" className="paper-box paper-notes paper-step-in" aria-labelledby="paper-notes-title">
       <div className="paper-box-head">
         <h2 id="paper-notes-title"><Icon name="pencil" size={17} />{t("paper.notes")}</h2>
-        {value && <span className="paper-saved" aria-live="polite">{saving ? "…" : t("paper.saved")}</span>}
+        <div className="paper-notes-head-end">
+          {value && <span className="paper-saved" aria-live="polite">{saving ? "…" : t("paper.saved")}</span>}
+          {onClose && (
+            <button type="button" className="paper-notes-close" onClick={onClose} aria-label={t("common.close")}>
+              <Icon name="x" size={16} />
+            </button>
+          )}
+        </div>
       </div>
       <textarea value={value} onChange={(event) => { valueRef.current = event.target.value; setValue(event.target.value); setSaving(true); }} placeholder={t("paper.notesPlaceholder")} aria-labelledby="paper-notes-title" dir="auto" />
     </section>

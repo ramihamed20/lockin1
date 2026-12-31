@@ -12,8 +12,11 @@ import { Icon } from "../lib/icons.jsx";
 import { cssVars } from "../lib/utils.js";
 import { buildPaperGroups } from "../workspace/paper/sheetGroups.js";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
+import { SubjectCardArt } from "../components/learning/SubjectCardArt.jsx";
+import { PaperSetupArt } from "../components/focus/FocusArt.jsx";
 import { DIFFICULTIES, SESSION_MINUTES, DEFAULT_MINUTES, readStorage, writeStorage } from "./paper-workspace-preferences.js";
 import "./paper-workspace.css";
+import "./paper-workspace-017.css";
 
 /**
  * Paper Workspace: the screen a student keeps open while studying from a
@@ -150,13 +153,19 @@ function PaperSetup({ groups, onStart }) {
   const stepStage = sheet ? 3 : subject ? 2 : 1;
 
   return (
-    <div className="paper-setup">
-      <header className="paper-setup-head">
-        <h2 dir="auto">{t("paper.setupTitle")}</h2>
-        <div className="paper-setup-progress" aria-hidden="true">
-          <span className={stepStage >= 1 ? "is-on" : ""} />
-          <span className={stepStage >= 2 ? "is-on" : ""} />
-          <span className={stepStage >= 3 ? "is-on" : ""} />
+    <div className="paper-setup paper-017">
+      <header className="paper-setup-head paper-setup-hero">
+        <div className="paper-setup-hero-copy">
+          <span className="paper-setup-kicker">{t("route.paperWorkspace")}</span>
+          <h2 dir="auto">{t("paper.setupTitle")}</h2>
+          <div className="paper-setup-progress" aria-hidden="true">
+            <span className={stepStage >= 1 ? "is-on" : ""} />
+            <span className={stepStage >= 2 ? "is-on" : ""} />
+            <span className={stepStage >= 3 ? "is-on" : ""} />
+          </div>
+        </div>
+        <div className="paper-setup-hero-art" aria-hidden="true">
+          <PaperSetupArt />
         </div>
       </header>
 
@@ -164,15 +173,19 @@ function PaperSetup({ groups, onStart }) {
         <h3 className="paper-label" id="paper-subject-label">{t("paper.subject")}</h3>
         {subject ? (
           <div className="paper-picked">
-            <span className="paper-sheet-glyph is-picked"><Icon name="book-open" size={20} /></span>
+            <span className="paper-subject-art-wrap" aria-hidden="true">
+              <SubjectCardArt material={subject} className="paper-subject-art" />
+            </span>
             <strong dir="auto">{subject.title}</strong>
             {groups.length > 1 && <button type="button" className="paper-change" onClick={() => { setSubjectSlug(""); setSheetId(""); }}>{t("paper.changeSheet")}</button>}
           </div>
         ) : (
           <div className="paper-sheet-list">
             {groups.map((group, index) => (
-              <button key={group.slug} type="button" className="paper-sheet paper-stagger" style={cssVars({ "--paper-i": Math.min(index, 8) })} onClick={() => chooseSubject(group.slug)}>
-                <span className="paper-sheet-glyph"><Icon name="book-open" size={20} /></span>
+              <button key={group.slug} type="button" className="paper-sheet paper-subject-card paper-stagger" style={cssVars({ "--paper-i": Math.min(index, 8) })} onClick={() => chooseSubject(group.slug)}>
+                <span className="paper-subject-art-wrap" aria-hidden="true">
+                  <SubjectCardArt material={group} className="paper-subject-art" />
+                </span>
                 <span className="paper-sheet-meta">
                   <strong dir="auto">{group.title}</strong>
                   <small>

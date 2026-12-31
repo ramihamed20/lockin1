@@ -1,0 +1,199 @@
+/* ==========================================================================
+   Lock-in 0.1.7 Lock-in Mode — Calm Distraction-Free Focus & Coming Soon
+   ========================================================================== */
+
+.app-shell:has(.lockin-017-wrap),
+.content-frame:has(.lockin-017-wrap) {
+  background: #0e1117;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.lockin-017-wrap),
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .content-frame:has(.lockin-017-wrap) {
+  background: #f3f5f9;
+}
+
+.lockin-017-wrap {
+  --lk-card: #1c2029;
+  --lk-surface-soft: #242a38;
+  --lk-border: rgb(255 255 255 / 0.08);
+  --lk-shadow: 0 18px 42px -22px rgb(0 0 0 / 0.65);
+  --lk-ink: #f8fafc;
+  --lk-blue: #3b6cf5;
+  --lk-blue-hover: #4e7cf8;
+
+  display: grid;
+  place-items: center;
+  min-height: calc(100dvh - 180px);
+  padding: 20px 0 36px;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .lockin-017-wrap {
+  --lk-card: #ffffff;
+  --lk-surface-soft: #f1f4fa;
+  --lk-border: rgb(23 36 60 / 0.09);
+  --lk-shadow: 0 18px 42px -24px rgb(16 39 102 / 0.22);
+  --lk-ink: #17243c;
+  --lk-blue: #2563eb;
+  --lk-blue-hover: #1d4ed8;
+}
+
+.lockin-coming-soon-card {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 0 !important;
+  width: min(440px, 100%);
+  border-radius: 28px;
+  overflow: hidden;
+  background: var(--lk-card);
+  border: 1px solid var(--lk-border);
+  box-shadow: var(--lk-shadow);
+  padding: 0 !important;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.lockin-cs-hero {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 36px 24px 32px;
+  background:
+    radial-gradient(ellipse 80% 90% at 50% 0%, rgb(115 162 255 / 0.24), transparent 72%),
+    linear-gradient(155deg, #102559 0%, #1a3d96 58%, #1d4ed8 100%);
+  color: #ffffff;
+}
+
+.lockin-cs-art svg {
+  width: 136px;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 12px 22px rgb(6 14 40 / 0.42));
+}
+
+.lockin-cs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
+  border: 1px solid rgb(255 255 255 / 0.2);
+  color: #ffffff;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.lockin-cs-pill svg {
+  color: #ffffff !important;
+}
+
+.lockin-cs-hero h1 {
+  margin: 0;
+  font-size: clamp(1.65rem, 5vw, 2.05rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.lockin-cs-actions {
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+}
+
+.lockin-017-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 50px;
+  padding: 0 18px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-size: 0.96rem;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 130ms ease;
+}
+
+.lockin-017-btn:active {
+  transform: scale(0.985);
+}
+
+.lockin-017-btn-primary {
+  background: var(--lk-blue);
+  color: #ffffff;
+  box-shadow: 0 10px 24px -12px rgb(37 99 235 / 0.65);
+}
+
+.lockin-017-btn-primary:hover {
+  background: var(--lk-blue-hover);
+}
+
+.lockin-017-btn-primary svg {
+  color: #ffffff !important;
+}
+
+.lockin-017-btn-secondary {
+  background: var(--lk-card);
+  border-color: var(--lk-border);
+  color: var(--lk-ink);
+}
+
+.lockin-017-btn-secondary:hover {
+  background: var(--lk-surface-soft);
+}
+
+[dir="rtl"] .lockin-cs-back-icon {
+  transform: scaleX(-1);
+}
+
+/* Calm 0.1.7 visual polish when Lock-in Mode is active/enabled */
+.lm-shell .btn-primary,
+.lock-in-screen .btn-primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  font-weight: 800;
+  border-radius: 14px;
+}
+
+.lm-shell .btn-primary:hover:not(:disabled),
+.lock-in-screen .btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.lm-timer-digits,
+.lock-in-timer-digits {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+@keyframes lockin-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-lockin-motion="reduced"]) .lockin-coming-soon-card {
+    animation: lockin-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lockin-017-wrap * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
