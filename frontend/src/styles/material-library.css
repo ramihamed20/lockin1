@@ -1,7 +1,7 @@
 /* Lock-in 0.1.7 Materials Library & Detail Surfaces
    Unified Light/Dark identity matching the approved Materials & Dashboard visual system.
    Only the catalogue owns these surfaces; Questions uses its own sheet component rules. */
-.library-index, .catalog-material-detail, .catalog-sheet-detail {
+.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-subject-grid {
   --mat-card: #1c2029;
   --mat-card-hover: #222733;
   --mat-border: rgb(255 255 255 / 0.065);
@@ -31,7 +31,7 @@
   min-width: 0;
 }
 
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) :is(.library-index, .catalog-material-detail, .catalog-sheet-detail) {
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) :is(.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-subject-grid) {
   --mat-card: #ffffff;
   --mat-card-hover: #fafcff;
   --mat-border: rgb(23 36 60 / 0.06);
@@ -64,15 +64,17 @@
 }
 
 /* --------------------------------------------------------------------------
-   1. Materials Directory — Subject Cards (3D art inside tinted icon wells)
+   1. Materials & Questions Directory — Subject Cards (3D art inside tinted wells)
    -------------------------------------------------------------------------- */
-.library-index .catalog-sheet-grid[data-materials-render-grid] {
+.library-index .catalog-sheet-grid[data-materials-render-grid],
+.question-subject-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
-.library-index .catalog-sheet-grid[data-materials-render-grid] > .sheet-library-card.subject-library-card--colorful {
+.library-index .catalog-sheet-grid[data-materials-render-grid] > .sheet-library-card.subject-library-card--colorful,
+.question-subject-grid > .sheet-library-card.subject-library-card--colorful {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -91,7 +93,7 @@
   transition: background-color var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast);
 }
 
-.library-index .subject-library-head {
+:is(.library-index, .question-subject-grid) .subject-library-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -99,7 +101,7 @@
   width: 100%;
 }
 
-.library-index .subject-library-art-well {
+:is(.library-index, .question-subject-grid) .subject-library-art-well {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -112,11 +114,11 @@
   user-select: none;
 }
 
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .library-index .subject-library-art-well {
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) :is(.library-index, .question-subject-grid) .subject-library-art-well {
   background: color-mix(in srgb, var(--sc-start, #345ad6) 13%, #f4f6fc);
 }
 
-.library-index .subject-library-art {
+:is(.library-index, .question-subject-grid) .subject-library-art {
   position: static;
   inset: auto;
   width: 46px;
@@ -128,7 +130,7 @@
   filter: drop-shadow(0 4px 7px rgb(23 36 60 / 0.16));
 }
 
-.library-index .subject-library-card--colorful .sheet-library-open {
+:is(.library-index, .question-subject-grid) .subject-library-card--colorful .sheet-library-open {
   position: static;
   inset: auto;
   display: grid;
@@ -143,7 +145,7 @@
   background: transparent;
 }
 
-.library-index .subject-library-card--colorful .sheet-library-body {
+:is(.library-index, .question-subject-grid) .subject-library-card--colorful .sheet-library-body {
   display: grid;
   gap: 5px;
   flex: 1 1 auto;
@@ -153,7 +155,7 @@
   text-align: start;
 }
 
-.library-index .subject-library-card--colorful .sheet-library-title {
+:is(.library-index, .question-subject-grid) .subject-library-card--colorful .sheet-library-title {
   margin: 0;
   color: var(--mat-ink);
   font-size: clamp(0.95rem, 1.8vw, 1.08rem);
@@ -165,7 +167,7 @@
   text-shadow: none;
 }
 
-.library-index .subject-library-card--colorful .sheet-library-detail {
+:is(.library-index, .question-subject-grid) .subject-library-card--colorful .sheet-library-detail {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -175,7 +177,7 @@
   line-height: 1.35;
 }
 
-.library-index .subject-library-card--colorful .sheet-library-detail svg {
+:is(.library-index, .question-subject-grid) .subject-library-card--colorful .sheet-library-detail svg {
   --icon-ink: var(--mat-muted);
   color: var(--mat-muted);
   opacity: 0.82;

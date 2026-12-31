@@ -7,6 +7,7 @@ import { formatDate, formatNumber } from "../../lib/i18n.js";
 import { Icon } from "../../lib/icons.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../ui/index.jsx";
 import { CatalogTile } from "./CatalogTile.jsx";
+import { QuestionSubjectCard } from "./QuestionSubjectCard.jsx";
 import { DirectoryState, QuestionBreadcrumbs, QuestionDirectoryHeader } from "./QuestionDirectory.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 import { PracticeMark } from "./PracticeMark.jsx";
@@ -45,13 +46,13 @@ export function PracticeCategory({ user = null, category }) {
     <Page width="reading" title={t(category.titleKey)} headingHandled>
       <section className="question-directory" aria-labelledby="question-category-heading">
         <QuestionDirectoryHeader id="question-category-heading" title={t(category.titleKey)} backTo={BACK_TO_QUESTIONS} backLabel={t("route.questions")} breadcrumbs={<QuestionBreadcrumbs category={category} />} />
-        <section className="material-grid catalog-material-grid" aria-label={t("questions.subjectsLabel")}>
+        <section className="sheet-grid catalog-sheet-grid question-subject-grid" aria-label={t("questions.subjectsLabel")}>
           {subjects.map((subject) => (
-            <CatalogTile
+            <QuestionSubjectCard
               key={subject.slug}
-              title={subject.title}
+              subject={subject}
               meta={t("practice.slideCount", { count: subject.slideCount })}
-              icon="book-open"
+              icon="layers"
               to={`/questions/categories/${category.id}/subjects/${subject.slug}`}
             />
           ))}
@@ -348,6 +349,7 @@ function PracticeRound({ set, backTo, slides: queue, sessionXp, onXp, onRestart,
       <AssessmentCompletion
         className="practice-summary"
         scorePercent={score}
+        scoreSub={`${correct} / ${total}`}
         tone={correct === total ? "success" : "auto"}
         title={correct === total ? t("practice.allCorrect") : t("practice.complete")}
         subtitle={t("practice.score", { correct, total })}

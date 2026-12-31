@@ -33,18 +33,28 @@
 }
 
 .app-shell .topbar.study-bar,
-.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail) .topbar {
+.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-directory, .question-session-shell, .assessment-result-page) .topbar {
   background: #0e1117;
   border-bottom-color: transparent;
 }
 
 .app-shell .topbar.study-bar[data-scrolled],
-.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail) .topbar[data-scrolled] {
+.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-directory, .question-session-shell, .assessment-result-page) .topbar[data-scrolled] {
   border-bottom-color: var(--nav-bar-border);
 }
 
+.app-shell:has(.question-directory, .question-session-shell, .assessment-result-page) .main,
+.app-shell:has(.question-directory, .question-session-shell, .assessment-result-page) .content {
+  background: #0e1117;
+}
+
 :root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell .topbar.study-bar,
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail) .topbar {
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-directory, .question-session-shell, .assessment-result-page) .topbar {
+  background: #f3f5f9;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.question-directory, .question-session-shell, .assessment-result-page) .main,
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.question-directory, .question-session-shell, .assessment-result-page) .content {
   background: #f3f5f9;
 }
 
@@ -80,25 +90,53 @@
   outline: 2px solid var(--nav-avatar-ring);
 }
 
-/* Align desktop/iPad sidebar active state with the unified cobalt identity while
-   keeping each destination icon's distinct semantic hue intact. */
-.app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar {
+/* Unified desktop/iPad sidebar palette matching the bottom navigation bar:
+   active destination uses cobalt background tint + accent ink, while all
+   inactive destinations share calm neutral slate icons and labels. */
+.app-shell .sidebar {
   background: var(--nav-bar-bg);
   border-inline-end-color: var(--nav-bar-border);
 }
 
-:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"] {
-  background-color: var(--nav-active-bg) !important;
-  color: var(--nav-active-ink);
+:root .app-shell .sidebar .nav-btn {
+  color: var(--nav-item-ink);
 }
 
-:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn.active,
-:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn[aria-current="page"] {
+:root .app-shell .sidebar .nav-btn:not([aria-current="page"]):not(.active) > :is([data-lockin-icon], .lucide) {
+  --icon-ink: var(--nav-item-ink);
+  color: var(--nav-item-ink);
+}
+
+:root .app-shell .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"] {
+  background-color: var(--nav-active-bg) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
   color: #87a6ff;
 }
 
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn.active,
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn[aria-current="page"] {
+:root .app-shell .sidebar .nav-btn.active,
+:root .app-shell .sidebar .nav-btn[aria-current="page"] {
+  color: #87a6ff;
+  font-weight: 700;
+}
+
+:root .app-shell .sidebar .nav-btn:is(.active, [aria-current="page"]) > :is([data-lockin-icon], .lucide) {
+  --icon-ink: #87a6ff;
+  color: #87a6ff;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"] {
+  background-color: var(--nav-active-bg) !important;
+  color: #345ad6;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell .sidebar .nav-btn.active,
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell .sidebar .nav-btn[aria-current="page"] {
+  color: #345ad6;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell .sidebar .nav-btn:is(.active, [aria-current="page"]) > :is([data-lockin-icon], .lucide) {
+  --icon-ink: #345ad6;
   color: #345ad6;
 }
 

@@ -98,6 +98,11 @@ export default function AssessmentResult() {
     ...(unansweredCount > 0 ? [{ id: "unanswered", label: `${t("questions.filterUnanswered")} (${unansweredCount})` }] : [])
   ];
 
+  const computedPercent = Number.isFinite(Number(data.percentage))
+    ? Number(data.percentage)
+    : (Number(data.maximum_points) > 0 ? Math.round((Number(data.score_points) / Number(data.maximum_points)) * 100) : 0);
+  const scoreSub = Number(data.maximum_points) > 0 ? `${data.score_points} / ${data.maximum_points}` : "";
+
   return (
     <Page width="reading" title={data.quiz_title || t("assessment.resultTitle")} subtitle={t("assessment.resultsSubtitle")}>
       <section className="assessment-result-page">
@@ -110,7 +115,8 @@ export default function AssessmentResult() {
 
         <div ref={scoreRef}>
           <AssessmentCompletion
-            scorePercent={data.percentage}
+            scorePercent={computedPercent}
+            scoreSub={scoreSub}
             tone={data.passed ? "success" : "warning"}
             title={data.quiz_title || t("assessment.completedQuiz")}
             subtitle={t(data.passed ? "assessment.passed" : "assessment.notPassed")}

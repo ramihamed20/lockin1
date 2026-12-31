@@ -379,7 +379,7 @@ for (const { viewport, locale } of [
     const read = () => card.evaluate(node => {
       const grid = node.parentElement;
       const link = node.querySelector(".qcat-card__surface");
-      const badge = node.querySelector(".qcat-card__badge");
+      const art = node.querySelector("[data-question-category-art]");
       const cardStyle = getComputedStyle(node);
       const surfaceStyle = getComputedStyle(link);
       return {
@@ -387,24 +387,24 @@ for (const { viewport, locale } of [
         gap: getComputedStyle(grid).gap,
         radius: cardStyle.borderRadius,
         minHeight: surfaceStyle.minHeight,
-        badgeWidth: getComputedStyle(badge).width,
+        has3dArt: Boolean(art && art.getBoundingClientRect().width >= 60),
         surfaceHeight: Math.round(link.getBoundingClientRect().height)
       };
     });
     const mobile = viewport.width < 640;
     await expect.poll(read).toMatchObject({
-      columns: mobile ? 1 : 2,
-      gap: mobile ? "10px" : "14px",
+      columns: 2,
+      gap: mobile ? "12px" : "14px",
       radius: "20px",
-      minHeight: mobile ? "82px" : "112px",
-      badgeWidth: mobile ? "44px" : "48px"
+      minHeight: mobile ? "168px" : "176px",
+      has3dArt: true
     });
-    expect((await read()).surfaceHeight).toBeGreaterThanOrEqual(mobile ? 82 : 112);
+    expect((await read()).surfaceHeight).toBeGreaterThanOrEqual(mobile ? 168 : 176);
     await page.screenshot({ path: testInfo.outputPath(`questions-hub-${viewport.width}-${locale}.png`) });
     await card.getByRole("link").click();
     await expect(page.getByRole("link", { name: /Oral Histology/ })).toBeVisible();
     await page.goBack();
     await expect(card).toBeVisible();
-    await expect.poll(read).toMatchObject({ minHeight: mobile ? "82px" : "112px", columns: mobile ? 1 : 2 });
+    await expect.poll(read).toMatchObject({ minHeight: mobile ? "168px" : "176px", columns: 2, has3dArt: true });
   });
 }

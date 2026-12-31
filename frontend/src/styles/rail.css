@@ -178,31 +178,32 @@
    rail layout has room for a name under each icon: it reads without hovering
    or opening the drawer. */
 @media (min-width: 640px) and (min-height: 560px) {
-  .app-shell--rail { --shell-sidebar-width: 88px; grid-template-columns: 88px minmax(0, 1fr); }
-  .app-shell--rail .sidebar { padding-inline: 6px; }
+  .app-shell--rail { --shell-sidebar-width: 96px; grid-template-columns: 96px minmax(0, 1fr); }
+  .app-shell--rail .sidebar { padding-inline: 5px; }
   .app-shell--rail .sidebar-brand-row { grid-template-columns: minmax(0, 1fr); width: 100%; gap: 10px; }
   .app-shell--rail .sidebar .nav-list { margin-block-start: 12px; gap: 4px; }
   .app-shell--rail .sidebar .nav-btn {
     flex-direction: column;
     gap: 4px;
     min-height: 56px;
-    padding: 7px 4px;
+    padding: 7px 2px;
   }
   .app-shell--rail .sidebar .nav-btn > span {
     display: block;
     max-width: 100%;
-    font-size: 0.65625rem;
+    font-size: 0.64rem;
     font-weight: var(--weight-medium);
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
     line-height: 1.2;
     text-align: center;
     white-space: normal;
     text-overflow: clip;
     overflow: visible;
-    overflow-wrap: break-word;
+    overflow-wrap: normal;
+    word-break: keep-all;
   }
   .app-shell--rail .sidebar .nav-entry:not(:first-child) .nav-section-label { margin-block: 5px; }
-  .app-shell--rail .nav-soon-dot { inset-block-start: 6px; inset-inline-end: 18px; }
+  .app-shell--rail .nav-soon-dot { inset-block-start: 6px; inset-inline-end: 20px; }
   .app-shell--rail .streak-mini { display: grid; }
   .rail-tooltip { display: none; }
 }

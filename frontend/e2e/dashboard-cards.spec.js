@@ -28,7 +28,7 @@ test("dashboard shows illustrated destinations without redundant material links"
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-test("destination colors remain distinct when changing theme", async ({ page }) => {
+test("sidebar keeps unified neutral inactive icons and distinct active accent across themes", async ({ page }) => {
   await mockStudentApi(page);
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto("/#/");
@@ -37,9 +37,11 @@ test("destination colors remain distinct when changing theme", async ({ page }) 
     await page.locator(`[data-theme-option="${theme}"]`).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     await page.keyboard.press("Escape");
-    const icons = page.locator(".sidebar a [data-lockin-icon]");
-    await expect.poll(() => icons.evaluateAll(items =>
-      new Set(items.map(item => getComputedStyle(item).color)).size
-    )).toBeGreaterThanOrEqual(7);
+    const activeColor = await page.locator(".sidebar a[aria-current='page'] [data-lockin-icon]").first().evaluate((el) => getComputedStyle(el).color);
+    const inactiveColors = await page.locator(".sidebar a:not([aria-current='page']) [data-lockin-icon]").evaluateAll((items) =>
+      [...new Set(items.map((item) => getComputedStyle(item).color))]
+    );
+    expect(inactiveColors.length).toBe(1);
+    expect(activeColor).not.toBe(inactiveColors[0]);
   }
 });

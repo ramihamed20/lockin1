@@ -10,6 +10,7 @@ import { EmptyState, ErrorPanel, LoadingPanel } from "../ui/index.jsx";
 import { WrittenExamDirectory, WrittenExamSessionPage, WrittenExamSubject } from "./WrittenExam.jsx";
 import { WrittenBlankFields } from "./WrittenExamFields.jsx";
 import { DirectoryState } from "./QuestionDirectory.jsx";
+import { QuestionSubjectCard } from "./QuestionSubjectCard.jsx";
 import { QuestionCategoryCard } from "../assessment/QuestionCategoryCard.jsx";
 import "./written-questions.css";
 
@@ -65,9 +66,9 @@ function WrittenDirectory({ user, subjectId, sheetId, round }) {
     onSelectSheet={(id) => setParams({ subject: subjectId, sheet: id })}
     onBack={() => setParams(sheetId ? { subject: subjectId } : {})} />;
   return <DirectoryState title={title} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
-    {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : subjects.length ? <div className="written-grid">
-      {subjects.map((item) => <button className="written-card" type="button" key={item.id} onClick={() => setParams({ subject: item.id })}><strong dir="auto">{item.title}</strong><span>{item.count} {label("questions", "سؤال")}</span></button>)}
-    </div> : <EmptyState title={label("No written questions", "لا توجد أسئلة كتابية")} />}
+    {data.loading ? <LoadingPanel /> : data.error ? <ErrorPanel message={data.error} onRetry={data.reload} /> : subjects.length ? <section className="sheet-grid catalog-sheet-grid question-subject-grid" aria-label={label("Subjects", "المواد")}>
+      {subjects.map((item) => <QuestionSubjectCard key={item.id} subject={item} meta={`${item.count} ${label("questions", "سؤال")}`} icon="pencil" onClick={() => setParams({ subject: item.id })} />)}
+    </section> : <EmptyState title={label("No written questions", "لا توجد أسئلة كتابية")} />}
   </DirectoryState>;
 }
 

@@ -12,6 +12,7 @@ import { useAsyncData } from "../hooks/useAsyncData.js";
 import { Icon } from "../lib/icons.jsx";
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
 import { CatalogTile } from "../components/learning/CatalogTile.jsx";
+import { QuestionSubjectCard } from "../components/learning/QuestionSubjectCard.jsx";
 import { CurriculumSwitch } from "../components/learning/CurriculumSwitch.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { QuestionPlayerCard } from "../components/shared/QuestionPlayerCard.jsx";
@@ -202,13 +203,13 @@ function ExamCategory({ user = null }) {
       <section className="question-directory" aria-labelledby="question-category-heading">
         <QuestionDirectoryHeader id="question-category-heading" title={t(category.titleKey)} backTo="/questions" backLabel={t("route.questions")} breadcrumbs={<QuestionBreadcrumbs category={category} />} />
 <SearchableDirectory key={category.id} items={materials}>{(visible, listRef) => (
-        <section className="material-grid catalog-material-grid" ref={listRef} aria-label={t("questions.subjectsLabel")}>
+        <section className="sheet-grid catalog-sheet-grid question-subject-grid" ref={listRef} aria-label={t("questions.subjectsLabel")}>
           {visible.map((material) => (
-            <CatalogTile
+            <QuestionSubjectCard
               key={material.slug}
-              title={material.title}
+              subject={material}
               meta={t("questions.questionCount", { count: material.questionCount || 0 })}
-              icon="book-open"
+              icon="file-question"
               to={`/questions/categories/${category.id}/subjects/${material.slug}`}
             />
           ))}
@@ -473,11 +474,11 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
   }
 
   if (finished) {
-    const results = Object.values(shown);
-    const correct = results.filter((answer) => answer.is_correct).length;
-    const incorrect = results.filter((answer) => !answer.is_correct).length;
-    const unanswered = Math.max(0, total - results.length);
-    const xp = results.reduce((sum, answer) => sum + (answer.xp_awarded || 0), 0);
+    const answeredEntries = questions.map((item) => shown[item.id]).filter(Boolean);
+    const correct = answeredEntries.filter((answer) => answer.is_correct).length;
+    const incorrect = answeredEntries.filter((answer) => !answer.is_correct).length;
+    const unanswered = Math.max(0, total - answeredEntries.length);
+    const xp = answeredEntries.reduce((sum, answer) => sum + (answer.xp_awarded || 0), 0);
     const firstMistake = questions.findIndex((item) => shown[item.id] && !shown[item.id].is_correct);
     const score = total ? Math.round((correct / total) * 100) : 0;
     const stats = [
@@ -489,6 +490,7 @@ function QuestionPlayer({ sheetId, userId = "", source, questions, backTo, pilot
     return (
       <AssessmentCompletion
         scorePercent={score}
+        scoreSub={`${correct} / ${total}`}
         tone={correct === total ? "success" : "auto"}
         title={correct === total ? t("questions.allCorrect") : t("questions.sheetComplete")}
         subtitle={t("questions.sheetScore", { correct, total })}

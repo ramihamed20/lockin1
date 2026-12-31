@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpen, FileText } from "lucide-react";
+import { ArrowUpRight, FileText } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { request } from "../../api/client.js";
@@ -7,6 +7,7 @@ import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { EmptyState, ErrorPanel, LoadingPanel } from "../ui/index.jsx";
 import { DirectoryState } from "./QuestionDirectory.jsx";
 import { CatalogTile } from "./CatalogTile.jsx";
+import { QuestionSubjectCard } from "./QuestionSubjectCard.jsx";
 import { useI18n } from "../I18nProvider.jsx";
 import { stages, useWrittenLabels } from "./WrittenExamFields.jsx";
 import { WrittenExamPlayer } from "./WrittenExamPlayer.jsx";
@@ -30,15 +31,23 @@ export function WrittenExamDirectory({ subjects }) {
   const hasQuestions = subject => subject.questions > 0 || subject.has_legacy;
   const sorted = [...subjects].sort((left, right) => Number(hasQuestions(right)) - Number(hasQuestions(left)));
   return <DirectoryState title={label("Written Questions", "الأسئلة الكتابية")} backTo="/questions" backLabel={label("Questions", "الأسئلة")}>
-    {sorted.length ? <div className="written-grid">{sorted.map((subject) => {
+    {sorted.length ? <section className="sheet-grid catalog-sheet-grid question-subject-grid" aria-label={label("Subjects", "المواد")}>{sorted.map((subject) => {
       const practiceOnly = subject.has_legacy && !subject.sheets;
       const destination = practiceOnly ? { subject: subject.id, legacy: "1" } : { subject: subject.id };
-      return <Link key={subject.id} to={writtenLink(destination)} className="written-exam-surface written-exam-directory-card">
-        <span className="written-exam-emblem"><BookOpen size={21} aria-hidden="true" /></span><strong dir="auto">{subject.title}</strong>
-        {practiceOnly ? <span>{label("Written practice", "تدريب كتابي")}</span>
-          : <span><bdi dir="ltr">{subject.exam_sheets} / {subject.sheets}</bdi> {label("sheets with exams", "شيتات بها امتحان")} · {subject.questions} {label("exam questions", "سؤال امتحان")}{subject.practice_questions > 0 && ` · ${subject.practice_questions} ${label("practice questions", "سؤال تدريب")}`}</span>}
-      </Link>;
-    })}</div> : <EmptyState title={label("No assigned subjects", "لا توجد مواد ضمن منهجك")} />}
+      const totalCount = Number(subject.questions || 0) + Number(subject.practice_questions || 0);
+      const meta = practiceOnly
+        ? label("Written practice", "تدريب كتابي")
+        : totalCount > 0
+          ? `${totalCount} ${label("questions", "سؤال")}`
+          : `${subject.sheets || 0} ${label("sheets", "شيتات")}`;
+      return <QuestionSubjectCard
+        key={subject.id}
+        subject={subject}
+        meta={meta}
+        icon="pencil"
+        to={writtenLink(destination)}
+      />;
+    })}</section> : <EmptyState title={label("No assigned subjects", "لا توجد مواد ضمن منهجك")} />}
   </DirectoryState>;
 }
 
