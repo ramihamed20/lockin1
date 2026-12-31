@@ -75,3 +75,101 @@ test("wallet checkout preserves responsive grid and RTL support for mobile, iPad
   assert.match(walletCheckoutCss, /\[dir="rtl"\] \.checkout-chevron/);
   assert.match(walletCheckoutCss, /container-type:\s*inline-size/);
 });
+
+test("subscriptionAmount trims trailing zero decimals while preserving exact millime precision", async () => {
+  const { subscriptionAmount, walletAmount } = await import("../src/pages/walletMoney.js");
+  assert.equal(subscriptionAmount("60000", false), "60 LYD");
+  assert.equal(subscriptionAmount("60000", true), "60 د.ل");
+  assert.equal(subscriptionAmount("35000", false), "35 LYD");
+  assert.equal(subscriptionAmount("0", false), "0 LYD");
+  assert.equal(subscriptionAmount("37500", false), "37.5 LYD");
+  assert.equal(subscriptionAmount("37500", true), "37.5 د.ل");
+  assert.equal(subscriptionAmount("12250", false), "12.25 LYD");
+  assert.equal(subscriptionAmount("12125", false), "12.125 LYD");
+  // Wallet page formatter stays unchanged.
+  assert.equal(walletAmount("60000", false), "60.000 LYD");
+});
+
+test("payment receipt HTML generator formats EN/AR receipts cleanly and escapes unsafe characters", async () => {
+  const { buildPaymentReceiptHtml, safeReceiptFilename } = await import("../src/lib/paymentReceipt.js");
+  assert.equal(safeReceiptFilename("INV/2027 001"), "lockin-receipt-INV-2027-001.html");
+  const enHtml = buildPaymentReceiptHtml(
+    {
+      number: "INV-2027-01",
+      title: "Final <Benghazi>",
+      paidAt: "2026-12-31T10:00:00Z",
+      subscriptionTotal: 60000n,
+      total: 20000n,
+      remainingAmount: 40000n,
+      walletShare: 20000n,
+      codesShare: 0n,
+      schedule: [
+        { number: 1, amountMillimes: "20000", dueLabel: "Now" },
+        { number: 2, amountMillimes: "10000", dueLabel: "Jan 31, 2027" }
+      ]
+    },
+    "en"
+  );
+  assert.match(enHtml, /dir="ltr"/);
+  assert.match(enHtml, /INV-2027-01/);
+  assert.match(enHtml, /Final &lt;Benghazi&gt;/);
+  assert.match(enHtml, /60 LYD/);
+  assert.match(enHtml, /20 LYD/);
+  assert.match(enHtml, /40 LYD/);
+  assert.match(enHtml, /Jan 31, 2027/);
+
+  const arHtml = buildPaymentReceiptHtml(
+    {
+      number: "INV-2027-02",
+      title: "النهائي",
+      paidAt: "2026-12-31T10:00:00Z",
+      subscriptionTotal: 60000n,
+      total: 60000n,
+      remainingAmount: 0n,
+      walletShare: 60000n,
+      codesShare: 0n
+    },
+    "ar"
+  );
+  assert.match(arHtml, /dir="rtl"/);
+  assert.match(arHtml, /إيصال الدفع/);
+  assert.match(arHtml, /60 د\.ل/);
+});
+
+test("wallet checkout adopts 0.1.7 Subscriptions UX requirements without dropping legacy controls", () => {
+  assert.match(walletCheckoutSource, /Available plans/);
+  assert.match(walletCheckoutSource, /الباقات المتاحة/);
+  assert.doesNotMatch(walletCheckoutSource, /Available to pay now/);
+  assert.match(walletCheckoutSource, /SubscriptionArt variant="hero-doc"/);
+  assert.match(walletCheckoutSource, /SubscriptionArt variant="plan-book"/);
+  assert.match(walletCheckoutSource, /SubscriptionArt variant="installment-doc"/);
+  assert.match(walletCheckoutSource, /SubscriptionArt variant="payment-success"/);
+  assert.match(walletCheckoutSource, /Select installments/);
+  assert.match(walletCheckoutSource, /اختيار التقسيط/);
+  assert.match(walletCheckoutSource, /Subscription total/);
+  assert.match(walletCheckoutSource, /Remaining amount/);
+  assert.match(walletCheckoutSource, /Due today/);
+  assert.match(walletCheckoutSource, /LockinCodeWallet/);
+  assert.match(walletCheckoutSource, /checkout-policy-consent/);
+  assert.match(walletCheckoutSource, /#\/refunds/);
+  assert.match(walletCheckoutSource, /Download receipt/);
+  assert.match(walletCheckoutSource, /تنزيل إيصال الدفع/);
+});
+
+
+
+test("invoice keeps unknown installment totals out of screen and receipt; dates clamp in UTC", async () => {
+  const { subscriptionInvoiceAmounts, addInstallmentMonths, buildPaymentReceiptHtml } = await import("../src/lib/paymentReceipt.js");
+  const installment = subscriptionInvoiceAmounts({ mode: "next_installment", amount_millimes: "10000" });
+  assert.equal(installment.total, 10000n);
+  assert.equal(installment.subscriptionTotal, null);
+  assert.equal(installment.remainingAmount, null);
+  const receipt = buildPaymentReceiptHtml({ ...installment, number: "INV-1", walletShare: 10000n, codesShare: 0n });
+  assert.doesNotMatch(receipt, /Subscription total|Remaining amount/);
+  assert.match(receipt, /Paid today/);
+  assert.match(receipt, /10 LYD/);
+  const purchase = subscriptionInvoiceAmounts({ mode: "trial_installments", amount_millimes: "20000", total_millimes: "60000" });
+  assert.deepEqual(purchase, { total: 20000n, subscriptionTotal: 60000n, remainingAmount: 40000n });
+  assert.equal(addInstallmentMonths(new Date("2027-01-31T23:30:00Z"), 1).toISOString(), "2027-02-28T23:30:00.000Z");
+  assert.match(buildPaymentReceiptHtml({ ...purchase, scheduleEstimated: true, schedule: [{ number: 1, amountMillimes: "20000", dueLabel: "Now" }] }), /Dates are estimates/);
+});

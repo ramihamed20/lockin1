@@ -22,6 +22,7 @@ test("route metadata is authoritative for shell, document, and accessible page i
     [settings.shellLabel, settings.h1, settings.documentTitle],
     ["Settings", "Settings", "Settings — Lock-in"]
   );
+  assert.equal(routeMetadata("/weekly-summary", (key) => translate("en", key)).h1, translate("en", "weekly.title"));
   assert.equal(lockIn.h1, "وضع التركيز");
   assert.equal(lockIn.documentTitle, "وضع التركيز — Lock-in");
 });

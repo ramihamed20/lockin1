@@ -38,7 +38,7 @@ for (const config of [
       for (const route of ["settings", "materials", "questions", "review", "notifications", "progress", "subscription"]) {
         await page.goto(`/#/${route}`);
         await waitForStartupReady(page);
-        const loaded = { settings: ".settings-search", materials: ".catalog-directory", questions: ".question-directory", review: ".review-v2", notifications: ".notifications-v2", progress: ".progress-stat-grid", subscription: ".subscription-v2" };
+        const loaded = { settings: ".settings-search", materials: ".catalog-directory", questions: ".question-directory", review: ".review-v2", notifications: ".notifications-v2", progress: ".progress-stat-grid-v2", subscription: ".subscription-v2" };
         await expect(page.locator(loaded[route])).toBeVisible({ timeout: 20000 });
         const title = page.getByRole("main").getByRole("heading", { level: 1 });
         await expect(title).toHaveCount(1, { timeout: 20000 });
