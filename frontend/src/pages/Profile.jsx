@@ -574,10 +574,14 @@ export default function Profile({ user, onUserUpdate }) {
             aria-modal="true"
             aria-labelledby="profile-edit-modal-title"
             data-testid="profile-edit-modal"
-            onClick={(event) => {
-              if (event.target === event.currentTarget && !saving) setEditing(false);
-            }}
           >
+            <button
+              type="button"
+              aria-label={isAr ? "إغلاق النافذة" : "Dismiss dialog"}
+              disabled={saving}
+              style={{ position: "absolute", inset: 0, zIndex: -1, background: "transparent", border: 0 }}
+              onClick={() => setEditing(false)}
+            />
             <div className="profile-modal">
               <div className="profile-modal-head">
                 <h2 id="profile-edit-modal-title">{t("profile.editProfile")}</h2>

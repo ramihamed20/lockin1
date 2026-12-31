@@ -480,10 +480,14 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
               role="dialog"
               aria-modal="true"
               aria-labelledby="store-confirm-title"
-              onClick={(event) => {
-                if (event.target === event.currentTarget && !actionBusy) setConfirmTheme(null);
-              }}
             >
+              <button
+                type="button"
+                aria-label={isAr ? "إغلاق النافذة" : "Dismiss dialog"}
+                disabled={actionBusy}
+                style={{ position: "absolute", inset: 0, zIndex: -1, background: "transparent", border: 0 }}
+                onClick={() => setConfirmTheme(null)}
+              />
               <div className="store-modal">
                 {confirmPreviewVars && (
                   <div
@@ -553,10 +557,14 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
               aria-modal="true"
               aria-labelledby="store-result-title"
               data-testid="store-purchase-success"
-              onClick={(event) => {
-                if (event.target === event.currentTarget && !actionBusy) setPurchasedBanner(null);
-              }}
             >
+              <button
+                type="button"
+                aria-label={isAr ? "إغلاق النافذة" : "Dismiss dialog"}
+                disabled={actionBusy}
+                style={{ position: "absolute", inset: 0, zIndex: -1, background: "transparent", border: 0 }}
+                onClick={() => setPurchasedBanner(null)}
+              />
               <div className="store-modal store-modal--result">
                 <div className="store-result-art">
                   <PurchaseSuccessArt />

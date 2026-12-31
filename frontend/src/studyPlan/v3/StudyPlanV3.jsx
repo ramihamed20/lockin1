@@ -610,7 +610,7 @@ export default function StudyPlanV3({
       if (event.type === "keydown" && event.key !== "Escape") return;
       document.querySelectorAll("details.sp3-menu[open]").forEach((node) => {
         if (event.type === "pointerdown" && node.contains(event.target)) return;
-        node.open = false;
+        node.removeAttribute("open");
       });
     };
     document.addEventListener("pointerdown", closeOpenMenus);
