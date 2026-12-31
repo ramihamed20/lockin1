@@ -540,3 +540,96 @@ test("device QR scanner camera fallback stays usable on phone and opens confirma
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
 });
+
+for (const { locale, width, height } of [
+  { locale: "ar", width: 390, height: 844 },
+  { locale: "en", width: 1180, height: 820 }
+]) {
+  test(`credential dialogs support backdrop click, drag-down dismissal, and enter/exit motion (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await server(page, locale);
+    await page.route("**/api/v1/account/connected-accounts/telegram/link/start", route =>
+      route.fulfill({ status: 403, json: { error: { code: "recent_auth_required", message: "Confirm your identity" } } })
+    );
+    await page.goto("/#/settings?section=security");
+    await waitForStartupReady(page);
+
+    const waitSettled = async (dialogLocator) => {
+      await expect(dialogLocator).toBeVisible();
+      await dialogLocator.evaluate(async (node) => {
+        const anims = node.getAnimations?.() || [];
+        await Promise.allSettled(anims.map((anim) => anim.finished));
+      });
+      await expect.poll(async () => {
+        const box = await dialogLocator.locator(".credential-dialog-grabber").boundingBox();
+        return box ? box.y >= 0 && box.y < height - 40 : false;
+      }).toBe(true);
+    };
+
+    const dragDown = async (dialogLocator, deltaY) => {
+      await waitSettled(dialogLocator);
+      const grabber = dialogLocator.locator(".credential-dialog-grabber");
+      const box = await grabber.boundingBox();
+      expect(box).not.toBeNull();
+      const startX = box.x + box.width / 2;
+      const startY = box.y + box.height / 2;
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      for (const fraction of [0.25, 0.5, 0.75, 1]) {
+        await page.mouse.move(startX, startY + deltaY * fraction, { steps: 3 });
+      }
+      await page.mouse.up();
+    };
+
+    // 1. Change email dialog: animated entrance, click outside dismisses with exit state.
+    await page.locator(".credential-links button").first().click();
+    const email = page.locator("#settings-email");
+    await waitSettled(email);
+    const backdrop = page.locator(".credential-backdrop");
+    await expect(backdrop).toBeVisible();
+    // Pointer down inside the input and release outside must not accidentally dismiss.
+    const emailInput = email.locator('input[type="email"]');
+    const inputBox = await emailInput.boundingBox();
+    await page.mouse.move(inputBox.x + 12, inputBox.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(12, 12);
+    await page.mouse.up();
+    await expect(email).toBeVisible();
+    // Genuine click outside triggers exit animation before unmounting.
+    const sawClosingState = page.evaluate(() => new Promise((resolve) => {
+      const target = document.querySelector(".credential-backdrop");
+      if (!target) { resolve(false); return; }
+      const observer = new MutationObserver(() => {
+        if (target.classList.contains("is-closing") || target.hasAttribute("data-exiting")) {
+          observer.disconnect();
+          resolve(true);
+        }
+      });
+      observer.observe(target, { attributes: true, attributeFilter: ["class", "data-exiting"] });
+      setTimeout(() => { observer.disconnect(); resolve(false); }, 1500);
+    }));
+    await page.mouse.click(12, 12);
+    expect(await sawClosingState).toBe(true);
+    await expect(email).toHaveCount(0);
+
+    // 2. Change password dialog: short drag springs back, full drag down dismisses.
+    await page.locator(".credential-links button").last().click();
+    const password = page.locator("#settings-password");
+    await dragDown(password, 24);
+    await expect(password).toBeVisible();
+    await dragDown(password, 180);
+    await expect(password).toHaveCount(0);
+
+    // 3. Telegram re-authentication dialog: drag down and backdrop click dismiss cleanly.
+    const telegramCard = page.locator('[data-provider="telegram"]');
+    await telegramCard.getByRole("button", { name: locale === "ar" ? "ربط Telegram" : "Link Telegram" }).click();
+    const reauth = page.locator("#settings-connected-reauth");
+    await dragDown(reauth, 180);
+    await expect(reauth).toHaveCount(0);
+    await telegramCard.getByRole("button", { name: locale === "ar" ? "ربط Telegram" : "Link Telegram" }).click();
+    await waitSettled(reauth);
+    await page.mouse.click(12, 12);
+    await expect(reauth).toHaveCount(0);
+  });
+}
+

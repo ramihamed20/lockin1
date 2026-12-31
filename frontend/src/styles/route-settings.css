@@ -762,16 +762,20 @@ html.ix-hover :is(.theme-section, .settings-panel) > .settings-row:hover {
   inline-size: 100%;
   min-block-size: 52px;
   padding: 12px 16px;
-  border: 1px solid var(--separator);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--surface-2);
-  color: var(--danger);
+  background: #d92638;
+  color: #ffffff;
   font-weight: 650;
   cursor: pointer;
+  transition: background-color var(--motion-fast, 120ms ease);
 }
+.settings-logout svg { color: currentColor; }
 @media (hover: hover) and (pointer: fine) {
-  .settings-logout:hover { background: var(--surface-3); }
+  .settings-logout:hover { background: #c41e2f; }
 }
+.settings-logout:active { background: #b01a29; }
+.settings-v2 .settings-logout:focus-visible { outline: 2px solid #d92638; outline-offset: 2px; }
 
 .settings-search { display: flex; align-items: center; gap: 8px; min-block-size: 48px; padding-inline: 12px 4px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--muted); }
 .settings-search input { flex: 1; min-inline-size: 0; inline-size: 100%; min-block-size: 46px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text); box-shadow: none; font-size: 16px; }
@@ -1626,20 +1630,72 @@ body:has(.settings-v2) .topbar-lang-chip { display: none; }
 .credential-links button + button { --action-color: #9462e6; }
 .credential-links button svg { color: color-mix(in srgb, var(--action-color) 66%, var(--text)); }
 .credential-links button:hover { background: color-mix(in srgb, var(--action-color) 22%, var(--surface)); }
-.credential-dialog {
-  box-sizing: border-box;
-  inline-size: min(440px, calc(100% - 32px));
-  max-block-size: calc(100dvh - 32px);
-  margin: auto;
-  border: 0;
-  border-radius: 24px;
-  padding: clamp(18px, 4vw, 28px);
-  background: var(--surface);
-  color: var(--text);
+.credential-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal, 110);
+  display: grid;
+  place-items: center;
+  padding: max(16px, var(--safe-top, 0px)) max(16px, var(--safe-right, 0px)) max(16px, var(--safe-bottom, 0px), var(--keyboard-inset, 0px)) max(16px, var(--safe-left, 0px));
+  background: rgb(5 9 18 / calc(0.56 * (1 - var(--sheet-drag-progress, 0))));
   overscroll-behavior: contain;
 }
-.credential-dialog::backdrop { background: rgb(5 9 18 / 56%); }
-.credential-dialog header { margin-block-end: 22px; }
+.credential-backdrop.is-closing,
+.credential-backdrop[data-exiting] { pointer-events: none; }
+.credential-backdrop:not(.is-closing):not([data-motion6-driven]) {
+  animation: credential-backdrop-in var(--motion-micro-duration, 180ms) var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+.credential-backdrop.is-closing:not([data-motion6-driven]) {
+  animation: credential-backdrop-out var(--motion-exit-duration, 200ms) var(--motion-exit-ease, cubic-bezier(0.4, 0, 1, 1)) both;
+}
+.credential-dialog {
+  --settings-control: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  position: relative;
+  box-sizing: border-box;
+  inline-size: min(440px, 100%);
+  max-block-size: calc(100dvh - 32px - var(--safe-top, 0px) - var(--safe-bottom, 0px) - var(--keyboard-inset, 0px));
+  overflow-y: auto;
+  border: 0;
+  border-radius: 24px;
+  padding: 12px clamp(18px, 4vw, 28px) clamp(18px, 4vw, 28px);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+  overscroll-behavior: contain;
+  outline: none;
+}
+.credential-dialog .btn { box-shadow: none; border-radius: 10px; }
+.credential-dialog button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -3px; }
+.credential-dialog-grabber {
+  display: grid;
+  place-items: center;
+  padding-block: 4px 12px;
+  margin-inline: calc(-1 * clamp(18px, 4vw, 28px));
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.credential-dialog-grabber span {
+  inline-size: 40px;
+  block-size: 5px;
+  border-radius: 999px;
+  background: var(--border-strong, color-mix(in srgb, var(--text) 24%, transparent));
+}
+.credential-dialog header {
+  margin-block-end: 20px;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.credential-dialog[data-sheet-dragging],
+.credential-dialog[data-sheet-dragging] :is(.credential-dialog-grabber, header) { cursor: grabbing; }
+.credential-dialog[data-sheet-dismissed="true"] { animation: none !important; opacity: 0; pointer-events: none; }
+.credential-backdrop:not(.is-closing) .credential-dialog:not([data-motion6-driven]) {
+  animation: credential-dialog-in var(--motion-popover-duration, 220ms) var(--motion-enter-ease, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+.credential-backdrop.is-closing .credential-dialog:not([data-motion6-driven]):not([data-sheet-dismissed="true"]) {
+  animation: credential-dialog-out var(--motion-exit-duration, 180ms) var(--motion-exit-ease, cubic-bezier(0.4, 0, 1, 1)) both;
+}
 .credential-dialog header span {
   display: grid;
   place-items: center;
@@ -1657,14 +1713,41 @@ body:has(.settings-v2) .topbar-lang-chip { display: none; }
 .credential-form [role="status"]:empty { display: none; }
 .credential-form .btn, .credential-cancel { inline-size: 100%; min-block-size: 48px; }
 .credential-cancel { background: transparent; margin-block-start: 6px; }
+@keyframes credential-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes credential-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes credential-dialog-in { from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes credential-dialog-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.97); } }
+@keyframes credential-sheet-in { from { transform: translate3d(0, 100%, 0); } to { transform: translate3d(0, 0, 0); } }
+@keyframes credential-sheet-out { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 100%, 0); } }
 @media (max-width: 599px) {
+  .credential-backdrop {
+    align-items: end;
+    padding: max(16px, var(--safe-top, 0px)) 0 var(--keyboard-inset, 0px);
+  }
   .credential-dialog {
     inline-size: 100%;
     max-inline-size: 100%;
-    margin-block: auto 0;
+    max-block-size: calc(100dvh - max(16px, var(--safe-top, 0px)) - var(--keyboard-inset, 0px));
     border-radius: 24px 24px 0 0;
-    padding-block-end: calc(12px + env(safe-area-inset-bottom));
+    padding-block-end: calc(14px + env(safe-area-inset-bottom));
   }
+  .credential-backdrop:not(.is-closing) .credential-dialog:not([data-motion6-driven]) {
+    animation: credential-sheet-in var(--motion-sheet-duration, 300ms) var(--motion-sheet-ease, cubic-bezier(0.32, 0.72, 0, 1)) both;
+  }
+  .credential-backdrop.is-closing .credential-dialog:not([data-motion6-driven]):not([data-sheet-dismissed="true"]) {
+    animation: credential-sheet-out 220ms var(--motion-exit-ease, cubic-bezier(0.4, 0, 1, 1)) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .credential-backdrop,
+  .credential-dialog {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+:root[data-lockin-motion="reduced"] :is(.credential-backdrop, .credential-dialog) {
+  animation: none !important;
+  transition: none !important;
 }
 @media (prefers-contrast: more), (forced-colors: active) {
   .settings-v2 :is(.ui-group, .settings-search, .settings-provider-card, .credential-links button) {
