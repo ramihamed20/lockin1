@@ -24,7 +24,7 @@ from platform_core.demo_environment import (
 )
 
 from .mobile_auth import hash_mobile_token
-from .models import AccountSecurityEvent, User
+from .models import AccountDeletionRequest, AccountSecurityEvent, User
 from .rate_limits import AttemptBudget, reserve_attempts
 from .services import auth_attempt_fingerprint
 
@@ -342,7 +342,7 @@ def provision_or_restore_demo_user(
     return DemoAccountResult(user=user, restore_token=raw_restore_token, restored=False)
 
 
-def delete_demo_account(*, user: User):
+def delete_demo_account(*, user: User) -> AccountDeletionRequest:
     """Immediately soft-delete an isolated demo account and revoke all its sessions.
 
     Strictly refuses to operate on non-demo accounts so regular student deletion

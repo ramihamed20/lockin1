@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from apps.accounts.events import UserRegistered
 from apps.analytics.catalog import Metric
 from apps.analytics.services import record_metric
@@ -12,7 +14,7 @@ from platform_core.events import domain_events
 _registered = False
 
 
-def _is_demo_actor(user_id: object) -> bool:
+def _is_demo_actor(user_id: UUID | str | None) -> bool:
     if user_id is None:
         return False
     from apps.accounts.models import User

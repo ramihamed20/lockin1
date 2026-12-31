@@ -2029,7 +2029,6 @@ class AccountDeletionView(APIView):
                 settings.SESSION_COOKIE_NAME,
                 path=settings.SESSION_COOKIE_PATH,
                 domain=settings.SESSION_COOKIE_DOMAIN,
-                samesite=settings.SESSION_COOKIE_SAMESITE,
             )
             _mark_no_store(response)
             return response
