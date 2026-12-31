@@ -136,6 +136,9 @@ test("Dashboard displays CSP-safe illustrations for Last Open Sheet, Study Plan,
 
 test("Materials subject navigation shows inline skeleton and transitions smoothly without full-page remount", async ({ page }) => {
   await mockStudentApi(page);
+  await page.route("**/api/v1/catalog/workspaces/recent", route => route.fulfill({
+    json: { results: [{ material_slug: "anatomy-1", sheet_slug: "cranial-nerves-1", current_page: 6, page_count: 14, updated_at: "2026-12-30T10:00:00Z" }] }
+  }));
   let releaseSubject;
   const subjectGate = new Promise((resolve) => { releaseSubject = resolve; });
 
@@ -228,6 +231,28 @@ test("Materials subject navigation shows inline skeleton and transitions smoothl
   await expect(page.getByText("Cranial Nerves Overview")).toBeVisible();
   await expect(page.locator("[data-materials-sheets-skeleton]")).toHaveCount(0);
   await expect(subjectView).toHaveAttribute("data-stable-marker", "kept");
+  const started = sheetGrid.locator(".sheet-library-card.has-reading");
+  const unopened = sheetGrid.locator(".sheet-library-card.is-unopened");
+  await expect(started).toHaveCount(1);
+  await expect(unopened).toHaveCount(1);
+  await expect(started.getByRole("progressbar")).toBeVisible();
+  await expect(unopened.getByRole("progressbar")).toHaveCount(0);
+  await expect.poll(async () => {
+    const geometry = await Promise.all([started, unopened].map(async card => ({
+      card: await card.boundingBox(),
+      button: await card.locator(".sheet-library-open").boundingBox()
+    })));
+    return Math.max(
+      Math.abs(geometry[0].card.height - geometry[1].card.height),
+      Math.abs(geometry[0].button.y - geometry[1].button.y)
+    );
+  }).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(async () => {
+    const [first, second] = await Promise.all([started.boundingBox(), unopened.boundingBox()]);
+    return first.height - second.height;
+  }).toBeGreaterThan(20);
+  await page.setViewportSize({ width: 820, height: 1180 });
   await maybeScreenshot(page, "04-materials-subject-loaded-ipad");
 
   const writtenSheet = sheetGrid.getByRole("link", { name: /Cranial Nerves Overview/ });
