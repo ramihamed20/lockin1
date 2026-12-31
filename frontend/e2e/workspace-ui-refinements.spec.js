@@ -231,6 +231,8 @@ test("Materials subject navigation shows inline skeleton and transitions smoothl
   await expect(page.getByText("Cranial Nerves Overview")).toBeVisible();
   await expect(page.locator("[data-materials-sheets-skeleton]")).toHaveCount(0);
   await expect(subjectView).toHaveAttribute("data-stable-marker", "kept");
+  await expect(subjectView.locator(".catalog-detail-heading .catalog-directory-title")).toHaveText("Human Anatomy");
+  await expect(sheetGrid.locator(".sheet-library-description")).toHaveCount(0);
   const started = sheetGrid.locator(".sheet-library-card.has-reading");
   const unopened = sheetGrid.locator(".sheet-library-card.is-unopened");
   await expect(started).toHaveCount(1);
@@ -261,6 +263,9 @@ test("Materials subject navigation shows inline skeleton and transitions smoothl
   await writtenSheet.click();
   const sheetDetail = page.locator(".catalog-sheet-detail");
   await expect(sheetDetail.locator(".catalog-edition-option")).toHaveCount(2);
+  await expect(sheetDetail.locator(".catalog-detail-heading .catalog-directory-title")).toHaveText("Cranial Nerves Overview");
+  await expect(sheetDetail.locator(".catalog-edition-option small")).toHaveCount(0);
+
   await expect(sheetDetail.getByText("University Sheet", { exact: true })).toBeVisible();
   await expect(sheetDetail.getByText("Lock-in Sheet", { exact: true })).toBeVisible();
   await expect(sheetDetail.getByRole("link", { name: /Written Questions|الأسئلة الكتابية/ })).toHaveCount(0);

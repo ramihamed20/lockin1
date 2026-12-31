@@ -26,7 +26,7 @@ import { PersonalSheetsBranch } from "../components/learning/PersonalSheets.jsx"
 
 export { PersonalSheetsPage } from "../components/learning/PersonalSheets.jsx";
 
-function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLabel = "", breadcrumb = null, artwork = null, detailVariant = "", loading = false }) {
+function CatalogDirectoryHeader({ id, title, backTo = "", backLabel = "", breadcrumb = null, artwork = null, detailVariant = "", loading = false }) {
   return (
     <header className={!backTo && !breadcrumb ? "visually-hidden" : `catalog-directory-header${detailVariant ? ` catalog-detail-header catalog-detail-header--${detailVariant}` : ""}`}>
       {backTo && <Link className="catalog-back-link" to={backTo}><Icon name="arrow-left" size={18} aria-hidden="true" /><span dir="auto">{backLabel}</span></Link>}
@@ -37,10 +37,9 @@ function CatalogDirectoryHeader({ id, title, subtitle = "", backTo = "", backLab
             <h1 id={id} className="visually-hidden">{backLabel}</h1>
             <Skeleton className="catalog-header-skeleton-title" />
           </>}
-          {subtitle ? <p><bdi>{subtitle}</bdi></p> : loading ? <Skeleton className="catalog-header-skeleton-sub" /> : null}
         </div>
         {artwork || (loading ? <Skeleton className="catalog-header-skeleton-art" /> : null)}
-      </div> : <div className="catalog-directory-title" data-p2-route-unit><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto">{title}</h1>{subtitle && <p><bdi>{subtitle}</bdi></p>}</div>}
+      </div> : <div className="catalog-directory-title" data-p2-route-unit><h1 id={id} className={!backTo && !breadcrumb ? "visually-hidden" : undefined} dir="auto">{title}</h1></div>}
     </header>
   );
 }
@@ -105,12 +104,6 @@ export function CatalogMaterialSheets({ user = null }) {
     : "/materials";
   const showSkeleton = loading && !material;
   const skeletonCount = Math.min(6, Math.max(4, Number(headerMaterial?.sheetCount ?? headerMaterial?.sheet_count ?? 4) || 4));
-  const subtitle = material
-    ? t("materials.sheetCount", { count: material.sheets.length })
-    : (Number.isFinite(Number(headerMaterial?.sheetCount ?? headerMaterial?.sheet_count))
-      ? t("materials.sheetCount", { count: Number(headerMaterial.sheetCount ?? headerMaterial.sheet_count) })
-      : "");
-
   return (
     <Page width="sheets" title={headerMaterial?.title || t("route.materials")} headingHandled motionStage="content">
       <section
@@ -125,7 +118,6 @@ export function CatalogMaterialSheets({ user = null }) {
         <CatalogDirectoryHeader
           id="catalog-subject-heading"
           title={headerMaterial?.title || ""}
-          subtitle={subtitle}
           backTo={backTo}
           backLabel={t("route.materials")}
           detailVariant="subject"
@@ -209,7 +201,6 @@ export function CatalogSheetStudy({ user = null }) {
         <CatalogDirectoryHeader
           id="catalog-sheet-heading"
           title={sheet.title}
-          subtitle={material.title}
           backTo={`/materials/catalog/${material.slug}`}
           backLabel={material.title}
           detailVariant="sheet"
@@ -253,10 +244,6 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
               <Icon name={item.edition === "lockin" ? "book-open" : "file"} size={17} />
               <span>
                 <strong>{t(`materials.edition.${item.edition}`)}</strong>
-                <small>
-                  <bdi>{t(`materials.editionDescription.${item.edition}`)}</bdi>
-                  {item.pageCount ? <>{" · "}<bdi>{t("materials.pageCount", { count: item.pageCount })}</bdi></> : ""}
-                </small>
               </span>
               <span className="catalog-edition-open"><Icon name="book-open" size={17} aria-hidden="true" /><span>{t("common.open")}</span></span>
             </Link>

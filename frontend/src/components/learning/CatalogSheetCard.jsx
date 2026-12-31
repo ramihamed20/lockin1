@@ -13,18 +13,6 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
   const title = sheet.title || t("materials.coverSheet", { number: sheet.number });
   const position = sheetReadingPosition(readingEntry);
   const action = actionLabel || t(position ? "dashboard.resumeSheet" : "materials.openSheet");
-  const editions = sheet.editions?.length ? sheet.editions : [sheet];
-  const university = editions.find((item) => item.edition === "university") || editions[0];
-  const lockin = editions.find((item) => item.edition === "lockin");
-  const hasUniversity = university?.deliverable !== false;
-  const hasLockin = Boolean(lockin && lockin.deliverable !== false);
-  const availability = hasUniversity && hasLockin
-    ? t("materials.editionsAvailable.both")
-    : hasLockin
-      ? t("materials.editionsAvailable.lockin")
-      : hasUniversity
-        ? t("materials.editionsAvailable.university")
-        : t("materials.editionsAvailable.none");
   const unavailable = sheet.deliverable === false;
   const locked = !unavailable && sheet.is_locked === true;
   const showFreeBadge = !unavailable && !locked && sheet.access_status === "free";
@@ -33,7 +21,7 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
       <span className="sheet-library-file" aria-hidden="true"><Icon name={locked ? "lock" : "file"} size={25} /></span>
       <span className="sheet-library-copy">
         <strong className="sheet-library-title" dir="auto">{title}</strong>
-        <span className="sheet-library-description" dir="auto">{unavailable ? t("materials.sheetNotFoundText") : (sheet.summary || availability)}</span>
+        {unavailable && <span className="sheet-library-description" dir="auto">{t("materials.sheetNotFoundText")}</span>}
       </span>
       {Number.isInteger(sheet.pageCount) && sheet.pageCount > 0 && <span className="sheet-library-pages">{t("materials.coverPages", { count: sheet.pageCount })}</span>}
     </span>
