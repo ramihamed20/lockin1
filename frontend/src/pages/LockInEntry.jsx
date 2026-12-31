@@ -41,7 +41,7 @@ export default function LockInEntry({ user }) {
     return () => { active = false; };
   }, [user.id, retry, t]);
 
-  if (state.loading) return <LoadingPanel />;
+  if (state.loading) return <LoadingPanel routePending />;
   if (state.error) return <ErrorPanel message={state.error} onRetry={() => setRetry((value) => value + 1)} />;
 
   // Saved sessions remain recoverable during a rollout pause; otherwise show calm Coming Soon.

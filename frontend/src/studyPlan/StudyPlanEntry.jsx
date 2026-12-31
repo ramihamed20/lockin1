@@ -1,4 +1,3 @@
-import { useSkeletonVisibility } from "../hooks/useSkeletonVisibility.js";
 import "../styles/route-study-plan.css";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { studyPlanApi } from "../api/studyPlan.js";
@@ -85,9 +84,9 @@ export default function StudyPlanEntry({ user }) {
     };
   }, [user, attempt]);
 
-  const showSkeleton = useSkeletonVisibility(state.status === "loading");
+  const showSkeleton = state.status === "loading";
   if (showSkeleton) {
-    return <LoadingPanel />;
+    return <LoadingPanel routePending />;
   }
 
   const examNotice = state.examStatus === "closed"
@@ -99,7 +98,7 @@ export default function StudyPlanEntry({ user }) {
 
   if (state.status === "v3" && state.v3Today) {
     return (
-      <Suspense fallback={<LoadingPanel />}>
+      <Suspense fallback={<LoadingPanel routePending />}>
         <StudyPlanV3
           key={user?.id || "anon"}
           user={user}

@@ -1,4 +1,3 @@
-import { useSkeletonVisibility } from "../hooks/useSkeletonVisibility.js";
 import { Icon } from "../lib/icons.jsx";
 /* global __E2E_CATALOG_MATERIALS__ */
 import "../styles/store-themes.css";
@@ -79,7 +78,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [catalog, setCatalog] = useState(null);
-  const showSkeleton = useSkeletonVisibility(loading && !catalog);
+  const showSkeleton = loading && !catalog;
   const [summary, setSummary] = useState(null);
   const [rules, setRules] = useState(null);
   const [ledger, setLedger] = useState(null);
@@ -241,7 +240,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
   return (
     <Page title={t("nav.store")}>
       {showSkeleton ? (
-        <LoadingPanel variant="store" />
+        <LoadingPanel variant="store" routePending />
       ) : error && !catalog ? (
         <ErrorPanel message={error} onRetry={() => void loadStore()} />
       ) : (

@@ -22,7 +22,8 @@ function reveal(element) {
 export default function Ranked() {
   const { locale, t } = useI18n();
   const isAr = locale === "ar";
-  const [period, setPeriod] = useState("weekly");
+  const [selectedPeriod, setPeriod] = useState("");
+  const period = selectedPeriod || "weekly";
   const ranking = useAsyncData(signal => motivationApi.liveRanking(period, { signal }), [period], { cacheKey: `ranking:live:${period}` });
   const profile = useAsyncData(signal => motivationApi.rankingProfile({ signal }), [], { cacheKey: "ranking:profile", freshMs: 0, maxAge: 15_000 });
   const [draft, setDraft] = useState(null);
@@ -91,6 +92,8 @@ export default function Ranked() {
   const podiumKeys = new Set(podiumEntries.map((entry) => entry.entry_key));
   const listEntries = entries.filter((entry) => !podiumKeys.has(entry.entry_key));
 
+  if (ranking.loading && !selectedPeriod) return <Page title={t("rankMode.title")}><LoadingPanel routePending /></Page>;
+
   return (
     <Page title={t("rankMode.title")} headingHandled>
       <div className="rank-mode rank-v2">
@@ -130,7 +133,7 @@ export default function Ranked() {
         </div>
 
         {ranking.loading ? (
-          <RankSkeleton />
+          <LoadingPanel variant="ranked" />
         ) : ranking.error ? (
           <ErrorPanel message={ranking.errorDetails || ranking.error} onRetry={ranking.reload} />
         ) : data && (
@@ -471,27 +474,5 @@ function RankRow({ entry, ownRef }) {
         {formatNumber(entry.score)} <span>XP</span>
       </strong>
     </li>
-  );
-}
-
-function RankSkeleton() {
-  const { t } = useI18n();
-  return (
-    <div className="rank-mode-skeleton" role="status" aria-busy="true">
-      <span className="visually-hidden">{t("common.loading")}</span>
-      <div className="rank-mode-skeleton-standing" aria-hidden="true" />
-      <div className="rank-skeleton-podium" aria-hidden="true">
-        <div />
-        <div />
-        <div />
-      </div>
-      {[0, 1, 2].map((key) => (
-        <div className="rank-mode-skeleton-row" aria-hidden="true" key={key}>
-          <i />
-          <span />
-          <b />
-        </div>
-      ))}
-    </div>
   );
 }

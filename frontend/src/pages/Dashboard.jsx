@@ -15,7 +15,7 @@ import { Icon } from "../lib/icons.jsx";
 import { getRecentOpenedCatalogSheets } from "../lib/materialCatalog.js";
 import { recentStudyEntries } from "../lib/recentStudy.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
-import { Page, Skeleton } from "../components/ui/index.jsx";
+import { Page, RouteLoadingPage, Skeleton } from "../components/ui/index.jsx";
 import { ResponsiveThemePreview } from "../components/shared/ResponsiveThemePreview.jsx";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { formatNumber } from "../lib/i18n.js";
@@ -51,6 +51,8 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
   );
   const { materials, loading: materialsLoading } = useCatalogMaterials(user, { summary: true });
 
+  if (recentStudy.loading && !recentStudy.data) return <RouteLoadingPage />;
+
   const recent = recentStudyEntries(recentStudy.data?.results, getRecentOpenedCatalogSheets(user?.id));
   const otherRecent = recent.slice(1, 4);
   const dueCount = Number.isInteger(bank.data?.due_count) ? bank.data.due_count : (Number.isInteger(bank.data?.active_count) ? bank.data.active_count : 0);
@@ -69,7 +71,6 @@ export default function Dashboard({ user, themeSettings, activeTheme }) {
           materials={materials}
           character={themeSettings.character}
           theme={activeTheme}
-          loading={recentStudy.loading && !recentStudy.data}
         />
 
         <HomeSummaryPair
@@ -384,25 +385,11 @@ function RecentMistakesSection({ mistakes = [], loading = false, locale }) {
   );
 }
 
-function ContinueCard({ sheetEntry, materials = [], character = "none", theme, loading = false }) {
+function ContinueCard({ sheetEntry, materials = [], character = "none", theme }) {
   const { t, direction } = useI18n();
   const material = materials.find(item => item.slug === sheetEntry?.material?.slug) || sheetEntry?.material;
   const sheet = sheetEntry?.sheet;
   const position = sheetReadingPosition(sheetEntry);
-
-  if (loading) return <section className="continue-section has-sheet" aria-busy="true">
-    <span className="visually-hidden" role="status">{t("common.loading")}</span>
-    <article className="panel continue-card continue-card--sheet continue-card--loading">
-      <div className="skeleton-dash-hero-copy" aria-hidden="true">
-        <Skeleton className="skeleton-dash-pill" />
-        <Skeleton className="skeleton-dash-hero-title" />
-        <Skeleton className="skeleton-dash-hero-sub" />
-        <Skeleton className="skeleton-dash-meter" />
-        <Skeleton className="skeleton-dash-cta" />
-      </div>
-      <Skeleton className="skeleton-dash-art skeleton-dash-art--lg" />
-    </article>
-  </section>;
 
   return (
     <section className={`continue-section${sheet ? " has-sheet" : ""}`} aria-label={t("dashboard.pickUp")}>

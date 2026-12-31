@@ -5,7 +5,7 @@ import { ContextualIntelligenceStrip } from "../components/intelligence/Contextu
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
-import { ErrorPanel, LoadingPanel, Page, Tab, TabList } from "../components/ui/index.jsx";
+import { ErrorPanel, LoadingPanel, Page, SkeletonText, Tab, TabList } from "../components/ui/index.jsx";
 import { PaginationControls } from "../components/learning/PaginationControls.jsx";
 import { ProgressHeroArt } from "../components/learning/ProgressArt.jsx";
 import { formatDate, formatDateTime, formatNumber } from "../lib/i18n.js";
@@ -99,6 +99,7 @@ export default function Progress({ user = null }) {
   const streakState = useAsyncData(signal => motivationApi.streakSummary({ signal }), [user?.id], { cacheKey: "progress:streak" });
   const zone = streakState.data?.calendar?.timezone || "UTC";
   const ledgerState = useAsyncData(signal => streakState.loading ? Promise.resolve(null) : motivationApi.xpLedger({ page, pageSize: 5, period: range, timezone: zone, signal }), [user?.id, page, range, zone, streakState.loading], { cacheKey: streakState.loading ? "" : `progress:ledger:${page}:${range}:${zone}` });
+  if (xpState.loading || streakState.loading) return <Page width="reading" title={t("progress.title")}><LoadingPanel variant="progress" routePending /></Page>;
   const xp = xpState.data;
   const streak = streakState.data;
   const ledger = ledgerState.loading ? null : ledgerState.data;
@@ -127,7 +128,6 @@ export default function Progress({ user = null }) {
           ))}
         </TabList>
 
-        {xpState.loading && <LoadingPanel variant="progress" routePending={streakState.loading} />}
         {xpState.error && <ErrorPanel message={xpState.errorDetails || xpState.error} onRetry={xpState.reload} />}
 
         <div className={`progress-summary-stack progress-mobile-section ${progressSection === "summary" ? "is-active" : ""}`}>
@@ -237,7 +237,7 @@ export default function Progress({ user = null }) {
                 </select>
               </label>
             </header>
-            {ledgerState.loading && <LoadingPanel variant="list" />}
+            {ledgerState.loading && <SkeletonText />}
             {ledgerState.error && <ErrorPanel message={ledgerState.errorDetails || ledgerState.error} onRetry={ledgerState.reload} />}
             {ledger && (
               <div className="progress-ledger-list">
@@ -269,7 +269,6 @@ export default function Progress({ user = null }) {
                 </span>
               )}
             </header>
-            {streakState.loading && <LoadingPanel variant="list" />}
             {streakState.error && <ErrorPanel message={streakState.errorDetails || streakState.error} onRetry={streakState.reload} />}
             {streak && !activity && <p role="status">{t("progress.calendarUnavailable")}</p>}
             {activity && (

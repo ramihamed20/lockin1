@@ -7,7 +7,6 @@ import { walletApi, walletLiveEnabled } from "../api/wallet.js";
 import { generateIdempotencyKey } from "../api/pagination.js";
 import { useI18n } from "../components/I18nProvider.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
-import { useSkeletonVisibility } from "../hooks/useSkeletonVisibility.js";
 import { LoadingPanel } from "../components/ui/index.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
@@ -105,7 +104,7 @@ export default function WalletPilot() {
   const fromCheckout = Boolean(checkoutState?.walletCheckoutSelection);
   const transferSelected = searchParams.get("topup") === "libyana";
   const summary = useAsyncData(signal => walletApi.summary(signal), [], { keepPreviousData: true, retainOnError: true });
-  const loading = useSkeletonVisibility(summary.loading);
+  const loading = summary.loading;
   const data = summary.data;
   const [panel, setPanel] = useState(transferSelected ? "topup" : "");
   const [method, setMethod] = useState(transferSelected ? "libyanaTransfer" : "");
@@ -282,7 +281,7 @@ export default function WalletPilot() {
     } finally { running.current = false; setBusy(false); }
   }
 
-  if (loading) return <LoadingPanel variant="wallet" />;
+  if (loading) return <LoadingPanel variant="wallet" routePending />;
   return <section className="page wallet-pilot wallet-student" dir={direction} aria-labelledby="wallet-heading">
     <header className="wallet-pilot-header">
       <h1 id="wallet-heading">{t.title}</h1>

@@ -1,14 +1,4 @@
 @layer system {
-  .loading-panel.loading-panel--settings { animation: none; }
-  @media (prefers-reduced-motion: no-preference) {
-    .loading-panel .settings-skeleton .skeleton {
-      animation: settings-pulse 1.15s ease-in-out infinite alternate;
-    }
-    @keyframes settings-pulse {
-      from { background-color: var(--loading-fill); }
-      to { background-color: color-mix(in srgb, var(--text) 18%, var(--surface)); }
-    }
-  }
   .settings-skeleton {
     display: grid;
     gap: 16px;

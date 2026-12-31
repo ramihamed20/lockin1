@@ -338,7 +338,7 @@ function PaperPlayer({ sessionOver = false }) {
             ) : current?.status === "loading" ? (
               <div className="paper-results-status" role="status">
                 <span className="visually-hidden">{t("paper.searching")}</span>
-                {[0, 1, 2].map((item) => <span key={item} className="paper-result-skeleton" aria-hidden="true"><i /><span><i /><i /></span></span>)}
+                {[0, 1, 2].map((item) => <span key={item} className="paper-result-skeleton" aria-hidden="true"><i className="skeleton" /><span><i className="skeleton" /><i className="skeleton" /></span></span>)}
               </div>
             ) : current?.status === "error" ? (
               <p className="paper-results-message" role="alert" dir="auto">{t(current.errorKey)}</p>

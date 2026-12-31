@@ -221,3 +221,43 @@ test("Lock-in Mode 0.1.7 (AR, Night, iPad): RTL Coming Soon", async ({ page }) =
   await expect(page.locator('[data-focus-art="lockin-stopwatch"]')).toBeVisible();
   await snap(page, "lockin-coming-soon-ar-night-ipad");
 });
+
+test("Paper setup keeps its banner through a slow catalogue read", async ({ page }) => {
+  await mountPaperLockInMock(page, { locale: "ar", theme: "night" });
+  const gate = Promise.withResolvers();
+  await page.route("**/api/v1/catalog/materials**", async route => {
+    await gate.promise;
+    await route.fallback();
+  });
+  await page.setViewportSize({ width: 320, height: 740 });
+  try {
+    await page.goto("/#/paper-workspace");
+    await expect(page.locator("main .skeleton-paper-banner")).toBeVisible();
+    await expect(page.locator("main .loading-panel")).toHaveCount(1);
+    await expect(page.locator(".loading-panel--document")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  } finally {
+    gate.resolve();
+  }
+  await expect(page.locator(".paper-setup-hero")).toBeVisible();
+  await expect(page.locator("main .loading-panel")).toHaveCount(0);
+});
+
+test("Lock-in preview reserves one card while its module loads", async ({ page }) => {
+  await mountPaperLockInMock(page, { locale: "en", theme: "day" });
+  const gate = Promise.withResolvers();
+  await page.route(/\/(?:assets\/FeatureComingSoon-[^/?]+\.js|src\/components\/FeatureComingSoon\.jsx)(?:\?|$)/, async route => {
+    await gate.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto("/#/lock-in");
+    await expect(page.locator("main .skeleton-focus-card")).toBeVisible();
+    await expect(page.locator(".skeleton-focus-action")).toHaveCount(2);
+    await expect(page.locator(".skeleton-lockin-modes")).toHaveCount(0);
+  } finally {
+    gate.resolve();
+  }
+  await expect(page.locator(".lockin-coming-soon-card")).toBeVisible();
+  await expect(page.locator("main .loading-panel")).toHaveCount(0);
+});
