@@ -909,3 +909,1055 @@
   .sp3-settings-save .btn { width:100%; min-width:0; }
 }
 @media (max-width:360px) { .sp3-rest-days { grid-template-columns:repeat(4,minmax(0,1fr)); } .sp3-date-add { grid-template-columns:1fr; } }
+
+/* ==========================================================================
+   Lock-in 0.1.7 Study Plan Redesign — Blue Identity, Clarity & Zero Clutter
+   ========================================================================== */
+.app-shell:has(.sp3-shell),
+.content-frame:has(.sp3-shell) {
+  background: #0c0f17;
+}
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.sp3-shell),
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .content-frame:has(.sp3-shell) {
+  background: #f3f5f9;
+}
+
+.sp3-shell {
+  --sp3-blue: #3264e8;
+  --sp3-blue-hover: #4273f2;
+  --sp3-blue-soft: rgb(50 100 232 / 0.18);
+  --sp3-blue-ink: #8bb0ff;
+  --sp3-on-blue: #ffffff;
+  --sp3-hero-bg: linear-gradient(145deg, #1b2f58 0%, #152442 100%);
+  --sp3-hero-border: rgb(110 152 255 / 0.22);
+  --sp3-card: #161c2c;
+  --sp3-card-tint: #1b2338;
+  --sp3-border: rgb(255 255 255 / 0.09);
+  --sp3-border-strong: rgb(255 255 255 / 0.16);
+  --sp3-ink: #f8fafc;
+  --sp3-muted: #94a3b8;
+  --sp3-shadow: 0 1px 2px rgb(0 0 0 / 0.28), 0 10px 24px -14px rgb(0 0 0 / 0.50);
+  --sp3-menu-shadow: 0 14px 36px rgb(0 0 0 / 0.52), 0 0 0 1px rgb(255 255 255 / 0.09);
+  --sp3-track: rgb(255 255 255 / 0.14);
+  --sp3-done-bg: rgb(34 197 94 / 0.18);
+  --sp3-done-ink: #4ade80;
+  --sp3-danger-ink: #f87171;
+  --sp3-accent: var(--sp3-blue);
+  max-width: 960px;
+  margin-inline: auto;
+  width: 100%;
+  gap: 16px;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .sp3-shell {
+  --sp3-blue: #2557d6;
+  --sp3-blue-hover: #1d46b8;
+  --sp3-blue-soft: #eaf1ff;
+  --sp3-blue-ink: #2557d6;
+  --sp3-on-blue: #ffffff;
+  --sp3-hero-bg: linear-gradient(145deg, #eef4ff 0%, #e4eeff 100%);
+  --sp3-hero-border: rgb(37 87 214 / 0.14);
+  --sp3-card: #ffffff;
+  --sp3-card-tint: #f2f6ff;
+  --sp3-border: rgb(23 36 60 / 0.085);
+  --sp3-border-strong: rgb(23 36 60 / 0.16);
+  --sp3-ink: #111c33;
+  --sp3-muted: #64748b;
+  --sp3-shadow: 0 1px 3px rgb(23 36 60 / 0.04), 0 8px 20px -14px rgb(23 36 60 / 0.12);
+  --sp3-menu-shadow: 0 12px 30px rgb(17 28 51 / 0.14), 0 0 0 1px rgb(23 36 60 / 0.08);
+  --sp3-track: #d9e4fb;
+  --sp3-done-bg: #e7f8ef;
+  --sp3-done-ink: #0f7655;
+  --sp3-danger-ink: #dc2626;
+}
+
+/* Primary blue buttons inside Study Plan & Wizard */
+.sp3-shell .btn-primary,
+.sp3-wizard .btn-primary {
+  background: var(--sp3-blue);
+  border-color: var(--sp3-blue);
+  color: var(--sp3-on-blue);
+  font-weight: 700;
+  border-radius: 12px;
+  box-shadow: none;
+  transition: background-color 160ms ease, transform 120ms ease, box-shadow 160ms ease;
+}
+.sp3-shell .btn-primary:hover:not(:disabled),
+.sp3-wizard .btn-primary:hover:not(:disabled) {
+  background: var(--sp3-blue-hover);
+  border-color: var(--sp3-blue-hover);
+}
+.sp3-shell .btn-primary:active:not(:disabled),
+.sp3-wizard .btn-primary:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.sp3-shell .btn-soft,
+.sp3-wizard .btn-soft {
+  background: var(--sp3-card);
+  border: 1px solid var(--sp3-border-strong);
+  color: var(--sp3-ink);
+  font-weight: 650;
+  border-radius: 12px;
+  box-shadow: none;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease;
+}
+.sp3-shell .btn-soft:hover:not(:disabled),
+.sp3-wizard .btn-soft:hover:not(:disabled) {
+  background: var(--sp3-card-tint);
+}
+
+/* Smooth lightweight view entrance */
+@keyframes sp3-fade-up {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.sp3-view-enter {
+  animation: sp3-fade-up 200ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+/* Header */
+.sp3-shell .sp3-header {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sp3-shell .sp3-header-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sp3-shell .sp3-header-title h1 {
+  font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--sp3-ink);
+}
+.sp3-shell .sp3-header-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  flex: 0 0 auto;
+}
+.sp3-shell .sp3-header-actions .sp3-starmo-trigger {
+  min-height: 40px;
+  padding: 5px 12px 5px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--sp3-border-strong);
+  background: var(--sp3-card);
+  color: var(--sp3-ink);
+  font-size: 0.88rem;
+  font-weight: 700;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 120ms ease;
+}
+.sp3-shell .sp3-header-actions .sp3-starmo-trigger img {
+  width: 26px;
+  height: 26px;
+}
+.sp3-shell .sp3-header-actions .btn-primary {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+/* 4-Tab Bar — clean icons with zero background halos */
+.sp3-shell .sp3-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 0;
+  gap: 0;
+  border-radius: 16px;
+  border: 1px solid var(--sp3-border);
+  background: var(--sp3-card);
+  box-shadow: var(--sp3-shadow);
+  overflow: hidden;
+}
+.sp3-shell .sp3-tabs .sp3-tab {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--sp3-muted);
+  font-size: 0.9rem;
+  font-weight: 650;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+.sp3-shell .sp3-tabs .sp3-tab-icon {
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: currentColor;
+}
+.sp3-shell .sp3-tabs .sp3-tab[aria-selected="true"] {
+  background: var(--sp3-blue-soft);
+  color: var(--sp3-blue-ink);
+  font-weight: 750;
+  box-shadow: inset 0 -3px 0 var(--sp3-blue);
+}
+
+/* Today Hero Card — soft blue (light) / deep navy (dark) with 3D calendar & linear bar */
+.sp3-shell .sp3-today .sp3-day-hero,
+.sp3-shell .sp3-today .sp3-welcome {
+  background: var(--sp3-hero-bg);
+  border: 1px solid var(--sp3-hero-border);
+  border-radius: 22px;
+  padding: clamp(18px, 3vw, 24px);
+  color: var(--sp3-ink);
+  box-shadow: var(--sp3-shadow);
+  display: grid;
+  gap: 16px;
+}
+.sp3-shell .sp3-today .sp3-welcome {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.sp3-shell .sp3-today :is(.sp3-welcome, .sp3-day-hero) :is(h2, p, .sp3-eyebrow) {
+  color: var(--sp3-ink);
+}
+.sp3-shell .sp3-today :is(.sp3-welcome, .sp3-day-hero) .sp3-eyebrow,
+.sp3-shell .sp3-today :is(.sp3-welcome, .sp3-day-hero) p {
+  color: var(--sp3-muted);
+}
+.sp3-day-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sp3-shell .sp3-day-hero-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.sp3-shell .sp3-day-hero-copy .sp3-eyebrow {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.sp3-shell .sp3-day-hero-copy h2 {
+  font-size: clamp(1.55rem, 3.2vw, 1.95rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+.sp3-shell .sp3-day-hero-copy p {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.sp3-hero-art {
+  width: clamp(84px, 16vw, 118px);
+  height: auto;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 8px 14px rgb(18 40 107 / 0.16));
+}
+.sp3-hero-progress {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--sp3-track);
+  overflow: hidden;
+}
+.sp3-hero-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sp3-blue);
+  transition: width 320ms cubic-bezier(.22, 1, .36, 1);
+}
+
+/* Today 3-Stat KPI Strip */
+.sp3-shell .sp3-today-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sp3-shell .sp3-today-kpis .sp3-kpi {
+  background: var(--sp3-card);
+  border: 1px solid var(--sp3-border);
+  border-radius: 16px;
+  padding: 13px 14px;
+  box-shadow: var(--sp3-shadow);
+  gap: 6px;
+  color: var(--sp3-ink);
+  text-decoration: none;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.sp3-shell .sp3-today-kpis .sp3-kpi--link:hover {
+  border-color: color-mix(in srgb, var(--sp3-blue) 40%, var(--sp3-border));
+}
+.sp3-shell .sp3-today-kpis .sp3-kpi small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sp3-muted);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.sp3-shell .sp3-today-kpis .sp3-kpi small svg {
+  color: var(--sp3-blue-ink);
+  flex: none;
+}
+.sp3-shell .sp3-today-kpis .sp3-kpi strong {
+  font-size: clamp(1.1rem, 2.2vw, 1.3rem);
+  font-weight: 800;
+  color: var(--sp3-ink);
+}
+
+/* 7-Day Week Strip — unified container card */
+.sp3-shell .sp3-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid var(--sp3-border);
+  background: var(--sp3-card);
+  box-shadow: var(--sp3-shadow);
+}
+.sp3-shell .sp3-week-day {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  min-height: 54px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--sp3-ink);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.sp3-shell .sp3-week-day:hover:not([aria-current="date"]) {
+  background: var(--sp3-card-tint);
+}
+.sp3-shell .sp3-week-day small {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--sp3-muted);
+}
+.sp3-shell .sp3-week-day strong {
+  font-size: 0.98rem;
+  font-weight: 800;
+}
+.sp3-shell .sp3-week-day[aria-current="date"] {
+  background: var(--sp3-blue);
+  color: var(--sp3-on-blue);
+}
+.sp3-shell .sp3-week-day[aria-current="date"] small {
+  color: rgb(255 255 255 / 0.86);
+}
+
+/* Today's Tasks Heading & Segmented Filter */
+.sp3-shell .sp3-today-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+}
+.sp3-shell .sp3-section-title {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--sp3-ink);
+}
+.sp3-shell .sp3-task-filters {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--sp3-border);
+  background: var(--sp3-card);
+  box-shadow: var(--sp3-shadow);
+}
+.sp3-shell .sp3-task-filters button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--sp3-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.sp3-shell .sp3-task-filters button[aria-pressed="true"] {
+  background: var(--sp3-blue);
+  color: var(--sp3-on-blue);
+}
+
+/* Task Cards — clean 3D icon (no halo), bold title, Start/Continue CTA & 3-dots menu */
+.sp3-shell .sp3-card,
+.sp3-shell .sp3-task {
+  background: var(--sp3-card);
+  border: 1px solid var(--sp3-border);
+  border-radius: 18px;
+  box-shadow: var(--sp3-shadow);
+  color: var(--sp3-ink);
+}
+.sp3-shell .sp3-task {
+  padding: 14px 16px;
+  transition: border-color 160ms ease, transform 140ms ease;
+}
+.sp3-shell .sp3-task:has(.sp3-menu[open]),
+.sp3-shell .sp3-plan-item:has(.sp3-menu[open]) {
+  position: relative;
+  z-index: 25;
+}
+.sp3-shell .sp3-task.completed {
+  opacity: 0.9;
+  border-inline-start: 1px solid var(--sp3-border);
+}
+.sp3-shell .sp3-task--compact.completed {
+  border-inline-start: 4px solid var(--sp3-done-ink);
+}
+.sp3-task-row-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.sp3-task-visual {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.sp3-task-art {
+  width: 44px;
+  height: 38px;
+  display: block;
+}
+.sp3-task-check-circle {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--sp3-done-ink);
+  color: var(--sp3-done-ink);
+  display: grid;
+  place-items: center;
+}
+.sp3-shell .sp3-task-description {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.sp3-shell .sp3-task-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 750;
+  line-height: 1.3;
+  color: var(--sp3-ink);
+}
+.sp3-shell .sp3-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: var(--sp3-muted);
+}
+.sp3-meta-activity {
+  font-weight: 700;
+  color: var(--sp3-muted);
+}
+.sp3-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.sp3-task-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.sp3-task-cta {
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 11px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Three-Dots Action Menu */
+.sp3-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+.sp3-menu[open] {
+  flex: 0 0 auto;
+}
+.sp3-menu > summary {
+  list-style: none;
+  cursor: pointer;
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: var(--sp3-muted);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.sp3-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.sp3-menu > summary:hover,
+.sp3-menu[open] > summary {
+  background: var(--sp3-card-tint);
+  color: var(--sp3-ink);
+}
+.sp3-dots {
+  font-size: 1.35rem;
+  line-height: 1;
+  letter-spacing: 1px;
+}
+.sp3-menu-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  z-index: 40;
+  min-width: 204px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--sp3-card);
+  border: 1px solid var(--sp3-border-strong);
+  box-shadow: var(--sp3-menu-shadow);
+  display: grid;
+  gap: 2px;
+}
+.sp3-task-compact-foot .sp3-menu-panel {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+}
+.sp3-menu-item {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--sp3-ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+.sp3-menu-item:hover:not(:disabled) {
+  background: var(--sp3-card-tint);
+}
+.sp3-menu-item--danger {
+  color: var(--sp3-danger-ink);
+}
+.sp3-menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Pills */
+.sp3-shell .sp3-pill {
+  padding: 3px 9px;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border: 0;
+}
+.sp3-shell .sp3-pill.accent {
+  background: var(--sp3-blue-soft);
+  color: var(--sp3-blue-ink);
+}
+.sp3-shell .sp3-pill.ok {
+  background: var(--sp3-done-bg);
+  color: var(--sp3-done-ink);
+}
+.sp3-shell .sp3-pill--muted {
+  background: var(--sp3-card-tint);
+  color: var(--sp3-ink);
+}
+
+/* Pull Next Task subtle dashed button */
+.sp3-shell .sp3-pull-next-btn {
+  border-style: dashed;
+  background: transparent;
+  color: var(--sp3-muted);
+  font-size: 0.85rem;
+  min-height: 40px;
+  padding: 0 16px;
+}
+.sp3-shell .sp3-pull-next-btn:hover:not(:disabled) {
+  color: var(--sp3-ink);
+  border-color: var(--sp3-blue);
+  background: var(--sp3-blue-soft);
+}
+.sp3-empty-card {
+  text-align: center;
+  padding: 24px;
+}
+.sp3-empty-card h2 {
+  margin: 0;
+}
+
+/* Plan Tab */
+.sp3-plan-tab {
+  display: grid;
+  gap: 16px;
+}
+.sp3-section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sp3-section-bar h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: var(--sp3-ink);
+}
+.sp3-plan-list {
+  display: grid;
+  gap: 10px;
+}
+.sp3-plan-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--sp3-card-tint);
+  border: 1px solid var(--sp3-hero-border);
+}
+.sp3-plan-art {
+  width: 54px;
+  height: 46px;
+  flex: 0 0 auto;
+}
+.sp3-plan-info {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.sp3-schedule-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sp3-schedule-nav .btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 0.84rem;
+}
+.sp3-shell .sp3-day-col {
+  background: var(--sp3-card-tint);
+  border: 1px solid var(--sp3-border);
+  border-radius: 16px;
+  padding: 14px;
+  gap: 10px;
+}
+.sp3-day-col-date {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--sp3-blue-ink);
+}
+.sp3-day-col-items {
+  display: grid;
+  gap: 10px;
+}
+.sp3-task-compact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sp3-task-compact-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: 2px;
+}
+.sp3-recovery-card {
+  padding: 12px 16px;
+}
+.sp3-recovery-card > button {
+  justify-self: start;
+}
+
+/* Progress Tab */
+.sp3-shell .sp3-analytics {
+  gap: 16px;
+}
+.sp3-shell .sp3-analytics-overview {
+  background: var(--sp3-hero-bg);
+  border: 1px solid var(--sp3-hero-border);
+  border-radius: 22px;
+  padding: clamp(18px, 3vw, 24px);
+  box-shadow: var(--sp3-shadow);
+  gap: 18px;
+}
+.sp3-shell .sp3-analytics-overview h2,
+.sp3-shell .sp3-analytics-section-heading h2,
+.sp3-shell .sp3-analytics-report h2 {
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--sp3-ink);
+}
+.sp3-shell .sp3-analytics-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sp3-analytics-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.sp3-analytics-hero-left h3 {
+  font-size: 1rem;
+  font-weight: 750;
+  color: var(--sp3-ink);
+}
+.sp3-analytics-hero-art {
+  width: clamp(76px, 14vw, 108px);
+  height: auto;
+  flex: 0 0 auto;
+  filter: drop-shadow(0 8px 14px rgb(18 40 107 / 0.16));
+}
+.sp3-shell .sp3-analytics-ring {
+  width: 88px;
+  height: 88px;
+  flex: 0 0 88px;
+}
+.sp3-shell .sp3-analytics-ring svg {
+  stroke: var(--sp3-track);
+  stroke-width: 8;
+}
+.sp3-shell .sp3-analytics-ring svg circle + circle {
+  stroke: var(--sp3-blue);
+}
+.sp3-shell .sp3-analytics-ring strong {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--sp3-ink);
+}
+.sp3-shell .sp3-analytics-stats {
+  border-top: 1px solid var(--sp3-hero-border);
+  padding-top: 14px;
+}
+.sp3-shell .sp3-analytics-stats > div + div {
+  border-inline-start: 1px solid var(--sp3-hero-border);
+}
+.sp3-shell .sp3-analytics-stats strong {
+  color: var(--sp3-ink);
+  font-weight: 800;
+}
+.sp3-shell .sp3-analytics-subject,
+.sp3-shell .sp3-analytics-report {
+  background: var(--sp3-card);
+  border: 1px solid var(--sp3-border);
+  border-radius: 18px;
+  box-shadow: var(--sp3-shadow);
+}
+.sp3-shell .sp3-analytics-subject-icon {
+  width: 48px;
+  height: 44px;
+  flex: 0 0 48px;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+.sp3-analytics-subject-art {
+  width: 48px;
+  height: 42px;
+  display: block;
+}
+.sp3-analytics-chevron {
+  transition: transform 180ms ease;
+}
+.sp3-shell .sp3-analytics-track {
+  background: var(--sp3-track);
+  height: 7px;
+}
+.sp3-shell .sp3-analytics-track > span {
+  background: var(--sp3-blue);
+  transition: width 320ms cubic-bezier(.22, 1, .36, 1);
+}
+
+/* Settings & Shared Availability Full Buttons */
+.sp3-shell .sp3-settings {
+  max-width: 760px;
+  gap: 14px;
+}
+.sp3-shell .sp3-settings-intro h2 {
+  font-size: 1.28rem;
+  font-weight: 800;
+  color: var(--sp3-ink);
+}
+.sp3-shell .sp3-settings-form {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  gap: 14px;
+}
+.sp3-shell .sp3-availability-block,
+.sp3-wizard .sp3-availability-block {
+  background: var(--sp3-card);
+  border: 1px solid var(--sp3-border);
+  border-radius: 18px;
+  padding: 16px;
+  gap: 12px;
+  box-shadow: var(--sp3-shadow);
+}
+.sp3-shell .sp3-availability-heading label,
+.sp3-shell .sp3-availability-block legend,
+.sp3-wizard .sp3-availability-heading label,
+.sp3-wizard .sp3-availability-block legend {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--sp3-ink);
+}
+.sp3-shell .sp3-time-presets,
+.sp3-wizard .sp3-time-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.sp3-shell .sp3-time-presets button,
+.sp3-wizard .sp3-time-presets button {
+  min-height: 46px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--sp3-border-strong);
+  background: var(--sp3-card);
+  color: var(--sp3-ink);
+  font-size: 0.92rem;
+  font-weight: 750;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+.sp3-shell .sp3-time-presets button:hover,
+.sp3-wizard .sp3-time-presets button:hover {
+  border-color: var(--sp3-blue);
+}
+.sp3-shell .sp3-time-presets button[aria-pressed="true"],
+.sp3-wizard .sp3-time-presets button[aria-pressed="true"] {
+  background: var(--sp3-blue);
+  border-color: var(--sp3-blue);
+  color: var(--sp3-on-blue);
+}
+.sp3-shell .sp3-rest-days,
+.sp3-wizard .sp3-rest-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.sp3-shell .sp3-rest-day,
+.sp3-wizard .sp3-rest-day {
+  min-height: 58px;
+  padding: 8px 2px;
+  border-radius: 12px;
+  border: 1px solid var(--sp3-border-strong);
+  background: var(--sp3-card);
+  color: var(--sp3-ink);
+  font-size: 0.8rem;
+  font-weight: 700;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.sp3-shell .sp3-rest-day[data-selected="true"],
+.sp3-wizard .sp3-rest-day[data-selected="true"] {
+  background: var(--sp3-blue);
+  border-color: var(--sp3-blue);
+  color: var(--sp3-on-blue);
+}
+.sp3-shell .sp3-rest-day[data-selected="true"] input,
+.sp3-wizard .sp3-rest-day[data-selected="true"] input {
+  accent-color: #ffffff;
+}
+.sp3-shell .sp3-settings-save {
+  background: transparent;
+  padding: 2px 0 0;
+}
+.sp3-shell .sp3-settings-save .btn {
+  width: 100%;
+  min-height: 48px;
+}
+.sp3-shell .sp3-settings-privacy {
+  background: var(--sp3-card);
+  border: 1px solid var(--sp3-border);
+  border-radius: 18px;
+  padding: 16px;
+  box-shadow: var(--sp3-shadow);
+}
+
+/* Create Plan Wizard Modal */
+.sp3-wizard {
+  background: var(--sp3-card);
+  border: 1px solid var(--sp3-border-strong);
+  border-radius: 24px;
+  color: var(--sp3-ink);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.32);
+}
+.sp3-wizard-title-row h2 {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--sp3-ink);
+}
+.sp3-wizard-close.btn {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 12px;
+  font-size: 1.35rem;
+}
+.sp3-wizard-steps {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--sp3-border);
+}
+.sp3-wizard-steps li:not(:last-child)::after {
+  display: none;
+}
+.sp3-wizard .sp3-step-number {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--sp3-card-tint);
+  color: var(--sp3-muted);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+.sp3-wizard .sp3-wizard-steps li[data-state="current"] .sp3-step-number {
+  background: var(--sp3-blue);
+  color: var(--sp3-on-blue);
+}
+.sp3-wizard .sp3-wizard-steps li[data-state="done"] .sp3-step-number {
+  background: var(--sp3-done-bg);
+  color: var(--sp3-done-ink);
+}
+.sp3-wizard .sp3-wizard-steps li[data-state="current"] .sp3-step-label {
+  color: var(--sp3-ink);
+  font-weight: 800;
+}
+.sp3-wizard .sp3-stage-intro h3 {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--sp3-ink);
+}
+.sp3-wizard .sp3-choice[data-selected="true"] {
+  border-color: var(--sp3-blue);
+  background: var(--sp3-blue-soft);
+}
+.sp3-wizard .sp3-review-summary {
+  background: var(--sp3-card-tint);
+  border: 1px solid var(--sp3-border);
+}
+
+/* Disable content-visibility clipping on tasks so 3-dots popovers never clip */
+@media (max-width: 720px) {
+  .sp3-shell .sp3-task-list > .sp3-task,
+  .sp3-shell .sp3-calendar-grid > .sp3-day-col {
+    content-visibility: visible;
+    contain-intrinsic-size: auto;
+  }
+}
+
+/* Mobile responsiveness */
+@media (max-width: 600px) {
+  .sp3-shell .sp3-tabs .sp3-tab {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 58px;
+    padding: 8px 4px;
+    font-size: 0.76rem;
+  }
+  .sp3-shell .sp3-header {
+    flex-wrap: wrap;
+  }
+  .sp3-shell .sp3-header-title {
+    flex: 1 1 auto;
+  }
+  .sp3-shell .sp3-header-actions {
+    width: auto;
+    display: flex;
+  }
+  .sp3-shell .sp3-today-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .sp3-shell .sp3-today-kpis .sp3-kpi {
+    padding: 11px 10px;
+  }
+  .sp3-shell .sp3-today-kpis .sp3-kpi strong {
+    font-size: 1.05rem;
+  }
+  .sp3-task-visual {
+    width: 38px;
+    height: 38px;
+    flex-basis: 38px;
+  }
+  .sp3-task-art {
+    width: 38px;
+    height: 34px;
+  }
+  .sp3-task-cta {
+    padding: 0 13px;
+    min-height: 36px;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .sp3-shell .sp3-header-actions {
+    width: 100%;
+  }
+  .sp3-shell .sp3-header-actions > * {
+    flex: 1 1 0;
+  }
+  .sp3-shell .sp3-today-kpis {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp3-view-enter,
+  .sp3-hero-progress-fill,
+  .sp3-shell .sp3-analytics-track > span {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+:root[data-lockin-motion="reduced"] :is(.sp3-view-enter, .sp3-hero-progress-fill, .sp3-shell .sp3-analytics-track > span) {
+  animation: none !important;
+  transition: none !important;
+}
+
