@@ -343,10 +343,11 @@ def provision_or_restore_demo_user(
 
 
 def delete_demo_account(*, user: User) -> AccountDeletionRequest:
-    """Immediately soft-delete an isolated demo account and revoke all its sessions.
+    """Confirm an isolated demo deletion request and revoke access immediately.
 
-    Strictly refuses to operate on non-demo accounts so regular student deletion
-    continues to enforce password/Google re-authentication and email confirmation.
+    Actual server-side erasure must use the existing reviewed erasure workflow.
+    Never mark a request completed merely because its sessions were revoked.
+    Regular student deletion keeps its existing reauthentication requirements.
     """
     from django.contrib.sessions.models import Session
 
@@ -363,22 +364,18 @@ def delete_demo_account(*, user: User) -> AccountDeletionRequest:
         token_record.used_at = now
         token_record.save(update_fields=("used_at",))
 
-        deletion_request.status = AccountDeletionRequest.Status.COMPLETED
+        deletion_request.status = AccountDeletionRequest.Status.CONFIRMED
         deletion_request.confirmed_at = now
-        deletion_request.processing_started_at = now
-        deletion_request.completed_at = now
         deletion_request.policy_version = str(
-            getattr(settings, "ACCOUNT_POLICY_VERSION", "demo-v1")
+            getattr(settings, "ACCOUNT_DELETION_POLICY_VERSION", "")
         )
         deletion_request.processing_note = (
-            "Isolated Lock-in Demo account deleted immediately at tester request."
+            "Demo access revoked at tester request; personal data erasure awaits processing."
         )
         deletion_request.save(
             update_fields=(
                 "status",
                 "confirmed_at",
-                "processing_started_at",
-                "completed_at",
                 "policy_version",
                 "processing_note",
             )
@@ -392,7 +389,7 @@ def delete_demo_account(*, user: User) -> AccountDeletionRequest:
         AccountSession.objects.filter(user=user).delete()
         MobileSessionToken.objects.filter(user=user, revoked_at__isnull=True).update(revoked_at=now)
 
-        user.status = User.Status.DELETED
+        user.status = User.Status.SUSPENDED
         user.is_active = False
         user.demo_restore_token_hash = ""
         user.save(update_fields=("status", "is_active", "demo_restore_token_hash", "updated_at"))

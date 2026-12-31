@@ -612,6 +612,9 @@ function AccountDeletionCard({ user, onSignedOut, confirmationToken, onConfirmat
     setMessage("");
     try {
       await accountDeletionApi.deleteDemoAccount();
+      await import("../offline/profile.js")
+        .then(({ forgetOfflineUser }) => forgetOfflineUser(user.id, { discardPendingWork: true }))
+        .catch(() => undefined);
       await clearMobileTokens();
       await saveDemoRestoreToken("");
       clearCsrfToken();
@@ -686,8 +689,8 @@ function AccountDeletionCard({ user, onSignedOut, confirmationToken, onConfirmat
           <>
             <p className="settings-v2-note">
               {locale === "ar"
-                ? "هذا حساب تجريبي معزول؛ حذفه يزيل جلستك التجريبية وبيانات التقدم فوراً دون الحاجة إلى كلمة مرور."
-                : "This is an isolated demo account; deleting it immediately removes your demo session and progress without requiring a password."}
+                ? "سيتم إغلاق حسابك التجريبي فوراً وطلب حذف بياناته دون الحاجة إلى كلمة مرور."
+                : "Your demo account will close immediately and its data deletion will be requested without a password."}
             </p>
             <label className="settings-v2-note" style={{ display: "flex", gap: "8px", alignItems: "center" }}>
               <input type="checkbox" checked={demoConfirmed} onChange={(event) => setDemoConfirmed(event.target.checked)} disabled={busy} data-testid="demo-delete-confirm-checkbox" />

@@ -2022,7 +2022,7 @@ class AccountDeletionView(APIView):
             if hasattr(http_req, "session"):
                 django_logout(http_req)
             response = Response(
-                {**_deletion_request_payload(deletion_request), "demo_deleted": True},
+                {**_deletion_request_payload(deletion_request), "demo_access_revoked": True},
                 status=status.HTTP_200_OK,
             )
             response.delete_cookie(

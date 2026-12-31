@@ -156,3 +156,17 @@ test("logout retains Knowledge work for its owner and clears prepared-content ca
   await rememberOfflineUser({ id: userId });
   for (const key of own) assert.deepEqual(await offlineDatabase.get(userId, key), { value: key });
 });
+
+
+test("confirmed demo deletion discards local learning data only for that account", async () => {
+  const userId = "deleted-demo";
+  const otherId = "other-student";
+  localStorage.setItem("lock-in.offline-current-user-id", userId);
+  await offlineDatabase.put(userId, "profile", { id: userId });
+  await offlineDatabase.put(userId, "queue:note", { note: "demo draft" });
+  await offlineDatabase.put(otherId, "queue:note", { note: "other draft" });
+  await forgetOfflineUser(userId, { discardPendingWork: true });
+  assert.equal(localStorage.getItem("lock-in.offline-current-user-id"), null);
+  assert.deepEqual(await offlineDatabase.keys(userId), []);
+  assert.deepEqual(await offlineDatabase.get(otherId, "queue:note"), { note: "other draft" });
+});

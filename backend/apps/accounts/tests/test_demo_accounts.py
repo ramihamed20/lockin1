@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pytest
 from django.core.management import CommandError, call_command
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.accounts.deletion_processing import begin_deletion, erase_personal_data
 from apps.accounts.models import MobileSessionToken, User
 from apps.accounts.tests.helpers import create_user
 from apps.analytics.models import DailyActiveLearner, DailyMetric
@@ -24,6 +27,7 @@ from apps.education.models import AcademicProgram, EducationNode, StudentCohort
 from apps.education.selectors import selectable_cohorts
 from apps.education.tests.helpers import create_admin
 from apps.files.models import ManagedFile
+from apps.focus.models import FocusSession, FocusSessionNote
 from apps.notifications.models import Notification
 from apps.operations_integrations.subscribers import _lesson_completed
 from apps.progress.events import LessonCompleted
@@ -356,6 +360,7 @@ def test_demo_provisioning_is_rate_limited() -> None:
     assert third.status_code == 429
 
 
+@override_settings(ACCOUNT_DELETION_POLICY_VERSION="approved-test-matrix")
 def test_demo_account_self_deletion_and_regular_account_protection() -> None:
     _seed_demo_catalog()
     client = APIClient()
@@ -373,18 +378,21 @@ def test_demo_account_self_deletion_and_regular_account_protection() -> None:
     missing = authed.post("/api/v1/account/deletion", {}, format="json")
     assert missing.status_code == 400
 
-    # Explicit confirmation deletes the demo account immediately and revokes tokens.
+    # Explicit confirmation revokes access immediately and queues the existing erasure workflow.
     deleted = authed.post(
         "/api/v1/account/deletion",
         {"confirm_demo_deletion": True},
         format="json",
     )
     assert deleted.status_code == 200
-    assert deleted.json()["demo_deleted"] is True
-    assert deleted.json()["status"] == "completed"
+    assert deleted.json()["demo_access_revoked"] is True
+    assert deleted.json()["status"] == "confirmed"
 
     demo_user = User.objects.get(pk=demo_id)
-    assert demo_user.status == User.Status.DELETED
+    assert demo_user.status == User.Status.SUSPENDED
+    deletion_request = demo_user.deletion_requests.get()
+    assert deletion_request.completed_at is None
+    assert deletion_request.processing_started_at is None
     assert demo_user.is_active is False
     assert demo_user.demo_restore_token_hash == ""
 
@@ -414,3 +422,24 @@ def test_demo_account_self_deletion_and_regular_account_protection() -> None:
     regular.refresh_from_db()
     assert regular.is_active is True
     assert regular.status == User.Status.ACTIVE
+    # The confirmed request is eligible for the existing operator-reviewed erasure.
+    own = FocusSessionNote.objects.create(
+        session=FocusSession.objects.create(user=demo_user), body="Demo note"
+    )
+    theirs = FocusSessionNote.objects.create(
+        session=FocusSession.objects.create(user=regular), body="Real student note"
+    )
+    admin = create_admin(email="demo-erasure-operator@lockin.local")
+    begin_deletion(
+        request_id=deletion_request.id,
+        actor=admin,
+        retention_reason="Synthetic test: retain required security evidence.",
+        retained_until=timezone.now() + timedelta(days=1),
+    )
+    completed = erase_personal_data(request_id=deletion_request.id, actor=admin)
+    assert completed.status == "completed"
+    demo_user.refresh_from_db()
+    assert demo_user.status == User.Status.DELETED
+    assert demo_user.email.endswith("@deleted.invalid")
+    assert not FocusSessionNote.objects.filter(id=own.id).exists()
+    assert FocusSessionNote.objects.filter(id=theirs.id).exists()
