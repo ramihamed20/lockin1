@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from django.conf import settings
 from django.http import HttpRequest, HttpResponse
 
 from .content import ORIGIN
@@ -47,6 +48,15 @@ AGENT_SEARCH_META: dict[str, str] = {
 }
 
 
+def mcp_origin() -> str:
+    if (
+        getattr(settings, "DEPLOYMENT_ENVIRONMENT", "") == "staging"
+        or settings.ENVIRONMENT == "testing"
+    ):
+        return str(settings.PUBLIC_APP_URL).rstrip("/")
+    return ORIGIN
+
+
 def ensure_vary_accept(response: HttpResponse) -> None:
     """Append Accept to Vary without overwriting existing Vary tokens."""
     existing = response.headers.get("Vary", "")
@@ -64,6 +74,8 @@ def apply_discovery_link_headers(
     existing = response.headers.get("Link", "")
     parts = [part.strip() for part in existing.split(",") if part.strip()]
     for item in (*extra_links, *DISCOVERY_LINK_HEADERS):
+        if PUBLIC_MCP_SERVER_CARD_PATH in item:
+            item = item.replace(ORIGIN, mcp_origin())
         if item not in parts:
             parts.append(item)
     response.headers["Link"] = ", ".join(parts)

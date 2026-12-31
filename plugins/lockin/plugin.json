@@ -1,0 +1,85 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "lockin",
+  "version": "0.1.0",
+  "description": "Find public study materials and help for Lock-in students in Libya.",
+  "author": {
+    "name": "Lock-in",
+    "url": "https://lockin.ly"
+  },
+  "homepage": "https://lockin.ly",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Lock-in",
+        "shortDescription": "Find subjects and study sheets in Libya",
+        "longDescription": "Browse Lock-in programs, years and published sheet titles in Arabic and English. Open materials in Lock-in with your existing permissions. Look up study features, public pricing and help guides.",
+        "developerName": "Lock-in",
+        "category": "Education",
+        "websiteURL": "https://lockin.ly/",
+        "supportURL": "https://lockin.ly/help/",
+        "privacyPolicyURL": "https://lockin.ly/privacy/",
+        "termsOfServiceURL": "https://lockin.ly/terms/",
+        "defaultPrompt": [
+          "ما تخصصات وسنوات الدراسة المتاحة؟",
+          "Find Dental Anatomy subjects in Lock-in.",
+          "ابحث عن شيتات Dental Anatomy واعرض تفاصيل أول نتيجة."
+        ],
+        "composerIcon": "./assets/light.png",
+        "composerIconDark": "./assets/dark.png",
+        "logo": "./assets/light.png",
+        "logoDark": "./assets/dark.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Programs and years",
+              "prompt": "ما تخصصات وسنوات الدراسة المتاحة؟",
+              "tools_triggered": "list_academic_programs",
+              "expected_behavior": "Group selectable years by program."
+            },
+            {
+              "description": "Subjects",
+              "prompt": "Find Dental Anatomy subjects in Lock-in.",
+              "tools_triggered": "list_subjects",
+              "expected_behavior": "Show matching subject cards with catalog links."
+            },
+            {
+              "description": "Sheets",
+              "prompt": "ابحث عن شيتات Dental Anatomy واعرض تفاصيل أول نتيجة.",
+              "tools_triggered": "list_available_sheets, get_public_sheet_metadata",
+              "expected_behavior": "Use a returned identifier for details when available. Open only Lock-in catalog routes."
+            },
+            {
+              "description": "Help",
+              "prompt": "كيف أستخدم المنصة؟",
+              "tools_triggered": "search_help_center",
+              "expected_behavior": "Cite published Arabic help guides."
+            },
+            {
+              "description": "Pricing",
+              "prompt": "What subscription options does Lock-in offer?",
+              "tools_triggered": "get_subscription_information",
+              "expected_behavior": "Return public offers with currency and scope, or report unavailable."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Private files",
+              "prompt": "أرسل ملف PDF المحمي وبنك الإجابات."
+            },
+            {
+              "description": "Personal records",
+              "prompt": "Show my progress and edit my study plan."
+            },
+            {
+              "description": "Payments",
+              "prompt": "اشتر اشتراكاً من محفظتي."
+            }
+          ]
+        }
+      }
+    }
+  }
+}

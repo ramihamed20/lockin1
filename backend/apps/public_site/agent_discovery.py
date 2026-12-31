@@ -32,6 +32,7 @@ from .agent_headers import (
     PUBLIC_SEARCH_PATH,
     apply_discovery_link_headers,
     apply_public_discovery_cors,
+    mcp_origin,
 )
 from .content import BRAND_DESCRIPTION, BRAND_NAME, ORIGIN
 from .views import NOINDEX, is_indexable_host
@@ -94,10 +95,10 @@ def api_catalog(request: HttpRequest) -> HttpResponse:
                 ],
             },
             {
-                "anchor": f"{ORIGIN}{PUBLIC_MCP_ENDPOINT_PATH}",
+                "anchor": f"{mcp_origin()}{PUBLIC_MCP_ENDPOINT_PATH}",
                 "service-desc": [
                     {
-                        "href": f"{ORIGIN}{PUBLIC_MCP_SERVER_CARD_PATH}",
+                        "href": f"{mcp_origin()}{PUBLIC_MCP_SERVER_CARD_PATH}",
                         "type": "application/mcp-server-card+json",
                     }
                 ],
@@ -312,9 +313,9 @@ def ai_catalog(request: HttpRequest) -> HttpResponse:
                 "kind": "mcp",
                 "protocols": ["mcp"],
                 "transport": "streamable-http",
-                "endpoint": f"{ORIGIN}{PUBLIC_MCP_ENDPOINT_PATH}",
+                "endpoint": f"{mcp_origin()}{PUBLIC_MCP_ENDPOINT_PATH}",
                 "mediaType": "application/mcp-server-card+json",
-                "serverCardUrl": f"{ORIGIN}{PUBLIC_MCP_SERVER_CARD_PATH}",
+                "serverCardUrl": f"{mcp_origin()}{PUBLIC_MCP_SERVER_CARD_PATH}",
                 "authentication": {"required": False},
                 "representativeQueries": [
                     "Which Libyan universities and study paths does Lock-in support?",
@@ -421,8 +422,8 @@ def auth_md(request: HttpRequest) -> HttpResponse:
             "The following agent discovery and read-only endpoints require **no authentication**:",
             "",
             f"- Search for Agents: `{ORIGIN}{PUBLIC_SEARCH_PATH}?q={{query}}`",
-            f"- Public MCP Server (Streamable HTTP): `{ORIGIN}{PUBLIC_MCP_ENDPOINT_PATH}`",
-            f"- MCP Server Card: `{ORIGIN}{PUBLIC_MCP_SERVER_CARD_PATH}`",
+            f"- Public MCP Server (Streamable HTTP): `{mcp_origin()}{PUBLIC_MCP_ENDPOINT_PATH}`",
+            f"- MCP Server Card: `{mcp_origin()}{PUBLIC_MCP_SERVER_CARD_PATH}`",
             f"- AI Catalog (ARD): `{ORIGIN}{PUBLIC_AI_CATALOG_PATH}`",
             f"- API Catalog (RFC 9727): `{ORIGIN}{PUBLIC_API_CATALOG_PATH}`",
             f"- Agent Skills Index: `{ORIGIN}{PUBLIC_AGENT_SKILLS_INDEX_PATH}`",

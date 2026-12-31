@@ -1,0 +1,834 @@
+[
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ما هي منصة Lock-in؟",
+  "summary": "Lock-in منصة تعليمية مستقلة للطلاب في ليبيا على lockin.ly. تشمل قارئ الشيتات والدراسة النشطة وبنوك الأسئلة ومراجعة الأخطاء والخطة الدراسية حسب المسار.",
+  "url": "https://lockin.ly/help/what-is-lockin/",
+  "body": "Lock-in منصة تعليمية مستقلة للطلاب في ليبيا على lockin.ly. تشمل قارئ الشيتات والدراسة النشطة وبنوك الأسئلة ومراجعة الأخطاء والخطة الدراسية حسب المسار."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What is Lock-in?",
+  "summary": "Lock-in is an independent educational platform for students in Libya at lockin.ly. It offers course-sheet reading, Active Study, question banks, mistake review and study planning for supported paths.",
+  "url": "https://lockin.ly/en/help/what-is-lockin/",
+  "body": "Lock-in is an independent educational platform for students in Libya at lockin.ly. It offers course-sheet reading, Active Study, question banks, mistake review and study planning for supported paths."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "لمن تتوفر Lock-in حاليًا؟",
+  "summary": "تعتمد إتاحة Lock-in على مسارك الدراسي. راجع صفحة الجامعات لمعرفة المسارات والدفعات المفتوحة حاليًا. تظهر لك المواد والأسئلة المنشورة لمسارك والمتاحة لحسابك.",
+  "url": "https://lockin.ly/help/who-is-lockin-for/",
+  "body": "تعتمد إتاحة Lock-in على مسارك الدراسي. راجع صفحة الجامعات لمعرفة المسارات والدفعات المفتوحة حاليًا. تظهر لك المواد والأسئلة المنشورة لمسارك والمتاحة لحسابك."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Who is Lock-in available for?",
+  "summary": "Availability depends on your study path. See Universities for currently open paths and cohorts. Your account shows the subjects and questions published for your path.",
+  "url": "https://lockin.ly/en/help/who-is-lockin-for/",
+  "body": "Availability depends on your study path. See Universities for currently open paths and cohorts. Your account shows the subjects and questions published for your path."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل تشمل Lock-in كل الجامعات والسنوات؟",
+  "summary": "تجد الجامعات والدفعات التي يمكن اختيارها حاليًا في صفحة الجامعات. يختلف المحتوى المنشور باختلاف المسار الدراسي.",
+  "url": "https://lockin.ly/help/supported-universities/",
+  "body": "تجد الجامعات والدفعات التي يمكن اختيارها حاليًا في صفحة الجامعات. يختلف المحتوى المنشور باختلاف المسار الدراسي."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Does Lock-in cover every university and year?",
+  "summary": "See Universities for the current list of selectable universities and cohorts. Published content varies by study path.",
+  "url": "https://lockin.ly/en/help/supported-universities/",
+  "body": "See Universities for the current list of selectable universities and cohorts. Published content varies by study path."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل أحتاج حسابًا للدراسة؟",
+  "summary": "نعم. الصفحات التعريفية ومركز المساعدة عامة، بينما مواد الدراسة والتقدم والملاحظات داخل حسابك وتخضع للصلاحيات.",
+  "url": "https://lockin.ly/help/need-account/",
+  "body": "نعم. الصفحات التعريفية ومركز المساعدة عامة، بينما مواد الدراسة والتقدم والملاحظات داخل حسابك وتخضع للصلاحيات."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Do I need an account to study?",
+  "summary": "Yes. The introduction pages and the help center are public, while study materials, progress and notes live inside your account and follow its access.",
+  "url": "https://lockin.ly/en/help/need-account/",
+  "body": "Yes. The introduction pages and the help center are public, while study materials, progress and notes live inside your account and follow its access."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أصل إلى شيتاتي؟",
+  "summary": "ابدأ من قسم المواد في حسابك، ثم اختر المادة والشيت المتاح.",
+  "url": "https://lockin.ly/help/open-materials/",
+  "body": "ابدأ من قسم المواد في حسابك، ثم اختر المادة والشيت المتاح. افتح قسم المواد بعد الدخول. اختر المادة الظاهرة لمسارك الدراسي. افتح الشيت ثم النسخة المتاحة منه للوصول إلى مساحة الدراسة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I reach my sheets?",
+  "summary": "Start from Materials in your account, then choose the subject and an available sheet.",
+  "url": "https://lockin.ly/en/help/open-materials/",
+  "body": "Start from Materials in your account, then choose the subject and an available sheet. Open Materials after signing in. Choose a subject shown for your study path. Open the sheet, then an available edition of it, to reach the study workspace."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "لماذا تختلف موادي عن مواد زميل آخر؟",
+  "summary": "قائمة المواد مرتبطة بالمسار والسنة أو الدفعة المسجلة للحساب، وبالمحتوى المنشور. اختلاف المسار قد يعني اختلاف المواد والأسئلة. وفي سنة ثانية طب أسنان قد يضيف الطالب حتى مادتين من سنة أولى، فتظهر عنده دون زملائه.",
+  "url": "https://lockin.ly/help/cohort-content/",
+  "body": "قائمة المواد مرتبطة بالمسار والسنة أو الدفعة المسجلة للحساب، وبالمحتوى المنشور. اختلاف المسار قد يعني اختلاف المواد والأسئلة. وفي سنة ثانية طب أسنان قد يضيف الطالب حتى مادتين من سنة أولى، فتظهر عنده دون زملائه."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Why are my subjects different from a classmate’s?",
+  "summary": "Your subject list depends on the study path and the year or cohort registered on your account, and on the published content. A different path can mean different subjects and questions. In Second Year Dentistry, a student may also add up to two First Year subjects, which then appear for them only.",
+  "url": "https://lockin.ly/en/help/cohort-content/",
+  "body": "Your subject list depends on the study path and the year or cohort registered on your account, and on the published content. A different path can mean different subjects and questions. In Second Year Dentistry, a student may also add up to two First Year subjects, which then appear for them only."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ما الفرق بين نسخ الشيت الظاهرة؟",
+  "summary": "قد يعرض الشيت نسخة الجامعة ونسخة Lockin عندما تكونان متاحتين. تظهر النسخ المنشورة والقابلة للفتح فقط؛ لا يلزم وجود النسختين لكل شيت.",
+  "url": "https://lockin.ly/help/sheet-editions/",
+  "body": "قد يعرض الشيت نسخة الجامعة ونسخة Lockin عندما تكونان متاحتين. تظهر النسخ المنشورة والقابلة للفتح فقط؛ لا يلزم وجود النسختين لكل شيت."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What is the difference between the sheet editions shown?",
+  "summary": "A sheet may show a University edition and a Lockin edition when both are available. Only published editions that can be opened appear; not every sheet has both.",
+  "url": "https://lockin.ly/en/help/sheet-editions/",
+  "body": "A sheet may show a University edition and a Lockin edition when both are available. Only published editions that can be opened appear; not every sheet has both."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "أين أجد معلومات Lockin داخل التطبيق؟",
+  "summary": "افتح الإعدادات ثم «عن Lockin» للتعريف والميزات، أو «الدعم» للوصول إلى مركز المساعدة وأدلته.",
+  "url": "https://lockin.ly/help/about-settings/",
+  "body": "افتح الإعدادات ثم «عن Lockin» للتعريف والميزات، أو «الدعم» للوصول إلى مركز المساعدة وأدلته."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Where do I find information about Lockin inside the app?",
+  "summary": "Open Settings, then «About Lockin» for the introduction and features, or «Support» for the help center and its guides.",
+  "url": "https://lockin.ly/en/help/about-settings/",
+  "body": "Open Settings, then «About Lockin» for the introduction and features, or «Support» for the help center and its guides."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أفتح الشيت للقراءة؟",
+  "summary": "اختر مادة ثم شيتًا ونسخة متاحة. افتح مساحة الدراسة واستخدم الدراسة العادية للقراءة والملاحظات.",
+  "url": "https://lockin.ly/help/open-pdf/",
+  "body": "اختر مادة ثم شيتًا ونسخة متاحة. افتح مساحة الدراسة واستخدم الدراسة العادية للقراءة والملاحظات. افتح المواد واختر المادة. افتح الشيت والنسخة المتاحة. اختر الدراسة العادية إذا ظهرت نافذة اختيار وضع الدراسة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I open a sheet to read it?",
+  "summary": "Choose a subject, then a sheet and an available edition. Open the study workspace and use Normal Study for reading and notes.",
+  "url": "https://lockin.ly/en/help/open-pdf/",
+  "body": "Choose a subject, then a sheet and an available edition. Open the study workspace and use Normal Study for reading and notes. Open Materials and choose the subject. Open the sheet and an available edition. Choose Normal Study if a study mode chooser appears."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل يمكنني كتابة ملاحظات على PDF؟",
+  "summary": "نعم، توجد أدوات قلم وتحديد ونص داخل مساحة دراسة الشيت. الملاحظات مرتبطة بمساحة العمل الخاصة بالحساب.",
+  "url": "https://lockin.ly/help/pdf-notes/",
+  "body": "نعم، توجد أدوات قلم وتحديد ونص داخل مساحة دراسة الشيت. الملاحظات مرتبطة بمساحة العمل الخاصة بالحساب."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Can I write notes on the PDF?",
+  "summary": "Yes. The sheet’s study workspace has pen, highlighter and text tools. Your notes belong to your account’s workspace.",
+  "url": "https://lockin.ly/en/help/pdf-notes/",
+  "body": "Yes. The sheet’s study workspace has pen, highlighter and text tools. Your notes belong to your account’s workspace."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أكتب على صفحات الشيت؟",
+  "summary": "افتح الشيت في مساحة الدراسة واختر أداة القلم من شريط الأدوات، ثم اكتب أو ارسم على الصفحة.",
+  "url": "https://lockin.ly/help/pen-tool/",
+  "body": "افتح الشيت في مساحة الدراسة واختر أداة القلم من شريط الأدوات، ثم اكتب أو ارسم على الصفحة. افتح مساحة دراسة الشيت. اختر القلم واضبط اللون أو السمك من خياراته عند الحاجة. اكتب على الصفحة وتابع حالة الحفظ قبل مغادرة الجلسة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I write on the sheet’s pages?",
+  "summary": "Open the sheet in the study workspace, choose the pen from the toolbar, then write or draw on the page.",
+  "url": "https://lockin.ly/en/help/pen-tool/",
+  "body": "Open the sheet in the study workspace, choose the pen from the toolbar, then write or draw on the page. Open the sheet’s study workspace. Choose the pen and adjust its color or thickness if needed. Write on the page and check the save status before leaving the session."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أحدد الأجزاء المهمة؟",
+  "summary": "استخدم أداة التحديد في مساحة الدراسة لتمييز مواضع مهمة على الصفحة. التحديد جزء من ملاحظات مساحة العمل وليس تعديلًا على الملف الأصلي.",
+  "url": "https://lockin.ly/help/highlight-tool/",
+  "body": "استخدم أداة التحديد في مساحة الدراسة لتمييز مواضع مهمة على الصفحة. التحديد جزء من ملاحظات مساحة العمل وليس تعديلًا على الملف الأصلي."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I highlight the important parts?",
+  "summary": "Use the highlighter in the study workspace to mark important places on the page. Highlights are part of your workspace notes, not an edit to the original file.",
+  "url": "https://lockin.ly/en/help/highlight-tool/",
+  "body": "Use the highlighter in the study workspace to mark important places on the page. Highlights are part of your workspace notes, not an edit to the original file."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أمسح الكتابة التي أضفتها؟",
+  "summary": "اختر الممحاة لإزالة العلامات التي أنشأتها داخل مساحة العمل. الممحاة لا تحذف نص PDF الأصلي.",
+  "url": "https://lockin.ly/help/erase-marks/",
+  "body": "اختر الممحاة لإزالة العلامات التي أنشأتها داخل مساحة العمل. الممحاة لا تحذف نص PDF الأصلي."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I erase what I wrote?",
+  "summary": "Choose the eraser to remove marks you made in the workspace. The eraser never removes the original PDF text.",
+  "url": "https://lockin.ly/en/help/erase-marks/",
+  "body": "Choose the eraser to remove marks you made in the workspace. The eraser never removes the original PDF text."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل أستطيع إضافة نص مكتوب؟",
+  "summary": "توجد أداة نص إلى جانب أدوات الرسم في مساحة الدراسة. تستخدم لإضافة ملاحظات نصية قريبة من الصفحة التي تراجعها.",
+  "url": "https://lockin.ly/help/text-notes/",
+  "body": "توجد أداة نص إلى جانب أدوات الرسم في مساحة الدراسة. تستخدم لإضافة ملاحظات نصية قريبة من الصفحة التي تراجعها."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Can I add typed text?",
+  "summary": "Yes. A text tool sits next to the drawing tools in the study workspace, for typed notes close to the page you are reviewing.",
+  "url": "https://lockin.ly/en/help/text-notes/",
+  "body": "Yes. A text tool sits next to the drawing tools in the study workspace, for typed notes close to the page you are reviewing."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل يرى الطلاب الآخرون ملاحظاتي؟",
+  "summary": "ملاحظاتك الأصلية مرتبطة بحسابك والمستند. إذا اخترت مشاركة نسخة من علامات PDF، يراها الطلاب المسموح لهم بالوصول إلى الشيت. العلامات غير المشاركة تبقى خاصة، والصفحات العامة لا تعرض ملاحظاتك أو إجاباتك أو ملفاتك.",
+  "url": "https://lockin.ly/help/notes-private/",
+  "body": "ملاحظاتك الأصلية مرتبطة بحسابك والمستند. إذا اخترت مشاركة نسخة من علامات PDF، يراها الطلاب المسموح لهم بالوصول إلى الشيت. العلامات غير المشاركة تبقى خاصة، والصفحات العامة لا تعرض ملاحظاتك أو إجاباتك أو ملفاتك."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Can other students see my notes?",
+  "summary": "Your own notes belong to your account and the document. If you choose to share a copy of your PDF marks, students with access to that sheet can see it. Marks you don’t share stay private, and the public pages never show your notes, answers or files.",
+  "url": "https://lockin.ly/en/help/notes-private/",
+  "body": "Your own notes belong to your account and the document. If you choose to share a copy of your PDF marks, students with access to that sheet can see it. Marks you don’t share stay private, and the public pages never show your notes, answers or files."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل الكتابة تغير الشيت الأصلي؟",
+  "summary": "العلامات والملاحظات تحفظ في مساحة العمل المرتبطة بالشيت. استخدامها لا يعني تعديل محتوى الملف الأصلي المنشور.",
+  "url": "https://lockin.ly/help/pdf-original/",
+  "body": "العلامات والملاحظات تحفظ في مساحة العمل المرتبطة بالشيت. استخدامها لا يعني تعديل محتوى الملف الأصلي المنشور."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Does writing change the original sheet?",
+  "summary": "Marks and notes are saved in the workspace linked to the sheet. Using them does not edit the content of the original published file.",
+  "url": "https://lockin.ly/en/help/pdf-original/",
+  "body": "Marks and notes are saved in the workspace linked to the sheet. Using them does not edit the content of the original published file."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ما هو Active Study؟",
+  "summary": "هو وضع دراسة يقسم الشيت إلى أجزاء، بعد كل جزء اختبار قصير، ثم اختبار نهائي. في الشيتات الجديدة الجاهزة تقدر تختار عدد الصفحات والأسئلة لكل اختبار، أو تستخدم أسلوب Pomodoro (بومودورو): مؤقت تركيز ثم اختبار للصفحات التي قرأتها. الأسلوب المعتاد يبقى متاحًا.",
+  "url": "https://lockin.ly/help/active-study-what/",
+  "body": "هو وضع دراسة يقسم الشيت إلى أجزاء، بعد كل جزء اختبار قصير، ثم اختبار نهائي. في الشيتات الجديدة الجاهزة تقدر تختار عدد الصفحات والأسئلة لكل اختبار، أو تستخدم أسلوب Pomodoro (بومودورو): مؤقت تركيز ثم اختبار للصفحات التي قرأتها. الأسلوب المعتاد يبقى متاحًا."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What is Active Study?",
+  "summary": "A study mode that splits the sheet into parts, with a short test after each part and a final test at the end. On new prepared sheets you can choose the pages and questions per test, or use the Pomodoro style: a focus timer, then a test on the pages you read. The standard style stays available.",
+  "url": "https://lockin.ly/en/help/active-study-what/",
+  "body": "A study mode that splits the sheet into parts, with a short test after each part and a final test at the end. On new prepared sheets you can choose the pages and questions per test, or use the Pomodoro style: a focus timer, then a test on the pages you read. The standard style stays available."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أبدأ Active Study؟",
+  "summary": "افتح مساحة الشيت، واختر Active Study ومستوى الصعوبة، ثم اضغط «ابدأ الدراسة النشطة» عندما يكون الخيار متاحًا.",
+  "url": "https://lockin.ly/help/start-active-study/",
+  "body": "افتح مساحة الشيت، واختر Active Study ومستوى الصعوبة، ثم اضغط «ابدأ الدراسة النشطة» عندما يكون الخيار متاحًا. افتح المادة والشيت والنسخة المتاحة. اختر Active Study ومستوى الصعوبة. إذا ظهر «تخصيص»، حدد عدد الصفحات لكل اختبار (حتى 10) وعدد الأسئلة (حتى 30)، أو اختر «استخدام الأسلوب العادي». إذا ظهر Pomodoro style في قارئ Focus، اختر مدة المؤقت: 25 أو 45 أو 50 دقيقة تركيز. بعد انتهاء المؤقت تختار حتى 40 سؤالًا للصفحات التي قرأتها، ثم تأخذ راحة. اضغط «ابدأ الدراسة النشطة». إذا لم تتوفر الأسئلة، اختر الدراسة العادية أو شيتًا جاهزًا آخر."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I start Active Study?",
+  "summary": "Open the sheet’s workspace, choose Active Study and a difficulty, then press «Start Active Study» when the option is available.",
+  "url": "https://lockin.ly/en/help/start-active-study/",
+  "body": "Open the sheet’s workspace, choose Active Study and a difficulty, then press «Start Active Study» when the option is available. Open the subject, the sheet and an available edition. Choose Active Study and a difficulty. If «Customize» appears, set the pages per test (up to 10) and the number of questions (up to 30), or choose «Use standard style». If Pomodoro style appears in the Focus reader, choose the timer length: 25, 45 or 50 minutes of focus. When the timer ends, choose up to 40 questions on the pages you read, then take a break. Press «Start Active Study». If questions aren’t available, choose Normal Study or another prepared sheet."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل Active Study متاحة لكل شيت؟",
+  "summary": "لا. إتاحتها تتطلب تجهيز الشيت والأسئلة المناسبة للمستوى المختار. وجود PDF وحده لا يعني جاهزية الدراسة النشطة.",
+  "url": "https://lockin.ly/help/active-availability/",
+  "body": "لا. إتاحتها تتطلب تجهيز الشيت والأسئلة المناسبة للمستوى المختار. وجود PDF وحده لا يعني جاهزية الدراسة النشطة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Is Active Study available for every sheet?",
+  "summary": "No. It needs the sheet and suitable questions for the chosen difficulty to be prepared. Having a PDF alone does not make a sheet ready for Active Study.",
+  "url": "https://lockin.ly/en/help/active-availability/",
+  "body": "No. It needs the sheet and suitable questions for the chosen difficulty to be prepared. Having a PDF alone does not make a sheet ready for Active Study."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل أستطيع اختيار صعوبة Active Study؟",
+  "summary": "نعم. اختر سهلًا أو متوسطًا أو صعبًا. في الشيتات الجديدة الجاهزة تقدر تخصص حتى 10 صفحات و30 سؤالًا لكل اختبار، أو تختار أسلوب Pomodoro الذي يختبر الصفحات المقروءة بعد انتهاء مؤقت التركيز بعدد يصل إلى 40 سؤالًا بحسب المتاح. يبقى التقدم مستقلًا لكل أسلوب.",
+  "url": "https://lockin.ly/help/active-difficulty/",
+  "body": "نعم. اختر سهلًا أو متوسطًا أو صعبًا. في الشيتات الجديدة الجاهزة تقدر تخصص حتى 10 صفحات و30 سؤالًا لكل اختبار، أو تختار أسلوب Pomodoro الذي يختبر الصفحات المقروءة بعد انتهاء مؤقت التركيز بعدد يصل إلى 40 سؤالًا بحسب المتاح. يبقى التقدم مستقلًا لكل أسلوب."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Can I choose the difficulty of Active Study?",
+  "summary": "Yes. Choose easy, medium or hard. On new prepared sheets you can customize up to 10 pages and 30 questions per test, or choose the Pomodoro style, which tests the pages you read once the focus timer ends with up to 40 questions, depending on what’s available. Progress is kept separately for each style.",
+  "url": "https://lockin.ly/en/help/active-difficulty/",
+  "body": "Yes. Choose easy, medium or hard. On new prepared sheets you can customize up to 10 pages and 30 questions per test, or choose the Pomodoro style, which tests the pages you read once the focus timer ends with up to 40 questions, depending on what’s available. Progress is kept separately for each style."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ماذا يحدث بعد قراءة صفحات الشيت؟",
+  "summary": "بعد قراءة الصفحات المتاحة، افتح اختبار المرحلة. يفتح نجاحك الصفحات التالية، وتظل الصفحات السابقة قابلة للقراءة. الاختبار مرتبط بالصفحات المحددة في جلسة الدراسة.",
+  "url": "https://lockin.ly/help/active-parts/",
+  "body": "بعد قراءة الصفحات المتاحة، افتح اختبار المرحلة. يفتح نجاحك الصفحات التالية، وتظل الصفحات السابقة قابلة للقراءة. الاختبار مرتبط بالصفحات المحددة في جلسة الدراسة. في الأسلوب المعتاد أو المخصص، تابع القراءة حتى آخر صفحة في الجزء ليفتح اختباره. في أسلوب Pomodoro تظهر شاشة اختيار عدد الأسئلة بعد انتهاء مؤقت التركيز، ويثبت الاختبار على الصفحات الجديدة التي وصلت إليها في تلك الجلسة. توزّع الأسئلة بالتساوي قدر الإمكان بين الصفحات. صفحة واحدة توفر حتى 15 سؤالًا، وحد Pomodoro الإجمالي 40؛ وإذا قل عدد الأسئلة عن الصفحات، تُختار صفحات متباعدة من النطاق."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What happens after I read the sheet’s pages?",
+  "summary": "After reading the available pages, open the part’s test. Passing it unlocks the next pages, and earlier pages stay readable. The test is tied to the pages set for that study session.",
+  "url": "https://lockin.ly/en/help/active-parts/",
+  "body": "After reading the available pages, open the part’s test. Passing it unlocks the next pages, and earlier pages stay readable. The test is tied to the pages set for that study session. In the standard or custom style, keep reading to the last page of the part to unlock its test. In the Pomodoro style, a screen for choosing the number of questions appears when the focus timer ends, and the test is fixed to the new pages you reached in that session. Questions are spread as evenly as possible across the pages. One page provides up to 15 questions and the Pomodoro limit is 40 in total; if there are fewer questions than pages, pages spread across the range are chosen."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل يوجد اختبار في نهاية Active Study؟",
+  "summary": "نعم، بعد الأجزاء يوجد اختبار نهائي يجمع ما درسته. عدد أسئلته يعتمد على إعداد الشيت، وليس رقمًا موحدًا لكل المواد.",
+  "url": "https://lockin.ly/help/active-final/",
+  "body": "نعم، بعد الأجزاء يوجد اختبار نهائي يجمع ما درسته. عدد أسئلته يعتمد على إعداد الشيت، وليس رقمًا موحدًا لكل المواد."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Is there a test at the end of Active Study?",
+  "summary": "Yes. After the parts there is a final test that brings together what you studied. Its number of questions depends on the sheet’s setup, not one number for every subject.",
+  "url": "https://lockin.ly/en/help/active-final/",
+  "body": "Yes. After the parts there is a final test that brings together what you studied. Its number of questions depends on the sheet’s setup, not one number for every subject."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أرجع إلى دراسة نشطة سابقة؟",
+  "summary": "استخدم الخروج مع الحفظ، ثم افتح الشيت نفسه والمستوى والأسلوب نفسيهما لاستئناف التقدم. إعدادات الجلسة المخصصة تبقى محفوظة، ولا تُحتسب نتائج الأوفلاين نهائيًا حتى يؤكدها الخادم.",
+  "url": "https://lockin.ly/help/active-resume/",
+  "body": "استخدم الخروج مع الحفظ، ثم افتح الشيت نفسه والمستوى والأسلوب نفسيهما لاستئناف التقدم. إعدادات الجلسة المخصصة تبقى محفوظة، ولا تُحتسب نتائج الأوفلاين نهائيًا حتى يؤكدها الخادم."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I return to an earlier Active Study session?",
+  "summary": "Use exit with save, then open the same sheet with the same difficulty and style to resume. Custom session settings stay saved, and offline results only count once the server confirms them.",
+  "url": "https://lockin.ly/en/help/active-resume/",
+  "body": "Use exit with save, then open the same sheet with the same difficulty and style to resume. Custom session settings stay saved, and offline results only count once the server confirms them."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ماذا يحدث إذا أعدت Active Study من البداية؟",
+  "summary": "إعادة البدء تعيد جلسة المستوى والأسلوب المختارين إلى الصفحات الأولى بعد تأكيدك. تغيير إعدادات جلسة مخصصة بدأتها يتطلب تأكيد بدء جلسة جديدة؛ تبقى الجلسة السابقة في الأرشيف وملاحظات PDF مستقلة.",
+  "url": "https://lockin.ly/help/active-restart/",
+  "body": "إعادة البدء تعيد جلسة المستوى والأسلوب المختارين إلى الصفحات الأولى بعد تأكيدك. تغيير إعدادات جلسة مخصصة بدأتها يتطلب تأكيد بدء جلسة جديدة؛ تبقى الجلسة السابقة في الأرشيف وملاحظات PDF مستقلة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What happens if I restart Active Study from the beginning?",
+  "summary": "After you confirm, restarting returns the session for the chosen difficulty and style to the first pages. Changing the settings of a custom session you started asks you to confirm a new session; the earlier session stays in the archive and your PDF notes are unaffected.",
+  "url": "https://lockin.ly/en/help/active-restart/",
+  "body": "After you confirm, restarting returns the session for the chosen difficulty and style to the first pages. Changing the settings of a custom session you started asks you to confirm a new session; the earlier session stays in the archive and your PDF notes are unaffected."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ما الفرق بين الدراسة العادية وActive Study؟",
+  "summary": "الدراسة العادية للقراءة والعمل على الشيت؛ الدراسة النشطة تضيف مراحل وأسئلة واختبارًا نهائيًا للشيتات الجاهزة. أدوات PDF تبقى ضمن مساحة الدراسة.",
+  "url": "https://lockin.ly/help/normal-or-active/",
+  "body": "الدراسة العادية للقراءة والعمل على الشيت؛ الدراسة النشطة تضيف مراحل وأسئلة واختبارًا نهائيًا للشيتات الجاهزة. أدوات PDF تبقى ضمن مساحة الدراسة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What is the difference between Normal Study and Active Study?",
+  "summary": "Normal Study is for reading and working on the sheet; Active Study adds parts, questions and a final test on prepared sheets. The PDF tools stay part of the study workspace.",
+  "url": "https://lockin.ly/en/help/normal-or-active/",
+  "body": "Normal Study is for reading and working on the sheet; Active Study adds parts, questions and a final test on prepared sheets. The PDF tools stay part of the study workspace."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "من أين أصل إلى الأسئلة؟",
+  "summary": "افتح قسم الأسئلة في حسابك ثم المصدر والمادة المتاحين لمسارك. تختلف الأسئلة المنشورة حسب المادة والمسار.",
+  "url": "https://lockin.ly/help/question-sources/",
+  "body": "افتح قسم الأسئلة في حسابك ثم المصدر والمادة المتاحين لمسارك. تختلف الأسئلة المنشورة حسب المادة والمسار. افتح قسم الأسئلة. اختر المصدر المتاح، ثم المادة. اختر مجموعة الأسئلة المنشورة وابدأ الاختبار وفق الخيارات المعروضة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Where do I find the questions?",
+  "summary": "Open Questions in your account, then the source and subject available for your study path. Published questions differ by subject and study path.",
+  "url": "https://lockin.ly/en/help/question-sources/",
+  "body": "Open Questions in your account, then the source and subject available for your study path. Published questions differ by subject and study path. Open Questions. Choose an available source, then the subject. Choose a published question set and start the test using the options shown."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل تدعم Lockin أسئلة طب الأسنان العملية؟",
+  "summary": "تجد أسئلة الصور والشرائح في قسم Lab، بما في ذلك تحديد الموضع عند توفره. وتختلف الإتاحة حسب المادة والمسار والمحتوى المنشور.",
+  "url": "https://lockin.ly/help/practical-questions/",
+  "body": "تجد أسئلة الصور والشرائح في قسم Lab، بما في ذلك تحديد الموضع عند توفره. وتختلف الإتاحة حسب المادة والمسار والمحتوى المنشور."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Does Lockin support practical dentistry questions?",
+  "summary": "Lab includes questions based on slides, images and marked locations where available. Availability depends on the subject, study path and published content.",
+  "url": "https://lockin.ly/en/help/practical-questions/",
+  "body": "Lab includes questions based on slides, images and marked locations where available. Availability depends on the subject, study path and published content."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "لماذا لا أستطيع فتح Mix؟",
+  "summary": "لم يعد Mix قسمًا مستقلًا. افتح الأسئلة العادية أو الامتحانات أو Lab أو الأسئلة الكتابية حسب المصادر المتاحة لمسارك.",
+  "url": "https://lockin.ly/help/mixed-questions/",
+  "body": "لم يعد Mix قسمًا مستقلًا. افتح الأسئلة العادية أو الامتحانات أو Lab أو الأسئلة الكتابية حسب المصادر المتاحة لمسارك."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Why can’t I open Mix?",
+  "summary": "Mix is no longer a separate question section. Open Normal Questions, Exam Questions, Lab or Written Questions according to the sources available to your study path.",
+  "url": "https://lockin.ly/en/help/mixed-questions/",
+  "body": "Mix is no longer a separate question section. Open Normal Questions, Exam Questions, Lab or Written Questions according to the sources available to your study path."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل توجد توضيحات للإجابات؟",
+  "summary": "يظهر توضيح الإجابة في شاشات الأسئلة والمراجعة عندما يكون متوفرًا للسؤال. ليس لكل سؤال توضيح منشور.",
+  "url": "https://lockin.ly/help/question-explanations/",
+  "body": "يظهر توضيح الإجابة في شاشات الأسئلة والمراجعة عندما يكون متوفرًا للسؤال. ليس لكل سؤال توضيح منشور."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Are there explanations for the answers?",
+  "summary": "An answer explanation appears on the question and review screens when one is available. Not every question has a published explanation.",
+  "url": "https://lockin.ly/en/help/question-explanations/",
+  "body": "An answer explanation appears on the question and review screens when one is available. Not every question has a published explanation."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أراجع أخطائي؟",
+  "summary": "افتح مركز المراجعة وابدأ «مراجعتك اليوم» للأسئلة المستحقة، أو استخدم «اختر مادة» لمراجعة مادة محددة. أخطاء المصادر المدعومة هي التي تدخل هذا النظام.",
+  "url": "https://lockin.ly/help/find-mistakes/",
+  "body": "افتح مركز المراجعة وابدأ «مراجعتك اليوم» للأسئلة المستحقة، أو استخدم «اختر مادة» لمراجعة مادة محددة. أخطاء المصادر المدعومة هي التي تدخل هذا النظام. افتح مركز المراجعة. اختر جلسة قصيرة من 5 أو 10 دقائق تقريبًا، ثم اضغط «ابدأ المراجعة». أجب قبل كشف التصحيح، وافتح صفحة المصدر عند توفرها. تابع نتيجة الجلسة، أو استخدم «اختر مادة» للوصول إلى بنك المراجعة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I review my mistakes?",
+  "summary": "Open the Review Center and start Today's review for due questions, or Choose subject for a specific subject. Only mistakes from supported sources enter this system.",
+  "url": "https://lockin.ly/en/help/find-mistakes/",
+  "body": "Open the Review Center and start Today's review for due questions, or Choose subject for a specific subject. Only mistakes from supported sources enter this system. Open the Review Center. Choose a short session of about 5 or 10 minutes, then Start review. Answer before revealing feedback, and open the source page when available. Check your session results, or Choose subject to open the review bank."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل تحفظ كل إجابة خاطئة في بنك المراجعة؟",
+  "summary": "تُحفظ أخطاؤك في الأسئلة التي تدعم المراجعة. الأخطاء في نشاط آخر، أو المحاولات التي لم تصل إلى الخادم، لا تدخل بنك المراجعة.",
+  "url": "https://lockin.ly/help/saved-mistakes/",
+  "body": "تُحفظ أخطاؤك في الأسئلة التي تدعم المراجعة. الأخطاء في نشاط آخر، أو المحاولات التي لم تصل إلى الخادم، لا تدخل بنك المراجعة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Is every wrong answer saved in the review bank?",
+  "summary": "Your mistakes in questions that support review are saved. Mistakes from other activity, or attempts that never reached the server, don’t enter the review bank.",
+  "url": "https://lockin.ly/en/help/saved-mistakes/",
+  "body": "Your mistakes in questions that support review are saved. Mistakes from other activity, or attempts that never reached the server, don’t enter the review bank."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ماذا يحدث إذا أخطأت في السؤال نفسه مرة أخرى؟",
+  "summary": "يحتفظ بنك المراجعة بالسؤال وسجل تكرار الخطأ بدل اعتباره سؤالًا مختلفًا في كل مرة، ليساعدك على العودة للنقطة التي تحتاج اهتمامًا.",
+  "url": "https://lockin.ly/help/repeat-mistake/",
+  "body": "يحتفظ بنك المراجعة بالسؤال وسجل تكرار الخطأ بدل اعتباره سؤالًا مختلفًا في كل مرة، ليساعدك على العودة للنقطة التي تحتاج اهتمامًا."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What happens if I get the same question wrong again?",
+  "summary": "The review bank keeps the question and a record of the repeated mistake, instead of treating it as a new question each time, so you can return to the point that needs attention.",
+  "url": "https://lockin.ly/en/help/repeat-mistake/",
+  "body": "The review bank keeps the question and a record of the repeated mistake, instead of treating it as a new question each time, so you can return to the point that needs attention."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "أين يذهب السؤال بعد الإجابة الصحيحة في المراجعة؟",
+  "summary": "يخرج من قائمة المراجعة النشطة ويصبح مؤهلًا لاسترجاع لاحق وفق سياسة المراجعة. اختفاؤه من القائمة النشطة لا يعني حذف سجله.",
+  "url": "https://lockin.ly/help/mastered-question/",
+  "body": "يخرج من قائمة المراجعة النشطة ويصبح مؤهلًا لاسترجاع لاحق وفق سياسة المراجعة. اختفاؤه من القائمة النشطة لا يعني حذف سجله."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Where does a question go after I answer it correctly in review?",
+  "summary": "It leaves the active review list and becomes eligible for later recall under the review policy. Leaving the active list does not delete its record.",
+  "url": "https://lockin.ly/en/help/mastered-question/",
+  "body": "It leaves the active review list and becomes eligible for later recall under the review policy. Leaving the active list does not delete its record."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ماذا يعني أن بنك المراجعة فارغ؟",
+  "summary": "لا توجد أسئلة نشطة تحتاج مراجعة في الوقت الحالي. قد يبقى سجل الأسئلة المتقنة محفوظًا، ولا يعني ذلك فقدان بياناتك.",
+  "url": "https://lockin.ly/help/empty-review/",
+  "body": "لا توجد أسئلة نشطة تحتاج مراجعة في الوقت الحالي. قد يبقى سجل الأسئلة المتقنة محفوظًا، ولا يعني ذلك فقدان بياناتك."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What does an empty review bank mean?",
+  "summary": "There are no active questions that need review right now. The record of mastered questions may still be kept, and it doesn’t mean your data was lost.",
+  "url": "https://lockin.ly/en/help/empty-review/",
+  "body": "There are no active questions that need review right now. The record of mastered questions may still be kept, and it doesn’t mean your data was lost."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ما هو Weekly Recall؟",
+  "summary": "اختبار ذاكرة دوري يستخدم أسئلة مؤهلة سبق أن صححتها في بنك المراجعة. يظهر عندما تتوفر أسئلة مناسبة لحسابك.",
+  "url": "https://lockin.ly/help/weekly-recall/",
+  "body": "اختبار ذاكرة دوري يستخدم أسئلة مؤهلة سبق أن صححتها في بنك المراجعة. يظهر عندما تتوفر أسئلة مناسبة لحسابك."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What is Weekly Recall?",
+  "summary": "A periodic memory test using eligible questions you have already corrected in the review bank. It appears when suitable questions are available for your account.",
+  "url": "https://lockin.ly/en/help/weekly-recall/",
+  "body": "A periodic memory test using eligible questions you have already corrected in the review bank. It appears when suitable questions are available for your account."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "لماذا يظهر Weekly Recall غير جاهز؟",
+  "summary": "قد لا توجد أسئلة متقنة مؤهلة بعد. ابدأ بتصحيح أسئلة في بنك المراجعة؛ لا ينشئ النظام اختبارًا فارغًا لمجرد مرور أسبوع.",
+  "url": "https://lockin.ly/help/weekly-not-ready/",
+  "body": "قد لا توجد أسئلة متقنة مؤهلة بعد. ابدأ بتصحيح أسئلة في بنك المراجعة؛ لا ينشئ النظام اختبارًا فارغًا لمجرد مرور أسبوع."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Why does Weekly Recall show as not ready?",
+  "summary": "There may be no eligible mastered questions yet. Start by correcting questions in the review bank; the system won’t create an empty test just because a week has passed.",
+  "url": "https://lockin.ly/en/help/weekly-not-ready/",
+  "body": "There may be no eligible mastered questions yet. Start by correcting questions in the review bank; the system won’t create an empty test just because a week has passed."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أبدأ اختبار الذاكرة؟",
+  "summary": "من مركز المراجعة، استخدم زر بدء أو استكمال اختبار الذاكرة عندما يظهر. إن لم يكن متاحًا، تابع بنك المراجعة أولًا.",
+  "url": "https://lockin.ly/help/start-weekly/",
+  "body": "من مركز المراجعة، استخدم زر بدء أو استكمال اختبار الذاكرة عندما يظهر. إن لم يكن متاحًا، تابع بنك المراجعة أولًا."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I start the memory test?",
+  "summary": "From the Review Center, use the button to start or continue the memory test when it appears. If it isn’t available, work through the review bank first.",
+  "url": "https://lockin.ly/en/help/start-weekly/",
+  "body": "From the Review Center, use the button to start or continue the memory test when it appears. If it isn’t available, work through the review bank first."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ماذا يحدث للأخطاء في اختبار الذاكرة؟",
+  "summary": "الأسئلة التي تجيب عنها خطأ في Weekly Recall تعود إلى بنك المراجعة النشط وفق نتيجة الاختبار.",
+  "url": "https://lockin.ly/help/weekly-errors/",
+  "body": "الأسئلة التي تجيب عنها خطأ في Weekly Recall تعود إلى بنك المراجعة النشط وفق نتيجة الاختبار."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What happens to mistakes in the memory test?",
+  "summary": "Questions you answer wrongly in Weekly Recall return to the active review bank, based on the test result.",
+  "url": "https://lockin.ly/en/help/weekly-errors/",
+  "body": "Questions you answer wrongly in Weekly Recall return to the active review bank, based on the test result."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أتابع تقدمي؟",
+  "summary": "افتح قسم التقدم للاطلاع على النشاط المسجل ونقاط التقدم وسجلها وأيام الاستمرارية. هذه مؤشرات استخدام، وليست ضمانًا لدرجة امتحان أو مقارنة أكاديمية.",
+  "url": "https://lockin.ly/help/progress-page/",
+  "body": "افتح قسم التقدم للاطلاع على النشاط المسجل ونقاط التقدم وسجلها وأيام الاستمرارية. هذه مؤشرات استخدام، وليست ضمانًا لدرجة امتحان أو مقارنة أكاديمية."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I follow my progress?",
+  "summary": "Open Progress to see your recorded activity, progress points and their history, and your streak days. These are usage indicators, not a guarantee of an exam grade or an academic comparison.",
+  "url": "https://lockin.ly/en/help/progress-page/",
+  "body": "Open Progress to see your recorded activity, progress points and their history, and your streak days. These are usage indicators, not a guarantee of an exam grade or an academic comparison."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "أين أجد ملخصي الأسبوعي؟",
+  "summary": "عندما يجهز ملخصك الأسبوعي يظهر لك إشعار «ملخصك للأسبوع جاهز» في التطبيق، اضغط «فتح» لقراءته. قد لا يظهر ملخص إذا لم يكن لديك نشاط كافٍ.",
+  "url": "https://lockin.ly/help/periodic-reports/",
+  "body": "عندما يجهز ملخصك الأسبوعي يظهر لك إشعار «ملخصك للأسبوع جاهز» في التطبيق، اضغط «فتح» لقراءته. قد لا يظهر ملخص إذا لم يكن لديك نشاط كافٍ."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Where do I find my weekly summary?",
+  "summary": "When your weekly summary is ready, the app shows «Your summary for the week is ready»; press «Open» to read it. A summary may not appear without enough activity.",
+  "url": "https://lockin.ly/en/help/periodic-reports/",
+  "body": "When your weekly summary is ready, the app shows «Your summary for the week is ready»; press «Open» to read it. A summary may not appear without enough activity."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ما الذي يظهر للبحث وما الذي يبقى خاصًا؟",
+  "summary": "صفحات التعريف والميزات والأدلة فقط عامة. مواد الدراسة وبيانات الحساب والملاحظات والإجابات خلف صلاحيات التطبيق، ولا تدخل خريطة الموقع العامة.",
+  "url": "https://lockin.ly/help/private-and-public/",
+  "body": "صفحات التعريف والميزات والأدلة فقط عامة. مواد الدراسة وبيانات الحساب والملاحظات والإجابات خلف صلاحيات التطبيق، ولا تدخل خريطة الموقع العامة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What appears in search and what stays private?",
+  "summary": "Only the introduction, feature and guide pages are public. Study materials, account data, notes and answers stay behind the app’s access controls and are not in the public sitemap.",
+  "url": "https://lockin.ly/en/help/private-and-public/",
+  "body": "Only the introduction, feature and guide pages are public. Study materials, account data, notes and answers stay behind the app’s access controls and are not in the public sitemap."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أحمي بيانات حسابي؟",
+  "summary": "لا تشارك كلمة المرور أو رموز التحقق أو روابط الاستعادة مع الآخرين. استخدم الحساب الخاص بك للوصول إلى بيانات الدراسة المرتبطة به.",
+  "url": "https://lockin.ly/help/account-security/",
+  "body": "لا تشارك كلمة المرور أو رموز التحقق أو روابط الاستعادة مع الآخرين. استخدم الحساب الخاص بك للوصول إلى بيانات الدراسة المرتبطة به."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I protect my account data?",
+  "summary": "Don’t share your password, verification codes or recovery links with anyone. Use your own account to reach the study data linked to it.",
+  "url": "https://lockin.ly/en/help/account-security/",
+  "body": "Don’t share your password, verification codes or recovery links with anyone. Use your own account to reach the study data linked to it."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل الصفحة التعريفية تمنحني صلاحية كل الشيتات؟",
+  "summary": "لا. الصفحة تشرح طريقة العمل فقط. الوصول إلى الشيت أو الأسئلة يعتمد على المسار والمحتوى المنشور وصلاحيات الحساب أو الاشتراك.",
+  "url": "https://lockin.ly/help/supported-access/",
+  "body": "لا. الصفحة تشرح طريقة العمل فقط. الوصول إلى الشيت أو الأسئلة يعتمد على المسار والمحتوى المنشور وصلاحيات الحساب أو الاشتراك."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Does the introduction page give me access to every sheet?",
+  "summary": "No. The page only explains how Lockin works. Access to a sheet or questions depends on your study path, the published content and your account or subscription access.",
+  "url": "https://lockin.ly/en/help/supported-access/",
+  "body": "No. The page only explains how Lockin works. Access to a sheet or questions depends on your study path, the published content and your account or subscription access."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "لماذا لا تظهر مادة أو شيت؟",
+  "summary": "قد يكون المسار غير مدعوم أو لم ينشر له محتوى بعد، أو لم يكن الشيت قابلًا للفتح. تحقق من مسارك في الحساب ولا تغيّره لمجرد التجربة؛ تغيير المسار قد يؤثر في تقدمك.",
+  "url": "https://lockin.ly/help/missing-materials/",
+  "body": "قد يكون المسار غير مدعوم أو لم ينشر له محتوى بعد، أو لم يكن الشيت قابلًا للفتح. تحقق من مسارك في الحساب ولا تغيّره لمجرد التجربة؛ تغيير المسار قد يؤثر في تقدمك."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Why is a subject or sheet missing?",
+  "summary": "Your study path may not be supported or have published content yet, or the sheet may not be openable. Check the study path on your account, and don’t change it just to try: changing it can affect your progress.",
+  "url": "https://lockin.ly/en/help/missing-materials/",
+  "body": "Your study path may not be supported or have published content yet, or the sheet may not be openable. Check the study path on your account, and don’t change it just to try: changing it can affect your progress."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "لماذا تظهر رسالة عدم وجود أسئلة؟",
+  "summary": "نشر الشيت ونشر الأسئلة عمليتان منفصلتان. قد يتوفر ملف للقراءة قبل توفر أسئلة للمادة أو المصدر المختار.",
+  "url": "https://lockin.ly/help/missing-questions/",
+  "body": "نشر الشيت ونشر الأسئلة عمليتان منفصلتان. قد يتوفر ملف للقراءة قبل توفر أسئلة للمادة أو المصدر المختار."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Why do I see a message that there are no questions?",
+  "summary": "Publishing a sheet and publishing its questions are separate. A file can be available for reading before questions are available for the chosen subject or source.",
+  "url": "https://lockin.ly/en/help/missing-questions/",
+  "body": "Publishing a sheet and publishing its questions are separate. A file can be available for reading before questions are available for the chosen subject or source."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ماذا أفعل إذا تعذر فتح الشيت؟",
+  "summary": "تحقق من الاتصال ومن توفر الشيت وصلاحية حسابك، ثم استخدم إعادة المحاولة إن ظهرت. إذا استمرت المشكلة، أرسل وصفًا لها من الإعدادات دون مشاركة ملف محمي أو بيانات حساب حساسة.",
+  "url": "https://lockin.ly/help/reader-unavailable/",
+  "body": "تحقق من الاتصال ومن توفر الشيت وصلاحية حسابك، ثم استخدم إعادة المحاولة إن ظهرت. إذا استمرت المشكلة، أرسل وصفًا لها من الإعدادات دون مشاركة ملف محمي أو بيانات حساب حساسة."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What should I do if a sheet won’t open?",
+  "summary": "Check your connection, that the sheet is available and your account’s access, then use retry if it appears. If the problem continues, describe it from Settings without sharing a protected file or sensitive account details.",
+  "url": "https://lockin.ly/en/help/reader-unavailable/",
+  "body": "Check your connection, that the sheet is available and your account’s access, then use retry if it appears. If the problem continues, describe it from Settings without sharing a protected file or sensitive account details."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ماذا أفعل إذا لم تتزامن ملاحظاتي؟",
+  "summary": "انتظر حالة الحفظ أو المزامنة الظاهرة وتحقق من الاتصال. لا تمسح بيانات المتصفح ولا تسجل الخروج كخطوة أولى قبل التأكد من حفظ العمل.",
+  "url": "https://lockin.ly/help/notes-not-synced/",
+  "body": "انتظر حالة الحفظ أو المزامنة الظاهرة وتحقق من الاتصال. لا تمسح بيانات المتصفح ولا تسجل الخروج كخطوة أولى قبل التأكد من حفظ العمل."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What should I do if my notes didn’t sync?",
+  "summary": "Wait for the save or sync status shown and check your connection. Don’t clear browser data or sign out as a first step before you are sure your work is saved.",
+  "url": "https://lockin.ly/en/help/notes-not-synced/",
+  "body": "Wait for the save or sync status shown and check your connection. Don’t clear browser data or sign out as a first step before you are sure your work is saved."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "ماذا أفعل إذا تعذر بدء Active Study؟",
+  "summary": "تحقق من جاهزية الشيت والمستوى ومن الاتصال، واستخدم إعادة المحاولة إذا ظهرت. تستطيع مواصلة الدراسة العادية عندما تكون متاحة؛ لا نفترض جاهزية أسئلة الشيت.",
+  "url": "https://lockin.ly/help/active-start-error/",
+  "body": "تحقق من جاهزية الشيت والمستوى ومن الاتصال، واستخدم إعادة المحاولة إذا ظهرت. تستطيع مواصلة الدراسة العادية عندما تكون متاحة؛ لا نفترض جاهزية أسئلة الشيت."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "What should I do if Active Study won’t start?",
+  "summary": "Check that the sheet and difficulty are ready and your connection, and use retry if it appears. You can continue with Normal Study when it’s available; we don’t assume the sheet’s questions are ready.",
+  "url": "https://lockin.ly/en/help/active-start-error/",
+  "body": "Check that the sheet and difficulty are ready and your connection, and use retry if it appears. You can continue with Normal Study when it’s available; we don’t assume the sheet’s questions are ready."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أصل إلى الدعم؟",
+  "summary": "افتح الإعدادات ثم «الدعم» للوصول إلى مركز المساعدة. للإبلاغ عن مشكلة من حسابك، استخدم قسم الاقتراحات واختر تصنيف المشكلة وأرسل وصفًا مختصرًا.",
+  "url": "https://lockin.ly/help/contact-support/",
+  "body": "افتح الإعدادات ثم «الدعم» للوصول إلى مركز المساعدة. للإبلاغ عن مشكلة من حسابك، استخدم قسم الاقتراحات واختر تصنيف المشكلة وأرسل وصفًا مختصرًا. افتح الإعدادات ثم الدعم. ابحث في الأدلة المناسبة للمشكلة. للإبلاغ، افتح الاقتراحات واكتب ما حدث وما كنت تحاول فعله، دون كلمة المرور أو رمز التحقق."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I reach support?",
+  "summary": "Open Settings, then «Support», for the help center. To report a problem from your account, use «Suggest» in Settings, choose the problem category and send a short description.",
+  "url": "https://lockin.ly/en/help/contact-support/",
+  "body": "Open Settings, then «Support», for the help center. To report a problem from your account, use «Suggest» in Settings, choose the problem category and send a short description. Open Settings, then Support. Look through the guides that fit the problem. To report it, open «Suggest» and write what happened and what you were trying to do, without your password or verification code."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أذاكر بطريقة بومودورو (Pomodoro) في Lockin؟",
+  "summary": "اختر Pomodoro style في Active Study داخل قارئ Focus. تقرأ مع مؤقت تركيز، وبعد انتهائه تختبر الصفحات التي وصلت إليها، ثم تأخذ راحة. بعد كل أربعة اختبارات تحصل على راحة طويلة.",
+  "url": "https://lockin.ly/help/pomodoro-study/",
+  "body": "اختر Pomodoro style في Active Study داخل قارئ Focus. تقرأ مع مؤقت تركيز، وبعد انتهائه تختبر الصفحات التي وصلت إليها، ثم تأخذ راحة. بعد كل أربعة اختبارات تحصل على راحة طويلة. افتح شيتًا جديدًا جاهزًا في قارئ Focus واختر Active Study ومستوى الصعوبة. اختر Pomodoro style ثم مدة المؤقت: 25 دقيقة تركيز و5 راحة، أو 45 و10، أو 50 و10. اقرأ حتى ينتهي المؤقت، ثم اختر عدد الأسئلة (حتى 40) لاختبار الصفحات التي قرأتها في تلك الجلسة. راجع النتيجة حسب الصفحة، واضغط على أي صفحة ضعيفة لتقرأها مرة ثانية. بعد كل أربعة اختبارات صفحات تحصل على راحة طويلة، وفي النهاية يجمع الاختبار النهائي ما درسته."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I study with the Pomodoro technique in Lockin?",
+  "summary": "Choose Pomodoro style in Active Study inside the Focus reader. You read with a focus timer, test yourself on the pages you reached when it ends, then take a break. Every four tests earn a long break.",
+  "url": "https://lockin.ly/en/help/pomodoro-study/",
+  "body": "Choose Pomodoro style in Active Study inside the Focus reader. You read with a focus timer, test yourself on the pages you reached when it ends, then take a break. Every four tests earn a long break. Open a new prepared sheet in the Focus reader and choose Active Study and a difficulty. Choose Pomodoro style, then the timer length: 25 minutes of focus and 5 of break, 45 and 10, or 50 and 10. Read until the timer ends, then choose the number of questions (up to 40) to test the pages you read in that session. Review your result page by page, and tap any weak page to read it again. After every four page tests you get a long break, and the final test brings together everything you studied."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "كيف أحدد عدد الصفحات والأسئلة في Active Study؟",
+  "summary": "في الشيتات الجديدة الجاهزة اضغط «تخصيص» قبل البدء، ثم حدد حتى 10 صفحات لكل اختبار وحتى 30 سؤالًا. الاختبار النهائي يبقى كما هو، وتقدر ترجع للأسلوب العادي في أي وقت.",
+  "url": "https://lockin.ly/help/custom-active-study/",
+  "body": "في الشيتات الجديدة الجاهزة اضغط «تخصيص» قبل البدء، ثم حدد حتى 10 صفحات لكل اختبار وحتى 30 سؤالًا. الاختبار النهائي يبقى كما هو، وتقدر ترجع للأسلوب العادي في أي وقت. افتح الشيت واختر Active Study ومستوى الصعوبة. اضغط «تخصيص» إذا ظهر، وحدد الصفحات لكل اختبار والأسئلة. الحد الأعلى للأسئلة يعتمد على عدد الصفحات المتاحة في أقصر جزء، لأن كل صفحة توفر حتى 15 سؤالًا. تغيير إعدادات جلسة مخصصة بدأتها يفتح جلسة جديدة بعد تأكيدك، ويُحفظ تقدم الجلسة السابقة في الأرشيف."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "How do I set the number of pages and questions in Active Study?",
+  "summary": "On new prepared sheets, press «Customize» before you start, then set up to 10 pages per test and up to 30 questions. The final test stays the same, and you can go back to the standard style at any time.",
+  "url": "https://lockin.ly/en/help/custom-active-study/",
+  "body": "On new prepared sheets, press «Customize» before you start, then set up to 10 pages per test and up to 30 questions. The final test stays the same, and you can go back to the standard style at any time. Open the sheet and choose Active Study and a difficulty. Press «Customize» if it appears, and set the pages per test and the questions. The highest number of questions depends on the pages in the shortest part, because each page provides up to 15 questions. Changing the settings of a custom session you started opens a new session after you confirm, and the earlier session’s progress is kept in the archive."
+ },
+ {
+  "kind": "help",
+  "language": "ar",
+  "title": "هل أستطيع إضافة مواد سنة أولى وأنا في سنة ثانية طب أسنان؟",
+  "summary": "نعم. طلبة سنة ثانية طب أسنان يقدرون يضيفون حتى مادتين من مواد سنة أولى يدرسونها هذه السنة، من زر «إضافة مادة من سنة أولى» في قسم المواد.",
+  "url": "https://lockin.ly/help/first-year-subjects/",
+  "body": "نعم. طلبة سنة ثانية طب أسنان يقدرون يضيفون حتى مادتين من مواد سنة أولى يدرسونها هذه السنة، من زر «إضافة مادة من سنة أولى» في قسم المواد. افتح قسم المواد في حسابك. اضغط «إضافة مادة من سنة أولى» واختر المادة، ثم أكّد الإضافة. الاختيار نهائي. لاستبدال مادة لاحقًا افتح الإعدادات ثم «موادي» وأرسل طلبًا يراجعه المسؤول."
+ },
+ {
+  "kind": "help",
+  "language": "en",
+  "title": "Can I add First Year subjects as a Second Year dentistry student?",
+  "summary": "Yes. Second Year Dentistry students can add up to two First Year subjects they are studying this year, from the «Add a First Year subject» button in Materials.",
+  "url": "https://lockin.ly/en/help/first-year-subjects/",
+  "body": "Yes. Second Year Dentistry students can add up to two First Year subjects they are studying this year, from the «Add a First Year subject» button in Materials. Open Materials in your account. Press «Add a First Year subject», choose the subject and confirm. The choice is final. To replace a subject later, open Settings, then «My subjects», and send a request for an administrator to review."
+ }
+]

@@ -34,6 +34,7 @@ from apps.accounts.services import (
     record_auth_attempt,
 )
 from apps.content.models import CatalogSubject, LearningObject
+from apps.education.models import EducationNode
 from apps.education.selectors import selectable_cohorts
 from platform_core.network import client_ip
 
@@ -103,7 +104,11 @@ def _load_help_center_entries() -> tuple[PublicSearchEntry, ...]:
     ar_path = repo_root / "frontend" / "content" / "public-knowledge.json"
     en_path = repo_root / "frontend" / "content" / "public-knowledge.en.json"
     if not ar_path.exists():
-        return ()
+        # Backend-only containers do not include the frontend source tree.
+        snapshot = Path(__file__).with_name("mcp_help.json")
+        return tuple(
+            PublicSearchEntry(**entry) for entry in json.loads(snapshot.read_text(encoding="utf8"))
+        )
 
     try:
         ar_data = json.loads(ar_path.read_text(encoding="utf-8-sig"))
@@ -232,8 +237,10 @@ def _public_academic_entries(languages: tuple[str, ...]) -> list[PublicSearchEnt
             CatalogSubject.objects.select_related("cohort", "cohort__program", "source_node")
             .filter(
                 is_active=True,
-                cohort__is_active=True,
-                cohort__program__is_active=True,
+                cohort__in=selectable_cohorts(),
+            )
+            .filter(
+                Q(source_node__isnull=True) | Q(source_node__status=EducationNode.Status.PUBLISHED)
             )
             .order_by("cohort__position", "position", "title")[:250]
         )
@@ -269,10 +276,15 @@ def _public_academic_entries(languages: tuple[str, ...]) -> list[PublicSearchEnt
         try:
             sheets = list(
                 LearningObject.objects.select_related("published_version")
+                .only(
+                    "exam_classification",
+                    "published_version__title",
+                    "published_version__academic_node_id",
+                )
                 .filter(
                     workflow_status=LearningObject.WorkflowStatus.PUBLISHED,
                     archived_at__isnull=True,
-                    published_version__isnull=False,
+                    published_version__content_type="pdf",
                     published_version__academic_node_id__in=list(node_to_subject.keys()),
                 )
                 .filter(
