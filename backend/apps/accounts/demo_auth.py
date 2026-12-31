@@ -340,3 +340,68 @@ def provision_or_restore_demo_user(
 
     user = User.objects.select_related("cohort__program").get(pk=user.pk)
     return DemoAccountResult(user=user, restore_token=raw_restore_token, restored=False)
+
+
+def delete_demo_account(*, user: User):
+    """Immediately soft-delete an isolated demo account and revoke all its sessions.
+
+    Strictly refuses to operate on non-demo accounts so regular student deletion
+    continues to enforce password/Google re-authentication and email confirmation.
+    """
+    from django.contrib.sessions.models import Session
+
+    from .models import AccountDeletionRequest, AccountSession, MobileSessionToken
+    from .services import request_account_deletion
+
+    if not user.is_demo:
+        raise DemoAuthError("Only demo accounts support immediate demo deletion.", code="not_demo")
+
+    with transaction.atomic():
+        deletion_request, _token = request_account_deletion(user=user)
+        token_record = deletion_request.confirmation_token
+        now = max(timezone.now(), token_record.created_at)
+        token_record.used_at = now
+        token_record.save(update_fields=("used_at",))
+
+        deletion_request.status = AccountDeletionRequest.Status.COMPLETED
+        deletion_request.confirmed_at = now
+        deletion_request.processing_started_at = now
+        deletion_request.completed_at = now
+        deletion_request.policy_version = str(
+            getattr(settings, "ACCOUNT_POLICY_VERSION", "demo-v1")
+        )
+        deletion_request.processing_note = (
+            "Isolated Lock-in Demo account deleted immediately at tester request."
+        )
+        deletion_request.save(
+            update_fields=(
+                "status",
+                "confirmed_at",
+                "processing_started_at",
+                "completed_at",
+                "policy_version",
+                "processing_note",
+            )
+        )
+
+        session_keys = list(
+            AccountSession.objects.filter(user=user).values_list("session_key", flat=True)
+        )
+        if session_keys:
+            Session.objects.filter(session_key__in=session_keys).delete()
+        AccountSession.objects.filter(user=user).delete()
+        MobileSessionToken.objects.filter(user=user, revoked_at__isnull=True).update(revoked_at=now)
+
+        user.status = User.Status.DELETED
+        user.is_active = False
+        user.demo_restore_token_hash = ""
+        user.save(update_fields=("status", "is_active", "demo_restore_token_hash", "updated_at"))
+
+        AccountSecurityEvent.objects.create(
+            user=user,
+            actor=user,
+            event_type=AccountSecurityEvent.EventType.DELETION_CONFIRMED,
+            metadata={"method": "demo_immediate_delete"},
+        )
+
+    return deletion_request

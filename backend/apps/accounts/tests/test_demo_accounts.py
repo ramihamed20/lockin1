@@ -280,19 +280,31 @@ def test_demo_isolation_excludes_global_rankings_analytics_and_blocks_financial_
     token = res.json()["access_token"]
     demo_user = User.objects.get(pk=res.json()["user"]["id"])
 
-    # 1. Global ranking snapshots exclude demo users.
+    # 1. Global ranking snapshots include real students and exclude demo users.
+    real_student = create_user(email="real.ranked@lockin.local", with_trial=True)
     definition, _ = RankingDefinition.objects.get_or_create(
         code="global-xp-all-time",
         defaults={
-            "title": "Global XP",
-            "metric": RankingDefinition.Metric.XP,
+            "title_en": "Global XP",
+            "title_ar": "الترتيب العام",
+            "metric": "learning_xp",
             "period": RankingDefinition.Period.ALL_TIME,
-            "scope": RankingDefinition.Scope.GLOBAL,
+            "scope": "global",
             "is_active": True,
         },
     )
     import uuid
 
+    RankingFact.objects.create(
+        user=real_student,
+        cohort=real_student.cohort,
+        source_transaction_id=uuid.uuid4(),
+        source_key="real-test-fact",
+        points=250,
+        category="study",
+        occurred_at=timezone.now(),
+        is_valid=True,
+    )
     RankingFact.objects.create(
         user=demo_user,
         cohort=demo_user.cohort,
@@ -304,6 +316,7 @@ def test_demo_isolation_excludes_global_rankings_analytics_and_blocks_financial_
         is_valid=True,
     )
     snapshot = build_snapshot(definition=definition)
+    assert RankingEntry.objects.filter(snapshot=snapshot, user=real_student).exists()
     assert not RankingEntry.objects.filter(snapshot=snapshot, user=demo_user).exists()
 
     # 2. Platform analytics ignore demo actors.
@@ -323,11 +336,14 @@ def test_demo_isolation_excludes_global_rankings_analytics_and_blocks_financial_
     # 3. Financial mutation endpoints are blocked for demo users.
     authed = APIClient()
     authed.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
-    pay_res = authed.post("/api/v1/payments/checkout", {}, format="json")
-    assert pay_res.status_code == 403
-    assert pay_res.json().get("error", {}).get("code") == "demo_financial_blocked" or (
-        "demo" in str(pay_res.content).lower()
-    )
+    for endpoint in ("/api/v1/payments/intents", "/api/v1/payments/manual-libyana"):
+        pay_res = authed.post(endpoint, {}, format="json")
+        assert pay_res.status_code == 403, (
+            f"{endpoint} returned {pay_res.status_code}: {pay_res.content!r}"
+        )
+        assert pay_res.json().get("error", {}).get("code") == "demo_financial_blocked" or (
+            "demo" in str(pay_res.content).lower()
+        )
 
 
 @override_settings(DEMO_PROVISION_ATTEMPT_LIMIT=2, DEMO_PROVISION_WINDOW_SECONDS=900)
@@ -338,3 +354,63 @@ def test_demo_provisioning_is_rate_limited() -> None:
     assert client.post("/api/v1/auth/mobile/demo", {}, format="json").status_code == 200
     third = client.post("/api/v1/auth/mobile/demo", {}, format="json")
     assert third.status_code == 429
+
+
+def test_demo_account_self_deletion_and_regular_account_protection() -> None:
+    _seed_demo_catalog()
+    client = APIClient()
+    res = client.post("/api/v1/auth/mobile/demo", {"preferred_language": "en"}, format="json")
+    assert res.status_code == 200
+    body = res.json()
+    demo_id = body["user"]["id"]
+    token = body["access_token"]
+    restore_token = body["demo_restore_token"]
+
+    authed = APIClient()
+    authed.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    # Missing explicit confirmation is rejected.
+    missing = authed.post("/api/v1/account/deletion", {}, format="json")
+    assert missing.status_code == 400
+
+    # Explicit confirmation deletes the demo account immediately and revokes tokens.
+    deleted = authed.post(
+        "/api/v1/account/deletion",
+        {"confirm_demo_deletion": True},
+        format="json",
+    )
+    assert deleted.status_code == 200
+    assert deleted.json()["demo_deleted"] is True
+    assert deleted.json()["status"] == "completed"
+
+    demo_user = User.objects.get(pk=demo_id)
+    assert demo_user.status == User.Status.DELETED
+    assert demo_user.is_active is False
+    assert demo_user.demo_restore_token_hash == ""
+
+    # Revoked bearer token is rejected.
+    assert authed.get("/api/v1/auth/session").status_code == 401
+
+    # Old restore token no longer restores the deleted demo account; creates a fresh one.
+    fresh = client.post(
+        "/api/v1/auth/mobile/demo",
+        {"preferred_language": "en", "restore_token": restore_token},
+        format="json",
+    )
+    assert fresh.status_code == 200
+    assert fresh.json()["restored"] is False
+    assert fresh.json()["user"]["id"] != demo_id
+
+    # Regular accounts cannot bypass password verification using confirm_demo_deletion.
+    regular = create_user(email="regular.delete@lockin.local", with_trial=True)
+    reg_client = APIClient()
+    reg_client.force_authenticate(user=regular)
+    reg_attempt = reg_client.post(
+        "/api/v1/account/deletion",
+        {"confirm_demo_deletion": True},
+        format="json",
+    )
+    assert reg_attempt.status_code == 400
+    regular.refresh_from_db()
+    assert regular.is_active is True
+    assert regular.status == User.Status.ACTIVE

@@ -2,7 +2,8 @@ import "../styles/route-settings.css";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { accountsApi, isTrustedOAuthAuthorizationUrl } from "../api/accounts.js";
-import { ApiError, request } from "../api/client.js";
+import { ApiError, clearCsrfToken, request, setSessionMarker } from "../api/client.js";
+import { clearMobileTokens, saveDemoRestoreToken } from "../platform/mobile/authStorage.js";
 import { storeApi } from "../api/store.js";
 import { clearStoreThemeOverrides, writeAccountThemeCache } from "../lib/themes/storeThemeEngine.js";
 import { motivationApi } from "../api/motivation.js";
@@ -299,7 +300,7 @@ export default function Settings({
           </section>}
 
           {activeSection === "privacy" && <section className="settings-v2-section" id="settings-privacy" aria-labelledby="settings-privacy-heading">
-            <AccountDeletionCard key={user?.id} initialOpen={focusedAction === "deletion"} confirmationToken={deletionToken} onConfirmationHandled={handleDeletionConfirmation} googleOutcome={searchParameters.get("google_deletion") || ""} />
+            <AccountDeletionCard key={user?.id} user={user} onSignedOut={onSignedOut} initialOpen={focusedAction === "deletion"} confirmationToken={deletionToken} onConfirmationHandled={handleDeletionConfirmation} googleOutcome={searchParameters.get("google_deletion") || ""} />
             <div className="ui-group-block settings-v2-block"><h3 className="ui-group-title">{t("settings.privacyPolicies")}</h3><div className="ui-group">
               {[["/privacy", "settings.privacyPolicy"], ["/terms", "settings.termsPolicy"], ["/refunds", "settings.refundPolicy"]].map(([to, key]) => <Link className="ui-row" to={to} key={to}><span className="ui-row-body">{t(key)}</span><Icon name="chevron-right" className="ui-row-chevron" size={17} /></Link>)}
             </div></div>
@@ -553,18 +554,22 @@ const accountDeletionApi = {
   },
   requestDeletion: (currentPassword) =>
     request("/account/deletion", { method: "POST", body: { current_password: currentPassword } }),
+  deleteDemoAccount: () =>
+    request("/account/deletion", { method: "POST", body: { confirm_demo_deletion: true } }),
   confirmDeletion: (token) =>
     request("/account/deletion/confirm", { method: "POST", body: { token } }),
   cancelDeletion: (currentPassword) =>
     request("/account/deletion", { method: "DELETE", body: { current_password: currentPassword } })
 };
 
-function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleOutcome, initialOpen }) {
+function AccountDeletionCard({ user, onSignedOut, confirmationToken, onConfirmationHandled, googleOutcome, initialOpen }) {
   const { t, locale } = useI18n();
+  const isDemo = Boolean(user?.isDemo);
   const [googleAvailable, setGoogleAvailable] = useState(false);
   const [state, setState] = useState({ loading: true, status: "not_requested", request: null });
   useSettingsLoading(state.loading);
   const [password, setPassword] = useState("");
+  const [demoConfirmed, setDemoConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [message, setMessage] = useState("");
@@ -599,6 +604,24 @@ function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleO
       active = false;
     };
   }, [confirmationToken, onConfirmationHandled]);
+
+  async function submitDemoDelete() {
+    if (!demoConfirmed || busy) return;
+    setBusy(true);
+    setError(null);
+    setMessage("");
+    try {
+      await accountDeletionApi.deleteDemoAccount();
+      await clearMobileTokens();
+      await saveDemoRestoreToken("");
+      clearCsrfToken();
+      setSessionMarker(false);
+      onSignedOut?.();
+    } catch (requestError) {
+      setError(normalizeAuthError(requestError, { t, mode: "deletion" }));
+      setBusy(false);
+    }
+  }
 
   async function submit(action) {
     if (!password || busy) return;
@@ -659,24 +682,47 @@ function AccountDeletionCard({ confirmationToken, onConfirmationHandled, googleO
       </button>
       {expanded && <div className="settings-v2-form settings-v2-form--inset" id="settings-deletion-form">
         <p className="settings-v2-note">{t("settings.deletionDescription")}</p>
-        <p className="settings-v2-note">{t("settings.deletionNotice")}</p>
-        {state.request?.processing_note && <p className="form-notice" role="status">{state.request.processing_note}</p>}
-        {state.status === "confirmed" && !state.request?.policy_version && <p className="form-notice" role="alert">{t("settings.deletionPolicyPending")}</p>}
-        <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} disabled={busy || state.loading || state.status === "processing" || state.status === "completed"} /></label>
-        {/* The status load keeps its raw error (its effect must not re-run on a
-            language change -- it may spend a single-use link), so it is put
-            into words here. */}
-        <AccountFormAlert error={error instanceof Error ? normalizeAuthError(error, { t, mode: "deletion" }) : error} />
-        {message && <p className="save-hint" role="status">{message}</p>}
-        {googleOutcome === "error" && <p className="form-notice" role="alert">{locale === "ar" ? "تعذر التحقق. اختر حساب Google المرتبط بحسابك وحاول مجددًا." : "Verification failed. Select the Google account linked to your account and try again."}</p>}
-        {googleOutcome === "cancelled" && <p role="status">{locale === "ar" ? "تم إلغاء التحقق عبر Google." : "Google verification cancelled."}</p>}
-        {googleOutcome === "success" && state.status === "pending_confirmation" && <p className="save-hint" role="status">{t("settings.deletionCheckEmail")}</p>}
-        {googleOutcome === "success" && !state.loading && ["cancelled", "not_requested"].includes(state.status) && <p className="save-hint" role="status">{t("settings.deletionCancelled")}</p>}
-        {googleAvailable && !state.loading && !["processing", "completed"].includes(state.status) && <button className={`btn ${isOpen ? "btn-outline" : "btn-danger"} compact`} type="button" disabled={busy} onClick={() => void submitGoogle(isOpen ? "cancel" : "request")}>{locale === "ar" ? (isOpen ? "إلغاء طلب الحذف عبر Google" : "طلب الحذف عبر Google") : (isOpen ? "Cancel deletion with Google" : "Request deletion with Google")}</button>}
-        <div className="settings-v2-form-actions">
-          <span />
-          {isOpen ? <button className="btn btn-outline compact" type="button" onClick={() => void submit("cancel")} disabled={!password || busy}>{t("settings.cancelDeletion")}</button> : <button className="btn btn-danger compact" type="button" aria-busy={busy || undefined} onClick={() => void submit("request")} disabled={!password || busy || state.loading || state.status === "completed"}>{busy ? t("settings.submittingDeletion") : t("settings.requestDeletion")}</button>}
-        </div>
+        {isDemo ? (
+          <>
+            <p className="settings-v2-note">
+              {locale === "ar"
+                ? "هذا حساب تجريبي معزول؛ حذفه يزيل جلستك التجريبية وبيانات التقدم فوراً دون الحاجة إلى كلمة مرور."
+                : "This is an isolated demo account; deleting it immediately removes your demo session and progress without requiring a password."}
+            </p>
+            <label className="settings-v2-note" style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <input type="checkbox" checked={demoConfirmed} onChange={(event) => setDemoConfirmed(event.target.checked)} disabled={busy} data-testid="demo-delete-confirm-checkbox" />
+              <span>{locale === "ar" ? "أؤكد حذف هذا الحساب التجريبي فوراً" : "I confirm deleting this demo account immediately"}</span>
+            </label>
+            <AccountFormAlert error={error instanceof Error ? normalizeAuthError(error, { t, mode: "deletion" }) : error} />
+            <div className="settings-v2-form-actions">
+              <span />
+              <button className="btn btn-danger compact" type="button" aria-busy={busy || undefined} onClick={() => void submitDemoDelete()} disabled={!demoConfirmed || busy} data-testid="demo-delete-submit-button">
+                {busy ? t("settings.submittingDeletion") : (locale === "ar" ? "حذف الحساب التجريبي" : "Delete Demo Account")}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="settings-v2-note">{t("settings.deletionNotice")}</p>
+            {state.request?.processing_note && <p className="form-notice" role="status">{state.request.processing_note}</p>}
+            {state.status === "confirmed" && !state.request?.policy_version && <p className="form-notice" role="alert">{t("settings.deletionPolicyPending")}</p>}
+            <label className="field"><span>{t("settings.currentPassword")}</span><input type="password" dir="ltr" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} disabled={busy || state.loading || state.status === "processing" || state.status === "completed"} /></label>
+            {/* The status load keeps its raw error (its effect must not re-run on a
+                language change -- it may spend a single-use link), so it is put
+                into words here. */}
+            <AccountFormAlert error={error instanceof Error ? normalizeAuthError(error, { t, mode: "deletion" }) : error} />
+            {message && <p className="save-hint" role="status">{message}</p>}
+            {googleOutcome === "error" && <p className="form-notice" role="alert">{locale === "ar" ? "تعذر التحقق. اختر حساب Google المرتبط بحسابك وحاول مجددًا." : "Verification failed. Select the Google account linked to your account and try again."}</p>}
+            {googleOutcome === "cancelled" && <p role="status">{locale === "ar" ? "تم إلغاء التحقق عبر Google." : "Google verification cancelled."}</p>}
+            {googleOutcome === "success" && state.status === "pending_confirmation" && <p className="save-hint" role="status">{t("settings.deletionCheckEmail")}</p>}
+            {googleOutcome === "success" && !state.loading && ["cancelled", "not_requested"].includes(state.status) && <p className="save-hint" role="status">{t("settings.deletionCancelled")}</p>}
+            {googleAvailable && !state.loading && !["processing", "completed"].includes(state.status) && <button className={`btn ${isOpen ? "btn-outline" : "btn-danger"} compact`} type="button" disabled={busy} onClick={() => void submitGoogle(isOpen ? "cancel" : "request")}>{locale === "ar" ? (isOpen ? "إلغاء طلب الحذف عبر Google" : "طلب الحذف عبر Google") : (isOpen ? "Cancel deletion with Google" : "Request deletion with Google")}</button>}
+            <div className="settings-v2-form-actions">
+              <span />
+              {isOpen ? <button className="btn btn-outline compact" type="button" onClick={() => void submit("cancel")} disabled={!password || busy}>{t("settings.cancelDeletion")}</button> : <button className="btn btn-danger compact" type="button" aria-busy={busy || undefined} onClick={() => void submit("request")} disabled={!password || busy || state.loading || state.status === "completed"}>{busy ? t("settings.submittingDeletion") : t("settings.requestDeletion")}</button>}
+            </div>
+          </>
+        )}
       </div>}
     </div>
   </div>;

@@ -56,21 +56,56 @@ Lock-in 0.1.7 (الاختبار المغلق)
 | Policy Area | Status | Evidence / Notes |
 |---|---|---|
 | **App Access (No login wall blocker)** | **Ready** | One-tap `Use Demo Account` provisions an isolated account immediately with no OTP, email, phone, payment, or approval required. |
-| **Target SDK & 16 KB Page Size** | **Ready** | `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`, `useLegacyPackaging = false`, verified with `aapt2` and `zipalign -c -P 16 -v 4`. |
-| **Minimal Permissions (Zero SMS)** | **Ready** | Only `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS`. Zero SMS, call-log, location, or broad storage permissions. |
-| **Data Safety & Privacy Policy** | **Ready** | Public `/privacy/` and `/en/privacy/` pages; zero ad/tracking SDKs; `allowBackup="false"` with Keystore token exclusion in `data_extraction_rules.xml`. |
-| **Account Deletion** | **Ready** | In-app deletion (*Settings → Privacy → Delete Account*) plus public web deletion flow (`/delete-account/`, `/en/delete-account/`). |
-| **Payments Policy (`standard` vs `consumption_only`)** | **Owner Decision Required (Production)** | Demo accounts are strictly blocked at the backend (`403 demo_financial_blocked`) from real payments/wallet mutations. Before public Production release, the owner must confirm Google Play Billing / `consumption_only` strategy for `ly.lockin.app`. |
-| **Upload Keystore Signing** | **Owner Action Required** | Signing keystores are never stored in the repository or sandbox VM. Run `.github/workflows/android-student-release.yml` (or sign locally with the established upload keystore) to produce the signed AAB for Play Console upload. Do **not** generate a replacement key if an upload key is already enrolled in Play App Signing. |
+| **Target SDK & 16 KB Page Size** | **Ready** | `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`, `useLegacyPackaging = false`, verified with `aapt2`, `zipalign -c -P 16 -v 4`, and `readelf -lW` (`0x4000` on `arm64-v8a`). |
+| **Minimal Permissions (Zero SMS)** | **Ready** | Only `INTERNET`, `ACCESS_NETWORK_STATE`, `POST_NOTIFICATIONS` (+ AndroidX biometric/FCM receiver permissions). Zero SMS, call-log, location, or broad storage permissions. |
+| **Data Safety & Privacy Policy** | **BLOCKED (Production 404)** | Staging `/privacy/` and `/en/privacy/` return `200 OK`; **Production `https://lockin.ly/privacy/` and `https://lockin.ly/en/privacy/` currently return `404`** (blocker for any Play Console listing pointing to Production URLs until Production is deployed by owner). Zero ad/tracking SDKs; `allowBackup="false"` with Keystore token exclusion in `data_extraction_rules.xml`. |
+| **Account Deletion** | **BLOCKED (Production 404) / Ready (Staging & In-App)** | In-app deletion (*Settings → Privacy → Delete Account*) now supports immediate self-service deletion for isolated demo accounts (without password) while preserving password/Google + email confirmation for regular accounts. Staging `/delete-account/` returns `200 OK`; **Production `https://lockin.ly/delete-account/` currently returns `404`**. |
+| **Registered Application ID** | **Owner Confirmation Required** | Current closed-testing build uses `ly.lockin.app.staging` (pointing to `https://staging.lockin.ly`). Confirm against the existing Play Console listing whether closed testing is registered under `ly.lockin.app` or `ly.lockin.app.staging` before uploading; never change an established package ID or upload key without owner approval. |
+| **Payments Policy (`standard` vs `consumption_only`)** | **Owner Decision Required (Production)** | Demo accounts are strictly blocked at the backend (`403 demo_financial_blocked`) from real payments/wallet mutations (`/api/v1/payments/intents`, `/api/v1/payments/manual-libyana`, `wallet2`, `refunds`). Payment features are NOT concealed. Before public Production release, the owner must confirm Google Play Billing / `consumption_only` strategy for `ly.lockin.app`. |
+| **Upload Keystore Signing** | **Owner Action Required (Blocker for Upload)** | Signing keystores are never stored in the repository or sandbox VM. Local `app-staging-release.aab` is **unsigned** and must NOT be uploaded directly. Run `.github/workflows/android-student-release.yml` (or sign locally with the existing authorized upload keystore) to produce the signed AAB. Do **not** generate a replacement key. |
 
 ---
 
-## 4. Remaining Play Console Checklist (Owner Actions)
+## 4. Safe Staging Deployment Runbook (Owner / Operator)
 
-- [ ] Sign the Staging/Closed Testing Release AAB using the established upload keystore via GitHub Actions (`android-student-release.yml`) with `ANDROID_STAGING_KEYSTORE_*` / `ANDROID_KEYSTORE_*` secrets.
-- [ ] Run `python manage.py migrate && python manage.py seed_lockin_demo` on the Staging backend (`https://staging.lockin.ly`) after deploying this branch so `/api/v1/auth/demo/status` returns `{"enabled": true}` and all 4 demo subjects / 8 PDFs / 96 questions / 4 final exams / 4 written exams are live.
+> **Scope**: Staging (`https://staging.lockin.ly`) **ONLY**. Do **NOT** run `seed_lockin_demo` in Production (it fails closed when `ENVIRONMENT=production` or `DEMO_ACCOUNTS_ENABLED=False`).
+
+1. **Deploy the PR #261 image / commit to Staging** (using the normal Staging compose/image workflow; never mutate Production).
+2. **Verify migration state & apply migrations** on the Staging backend container:
+   ```bash
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate --noinput
+   ```
+3. **Seed the Lock-in Demo catalog (idempotent)** and validate:
+   ```bash
+   python manage.py seed_lockin_demo
+   python manage.py seed_lockin_demo --validate-only
+   ```
+   Expected output: `Lock-in Demo catalog validated: 4 subjects, 8 PDF sheets, 96 questions (MCQ=64, T/F=32; Easy=32, Medium=32, Hard=32), 4 final exams, 40 written questions, 4 written exams, 8 Active Study sheets (24 difficulty banks).`
+4. **Verify Staging smoke endpoints**:
+   ```bash
+   curl -fsS https://staging.lockin.ly/api/v1/auth/demo/status
+   # Expected: {"enabled":true}
+   curl -fsS -o /dev/null -w "%{http_code}\n" https://staging.lockin.ly/privacy/
+   curl -fsS -o /dev/null -w "%{http_code}\n" https://staging.lockin.ly/delete-account/
+   # Expected: 200
+   ```
+5. **Confirm Production remains fail-closed**:
+   - Do not enable `DEMO_ACCOUNTS_ENABLED` in Production.
+   - `GET /api/v1/auth/demo/status` on Production must return `{"enabled":false}`.
+
+---
+
+## 5. Remaining Play Console Checklist (Owner Actions)
+
+- [ ] Confirm the registered Play Console package ID (`ly.lockin.app` vs `ly.lockin.app.staging`) before uploading.
+- [ ] Sign the Release AAB using the existing authorized upload keystore via GitHub Actions (`android-student-release.yml`) with `ANDROID_STAGING_KEYSTORE_*` / `ANDROID_KEYSTORE_*` secrets.
+- [ ] Run the Staging Deployment Runbook (Section 4) on `https://staging.lockin.ly`.
+- [ ] Resolve Production `404` on `https://lockin.ly/privacy/` and `https://lockin.ly/delete-account/` before referencing Production URLs in Play Console (or temporarily point Closed Testing listing to Staging URLs if permitted by owner).
 - [ ] Paste the **App Access** instructions from Section 1 into **Play Console → App content → App access**.
-- [ ] Upload the signed AAB to **Play Console → Testing → Closed testing** (do not publish to Production).
+- [ ] Upload the **signed** AAB to **Play Console → Testing → Closed testing** (do not publish to Production).
 - [ ] Complete **Data Safety**, **Content Rating (IARC)**, and **AI-Generated Content / AI Grading** declarations in Play Console.
+- [ ] Verify physical Android device checklist (Predictive Back, hardware rotation, edge-to-edge/safe areas, Android Keystore persistence across force-stop and update).
 - [ ] Add Closed Testing testers (minimum 12 opted-in testers for 14 continuous days if using a personal Play developer account).
 - [ ] Verify `/.well-known/assetlinks.json` on Staging with the SHA-256 certificate fingerprint of the Play App Signing key.
+

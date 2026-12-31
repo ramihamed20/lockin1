@@ -212,6 +212,16 @@ class Command(BaseCommand):
             },
         )
         cohort.content_nodes.add(root_node)
+        from apps.study_plans.v3_models import CohortRolloutRule
+
+        CohortRolloutRule.objects.update_or_create(
+            cohort=cohort,
+            defaults={
+                "enabled": True,
+                "shadow_mode": False,
+                "reason": "Enable Study Plan 3.0 for isolated Lock-in Demo cohort.",
+            },
+        )
         bump_cohort_paths_cache_epoch()
         return cohort, root_node
 

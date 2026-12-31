@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.exceptions import APIException
 from rest_framework.permissions import AllowAny
@@ -59,6 +61,7 @@ class DemoStatusView(APIView):
     authentication_classes: list[type] = []
     permission_classes = [AllowAny]
 
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request) -> Response:
         response = Response({"enabled": is_demo_login_ready()})
         _mark_no_store(response)
@@ -69,6 +72,7 @@ class WebDemoLoginView(APIView):
     authentication_classes: list[type] = []
     permission_classes = [AllowAny]
 
+    @extend_schema(request=DemoLoginSerializer, responses={200: OpenApiTypes.OBJECT})
     def post(self, request: Request) -> Response:
         serializer = DemoLoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -107,6 +111,7 @@ class MobileDemoLoginView(APIView):
     def get_authenticate_header(self, request: Request) -> str:
         return 'Bearer realm="lockin"'
 
+    @extend_schema(request=DemoLoginSerializer, responses={200: OpenApiTypes.OBJECT})
     def post(self, request: Request) -> Response:
         serializer = DemoLoginSerializer(data=_strip_mobile_meta(request.data))
         serializer.is_valid(raise_exception=True)
