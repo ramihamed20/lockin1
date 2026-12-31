@@ -34,6 +34,15 @@ android {
             buildConfigField "String", "LOCKIN_ENVIRONMENT", '"staging"'
             buildConfigField "String", "LOCKIN_API_ORIGIN", '"https://staging.lockin.ly"'
         }
+        // Google Play test release: keep the permanent package ID, but route
+        // exclusively to the isolated Staging backend. Not a Production build.
+        closedTesting {
+            dimension = "environment"
+            versionNameSuffix = "-closed-testing"
+            manifestPlaceholders = [appLinkHost: "staging.lockin.ly"]
+            buildConfigField "String", "LOCKIN_ENVIRONMENT", '"staging"'
+            buildConfigField "String", "LOCKIN_API_ORIGIN", '"https://staging.lockin.ly"'
+        }
         production {
             dimension = "environment"
             manifestPlaceholders = [appLinkHost: "lockin.ly"]
@@ -101,7 +110,7 @@ android {
 
     applicationVariants.configureEach { variant ->
         if (variant.buildType.name == "release") {
-            if (variant.flavorName == "production" && hasProdKeystore) {
+            if (variant.flavorName in ["production", "closedTesting"] && hasProdKeystore) {
                 variant.signingConfig = signingConfigs.productionRelease
             } else if (variant.flavorName == "staging" && hasStagingKeystore) {
                 variant.signingConfig = signingConfigs.stagingRelease
