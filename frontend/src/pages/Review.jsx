@@ -12,7 +12,7 @@ import { MistakeReflection } from "../review/MistakeReflection.jsx";
 import { RecoveryPass } from "../review/RecoveryPass.jsx";
 import { reviewApi } from "../api/review.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
-import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
+import { EmptyState, ErrorPanel, LoadingPanel, Page, SkeletonText } from "../components/ui/index.jsx";
 import { DashboardCardArt } from "../components/learning/DashboardCardArt.jsx";
 import { SubjectCardArt } from "../components/learning/SubjectCardArt.jsx";
 import { subjectCardStyle } from "../lib/subjectCards.js";
@@ -55,7 +55,7 @@ export default function ReviewCenter({ user = null }) {
   const [dailyMinutes, setDailyMinutes] = useState(5);
   const [recentOpen, setRecentOpen] = useState(false);
   const daily = useAsyncData(signal => reviewApi.getDaily(user?.id || "", { signal }), [user?.id], { cacheKey: "review:daily" });
-  const routePending = bankState.loading && daily.loading && weeklyState.loading;
+  if (bankState.loading || daily.loading) return <Page width="reading" title={t("review.center")}><LoadingPanel variant="review" routePending /></Page>;
   const dailyLimit = reviewQuestionLimit(daily.data, dailyMinutes);
   const dailyItems = daily.data?.results.slice(0, dailyLimit) || [];
   const secondsPerQuestion = daily.data?.seconds_per_question || 30;
@@ -68,9 +68,7 @@ export default function ReviewCenter({ user = null }) {
           subjects grid, then the scheduled reviews side by side, then recent
           mistakes, and the archive last. */}
       <div className="review-center-layout review-v2">
-        {bankState.loading && <LoadingPanel variant="review" routePending={routePending} />}
         {bankState.error && <ErrorPanel message={bankState.errorDetails || bankState.error} onRetry={bankState.reload} />}
-        {daily.loading && !routePending && <LoadingPanel variant="list" />}
         {daily.error && <ErrorPanel message={daily.errorDetails || daily.error} onRetry={daily.reload} />}
         {daily.data && <section className={`review-bank-entry review-daily-entry ${dailyItems.length ? "has-work" : "is-clear"}`} aria-labelledby="review-daily-title">
           <div className="review-daily-top">
@@ -132,7 +130,7 @@ export default function ReviewCenter({ user = null }) {
           <div className="review-subject-list">{[...bank.subjects].sort((a, b) => (b.due_count || 0) - (a.due_count || 0) || b.repeated_count - a.repeated_count).slice(0, 4).map((subject) => <SubjectCard key={subject.subject_key} subject={subject} />)}</div>
         </section>}
 
-        {weeklyState.loading && !routePending && <LoadingPanel variant="list" />}
+        {weeklyState.loading && <SkeletonText />}
         {weeklyState.error && <ErrorPanel message={weeklyState.errorDetails || weeklyState.error} onRetry={weeklyState.reload} />}
         <div className="review-overview-pair">
           {weekly && <section className={`weekly-recall-entry ${weekly.available ? "is-available" : ""}`} aria-labelledby="weekly-recall-title">
@@ -149,7 +147,7 @@ export default function ReviewCenter({ user = null }) {
           <BiweeklyCurrent type="review" biweekly={biweekly} compact />
         </div>
 
-        {queueState.loading && !routePending && <LoadingPanel variant="list" />}
+        {queueState.loading && <SkeletonText />}
         {queueState.error && <ErrorPanel message={queueState.errorDetails || queueState.error} onRetry={queueState.reload} />}
         {queue?.results.length > 0 && <section className="review-center-section review-recent-card" aria-labelledby="recent-mistakes-title">
           <details className="review-recent-details" onToggle={event => setRecentOpen(event.currentTarget.open)}>

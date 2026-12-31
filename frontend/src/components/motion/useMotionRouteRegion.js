@@ -46,7 +46,7 @@ export function useMotionRouteRegion(stage) {
       controller.dispose();
     };
 
-    const isPendingSkeleton = () => Boolean(surface.querySelector("[data-route-loading], .loading-panel[aria-busy='true']"));
+    const isPendingSkeleton = () => Boolean(surface.querySelector("[data-route-loading]"));
 
     const runReveal = () => {
       if (disposed || !surface.isConnected || document.hidden || currentMotion() === "reduced") return;
@@ -101,7 +101,7 @@ export function useMotionRouteRegion(stage) {
             frame = window.requestAnimationFrame(runReveal);
           }
         });
-        observer.observe(surface, { childList: true, subtree: true });
+        observer.observe(surface, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-route-loading"] });
         return;
       }
       runReveal();

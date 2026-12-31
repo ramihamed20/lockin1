@@ -87,6 +87,8 @@ export default function Notifications() {
     }
   }
 
+  if (mode === "all" && feed.items === null && !feed.error) return <Page width="reading" title={t("common.notifications")}><LoadingPanel variant="notifications" routePending /></Page>;
+
   return (
     <Page width="reading" title={t("common.notifications")}>
       <section className="notifications-inbox-card notifications-v2 notifications-inbox-refined notifications-017" ref={card}>
@@ -128,7 +130,7 @@ export default function Notifications() {
         )}
 
         {feed.items === null && !feed.error ? (
-          <LoadingPanel variant="notifications" routePending />
+          <LoadingPanel variant="list" />
         ) : feed.items?.length ? (
           <div className="notification-feed" key={mode}>
             {groups.map(([key, label, items]) => (

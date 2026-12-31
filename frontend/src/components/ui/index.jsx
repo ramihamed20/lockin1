@@ -7,6 +7,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Icon } from "../../lib/icons.jsx";
 import { LockinIcon } from "../../lib/lockinIcons.jsx";
 import { usePageTitle } from "../../hooks/usePageTitle.js";
+import { isFeatureComingSoon } from "../../lib/featureAvailability.js";
 import { pageIcons } from "../../lib/pageIcons.js";
 import { routeMetadata } from "../../lib/routeMetadata.js";
 import { translate } from "../../lib/i18n.js";
@@ -123,6 +124,14 @@ function CardGridSkeleton({ count = 6, card = "standard" }) {
       <SkeletonButton />
     </SkeletonCard>
   ))}</section>;
+}
+
+function RankSkeleton() {
+  return <div className="skeleton-page" aria-hidden="true">
+    <SkeletonCard><SkeletonAvatar /><SkeletonText /></SkeletonCard>
+    <div className="skeleton-podium">{[0, 1, 2].map(i => <Skeleton key={i} />)}</div>
+    <GroupedListSkeleton />
+  </div>;
 }
 
 function DashboardSkeleton() {
@@ -365,8 +374,32 @@ function NotificationsSkeleton() {
   </div>;
 }
 
-/** Lock-in modes: the student chooses Solo or Team after the loading screen. */
+function PaperSetupSkeleton() {
+  return <div className="skeleton-page skeleton-paper-setup" aria-hidden="true">
+    <SkeletonCard className="skeleton-paper-banner">
+      <div className="skeleton-paper-copy">
+        <Skeleton className="skeleton-kicker" />
+        <Skeleton className="skeleton-title" />
+        <Skeleton className="skeleton-paper-steps" />
+      </div>
+      <Skeleton className="skeleton-paper-art" />
+    </SkeletonCard>
+    <GroupedListSkeleton count={4} />
+  </div>;
+}
+
 function LockInModeSkeleton() {
+  if (isFeatureComingSoon("lock-in")) {
+    return <div className="skeleton-focus-preview" aria-hidden="true">
+      <SkeletonCard className="skeleton-focus-card">
+        <Skeleton shape="circle" className="skeleton-focus-art" />
+        <SkeletonButton />
+        <Skeleton className="skeleton-title" />
+        <Skeleton className="skeleton-focus-action" />
+        <Skeleton className="skeleton-focus-action" />
+      </SkeletonCard>
+    </div>;
+  }
   return <div className="skeleton-page skeleton-page--lock-in">
     <SkeletonCard className="skeleton-lockin-hero"><Skeleton className="skeleton-lockin-title" /><SkeletonText lines={2} /><Skeleton className="skeleton-lockin-orbit" /></SkeletonCard>
     <div className="skeleton-lockin-modes">
@@ -399,6 +432,7 @@ function StandardSkeleton({ variant }) {
   if (variant === "admin-list") return <div className="skeleton-page"><SkeletonCard className="skeleton-list-card">{Array.from({ length: 5 }, (_, index) => <div className="skeleton-list-row" key={index}><SkeletonAvatar /><SkeletonText lines={2} /><SkeletonButton /></div>)}</SkeletonCard></div>;
   if (variant === "admin-form") return <div className="skeleton-page"><SkeletonCard><SkeletonText lines={2} />{Array.from({ length: 4 }, (_, index) => <div className="skeleton-list-row" key={index}><SkeletonText lines={2} /><SkeletonButton /></div>)}</SkeletonCard></div>;
   if (variant === "admin-overview") return <AdminOverviewSkeleton />;
+  if (variant === "ranked") return <RankSkeleton />;
   if (variant === "wallet") return <WalletSkeleton />;
   if (variant === "store") return <StoreSkeleton />;
   if (variant === "settings") return <SettingsSkeleton />;
@@ -406,6 +440,13 @@ function StandardSkeleton({ variant }) {
   if (variant === "review") return <ReviewSkeleton />;
   if (variant === "study-plan") return <StudyPlanSkeleton />;
   if (variant === "notifications") return <NotificationsSkeleton />;
+  if (variant === "paper-session") return <div className="skeleton-page skeleton-paper-session" aria-hidden="true">
+    <Skeleton className="skeleton-paper-timer" />
+    <Skeleton className="skeleton-paper-search" />
+    <Skeleton className="skeleton-paper-player" />
+    <SkeletonText />
+  </div>;
+  if (variant === "paper-setup") return <PaperSetupSkeleton />;
   if (variant === "lock-in") return <LockInModeSkeleton />;
   if (variant === "dashboard") return <DashboardSkeleton />;
   if (variant === "profile") return <ProfileSkeleton />;
@@ -426,9 +467,11 @@ function loadingVariant(pathname) {
   if (/^\/operations\/admin\/(settings|system)/.test(pathname)) return "admin-form";
   if (/^\/operations\/admin\//.test(pathname)) return "admin-list";
   if (/^\/(dashboard)?$/.test(pathname)) return "dashboard";
+  if (pathname.startsWith("/ranked")) return "ranked";
   if (/^\/profile/.test(pathname)) return "profile";
   if (/^\/progress/.test(pathname)) return "progress";
-  if (/\/workspace|^\/focus\/|^\/paper-workspace$|^\/materials\/catalog\/[^/]+\/sheets\/[^/]+\/summary$/.test(pathname)) return "document";
+  if (pathname === "/paper-workspace") return "paper-setup";
+  if (/\/workspace|^\/focus\/|^\/materials\/catalog\/[^/]+\/sheets\/[^/]+\/summary$/.test(pathname)) return "document";
   if (/\/results?\//.test(pathname)) return "result";
   if (/^\/questions\/(attempts|quizzes)\/|^\/questions\/categories\/mix$|^\/questions\/categories\/[^/]+\/subjects\/[^/]+\/sheets\/[^/]+$/.test(pathname)) return "quiz";
   if (pathname === "/materials") return "sheet-library";
@@ -440,12 +483,14 @@ function loadingVariant(pathname) {
   if (pathname === "/store") return "store";
   if (pathname === "/wallet") return "wallet";
   if (pathname === "/settings") return "settings";
+  if (/^\/review\/(daily$|weekly$|bank\/)/.test(pathname)) return "quiz";
+  if (pathname.startsWith("/review/source/")) return "sheet";
   if (pathname === "/review/bank") return "list";
   if (/^\/review(?:\/|$)/.test(pathname)) return "review";
   if (/^\/study-plan(?:\/|$)/.test(pathname)) return "study-plan";
   if (/^\/notifications(?:\/|$)/.test(pathname)) return "notifications";
   if (/^\/lock-in(?:\/|$)|^\/lockin(?:\/|$)/.test(pathname)) return "lock-in";
-  if (/^\/(bookmarks|community|achievements|subscription|my-group|analysis)/.test(pathname)) return "list";
+  if (/^\/(bookmarks|community|memory|achievements|subscription|my-group|analysis)/.test(pathname)) return "list";
   return "grid";
 }
 
@@ -456,30 +501,35 @@ export function LoadingPanel({ variant = "auto", routePending = false }) {
   const { t } = useI18n();
   const metadata = routeMetadata(location.pathname, t);
   const resolvedVariant = variant === "auto" ? loadingVariant(location.pathname.replace(/\/+$/, "") || "/") : variant;
-  const delayed = routePending && !["wallet", "settings", "store", "study-plan", "document"].includes(resolvedVariant);
-  const panel = (
-    <section data-p2-route-unit={routePending || undefined} className={`loading-panel loading-panel--${resolvedVariant}`} aria-label={t("common.loading")} aria-busy="true" data-skeleton-system="cupertino">
-      {!delayed && <span className="visually-hidden" role="status">{t("common.loading")}</span>}
-      {!hasPageIdentity && <h1 className="visually-hidden">{metadata.h1}</h1>}
-      {delayed ? <DelayedRouteSkeleton key={startedAt} startedAt={startedAt} variant={resolvedVariant} label={t("common.loading")} /> : <StandardSkeleton variant={resolvedVariant} />}
-    </section>
-  );
-  if (!routePending) return panel;
-  return <div className="route-loading" data-route-loading={resolvedVariant}>
-    {panel}
-  </div>;
+  const clock = routePending && resolvedVariant !== "document" ? startedAt : null;
+  const panel = <LoadingSurface key={clock} startedAt={clock} variant={resolvedVariant} routePending={routePending}
+    label={t("common.loading")} heading={hasPageIdentity ? "" : metadata.h1} />;
+  if (!routePending || (resolvedVariant === "settings" && hasPageIdentity)) return panel;
+  return <div className="route-loading" data-route-loading={resolvedVariant}>{panel}</div>;
 }
 
-// Only a mounted placeholder pays for a timer. Its budget starts at the
-// route commit, so a module-to-data handoff never restarts the wait.
-function DelayedRouteSkeleton({ startedAt, variant, label }) {
-  const [visible, setVisible] = useState(() => startedAt === null || performance.now() - startedAt >= ROUTE_SKELETON_DELAY);
+// Both Suspense and the first data read use the same deadline and animation phase.
+function LoadingSurface({ startedAt, variant, routePending, label, heading }) {
+  const [phase, setPhase] = useState(() => {
+    if (startedAt === null) return 0;
+    const remaining = ROUTE_SKELETON_DELAY - (performance.now() - startedAt);
+    return remaining > 0 ? null : remaining;
+  });
   useEffect(() => {
-    if (visible) return undefined;
-    const timer = window.setTimeout(() => setVisible(true), Math.max(0, ROUTE_SKELETON_DELAY - (performance.now() - startedAt)));
+    if (phase !== null) return undefined;
+    const remaining = () => ROUTE_SKELETON_DELAY - (performance.now() - startedAt);
+    const timer = window.setTimeout(() => setPhase(Math.min(0, remaining())), Math.max(0, remaining()));
     return () => window.clearTimeout(timer);
-  }, [startedAt, visible]);
-  return visible && <><span className="visually-hidden" role="status">{label}</span><StandardSkeleton variant={variant} /></>;
+  }, [startedAt, phase]);
+  if (phase === null) return null;
+  return (
+    <section data-p2-route-unit={routePending || undefined} className={`loading-panel loading-panel--${variant}`}
+      style={cssVars({ "--loading-phase": phase + "ms" })} aria-label={label} aria-busy="true" data-skeleton-system="cupertino">
+      <span className="visually-hidden" role="status">{label}</span>
+      {heading && <h1 className="visually-hidden">{heading}</h1>}
+      <StandardSkeleton variant={variant} />
+    </section>
+  );
 }
 
 export function RouteLoadingBoundary({ children }) {
@@ -518,13 +568,15 @@ const ROUTE_LOADING_FRAMES = {
   "/review/bank": { width: "reading", titleKey: "review.bank", hideHeading: true },
   "/paper-workspace": { width: "", titleKey: "route.paperWorkspace", hideHeading: true },
   "/search": { width: "reading", hideHeading: true },
-  "/bookmarks": { width: "reading" },
-  "/achievements": { width: "reading" },
+  "/bookmarks": { width: "reading", hideHeading: true },
+  "/achievements": { width: "reading", hideHeading: true },
   "/notifications": { width: "reading", hideHeading: true },
-  "/analysis": { width: "reading" },
+  "/analysis": { width: "reading", hideHeading: true },
   "/subscription": { width: "reading", hideHeading: true },
   "/my-group": { width: "reading" },
-  "/progress": { width: "", titleKey: "progress.title", hideHeading: true }
+  "/memory": { width: "reading", hideHeading: true },
+  "/progression": { width: "reading", hideHeading: true },
+  "/progress": { width: "reading", titleKey: "progress.title", hideHeading: true }
 };
 
 export function ErrorPanel({ message, onRetry = null }) {

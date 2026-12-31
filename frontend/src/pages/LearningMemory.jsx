@@ -222,7 +222,7 @@ export default function LearningMemory() {
         )}
 
         {error && <ErrorPanel message={error} onRetry={loadMemory} />}
-        {loading && !data && <LoadingPanel />}
+        {loading && !data && <LoadingPanel routePending />}
 
         {data && (
           <>

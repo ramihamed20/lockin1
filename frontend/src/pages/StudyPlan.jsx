@@ -213,7 +213,7 @@ export default function StudyPlan({ user, examPeriods = null, examNotice = null,
       <button className="plan-edit" type="button" disabled={Boolean(busy) || plan.offline} aria-label={t("plan.editNamed", { title: title(item) })} onClick={() => openEditor(item)}><Icon name="pencil" size={18} /></button>
     </li>)}</ul>;
   }
-  if (loading && !plan) return <LoadingPanel variant="study-plan" />;
+  if (loading && !plan) return <LoadingPanel variant="study-plan" routePending />;
   return <Page title="Study Plan" headingHandled>
     <div className="study-plan-v2">
       <header className="plan-heading"><div><p className="plan-date"><Icon name="calendar" size={16} />{displayDate(today, { weekday: "long", month: "long", day: "numeric" })}</p><h1>{t("nav.studyPlan")}</h1></div>{profile?.configured && <button className="btn btn-soft" type="button" disabled={Boolean(busy) || plan?.offline} onClick={() => { setSettings(!settings); setInitialMode(""); }}><Icon name={settings ? "x" : "settings"} size={17} />{t(settings ? "plan.backToPlan" : "plan.settings")}</button>}</header>

@@ -133,3 +133,46 @@ test("the subject stays stable on entrance and the catalog returns smoothly", as
   await expect(subject).toBeVisible();
   await expectEntrance("#/materials");
 });
+
+test("Progress keeps one skeleton and one animation clock across code and data", async ({ page }) => {
+  const chunk = Promise.withResolvers();
+  const xp = Promise.withResolvers();
+  await mockStudent(page, Promise.resolve());
+  await page.route(/\/(?:assets\/Progress-[^/?]+\.js|src\/pages\/Progress\.jsx)(?:\?|$)/, async route => {
+    await chunk.promise;
+    await route.continue();
+  });
+  await page.route("**/api/v1/progression/xp", async route => {
+    await xp.promise;
+    await route.fulfill({ json: { level: 3, level_progress: 20, level_target: 80 } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const panels = page.locator("main .loading-panel");
+  const hero = panels.locator(".skeleton-level-hero");
+  try {
+    await page.goto("/#/progress");
+    await expect(hero).toBeVisible();
+    const position = await hero.boundingBox();
+    const phase = () => panels.evaluate(node => parseFloat(getComputedStyle(node).animationDelay));
+    const initial = await phase();
+    await expect(page.locator("[data-route-fallback]")).toHaveCount(1);
+    chunk.resolve();
+    await expect(page.locator("[data-route-fallback]")).toHaveCount(0);
+    await expect(panels).toHaveCount(1);
+    await expect(hero).toBeVisible();
+    expect(await hero.boundingBox()).toEqual(position);
+    expect(await phase()).toBeLessThan(initial);
+    const bar = hero.locator(".skeleton").first();
+    await expect(bar).toHaveCSS("animation-name", "lockin-skeleton-breathe");
+    expect(await bar.evaluate(el => getComputedStyle(el, "::after").content)).toBe("none");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(bar).toHaveCSS("animation-name", "none");
+    await expect(panels).toHaveCSS("animation-name", "none");
+  } finally {
+    chunk.resolve();
+    xp.resolve();
+  }
+  await expect(page.locator(".progress-level-hero-v2")).toBeVisible();
+  await expect(panels).toHaveCount(0);
+});

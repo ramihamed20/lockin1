@@ -1,6 +1,5 @@
 import { createContext, Suspense, useEffect, useContext, useLayoutEffect, useRef, useState } from "react";
 import { LoadingPanel } from "../ui/index.jsx";
-import { useSkeletonVisibility } from "../../hooks/useSkeletonVisibility.js";
 
 const PendingContext = createContext(null);
 
@@ -23,7 +22,7 @@ function PendingModule() {
 
 export default function SettingsPanel({ children, section, anchor, navigationKey }) {
   const [pending, setPending] = useState(0);
-  const loading = useSkeletonVisibility(pending > 0);
+  const loading = pending > 0;
   const previousAnchor = useRef("");
   useEffect(() => {
     if (loading || !section) return;
@@ -52,8 +51,8 @@ export default function SettingsPanel({ children, section, anchor, navigationKey
   }, [loading, section, anchor, navigationKey]);
 
   return <PendingContext.Provider value={setPending}>
-    {loading && <LoadingPanel variant="settings" />}
-    <div className="settings-panel-content" hidden={loading}>
+    {loading && <LoadingPanel variant="settings" routePending />}
+    <div className="settings-panel-content" hidden={loading} data-route-loading={loading ? "settings" : undefined}>
       <Suspense fallback={<PendingModule />}>{children}</Suspense>
     </div>
   </PendingContext.Provider>;

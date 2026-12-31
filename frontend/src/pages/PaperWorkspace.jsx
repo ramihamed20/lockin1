@@ -53,7 +53,7 @@ export default function PaperWorkspace({ user }) {
   return (
     <Page title={t("route.paperWorkspace")} motionStage={loading ? "pending" : "ready"}>
       {loading ? <LoadingPanel routePending /> : error ? <ErrorPanel message={error} onRetry={reload} /> : session
-        ? <Suspense fallback={<LoadingPanel variant="document" />}>
+        ? <Suspense fallback={<LoadingPanel variant="paper-session" />}>
           <PaperSession session={session} onSessionChange={setSession} onEnd={() => setSession(null)} />
         </Suspense>
         : <PaperSetup groups={groups} onStart={setSession} />}

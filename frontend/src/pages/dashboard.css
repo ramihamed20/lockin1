@@ -522,11 +522,6 @@
   background: var(--dash-hero-bg);
   box-shadow: var(--dash-hero-shadow);
 }
-.dashboard .study-overview .continue-card.continue-card--loading {
-  background: var(--dash-card);
-  border: 1px solid var(--dash-card-border);
-  box-shadow: var(--dash-card-shadow);
-}
 .dashboard .study-overview .continue-card--sheet .continue-sheet-content {
   position: relative;
   z-index: 2;
