@@ -1,6 +1,8 @@
 """Build and verify the staging archive. Run from the checkout root."""
 
 import json
+from io import BytesIO
+from PIL import Image
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -53,12 +55,55 @@ def build():
             require(schema["$id"] == doc["$schema"], "Schema version mismatch")
             validate(doc, schema)
         config = plugin["extensions"]["com.openai"]
+        listing = config["interface"]
+        for field, limit in {
+            "displayName": 30,
+            "shortDescription": 30,
+            "developerName": 80,
+            "longDescription": 4000,
+        }.items():
+            require(
+                0 < len(listing[field].strip()) <= limit and "\n" not in listing[field],
+                field,
+            )
+        require(listing["category"] == "Education & Research", "Incorrect category")
+        prompts = listing["defaultPrompt"]
+        require(
+            len(set(prompts)) == len(prompts) <= 3
+            and all(
+                0 < len(x) <= 128 and "@" not in x and "\n" not in x for x in prompts
+            ),
+            "Invalid starter prompts",
+        )
+        for field in (
+            "websiteURL",
+            "supportURL",
+            "privacyPolicyURL",
+            "termsOfServiceURL",
+        ):
+            require(
+                listing[field].startswith("https://lockin.ly/")
+                and len(listing[field]) <= 1024,
+                field,
+            )
+        require(
+            config["review"]["commerce"] is False
+            and config["publication"]["release_notes"],
+            "Review metadata",
+        )
         for field in ("composerIcon", "composerIconDark", "logo", "logoDark"):
             icon = config["interface"][field].removeprefix("./")
-            require(z.read(icon).startswith(b"\x89PNG\r\n\x1a\n"), "Bad icon")
+            image = z.read(icon)
+            require(len(image) <= 5 * 1024 * 1024, "Oversized branding asset")
+            with Image.open(BytesIO(image)) as asset:
+                require(
+                    asset.format == "PNG" and 48 <= asset.width == asset.height <= 4096,
+                    "Bad icon",
+                )
+                asset.load()
         cases = config["review"]["test_cases"]
         require(
-            len(cases["positive"]) >= 5 and len(cases["negative"]) >= 3,
+            len(cases["positive"]) == 5 and len(cases["negative"]) == 3,
             "Missing review cases",
         )
         for case in cases["positive"]:

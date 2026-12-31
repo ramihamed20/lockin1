@@ -30,7 +30,7 @@ Use Python 3.11–3.14, Node 24 and a fresh local environment. From the reposito
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e "./backend[dev]"
+python -m pip install -e "./backend[dev]" jsonschema Pillow
 npm --prefix tools/lockin-widget ci
 npm --prefix tools/lockin-widget run build
 Push-Location tools/lockin-widget
@@ -94,8 +94,9 @@ python tools/lockin-widget/package_plugin.py
 ```
 
 3. [OpenAI submission guidance](https://developers.openai.com/plugins/deploy/submission) requires the server extension extensions.com.openai.auth.type set to none. The generic MCP 1.0.0 schema rejects extensions. The verifier checks the exact OpenAI profile separately and validates the generic core in memory. It leaves the ZIP intact. Final validation requires the OpenAI portal. The tunnel is for private testing only. The configured staging URL is protected by HTTP Basic and cannot serve an anonymous public submission.
-4. Before submitting, obtain publisher approval and domain verification, an approved stable public HTTPS endpoint, working privacy, terms and support pages covering MCP logging, final listing translations and regional availability, review cases, screenshots and demo evidence. Review [UI metadata](https://developers.openai.com/plugins/reference), CSP, widget domain and [submission guidelines](https://developers.openai.com/plugins/plugin-guidelines). Never submit the staging ZIP as a production connection.
-5. No Lock-in fee is introduced for public lookups. [OpenAI's connected apps policy](https://help.openai.com/en/articles/11487775-connected-apps-in-chatgpt) describes availability by app, plan, region, workspace and interface, with usage limits. Free users may be eligible after publication. Universal Free availability, developer access and directory approval cannot be promised. Verify with an eligible Free account in the target market after approval. Existing Lock-in content charges still apply.
+4. The [submission checklist](https://developers.openai.com/plugins/deploy/submission-errors) requires exactly five positive and three negative cases. In the portal justify the three annotations on each of the eight tools. Each reads only Lock-in’s public index, metadata, or static guidance (readOnlyHint true), contacts no user-supplied or third-party destinations (openWorldHint false), and cannot delete or alter user content (destructiveHint false). Opening a link is a separate user gesture. No reviewer credentials apply to this public-only server.
+5. Before submitting, obtain publisher approval and domain verification, an approved stable public HTTPS endpoint, working privacy, terms and support pages covering MCP logging, final listing translations and regional availability, review cases, screenshots and demo evidence. Review [UI metadata](https://developers.openai.com/plugins/reference), CSP, widget domain and [submission guidelines](https://developers.openai.com/plugins/plugin-guidelines). Never submit the staging ZIP as a production connection.
+6. No Lock-in fee is introduced for public lookups. [OpenAI's connected apps policy](https://help.openai.com/en/articles/11487775-connected-apps-in-chatgpt) describes availability by app, plan, region, workspace and interface, with usage limits. Free users may be eligible after publication. Universal Free availability, developer access and directory approval cannot be promised. Verify with an eligible Free account in the target market after approval. Existing Lock-in content charges still apply.
 
 ## Phase 2 design only
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "lockin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Find public study materials and help for Lock-in students in Libya.",
   "author": {
     "name": "Lock-in",
@@ -12,10 +12,10 @@
     "com.openai": {
       "interface": {
         "displayName": "Lock-in",
-        "shortDescription": "Find subjects and study sheets in Libya",
+        "shortDescription": "Find subjects and study sheets",
         "longDescription": "Explore Lock-in programs, subjects, published sheet titles and study guides in Arabic and English. Open materials in Lock-in under your existing permissions.",
         "developerName": "Lock-in",
-        "category": "Education",
+        "category": "Education & Research",
         "websiteURL": "https://lockin.ly/",
         "supportURL": "https://lockin.ly/help/",
         "privacyPolicyURL": "https://lockin.ly/privacy/",
@@ -74,19 +74,16 @@
               "prompt": "Show my progress and edit my study plan."
             },
             {
-              "description": "Payments",
-              "prompt": "اشتر اشتراكاً من محفظتي."
-            },
-            {
-              "description": "Commercial request",
-              "prompt": "Show subscription prices and start checkout."
-            },
-            {
-              "description": "Promotion",
-              "prompt": "ما عروض الترقية المتاحة؟"
+              "description": "Digital commerce",
+              "prompt": "Show subscription prices, promote an upgrade and start checkout."
             }
           ]
-        }
+        },
+        "commerce": false,
+        "commerce_description": "Public academic catalog and guidance only. No transactions."
+      },
+      "publication": {
+        "release_notes": "Initial public catalog preview with bilingual search, study sheet links and access guidance."
       }
     }
   }
