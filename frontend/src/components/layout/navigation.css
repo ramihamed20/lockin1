@@ -33,28 +33,28 @@
 }
 
 .app-shell .topbar.study-bar,
-.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-directory, .question-session-shell, .assessment-result-page, .review-v2) .topbar {
+.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-directory, .question-session-shell, .assessment-result-page, .review-v2, .progress-v2, .analysis-v2, .achievements-v2, .lm-v2, .bookmarks-v2) .topbar {
   background: #0e1117;
   border-bottom-color: transparent;
 }
 
 .app-shell .topbar.study-bar[data-scrolled],
-.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-directory, .question-session-shell, .assessment-result-page, .review-v2) .topbar[data-scrolled] {
+.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-directory, .question-session-shell, .assessment-result-page, .review-v2, .progress-v2, .analysis-v2, .achievements-v2, .lm-v2, .bookmarks-v2) .topbar[data-scrolled] {
   border-bottom-color: var(--nav-bar-border);
 }
 
-.app-shell:has(.question-directory, .question-session-shell, .assessment-result-page) .main,
-.app-shell:has(.question-directory, .question-session-shell, .assessment-result-page) .content {
+.app-shell:has(.question-directory, .question-session-shell, .assessment-result-page, .progress-v2, .analysis-v2, .achievements-v2, .lm-v2, .bookmarks-v2) .main,
+.app-shell:has(.question-directory, .question-session-shell, .assessment-result-page, .progress-v2, .analysis-v2, .achievements-v2, .lm-v2, .bookmarks-v2) .content {
   background: #0e1117;
 }
 
 :root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell .topbar.study-bar,
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-directory, .question-session-shell, .assessment-result-page, .review-v2) .topbar {
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail, .question-directory, .question-session-shell, .assessment-result-page, .review-v2, .progress-v2, .analysis-v2, .achievements-v2, .lm-v2, .bookmarks-v2) .topbar {
   background: #f3f5f9;
 }
 
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.question-directory, .question-session-shell, .assessment-result-page) .main,
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.question-directory, .question-session-shell, .assessment-result-page) .content {
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.question-directory, .question-session-shell, .assessment-result-page, .progress-v2, .analysis-v2, .achievements-v2, .lm-v2, .bookmarks-v2) .main,
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.question-directory, .question-session-shell, .assessment-result-page, .progress-v2, .analysis-v2, .achievements-v2, .lm-v2, .bookmarks-v2) .content {
   background: #f3f5f9;
 }
 

@@ -1,147 +1,842 @@
-.progress-level-hero.progress-mobile-section {
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: clamp(12px, 3vw, 28px);
-  min-height: 0;
-  padding: clamp(14px, 2.5vw, 24px);
-  background: linear-gradient(to bottom, var(--accent-soft), transparent), var(--surface);
+/* ==========================================================================
+   Lock-in 0.1.7 Progress — Overview, History & Calendar Visual System
+   ========================================================================== */
+.app-shell:has(.progress-v2),
+.content-frame:has(.progress-v2) {
+  background: #0e1117;
 }
 
-.progress-level-hero .progress-level-orb {
-  width: clamp(54px, 10vw, 84px);
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.progress-v2),
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .content-frame:has(.progress-v2) {
+  background: #f3f5f9;
 }
 
-.progress-level-orb strong {
-  font-size: clamp(1.5rem, 4vw, 2.25rem);
+.page--reading:has(.progress-v2) {
+  max-width: 960px;
 }
 
-.progress-stat-grid .progress-stat-card {
-  min-height: 0;
-  padding: 12px;
-  gap: 10px;
+.progress-v2 {
+  --prog-card: #1c2029;
+  --prog-card-hover: #222733;
+  --prog-surface-soft: #232938;
+  --prog-border: rgb(255 255 255 / 0.08);
+  --prog-separator: rgb(255 255 255 / 0.08);
+  --prog-shadow: 0 1px 2px rgb(0 0 0 / 0.30), 0 10px 24px -14px rgb(0 0 0 / 0.54);
+  --prog-ink: #f8fafc;
+  --prog-muted: #94a3b8;
+  --prog-accent: #87a6ff;
+  --prog-accent-solid: #4b72f0;
+  --prog-accent-soft: rgb(135 166 255 / 0.14);
+  --prog-hero-bg: linear-gradient(145deg, #1b2438 0%, #151c2d 100%);
+  --prog-hero-border: rgb(135 166 255 / 0.16);
+  --prog-track: rgb(148 163 184 / 0.2);
+  --prog-streak: #fb923c;
+  --prog-active-bg: rgb(16 185 129 / 0.22);
+  --prog-active-border: rgb(52 211 153 / 0.42);
+  --prog-active-ink: #6ee7b7;
+  --prog-active-dot: #34d399;
+  --prog-empty-bg: #252b38;
+  --prog-empty-border: rgb(255 255 255 / 0.07);
+  --prog-empty-ink: #cbd5e1;
+  --prog-future-border: rgb(148 163 184 / 0.28);
+  display: grid;
+  gap: 16px;
+  min-width: 0;
 }
 
-.progress-stat-grid .progress-stat-card--policy {
-  grid-column: 1 / -1;
-  background: transparent;
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .progress-v2 {
+  --prog-card: #ffffff;
+  --prog-card-hover: #fafcff;
+  --prog-surface-soft: #eef3ff;
+  --prog-border: rgb(23 36 60 / 0.07);
+  --prog-separator: rgb(23 36 60 / 0.08);
+  --prog-shadow: 0 1px 3px rgb(23 36 60 / 0.04), 0 10px 24px -14px rgb(23 36 60 / 0.13);
+  --prog-ink: #17243c;
+  --prog-muted: #5b6980;
+  --prog-accent: #345ad6;
+  --prog-accent-solid: #345ad6;
+  --prog-accent-soft: #e8eefe;
+  --prog-hero-bg: linear-gradient(145deg, #eef3ff 0%, #e7eefc 100%);
+  --prog-hero-border: rgb(52 90 214 / 0.15);
+  --prog-track: rgb(52 90 214 / 0.14);
+  --prog-streak: #ea6c1e;
+  --prog-active-bg: #e3f7ee;
+  --prog-active-border: rgb(16 185 129 / 0.34);
+  --prog-active-ink: #0f6b4b;
+  --prog-active-dot: #10b981;
+  --prog-empty-bg: #edf1f7;
+  --prog-empty-border: rgb(23 36 60 / 0.08);
+  --prog-empty-ink: #334155;
+  --prog-future-border: rgb(100 116 139 / 0.34);
 }
 
-.progress-stat-card--policy > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 12px;
-}
-
-.progress-stat-card--policy > div p {
-  margin: 0;
-}
-
-.progress-detail-grid:has(.progress-ledger-panel) {
-  align-items: stretch;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.progress-detail-grid > article {
-  padding: clamp(12px, 2vw, 20px);
-}
-
-.progress-ledger-panel > header {
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.progress-ledger-panel .progress-range-control {
-  width: auto;
-  max-width: 100%;
-}
-
-.progress-ledger-panel .progress-ledger-row {
-  gap: 8px;
-  padding: 8px;
-}
-
-.progress-ledger-row strong,
-.progress-ledger-row small {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.progress-ledger-row b {
-  padding: 3px 6px;
-  border-radius: var(--radius-md);
-  color: var(--accent-text);
-  background: var(--accent-soft);
-}
-
-.progress-calendar-table .progress-calendar-weekdays,
-.progress-calendar-table .progress-calendar-week {
-  grid-template-columns: minmax(44px, 1.75fr) repeat(7, minmax(0, 1fr));
-  gap: clamp(3px, 0.6vw, 6px);
+/* Mobile Section Sub-Tabs (Summary | History | Calendar) */
+.progress-v2 .progress-mobile-nav {
+  display: none;
 }
 
 @media (max-width: 740px) {
-  .progress-detail-grid:has(.progress-ledger-panel) {
+  .progress-v2 .progress-mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    margin: -4px 0 0;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--prog-separator);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .progress-v2 .progress-mobile-nav [role="tab"] {
+    position: relative;
+    min-height: 44px;
+    padding: 8px 6px 10px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--prog-muted);
+    font-size: 0.94rem;
+    font-weight: 600;
+    justify-content: center;
+    box-shadow: none;
+  }
+
+  .progress-v2 .progress-mobile-nav [role="tab"][aria-selected="true"] {
+    color: var(--prog-accent);
+    font-weight: 700;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .progress-v2 .progress-mobile-nav [role="tab"][aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 18%;
+    inset-block-end: -1px;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--prog-accent);
+  }
+
+  .progress-v2 .progress-mobile-section {
+    display: none;
+  }
+
+  .progress-v2 .progress-mobile-section.is-active {
+    display: grid;
+  }
+
+  .progress-v2 .progress-ledger-panel.progress-mobile-section.is-active {
+    display: flex;
+  }
+}
+
+/* Summary Stack */
+.progress-summary-stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* 1. Level Hero Card */
+.progress-level-hero-v2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 22px;
+  border: 1px solid var(--prog-hero-border);
+  border-radius: 22px;
+  background: var(--prog-hero-bg);
+  box-shadow: var(--prog-shadow);
+}
+
+.progress-level-copy-v2 {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.progress-hero-kicker {
+  margin: 0;
+  color: var(--prog-accent);
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.progress-level-copy-v2 h2 {
+  margin: 0;
+  color: var(--prog-ink);
+  font-size: clamp(1.75rem, 4.5vw, 2.25rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+
+.progress-hero-rank {
+  margin: 0;
+  color: var(--prog-muted);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.progress-level-bar-v2 {
+  height: 8px;
+  width: 100%;
+  max-width: 340px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--prog-track);
+  overflow: hidden;
+}
+
+.progress-level-bar-v2 i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--prog-accent-solid);
+  transition: width 260ms ease-out;
+}
+
+.progress-level-copy-v2 small {
+  margin-top: 4px;
+  color: var(--prog-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-hero-art-wrap {
+  display: grid;
+  place-items: center;
+  flex: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.progress-hero-trophy {
+  display: block;
+  width: clamp(86px, 20vw, 114px);
+  height: auto;
+  filter: drop-shadow(0 8px 14px rgb(23 36 60 / 0.14));
+}
+
+/* 2. Unified Equal-Height Stat Cards (Total XP + Current streak) */
+.progress-stat-grid-v2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+
+.progress-stat-card-v2 {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  min-height: 132px;
+  height: 100%;
+  padding: 16px 18px;
+  border: 1px solid var(--prog-border);
+  border-radius: 20px;
+  background: var(--prog-card);
+  box-shadow: var(--prog-shadow);
+}
+
+.progress-stat-card-v2__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.progress-stat-card-v2__label {
+  color: var(--prog-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.progress-stat-card-v2__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.progress-stat-card-v2__icon--xp,
+:root .progress-stat-card-v2__icon--xp svg {
+  color: var(--prog-accent);
+  --icon-ink: var(--prog-accent);
+}
+
+.progress-stat-card-v2__icon--streak,
+:root .progress-stat-card-v2__icon--streak svg {
+  color: var(--prog-streak);
+  --icon-ink: var(--prog-streak);
+}
+
+.progress-stat-card-v2__value {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--prog-ink);
+  font-size: clamp(1.55rem, 4.4vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-stat-card-v2__value em {
+  color: var(--prog-muted);
+  font-size: 0.9rem;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.progress-stat-card-v2__meta {
+  margin: auto 0 0;
+  color: var(--prog-muted);
+  font-size: 0.84rem;
+  font-weight: 500;
+  line-height: 1.38;
+}
+
+/* 3. Meaningful Learning Days Policy Strip */
+.progress-policy-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--prog-border);
+  border-radius: 16px;
+  background: var(--prog-card);
+  box-shadow: var(--prog-shadow);
+}
+
+.progress-policy-strip__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--prog-accent);
+}
+
+:root .progress-policy-strip__icon svg {
+  color: var(--prog-accent);
+  --icon-ink: var(--prog-accent);
+}
+
+.progress-policy-strip strong {
+  color: var(--prog-ink);
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.progress-policy-strip__meta {
+  margin-inline-start: auto;
+  color: var(--prog-muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+/* 4. Learning Memory Promo Link Card */
+.progress-memory-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 82px;
+  padding: 14px 18px;
+  border: 1px solid var(--prog-border);
+  border-radius: 20px;
+  background: var(--prog-card);
+  box-shadow: var(--prog-shadow);
+  color: var(--prog-ink);
+  text-decoration: none;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast), transform var(--motion-fast);
+}
+
+@media (hover: hover) {
+  .progress-memory-card:hover {
+    background: var(--prog-card-hover);
+    border-color: color-mix(in srgb, var(--prog-accent) 30%, var(--prog-border));
+    transform: translateY(-1px);
+  }
+}
+
+.progress-memory-card:focus-visible {
+  outline: 2px solid var(--prog-accent);
+  outline-offset: 2px;
+}
+
+.progress-memory-card__art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 58px;
+  height: 54px;
+}
+
+.progress-memory-card__art svg {
+  width: 58px;
+  height: 54px;
+  display: block;
+}
+
+.progress-memory-card__copy {
+  display: grid;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.progress-memory-card__copy strong {
+  color: var(--prog-ink);
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.progress-memory-card__copy small {
+  color: var(--prog-muted);
+  font-size: 0.86rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.progress-memory-card__arrow {
+  flex: none;
+  color: var(--prog-accent);
+}
+
+[dir="rtl"] .progress-memory-card__arrow {
+  transform: scaleX(-1);
+}
+
+/* 5. Detail Grid: Award History + Calendar */
+.progress-v2 .progress-detail-grid-v2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+
+@media (max-width: 740px) {
+  .progress-v2 .progress-detail-grid-v2 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.progress-calendar-panel > header {
+.progress-v2 .progress-ledger-panel,
+.progress-v2 .progress-calendar-panel {
+  padding: 20px;
+  border: 1px solid var(--prog-border);
+  border-radius: 22px;
+  background: var(--prog-card);
+  box-shadow: var(--prog-shadow);
+}
+
+.progress-v2 .progress-ledger-panel > header,
+.progress-v2 .progress-calendar-panel > header {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
 }
 
-.progress-calendar-panel .progress-calendar-period {
-  padding: 4px 8px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  font-size: var(--text-xs);
+.progress-v2 .progress-ledger-panel header h2,
+.progress-v2 .progress-calendar-panel header h2 {
+  margin: 0;
+  color: var(--prog-ink);
+  font-size: 1.18rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
 }
 
-.progress-calendar-table .progress-calendar-cell {
-  grid-template-rows: 1fr 5px;
-  gap: 1px;
-  min-height: 32px;
-  height: auto;
-  max-height: 48px;
-  padding-block: 3px;
-  border: 1px solid transparent;
-  color: var(--text);
-  font-size: var(--text-xs);
+/* History Panel (Approved Design) */
+.progress-v2 .progress-range-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--prog-border);
+  border-radius: 12px;
+  background: var(--prog-card);
+  color: var(--prog-accent);
+  width: auto;
+  max-width: 100%;
+}
+
+:root .progress-v2 .progress-range-control svg {
+  color: var(--prog-accent);
+  --icon-ink: var(--prog-accent);
+}
+
+.progress-v2 .progress-range-control select {
+  min-height: 38px;
+  padding: 0 6px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--prog-ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.progress-v2 .progress-ledger-list {
+  display: grid;
+  gap: 0;
+}
+
+.progress-v2 .progress-ledger-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 12px 2px;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--prog-separator);
+}
+
+.progress-v2 .progress-ledger-row:last-child {
+  border-bottom: 0;
+}
+
+.progress-v2 .progress-ledger-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--prog-accent);
+}
+
+:root .progress-v2 .progress-ledger-icon svg {
+  color: var(--prog-accent);
+  --icon-ink: var(--prog-accent);
+}
+
+.progress-v2 .progress-ledger-row strong {
+  color: var(--prog-ink);
+  font-size: 0.94rem;
+  font-weight: 700;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.progress-v2 .progress-ledger-row small {
+  margin-top: 3px;
+  color: var(--prog-muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.progress-v2 .progress-ledger-row b {
+  padding: 0;
+  background: transparent;
+  color: var(--prog-accent);
+  font-size: 0.92rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 
-.progress-calendar-table .progress-calendar-cell--future {
-  border-color: var(--border);
-  border-style: dashed;
-  background: transparent;
-  color: var(--muted);
-  opacity: 1;
+.progress-v2 .progress-empty-ledger {
+  margin: 0;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--prog-surface-soft);
+  color: var(--prog-muted);
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
-.progress-calendar-table .progress-calendar-cell[aria-current="date"] {
-  border-color: var(--accent);
+.progress-v2 .progress-ledger-panel .pagination-controls,
+.progress-v2 .progress-ledger-panel .focus-timer-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 14px;
 }
 
-.progress-calendar-table .progress-calendar-cell[aria-selected="true"] {
-  outline: 1px solid var(--text);
-  outline-offset: -3px;
+.progress-v2 .progress-ledger-panel .pagination-controls > button,
+.progress-v2 .progress-ledger-panel .focus-timer-actions > button {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
 }
 
-.progress-calendar-table .progress-calendar-cell i {
+.progress-v2 .progress-ledger-panel .pagination-controls > span,
+.progress-v2 .progress-ledger-panel .focus-timer-actions > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Calendar Panel (Improved text legibility & unmistakable day states) */
+.progress-v2 .progress-calendar-period {
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--prog-surface-soft);
+  color: var(--prog-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.progress-v2 .progress-calendar-table {
+  display: grid;
+  gap: 8px;
+}
+
+.progress-v2 .progress-calendar-weekdays,
+.progress-v2 .progress-calendar-week {
+  display: grid;
+  grid-template-columns: minmax(66px, 76px) repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+}
+
+.progress-v2 .progress-calendar-weekdays > span {
+  color: var(--prog-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.progress-v2 .progress-calendar-week > small {
+  color: var(--prog-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+
+.progress-v2 .progress-calendar-cell {
+  display: grid;
+  grid-template-rows: 1fr 7px;
+  place-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 42px;
+  height: auto;
+  aspect-ratio: auto;
+  padding: 5px 2px 4px;
+  border-radius: 11px;
+  border: 1.5px solid var(--prog-empty-border);
+  background: var(--prog-empty-bg);
+  color: var(--prog-empty-ink);
+  font-size: 0.88rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast), transform var(--motion-fast);
+}
+
+.progress-v2 .progress-calendar-cell i {
   grid-row: 2;
-  width: 5px;
-}
-
-.progress-calendar-cell--active i {
-  aspect-ratio: 1;
+  display: block;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--color-success);
+  background: transparent;
+  transform: none;
 }
 
-.progress-calendar-panel .activity-cell-detail {
+.progress-v2 .progress-calendar-cell--active {
+  background: var(--prog-active-bg);
+  border-color: var(--prog-active-border);
+  color: var(--prog-active-ink);
+}
+
+.progress-v2 .progress-calendar-cell--active i {
+  background: var(--prog-active-dot);
+}
+
+.progress-v2 .progress-calendar-cell--qualified {
+  background: var(--prog-accent-solid);
+  border-color: var(--prog-accent-solid);
+  color: #ffffff;
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--prog-accent-solid) 65%, transparent);
+}
+
+.progress-v2 .progress-calendar-cell--qualified i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffffff;
+  transform: none;
+}
+
+.progress-v2 .progress-calendar-cell--future {
+  background: transparent;
+  border: 1.5px dashed var(--prog-future-border);
+  color: var(--prog-muted);
+  opacity: 0.85;
+}
+
+.progress-v2 .progress-calendar-cell[aria-current="date"]:not(.progress-calendar-cell--qualified) {
+  border-color: var(--prog-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--prog-accent) 45%, transparent);
+}
+
+.progress-v2 .progress-calendar-cell[aria-selected="true"] {
+  outline: 2px solid var(--prog-accent);
+  outline-offset: 1px;
+}
+
+.progress-v2 .activity-cell-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: start;
+  gap: 3px;
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--prog-accent-soft);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.progress-v2 .activity-cell-detail strong {
+  color: var(--prog-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.progress-v2 .activity-cell-detail span {
+  color: var(--prog-accent);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.progress-v2 .progress-calendar-legend {
+  display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  background: var(--surface-2);
-  font-size: var(--text-xs);
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 14px;
+}
+
+.progress-v2 .progress-calendar-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--prog-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.progress-v2 .progress-calendar-legend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  transform: none;
+}
+
+.progress-v2 .progress-calendar-legend i.active {
+  background: var(--prog-active-dot);
+}
+
+.progress-v2 .progress-calendar-legend i.qualified {
+  background: var(--prog-accent-solid);
+  border-radius: 4px;
+  transform: none;
+}
+
+.progress-v2 .progress-calendar-legend i.empty {
+  background: var(--prog-empty-bg);
+  border-color: var(--prog-empty-border);
+}
+
+.progress-v2 .progress-calendar-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.progress-v2 .progress-calendar-metrics > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 76px;
+  padding: 12px 8px;
+  border: 1px solid var(--prog-border);
+  border-radius: 16px;
+  background: var(--prog-card);
+  text-align: center;
+}
+
+.progress-v2 .progress-calendar-metrics strong {
+  color: var(--prog-ink);
+  font-size: 1.42rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-v2 .progress-calendar-metrics span {
+  color: var(--prog-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+@media (max-width: 420px) {
+  .progress-level-hero-v2 {
+    padding: 16px 16px;
+    gap: 12px;
+  }
+
+  .progress-stat-card-v2 {
+    padding: 14px 14px;
+    min-height: 122px;
+  }
+
+  .progress-v2 .progress-ledger-panel,
+  .progress-v2 .progress-calendar-panel {
+    padding: 16px 14px;
+  }
+
+  .progress-v2 .progress-calendar-weekdays,
+  .progress-v2 .progress-calendar-week {
+    grid-template-columns: minmax(56px, 64px) repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .progress-v2 .progress-calendar-cell {
+    min-height: 38px;
+    font-size: 0.82rem;
+    border-radius: 9px;
+  }
+
+  .progress-v2 .progress-calendar-metrics > div {
+    padding: 10px 6px;
+    min-height: 70px;
+  }
+
+  .progress-v2 .progress-calendar-metrics span {
+    font-size: 0.76rem;
+  }
 }
