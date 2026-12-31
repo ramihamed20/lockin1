@@ -97,7 +97,7 @@ function leaves(value) {
 
 function fieldMessage(message, code, locale) {
   const text = normalizeUserError(message, "");
-  if (!text) return "";
+  if (!text) return errorCopy("invalid", locale);
   const arabic = String(locale).startsWith("ar");
   if (!arabic) return text;
   if (/[\u0600-\u06ff]/.test(text)) return text;
@@ -148,7 +148,6 @@ export function userErrorMessage(error, { locale = "en", fallback = "" } = {}) {
   const key = codeKeys[error.code];
   if (key) {
     if (["timeout", "network_error", "invalid_response", "server_html_error"].includes(error.code) && error.requestSent && !["GET", "HEAD", "OPTIONS"].includes(error.method)) return errorCopy("uncertain", locale);
-    if (error.code === "invalid_response" && !String(locale).startsWith("ar") && normalizeUserError(error.rawMessage, "")) return error.rawMessage;
     return errorCopy(key, locale);
   }
   const legacyLease = {

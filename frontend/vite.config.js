@@ -249,7 +249,8 @@ export default defineConfig(async ({ mode, command }) => {
         "icons/lockin-light-512-v3.png",
         "icons/lockin-light-maskable-512-v3.png",
         "startup.css",
-        "startup-motion.js"
+        "startup-motion.js",
+        "recovery-unavailable.html"
       ],
       manifest: {
         id: basePath,

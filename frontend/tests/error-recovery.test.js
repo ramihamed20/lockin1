@@ -147,3 +147,18 @@ test("team membership limit has clear English and Arabic messages", () => {
   assert.match(userErrorMessage(error, { locale: "en" }), /at most 3 open teams/);
   assert.match(userErrorMessage(error, { locale: "ar" }), /الحد الأقصى 3 فرق/);
 });
+
+test("student copy hides status codes, exception strings and machine identifiers in either language", async () => {
+  const { normalizeUserError } = await import("../src/lib/errors.js");
+  const diagnostic = ["Request failed (502).", "HTTP 403", "رمز الخطأ: 502", "Request ID: ref-123", "Error: 500", "502 Bad Gateway", "invalid_response", "SQLSTATE 22000", "خطأ /app/private/module.py", "Unexpected token '<'", '{"error":"broken"}', "Cannot read properties of undefined", "GET /api/v1/secret", "ERR_CONNECTION_RESET"];
+  for (const message of diagnostic) {
+    assert.equal(normalizeUserError(message, "safe"), "safe", message);
+    for (const locale of ["en", "ar"]) {
+      assert.equal(userErrorMessage(message, { locale }), errorCopy("unknown", locale));
+      assert.equal(userErrorMessage({code:"invalid_response",rawMessage:message}, { locale }), errorCopy("invalidResponse", locale));
+    }
+  }
+  assert.equal(normalizeUserError("Enter the 6-digit code."), "Enter the 6-digit code.");
+  assert.equal(normalizeUserError("The PDF must be under 50 MB."), "The PDF must be under 50 MB.");
+  assert.equal(userFieldErrors({fields:{email:["SQLSTATE 22000"]}}, "en")[0].message, errorCopy("invalid", "en"));
+});

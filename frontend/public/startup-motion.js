@@ -1,6 +1,40 @@
 (() => {
   const intro = document.getElementById("startup-intro");
+  const recovery = document.querySelector("[data-recovery-page]");
+  let locale = document.documentElement.lang || navigator.language || "en";
+  try { locale = localStorage.getItem("lock-in.locale") || locale; } catch { /* Storage may be unavailable. */ }
+  const ar = locale.startsWith("ar");
+  if (recovery) {
+    recovery.lang = ar ? "ar" : "en";
+    recovery.dir = ar ? "rtl" : "ltr";
+    const boot = recovery.hasAttribute("data-recovery-boot");
+    const title = recovery.querySelector("[data-recovery-title]");
+    const description = recovery.querySelector("[data-recovery-description]");
+    const retry = recovery.querySelector("[data-recovery-retry]");
+    title.textContent = ar ? (boot ? "تعذر فتح Lock-in" : "Lock-in غير متاح مؤقتاً") : (boot ? "Could not open Lock-in" : "Lock-in is temporarily unavailable");
+    description.textContent = ar ? "تحقق من اتصالك بالإنترنت وحاول مجدداً بعد قليل." : "Check your connection and try again shortly.";
+    retry.textContent = ar ? "حاول مجدداً" : "Try again";
+    if (boot) retry.addEventListener("click", event => {
+      event.preventDefault();
+      // Only a deliberate action reloads. Never delete local data or caches.
+      window.location.reload();
+    });
+  }
   if (!intro) return;
+
+  // An entry script or its module graph can fail before React ever starts.
+  // A CSS-only watchdog also covers a blocked or hung startup script.
+  const showRecovery = () => {
+    if (!intro.isConnected || intro.hasAttribute("data-exit")) return;
+    intro.dataset.recovery = "visible";
+    intro.dataset.motion = "still";
+    intro.removeAttribute("role");
+    intro.removeAttribute("aria-label");
+  };
+  window.addEventListener("error", event => {
+    const target = event.target;
+    if (target instanceof HTMLScriptElement && target.type === "module") showRecovery();
+  }, true);
 
   // Use the last resolved theme while the app restores its settings.
   try {

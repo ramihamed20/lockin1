@@ -56,15 +56,16 @@ export function shouldRetryBootAutomatically(error, { online = true, attempts = 
  * The reader-facing explanation. Server-authored copy is still allowed through
  * `normalizeUserError`, which drops HTML, stack-shaped, and oversized strings.
  * @param {unknown} error
- * @param {{ online?: boolean, retrying?: boolean }} [state]
+ * @param {{ online?: boolean, retrying?: boolean, locale?: string }} [state]
  */
-export function bootFailureMessage(error, { online = true, retrying = false } = {}) {
-  if (!online) return OFFLINE_MESSAGE;
-  if (retrying) return RECONNECTING_MESSAGE;
+export function bootFailureMessage(error, { online = true, retrying = false, locale = typeof document === "undefined" ? "en" : document.documentElement.lang || "en" } = {}) {
+  const ar = locale.startsWith("ar");
+  if (!online) return ar ? "أنت غير متصل. يبقى عملك المحفوظ على الجهاز، ويمكنك المتابعة عند عودة الاتصال." : OFFLINE_MESSAGE;
+  if (retrying) return ar ? "جارٍ إعادة الاتصال…" : RECONNECTING_MESSAGE;
   const status = Number(/** @type {any} */ (error)?.status);
-  if (status === 0) return UNREACHABLE_MESSAGE;
-  if (Number.isFinite(status) && status >= 500) return SERVER_MESSAGE;
-  return normalizeUserError(/** @type {any} */ (error)?.message, GENERIC_MESSAGE);
+  if (status === 0) return ar ? "تعذر الاتصال بـ Lock-in. تحقق من الإنترنت وحاول مجددًا." : UNREACHABLE_MESSAGE;
+  if (Number.isFinite(status) && status >= 500) return ar ? "Lock-in غير متاح مؤقتًا. حاول بعد قليل." : SERVER_MESSAGE;
+  return normalizeUserError(/** @type {any} */ (error)?.message, ar ? "تعذر فتح حسابك. حاول مجددًا." : GENERIC_MESSAGE);
 }
 
 /** Set while a sign-out made offline is waiting to reach the server. */

@@ -385,7 +385,7 @@
     }
 
     :not(:is(
-      .startup-progress, .startup-progress > span, .pwa-launch-progress > span,
+      .startup-progress, .startup-progress > span, [data-recovery-boot], .pwa-launch-progress > span,
       .auth-v2-spinner, .paper-search-spinner, .workspace-search-spinner,
       .offline-v2-spinner, .connection-status--reconnecting svg,
       .workspace-v8-export-icon svg, .question-player-card .choices button.is-pending .choice-prefix

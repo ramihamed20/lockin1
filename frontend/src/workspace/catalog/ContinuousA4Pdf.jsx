@@ -1,3 +1,5 @@
+import { StudentStateArt } from "../../components/ui/StudentStateArt.jsx";
+import { currentAppLocale } from "../../lib/i18n.js";
 import { pagePriority, rememberPreview, restorePreview } from "./pdfPreview.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWorkspacePaneVisible, useWorkspaceSplit } from "./workspacePane.js";
@@ -1273,9 +1275,14 @@ export function ContinuousA4Pdf({
             }
           };
         }
-      } catch (error) {
+      } catch {
         if (!cancelled) {
-          const message = error.message || "This PDF could not be displayed.";
+          // PDF.js diagnostics can contain private URLs and HTTP status codes.
+          const ar = currentAppLocale() === "ar";
+          const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+          const message = offline
+            ? (ar ? "هذا الشيت يحتاج اتصالاً بالإنترنت." : "This sheet needs an internet connection.")
+            : (ar ? "تعذر عرض الشيت. حاول مجددًا." : "This sheet could not be displayed. Try again.");
           setPdfError(message);
           setStatus(message);
         }
@@ -1618,9 +1625,13 @@ export function ContinuousA4Pdf({
               onPageOutcome={notePageOutcome}
             />}
             {(entry.kind === "virtual" || pagesToRender.has(entry.pdfPage)) && renderPageOverlay(entry.key, entry.kind === "virtual" ? A4_PAGE_RATIO : pageAspectRatios.get(entry.pdfPage) || defaultPageAspectRatio)}
-            {entry.kind === "pdf" && documentProxy && failedPages.has(entry.pdfPage) && <div className="workspace-v2-a4-status" role="alert">
-              <p>Page {entry.pdfPage} could not be drawn.</p>
-              <button type="button" onClick={() => retryPage(entry.pdfPage)}>Retry page {entry.pdfPage}</button>
+            {entry.kind === "pdf" && documentProxy && failedPages.has(entry.pdfPage) && <div className="workspace-v2-a4-status pdf-recovery" role="alert">
+              <div className="pdf-recovery-card">
+                <StudentStateArt />
+                <h2>{currentAppLocale() === "ar" ? `تعذر عرض الصفحة ${entry.pdfPage}` : `Page ${entry.pdfPage} could not be drawn.`}</h2>
+                <p>{currentAppLocale() === "ar" ? "أعد فتح هذه الصفحة فقط." : "Retry just this page."}</p>
+                <button type="button" onClick={() => retryPage(entry.pdfPage)}>{currentAppLocale() === "ar" ? `إعادة عرض الصفحة ${entry.pdfPage}` : `Retry page ${entry.pdfPage}`}</button>
+              </div>
             </div>}
           </section>
         ))}
@@ -1629,9 +1640,13 @@ export function ContinuousA4Pdf({
       {documentProxy && documentFooter && <div className="workspace-v2-a4-footer-anchor" style={footerAnchorStyle}>{documentFooter}</div>}
       {!documentProxy && (
         pdfError || loadStalled ? (
-          <div className="workspace-v2-a4-status" role={pdfError ? "alert" : "status"} style={{ bottom: "auto", height: `${stageViewport.height}px` }}>
-            <p>{pdfError || "This PDF is taking longer than usual."}</p>
-            <button type="button" onClick={retryDocument}>Retry PDF</button>
+          <div className="workspace-v2-a4-status pdf-recovery" role={pdfError ? "alert" : "status"} style={{ bottom: "auto", height: `${stageViewport.height}px` }}>
+            <div className="pdf-recovery-card">
+              <StudentStateArt kind={navigator.onLine === false ? "offline" : "error"} />
+              <h2>{pdfError ? (currentAppLocale() === "ar" ? "تعذر فتح الشيت" : "Could not open sheet") : (currentAppLocale() === "ar" ? "التحميل يستغرق وقتًا" : "Still loading")}</h2>
+              <p>{pdfError || (currentAppLocale() === "ar" ? "استغرق فتح الشيت وقتًا أطول من المعتاد." : "This PDF is taking longer than usual.")}</p>
+              <button type="button" onClick={retryDocument}>{currentAppLocale() === "ar" ? "إعادة فتح الشيت" : "Retry PDF"}</button>
+            </div>
           </div>
         ) : (
           <div className="workspace-v2-a4-status is-skeleton" role="status" style={{ bottom: "auto", minHeight: `${stageViewport.height}px` }}>

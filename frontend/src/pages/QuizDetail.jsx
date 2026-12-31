@@ -1,3 +1,4 @@
+import { normalizeUserError } from "../lib/errors.js";
 import "../styles/route-questions.css";
 import "../styles/study-flow.css";
 import { useEffect, useRef, useState } from "react";
@@ -14,7 +15,7 @@ function returnPath(state) {
 function errorText(error, t) {
   if (!error) return "";
   const firstField = error.fields && Object.values(error.fields).flat().find((value) => typeof value === "string");
-  return firstField || error.message || t("assessment.startError");
+  return normalizeUserError(firstField || error.message, t("assessment.startError"));
 }
 
 /** Starts the authoritative attempt immediately after Open Quiz. */

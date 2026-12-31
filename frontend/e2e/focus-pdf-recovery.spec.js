@@ -161,6 +161,9 @@ test("a PDF that fails to load explains itself and retries without duplicating r
   // The reader is told what happened rather than left with a blank sheet.
   const failure = page.locator(".workspace-v2-a4-status[role='alert']");
   await expect(failure).toBeVisible({ timeout: 20_000 });
+  await expect(failure.locator(".pdf-recovery-card")).toBeVisible();
+  await expect(failure).toContainText("Could not open sheet");
+  await expect(failure).not.toContainText(/https?:|ERR_|HTTP|502|Unexpected token/);
   const retry = page.getByRole("button", { name: "Retry PDF" });
   await expect(retry).toBeVisible();
   await expect(page.locator(".workspace-v2-a4-canvas.is-visible").first()).toBeVisible();
@@ -200,6 +203,7 @@ test("a PDF that never arrives still offers a way forward", async ({ page }) => 
   await page.setViewportSize({ width: 1280, height: 900 });
   await openNormalReader(page, ROUTE);
   await expect(page.getByText("This PDF is taking longer than usual.")).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator(".pdf-recovery-card")).toContainText("Still loading");
   await expect(page.getByRole("button", { name: "Retry PDF" })).toBeVisible();
 });
 

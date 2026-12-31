@@ -4,7 +4,7 @@ import { allowsRuntimeResponse } from "./pwa/cachePolicy.js";
 import { readPushBinding, writePushBinding } from "./pwa/pushStorage.js";
 import { hasPushOwner, notificationFromPush } from "./pwa/pushMessage.js";
 import { clientsClaim } from "workbox-core";
-import { cleanupOutdatedCaches, matchPrecache, PrecacheController, precacheAndRoute } from "workbox-precaching";
+import { addPlugins, cleanupOutdatedCaches, matchPrecache, PrecacheController, precacheAndRoute } from "workbox-precaching";
 
 clientsClaim();
 
@@ -47,6 +47,14 @@ const cardPrecache = cardToken ? new PrecacheController({
 if (cardPrecache) cardPrecache.precache(cardEntries);
 const appEntries = manifest.filter((entry) => !cardEntries.includes(entry));
 precacheAndRoute(appEntries, { directoryIndex: null });
+// Workbox owns /index.html (including the installed PWA start URL). A scoped
+// failure plugin avoids a second respondWith for the same navigation.
+addPlugins([{
+  async handlerDidError({ request }) {
+    if (request.mode !== "navigate" || new URL(request.url).pathname !== "/index.html") return undefined;
+    return publicRecoveryResponse();
+  }
+}]);
 cleanupOutdatedCaches();
 
 const runtimeCachePrefix = "lock-in-optional-assets-";
@@ -127,6 +135,23 @@ function fetchOptionalAsset(cache, request, { maxBytes = optionalAssetMaxTransfe
   return entry.promise;
 }
 
+/** Public document fallback only. Keep real HTTP status and never cache it as an app shell. */
+async function publicRecoveryResponse(status = 503) {
+  const recovery = await matchPrecache("/recovery-unavailable.html").catch(() => undefined);
+  if (recovery) {
+    const headers = new Headers(recovery.headers);
+    headers.set("Cache-Control", "no-store");
+    headers.delete("Content-Length");
+    headers.delete("Content-Encoding");
+    return new Response(recovery.body, { status, headers });
+  }
+  // Both public cached documents may have been evicted. No dependency on JS.
+  return new Response('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lock-in</title><h1>تعذر فتح Lock-in</h1><p>تحقق من الإنترنت وحاول مجدداً.</p><a href="/">حاول مجدداً / Try again</a></html>', {
+    status,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; base-uri 'none'; frame-ancestors 'none'" }
+  });
+}
+
 // Cache public presentation assets only after they are requested. The cache is
 // versioned with the application build, so a cache hit is already current for
 // this release and must not trigger a background network fetch/cache write on
@@ -140,9 +165,12 @@ workerScope.addEventListener("fetch", (event) => {
   if (url.origin !== workerScope.location.origin || url.pathname.startsWith("/api/")) return;
   if (request.mode === "navigate") {
     if (url.pathname === "/") {
-      event.respondWith(fetch(request).catch(async () =>
-        (await matchPrecache("/index.html")) || Response.error()
-      ));
+      event.respondWith(fetch(request).then(response => (
+        [500, 502, 503, 504].includes(response.status) ? publicRecoveryResponse(response.status) : response
+      )).catch(async () => {
+        const shell = await matchPrecache("/index.html").catch(() => undefined);
+        return shell || publicRecoveryResponse();
+      }));
       return;
     }
     // Both locales stay on the active worker's complete Card release until

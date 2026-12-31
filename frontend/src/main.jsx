@@ -21,6 +21,7 @@ import React, { Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App.jsx";
+import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { readBootCachedTheme } from "./lib/themes/storeThemeState.js";
 import { EXPRESSIVE_MOTION, STAGING_MOTION6 } from "./lib/motionVariant.js";
 import { prepareMotionLaunch } from "./lib/motionLaunch.js";
@@ -102,6 +103,7 @@ function render() {
   installStartupHandoff(root);
   createRoot(root).render(
     <React.StrictMode>
+      <ErrorBoundary rootRecovery>
       {/* Navigation commits at once. In a transition (the router's default) a
           tap on a page whose code was still arriving kept the previous page and
           its highlight on screen, so the sidebar seemed not to respond. A page
@@ -120,6 +122,7 @@ function render() {
           </MotionProvider>
         </I18nProvider>
       </HashRouter>
+      </ErrorBoundary>
     </React.StrictMode>
   );
 }
