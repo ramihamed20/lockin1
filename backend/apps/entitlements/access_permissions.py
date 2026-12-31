@@ -156,6 +156,36 @@ def subscription_access_decision(*, user: User, entitlement_code: str) -> Entitl
     return entitlement_decision(user=user, entitlement_code=entitlement_code)
 
 
+DEMO_BLOCKED_FINANCIAL_APPS = frozenset({"payments", "wallet2", "refunds"})
+_UNSAFE_HTTP_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+class DemoFinancialIsolationPermission(BasePermission):
+    """Prevent demo accounts from initiating real payments, wallet deposits, or refunds."""
+
+    message = (
+        "Real payments, wallet deposits, and financial transactions are disabled for demo accounts."
+    )
+
+    def has_permission(self, request: "Request", view: "APIView") -> bool:
+        user = getattr(request, "user", None)
+        if not isinstance(user, User) or not user.is_authenticated or not user.is_demo:
+            return True
+        if request.method not in _UNSAFE_HTTP_METHODS:
+            return True
+        match = request.resolver_match
+        app_name = match.app_names[-1] if match and match.app_names else ""
+        if app_name in DEMO_BLOCKED_FINANCIAL_APPS:
+            raise PermissionDenied(self.message, code="demo_financial_blocked")
+        view_module = getattr(view.__class__, "__module__", "") or ""
+        if any(
+            view_module.startswith(f"apps.{blocked_app}.")
+            for blocked_app in DEMO_BLOCKED_FINANCIAL_APPS
+        ):
+            raise PermissionDenied(self.message, code="demo_financial_blocked")
+        return True
+
+
 class SubscriptionProtectedPermission(BasePermission):
     """Global, server-side subscription gate for study API domains."""
 

@@ -50,6 +50,9 @@ export const authApi = {
   },
 
   login: (payload) => accountsApi.login(payload),
+  mobileGoogleLogin: (payload) => accountsApi.mobileGoogleLogin(payload),
+  demoStatus: () => accountsApi.demoStatus(),
+  demoLogin: (payload) => accountsApi.demoLogin(payload),
 
   register: (payload) => accountsApi.register(payload),
   listCohorts: () => takeEarly("cohorts", () => accountsApi.listCohorts()),

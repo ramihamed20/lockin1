@@ -18,6 +18,7 @@ from .production import *  # noqa: F403
 
 DEPLOYMENT_ENVIRONMENT = "staging"
 STAGING_FEATURE_PARITY = True
+DEMO_ACCOUNTS_ENABLED = env_bool("DEMO_ACCOUNTS_ENABLED", True)
 if WALLET_PRODUCTION_WRITES_ENABLED:  # noqa: F405
     raise ImproperlyConfigured("Real wallet writes cannot be configured in staging.")
 

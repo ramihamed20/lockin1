@@ -71,6 +71,16 @@ test("profile, email, password, verification-token and session actions use exact
   ]);
 });
 
+test("demo identity survives server session restoration and regular accounts stay regular", async () => {
+  setup();
+  const user = { id: "demo-student", email: "demo@example.test", full_name: "Demo Student", roles: ["student"] };
+  for (const [isDemo, expected] of [[true, true], [false, false], [undefined, false]]) {
+    globalThis.fetch = async () => response({ user: { ...user, is_demo: isDemo }, restored: true });
+    const restored = await accountsApi.currentSession();
+    assert.equal(restored.isDemo, expected);
+  }
+});
+
 test("anonymous Django session 403 clears only the local UI marker", async () => {
   setup();
   setSessionMarker(true);

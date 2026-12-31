@@ -13,6 +13,7 @@ import { getPlugin, isNativeApp } from "./bridge.js";
 const ACCESS_KEY = "lockin.mobile.access_token";
 const REFRESH_KEY = "lockin.mobile.refresh_token";
 const SESSION_ID_KEY = "lockin.mobile.session_id";
+const DEMO_RESTORE_KEY = "lockin.mobile.demo_restore_token";
 
 let hydrated = false;
 let hydratingPromise = null;
@@ -20,6 +21,7 @@ const memoryStore = {
   accessToken: "",
   refreshToken: "",
   sessionId: "",
+  demoRestoreToken: "",
 };
 
 function securePlugin() {
@@ -38,11 +40,13 @@ export async function hydrateMobileTokens() {
     plugin.get({ key: ACCESS_KEY }).catch(() => ({ value: "" })),
     plugin.get({ key: REFRESH_KEY }).catch(() => ({ value: "" })),
     plugin.get({ key: SESSION_ID_KEY }).catch(() => ({ value: "" })),
+    plugin.get({ key: DEMO_RESTORE_KEY }).catch(() => ({ value: "" })),
   ])
-    .then(([accessRes, refreshRes, sessionRes]) => {
+    .then(([accessRes, refreshRes, sessionRes, demoRes]) => {
       memoryStore.accessToken = String(accessRes?.value || "");
       memoryStore.refreshToken = String(refreshRes?.value || "");
       memoryStore.sessionId = String(sessionRes?.value || "");
+      memoryStore.demoRestoreToken = String(demoRes?.value || "");
       hydrated = true;
       return { ...memoryStore };
     })
@@ -62,6 +66,24 @@ export function getMobileRefreshToken() {
 
 export function getMobileSessionId() {
   return memoryStore.sessionId;
+}
+
+export function getDemoRestoreToken() {
+  return memoryStore.demoRestoreToken;
+}
+
+export async function saveDemoRestoreToken(token = "") {
+  const cleaned = String(token || "").trim();
+  memoryStore.demoRestoreToken = cleaned;
+  const plugin = securePlugin();
+  if (!plugin || typeof plugin.set !== "function") return;
+  if (!cleaned) {
+    if (typeof plugin.remove === "function") {
+      await plugin.remove({ key: DEMO_RESTORE_KEY }).catch(() => {});
+    }
+    return;
+  }
+  await plugin.set({ key: DEMO_RESTORE_KEY, value: cleaned }).catch(() => {});
 }
 
 export function hasMobileCredentials() {

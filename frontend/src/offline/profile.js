@@ -38,9 +38,10 @@ export function isRetainedOfflineWork(key) {
 
 /**
  * Locks an account's offline data: its lease, profile, manifest, directories
- * and every protected download are removed at once. Pending work is kept.
+ * and every protected download are removed at once. Pending work is kept for
+ * logout, but discarded after a confirmed demo account deletion.
  */
-export async function forgetOfflineUser(userId) {
+export async function forgetOfflineUser(userId, { discardPendingWork = false } = {}) {
   if (!userId) return;
   clearPreparedReader("logout");
   clearOfflinePriorityContext(userId);
@@ -51,7 +52,11 @@ export async function forgetOfflineUser(userId) {
   if (localStorage.getItem(CURRENT_USER_KEY) === String(userId)) localStorage.removeItem(CURRENT_USER_KEY);
   await offlineDatabase.delete(userId, "lease");
   await clearOfflineDownloads(userId, { logout: true });
-  for (const key of await offlineDatabase.keys(userId)) {
-    if (!isRetainedOfflineWork(key)) await offlineDatabase.delete(userId, key);
+  if (discardPendingWork) {
+    await offlineDatabase.clear(userId);
+  } else {
+    for (const key of await offlineDatabase.keys(userId)) {
+      if (!isRetainedOfflineWork(key)) await offlineDatabase.delete(userId, key);
+    }
   }
 }

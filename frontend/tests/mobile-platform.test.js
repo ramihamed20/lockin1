@@ -16,10 +16,12 @@ import {
 } from "../src/platform/mobile/paymentsModule.js";
 import {
   clearMobileTokens,
+  getDemoRestoreToken,
   getMobileAccessToken,
   getMobileRefreshToken,
   hydrateMobileTokens,
   mobileAuthHeaders,
+  saveDemoRestoreToken,
   saveMobileTokens,
 } from "../src/platform/mobile/authStorage.js";
 import {
@@ -117,6 +119,15 @@ test("authStorage persists exclusively via native LockinSecureStorage plugin and
     // Reset hydration state via clearMobileTokens is already true, so verify direct read semantics via save/clear cycle.
     const hydrated = await hydrateMobileTokens();
     assert.equal(typeof hydrated.accessToken, "string");
+
+    await saveDemoRestoreToken("lkd_demo_restore_test_token_123456");
+    assert.equal(backing.get("lockin.mobile.demo_restore_token"), "lkd_demo_restore_test_token_123456");
+    assert.equal(getDemoRestoreToken(), "lkd_demo_restore_test_token_123456");
+    // Signing out clears Bearer tokens while keeping the encrypted demo restore handle.
+    await clearMobileTokens();
+    assert.equal(getMobileAccessToken(), "");
+    assert.equal(getDemoRestoreToken(), "lkd_demo_restore_test_token_123456");
+    assert.equal(backing.get("lockin.mobile.demo_restore_token"), "lkd_demo_restore_test_token_123456");
   });
 });
 

@@ -105,7 +105,12 @@ def _populate_snapshot(
         is_active=True,
     )
     snapshot = RankingSnapshot.objects.select_for_update().get(id=snapshot.id)
-    facts = RankingFact.objects.filter(is_valid=True, user__is_active=True, user__status="active")
+    facts = RankingFact.objects.filter(
+        is_valid=True,
+        user__is_active=True,
+        user__status="active",
+        user__is_demo=False,
+    )
     if period_start is not None:
         facts = facts.filter(occurred_at__gte=period_start, occurred_at__lt=period_end)
     facts = facts.filter(

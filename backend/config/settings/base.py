@@ -435,6 +435,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
         "platform_core.api.permissions.FeatureEnabledPermission",
+        "apps.entitlements.access_permissions.DemoFinancialIsolationPermission",
         "apps.entitlements.access_permissions.SubscriptionProtectedPermission",
     ],
     "DEFAULT_PAGINATION_CLASS": "platform_core.api.pagination.LockinPagination",
@@ -443,6 +444,11 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "platform_core.api.openapi.LockinAutoSchema",
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
+
+# Demo accounts are strictly disabled by default and fail-closed in Production.
+DEMO_ACCOUNTS_ENABLED = False
+DEMO_PROVISION_ATTEMPT_LIMIT = env_int("DEMO_PROVISION_ATTEMPT_LIMIT", 20)
+DEMO_PROVISION_WINDOW_SECONDS = env_int("DEMO_PROVISION_WINDOW_SECONDS", 900)
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Lock-in API",

@@ -2007,6 +2007,31 @@ class AccountDeletionView(APIView):
         _enforce_sensitive_request_limit(
             request=request, scope="account_deletion_request", identifier=str(user.id)
         )
+        if user.is_demo:
+            if request.data.get("confirm_demo_deletion") is not True:
+                raise RequestRejected(
+                    "Confirm demo account deletion to continue.",
+                    code="demo_deletion_confirmation_required",
+                )
+            from django.contrib.auth import logout as django_logout
+
+            from .demo_auth import delete_demo_account
+
+            deletion_request = delete_demo_account(user=user)
+            http_req = _http_request(request)
+            if hasattr(http_req, "session"):
+                django_logout(http_req)
+            response = Response(
+                {**_deletion_request_payload(deletion_request), "demo_access_revoked": True},
+                status=status.HTTP_200_OK,
+            )
+            response.delete_cookie(
+                settings.SESSION_COOKIE_NAME,
+                path=settings.SESSION_COOKIE_PATH,
+                domain=settings.SESSION_COOKIE_DOMAIN,
+            )
+            _mark_no_store(response)
+            return response
         serializer = AccountDeletionPasswordSerializer(data=request.data, context={"user": user})
         serializer.is_valid(raise_exception=True)
         deletion_request = _request_deletion_with_email(user=user)
