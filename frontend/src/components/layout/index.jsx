@@ -434,18 +434,18 @@ export function HubTabs({ pathname }) {
   const { t } = useI18n();
   const navRef = useRef(null);
   const hub = hubForPath(pathname);
-  const isMaterialsHub = hub?.path === "/materials";
-  useGlide(navRef, "[aria-current='page']", hub && !isMaterialsHub ? pathname : "");
+  const isUnifiedHub = hub?.path === "/materials" || hub?.path === "/review";
+  useGlide(navRef, "[aria-current='page']", hub && !isUnifiedHub ? pathname : "");
   // Do not parse the paper workspace or summaries while the directory is
   // entering. Warm only the sibling the student intends to open.
   if (!hub) return null;
   const activeIndex = Math.max(0, hub.sections.findIndex(section => section.path === pathname));
   return (
-    <nav className={`hub-tabs${isMaterialsHub ? " hub-tabs--materials" : ""}`} ref={isMaterialsHub ? undefined : navRef} aria-label={t("hub.sections")} style={isMaterialsHub ? cssVars({ "--hub-active-index": activeIndex }) : undefined}>
-      {isMaterialsHub && <span className="hub-materials-indicator" aria-hidden="true" />}
+    <nav className={`hub-tabs${isUnifiedHub ? " hub-tabs--materials" : ""}`} ref={isUnifiedHub ? undefined : navRef} aria-label={t("hub.sections")} style={isUnifiedHub ? cssVars({ "--hub-active-index": activeIndex, "--hub-segment-count": hub.sections.length }) : undefined}>
+      {isUnifiedHub && <span className="hub-materials-indicator" aria-hidden="true" />}
       {hub.sections.map(section => {
         const current = section.path === pathname;
-        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isMaterialsHub ? "hub-segment" : undefined} {...(!current ? navigationWarmHandlers(section.path) : {})}><StudyNavIcon item={section} size={18} /><span>{t(section.labelKey)}</span></Link>;
+        return <Link key={section.path} to={section.path} className={`hub-tab${current ? " is-current" : ""}`} aria-current={current ? "page" : undefined} data-ix={isUnifiedHub ? "hub-segment" : undefined} {...(!current ? navigationWarmHandlers(section.path) : {})}><StudyNavIcon item={section} size={18} /><span>{t(section.labelKey)}</span></Link>;
       })}
     </nav>
   );

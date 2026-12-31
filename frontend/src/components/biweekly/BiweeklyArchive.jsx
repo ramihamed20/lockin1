@@ -33,24 +33,24 @@ function detailPath(type, id) {
 }
 
 /** The current period: when the next report arrives, and the latest one if it is ready. */
-export function BiweeklyCurrent({ type, biweekly }) {
+export function BiweeklyCurrent({ type, biweekly, compact = false }) {
   const { t, locale } = useI18n();
   // The placeholder has the loaded card's shape (icon, kicker, title, period),
   // so the card does not change height or jump when the period arrives.
-  if (biweekly.loading) return <section className="biweekly-current is-loading" aria-busy="true" aria-label={t("common.loading")}><div className="biweekly-current-main" aria-hidden="true"><span className="skeleton biweekly-current-icon" /><span className="biweekly-skeleton-lines"><span className="skeleton biweekly-skeleton is-kicker" /><span className="skeleton biweekly-skeleton" /><span className="skeleton biweekly-skeleton is-meta" /></span></div></section>;
-  if (biweekly.error) return <section className="biweekly-current"><p role="alert">{biweekly.error}</p><button className="btn btn-soft compact" type="button" onClick={biweekly.reload}>{t("common.tryAgain")}</button></section>;
+  if (biweekly.loading) return <section className={`biweekly-current is-loading${compact ? " biweekly-current--compact" : ""}`} aria-busy="true" aria-label={t("common.loading")}><div className="biweekly-current-main" aria-hidden="true"><span className="skeleton biweekly-current-icon" /><span className="biweekly-skeleton-lines"><span className="skeleton biweekly-skeleton is-kicker" /><span className="skeleton biweekly-skeleton" /><span className="skeleton biweekly-skeleton is-meta" /></span></div></section>;
+  if (biweekly.error) return <section className={`biweekly-current${compact ? " biweekly-current--compact" : ""}`}><p role="alert">{biweekly.error}</p><button className="btn btn-soft compact" type="button" onClick={biweekly.reload}>{t("common.tryAgain")}</button></section>;
   const current = biweekly.data?.current_period;
   const history = Array.isArray(biweekly.data?.history) ? biweekly.data.history : [];
-  if (!current?.next_report_at || !current.period_start || !current.period_end) return <section className="biweekly-current"><p role="status">{t("common.tryAgain")}</p><button className="btn btn-soft compact" type="button" onClick={biweekly.reload}>{t("common.tryAgain")}</button></section>;
+  if (!current?.next_report_at || !current.period_start || !current.period_end) return <section className={`biweekly-current${compact ? " biweekly-current--compact" : ""}`}><p role="status">{t("common.tryAgain")}</p><button className="btn btn-soft compact" type="button" onClick={biweekly.reload}>{t("common.tryAgain")}</button></section>;
   const latest = history[0];
-  const title = type === "review" ? t("biweekly.reviewTitle") : t("biweekly.analysisTitle");
-  return <section className="biweekly-current" aria-label={title}>
+  const title = compact && type === "review" ? t("biweekly.reviewReportLabel") : type === "review" ? t("biweekly.reviewTitle") : t("biweekly.analysisTitle");
+  return <section className={`biweekly-current${compact ? " biweekly-current--compact" : ""}`} aria-label={title}>
     <div className="biweekly-current-main">
-      <span className="biweekly-current-icon" aria-hidden="true"><Icon name="calendar" size={20} /></span>
+      <span className="biweekly-current-icon" aria-hidden="true"><Icon name={compact && type === "review" ? "file" : "calendar"} size={compact ? 22 : 20} /></span>
       <div>
         <p className="biweekly-kicker">{title}</p>
         <h2>{t(type === "review" ? "biweekly.nextReview" : "biweekly.nextReport", { days: countdownDays(current.next_report_at, biweekly.clock) })}</h2>
-        <p>{periodLabel(current.period_start, current.period_end, locale)} · {t("biweekly.currentPeriod")}</p>
+        <p>{compact ? periodLabel(current.period_start, current.period_end, locale) : `${periodLabel(current.period_start, current.period_end, locale)} · ${t("biweekly.currentPeriod")}`}</p>
       </div>
     </div>
     {latest && <div className="biweekly-latest">
@@ -64,7 +64,7 @@ export function BiweeklyCurrent({ type, biweekly }) {
 }
 
 /** Closed periods, newest first, grouped by month. Each stays viewable and downloadable. */
-export function BiweeklyHistory({ type, biweekly }) {
+export function BiweeklyHistory({ type, biweekly, compact = false }) {
   const { t, locale } = useI18n();
   if (biweekly.loading || biweekly.error) return null;
   if (!Array.isArray(biweekly.data?.history)) return null;
@@ -84,7 +84,7 @@ export function BiweeklyHistory({ type, biweekly }) {
           {type === "review" && report.test_completed_at && <Link to={`/review/biweekly/${report.id}/test`}>{t("biweekly.testResult")}</Link>}
         </div>
       </article>)}</div>
-    </section>) : <p className="biweekly-empty">{t("biweekly.noHistory")}</p>}
+    </section>) : <p className="biweekly-empty">{t(compact ? "biweekly.noHistoryCompact" : "biweekly.noHistory")}</p>}
   </section>;
 }
 

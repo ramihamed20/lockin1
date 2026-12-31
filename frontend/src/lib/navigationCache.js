@@ -149,6 +149,7 @@ const WRITE_DEPENDENCIES = [
   [/^\/catalog\/(?:summaries|documents\/[^/]+\/summaries)(?:\/|$)/, ["summaries:"]],
   [/^\/catalog\/added-subjects(?:\/|$)/, ["catalog:", "questions:"]],
   [/^\/catalog\/learn-from-others\/options$/, ["curriculum:"]],
+  [/^\/catalog\/practice\/[^/]+\/slides\/[^/]+\/check$/, ["practice-directory:", "review:", "progress:", "ranking:"]],
   [/^\/progression\/rankings\/profile$/, ["ranking:"]],
   [/^\/notifications\/preferences$/, ["settings:notifications"]],
   [/^\/(?:payments|subscriptions|refunds|wallet)(?:\/|$)/, ["billing:", "catalog:subject:", "catalog:full"]],

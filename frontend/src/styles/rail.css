@@ -263,7 +263,7 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--hub-segment-count, 3), minmax(0, 1fr));
   width: min(100%, 640px);
   gap: 0;
   padding: 0;
@@ -287,7 +287,7 @@
   inset-block-start: auto;
   inset-block-end: 0;
   inset-inline-start: 0;
-  width: calc(100% / 3);
+  width: calc(100% / var(--hub-segment-count, 3));
   height: 3px;
   border-radius: 3px 3px 0 0;
   background: var(--hub-tab-accent);

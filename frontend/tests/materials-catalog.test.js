@@ -87,7 +87,7 @@ test("Active Study stays closed until a sheet has questions, and Quizzes is not 
   assert.doesNotMatch(workspace, /isTestSheet/);
 
   assert.ok(COHORT_CATALOGS.every((catalog) => !catalog.questionCategories.includes("quizzes")));
-  assert.deepEqual(getCohortQuestionCategories(humanMedicine60), ["practice", "years", "ai-sheet", "mix"]);
+  assert.deepEqual(getCohortQuestionCategories(humanMedicine60), ["practice", "years", "ai-sheet"]);
 });
 
 test("Catalog sheet prioritizes Focus Workspace with title-only edition choices", async () => {

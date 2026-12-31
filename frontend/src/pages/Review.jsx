@@ -13,6 +13,9 @@ import { RecoveryPass } from "../review/RecoveryPass.jsx";
 import { reviewApi } from "../api/review.js";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { EmptyState, ErrorPanel, LoadingPanel, Page } from "../components/ui/index.jsx";
+import { DashboardCardArt } from "../components/learning/DashboardCardArt.jsx";
+import { SubjectCardArt } from "../components/learning/SubjectCardArt.jsx";
+import { subjectCardStyle } from "../lib/subjectCards.js";
 import { Icon } from "../lib/icons.jsx";
 import { formatRelativeTime } from "../lib/i18n.js";
 import { useI18n } from "../components/I18nProvider.jsx";
@@ -62,66 +65,129 @@ export default function ReviewCenter({ user = null }) {
   return (
     <Page width="reading" title={t("review.center")}>
       {/* One focal block (what is waiting and the way into it), then the
-          scheduled reviews as quieter peers, then the material itself, and
-          the archive last. */}
+          subjects grid, then the scheduled reviews side by side, then recent
+          mistakes, and the archive last. */}
       <div className="review-center-layout review-v2">
         {bankState.loading && <LoadingPanel variant="review" routePending={routePending} />}
         {bankState.error && <ErrorPanel message={bankState.errorDetails || bankState.error} onRetry={bankState.reload} />}
         {daily.loading && !routePending && <LoadingPanel variant="list" />}
         {daily.error && <ErrorPanel message={daily.errorDetails || daily.error} onRetry={daily.reload} />}
         {daily.data && <section className={`review-bank-entry review-daily-entry ${dailyItems.length ? "has-work" : "is-clear"}`} aria-labelledby="review-daily-title">
-          <div className="review-bank-entry-copy">
-            <span className="review-feature-icon"><Icon name={dailyItems.length ? "target" : "check"} size={22} /></span>
-            <div>
-              <h2 id="review-daily-title">{t("review.dailyTitle")}</h2>
-              <p dir="auto" aria-live="polite">{dailyItems.length ? t("review.dailyEstimate", { count: dailyItems.length, minutes: Math.max(1, Math.ceil(dailyItems.length * secondsPerQuestion / 60)) }) : t("review.dailyClear")}</p>
-              {daily.data.personalized_timing && <p className="review-timing-note">{t("review.personalizedTime")}</p>}
-              {dailyItems.some(item => item.priority_reasons?.includes("exam_soon")) && <p className="review-priority-note">{t("review.examPriority")}</p>}
-              {dailySubjects.length > 0 && <p className="review-daily-subjects" dir="auto">{dailySubjects.join(" · ")}</p>}
-              {daily.data.due_count > dailyItems.length && <p dir="auto">{t("review.dailySmallSteps")}</p>}
+          <div className="review-daily-top">
+            <div className="review-bank-entry-copy">
+              <div>
+                <h2 id="review-daily-title">{t("review.dailyTitle")}</h2>
+                <p className="review-daily-estimate" dir="auto" aria-live="polite">{dailyItems.length ? t("review.dailyEstimate", { count: dailyItems.length, minutes: Math.max(1, Math.ceil(dailyItems.length * secondsPerQuestion / 60)) }) : t("review.dailyClear")}</p>
+                {daily.data.personalized_timing && <p className="review-timing-note">{t("review.personalizedTime")}</p>}
+                {dailyItems.some(item => item.priority_reasons?.includes("exam_soon")) && <p className="review-priority-note">{t("review.examPriority")}</p>}
+                {dailySubjects.length > 0 && <p className="review-daily-subjects" dir="auto">{dailySubjects.join(" · ")}</p>}
+                {daily.data.due_count > dailyItems.length && <p className="review-daily-small-steps" dir="auto">{t("review.dailySmallSteps")}</p>}
+              </div>
+            </div>
+            <div className="review-daily-art" aria-hidden="true">
+              <DashboardCardArt variant="review-center" className="review-hero-art" />
             </div>
           </div>
-          <div className="review-bank-entry-actions">
-            {dailyItems.length > 0 && <>
+          <div className={`review-bank-entry-actions${dailyItems.length > 0 ? " is-grid-2x2" : " is-clear-actions"}`}>
+            {dailyItems.length > 0 && (
               <div className="review-duration-options" role="group" aria-label={t("review.dailyLength")}>
-                {[5, 10].map(minutes => <button key={minutes} className="btn btn-soft compact" type="button" aria-pressed={dailyMinutes === minutes} onClick={() => setDailyMinutes(minutes)}>{t("review.dailyMinutes", { minutes })}</button>)}
+                {[5, 10].map(minutes => (
+                  <button
+                    key={minutes}
+                    className="btn btn-soft review-hero-btn review-duration-btn"
+                    type="button"
+                    aria-pressed={dailyMinutes === minutes}
+                    onClick={() => setDailyMinutes(minutes)}
+                  >
+                    <Icon name="clock" size={16} strokeWidth={2} />
+                    <span>{t("review.dailyMinutes", { minutes })}</span>
+                  </button>
+                ))}
               </div>
-              <Link className="btn btn-primary" to={`/review/daily?limit=${dailyLimit}`}>{t("review.startReview")}<Icon name="chevron-right" size={18} /></Link>
-            </>}
-            {!dailyItems.length && weekly?.available && weeklyStatus !== "completed" && <Link className="btn btn-primary" to="/review/weekly">{t("review.startWeekly")}</Link>}
-            <Link className="review-daily-customize" to="/review/bank">{t("review.dailyChooseSubject")}</Link>
+            )}
+            <div className="review-daily-cta-row">
+              {dailyItems.length > 0 && (
+                <Link className="btn btn-primary review-hero-btn review-daily-start" to={`/review/daily?limit=${dailyLimit}`}>
+                  <Icon name="play" size={15} strokeWidth={2} />
+                  <span>{t("review.startReview")}</span>
+                </Link>
+              )}
+              {!dailyItems.length && weekly?.available && weeklyStatus !== "completed" && (
+                <Link className="btn btn-primary review-hero-btn review-daily-start" to="/review/weekly">
+                  <Icon name="play" size={15} strokeWidth={2} />
+                  <span>{t("review.startWeekly")}</span>
+                </Link>
+              )}
+              <Link className="btn btn-soft review-hero-btn review-daily-customize" to="/review/bank">
+                <Icon name="layers" size={16} strokeWidth={2} />
+                <span>{t("review.dailyChooseSubject")}</span>
+              </Link>
+            </div>
           </div>
         </section>}
         <ContextualIntelligenceStrip surface="review" limit={1} compact />
-        {bank?.mastered_this_week > 0 && <p className="review-week-progress" dir="auto"><Icon name="check" size={16} />{t("review.weekRecovered", { count: bank.mastered_this_week })}</p>}
-        {bank?.subjects.length > 0 && <section className="review-center-section" aria-labelledby="subjects-title">
+        {bank?.mastered_this_week > 0 && <p className="review-week-progress" dir="auto"><Icon name="check" size={17} strokeWidth={2} /><span>{t("review.weekRecovered", { count: bank.mastered_this_week })}</span></p>}
+        {bank?.subjects.length > 0 && <section className="review-subjects-section" aria-labelledby="subjects-title">
           <header className="review-section-heading"><h2 id="subjects-title">{t("review.subjectsTitle")}</h2><Link to="/review/bank">{t("review.viewAll")}</Link></header>
-          <div className="review-subject-list">{[...bank.subjects].sort((a, b) => (b.due_count || 0) - (a.due_count || 0) || b.repeated_count - a.repeated_count).slice(0, 4).map((subject) => <SubjectRow key={subject.subject_key} subject={subject} />)}</div>
+          <div className="review-subject-list">{[...bank.subjects].sort((a, b) => (b.due_count || 0) - (a.due_count || 0) || b.repeated_count - a.repeated_count).slice(0, 4).map((subject) => <SubjectCard key={subject.subject_key} subject={subject} />)}</div>
         </section>}
 
         {weeklyState.loading && !routePending && <LoadingPanel variant="list" />}
         {weeklyState.error && <ErrorPanel message={weeklyState.errorDetails || weeklyState.error} onRetry={weeklyState.reload} />}
-        {weekly && <section className={`weekly-recall-entry ${weekly.available ? "is-available" : ""}`} aria-labelledby="weekly-recall-title">
-          <div>
-            <span className="review-feature-icon"><Icon name="calendar" size={20} /></span>
-            <div><h2 id="weekly-recall-title">{t("review.weekly")}</h2><p dir="auto">{weeklyStatus === "completed" ? t("review.weeklyDone") : weekly.session ? t("review.weeklySessionCopy", { count: weeklyCount }) : weekly.available ? t("review.weeklyReady", { count: weeklyCount }) : t("review.weeklyPrepare")}</p></div>
-          </div>
-          {weekly.available ? <Link className="btn btn-soft compact" to="/review/weekly">{weeklyStatus === "completed" ? t("review.viewResults") : weekly.session ? t("review.resumeWeekly") : t("review.startWeekly")}</Link> : <span className="pill">{t("review.notReady")}</span>}
-        </section>}
+        <div className="review-overview-pair">
+          {weekly && <section className={`weekly-recall-entry ${weekly.available ? "is-available" : ""}`} aria-labelledby="weekly-recall-title">
+            <div className="weekly-recall-main">
+              <span className="review-feature-icon" aria-hidden="true"><Icon name="calendar" size={22} /></span>
+              <div>
+                <h2 id="weekly-recall-title">{t("review.weekly")}</h2>
+                <p dir="auto">{weeklyStatus === "completed" ? t("review.weeklyDone") : weekly.session ? t("review.weeklyReadyCompact", { count: weeklyCount }) : weekly.available ? t("review.weeklyReadyCompact", { count: weeklyCount }) : t("review.weeklyPrepare")}</p>
+              </div>
+            </div>
+            {weekly.available ? <Link className="btn btn-soft compact weekly-recall-cta" to="/review/weekly">{weeklyStatus === "completed" ? t("review.viewResults") : weekly.session ? t("review.resumeRecall") : t("review.startRecall")}</Link> : <span className="pill">{t("review.notReady")}</span>}
+          </section>}
 
-        <BiweeklyCurrent type="review" biweekly={biweekly} />
+          <BiweeklyCurrent type="review" biweekly={biweekly} compact />
+        </div>
 
         {queueState.loading && !routePending && <LoadingPanel variant="list" />}
         {queueState.error && <ErrorPanel message={queueState.errorDetails || queueState.error} onRetry={queueState.reload} />}
-        {queue?.results.length > 0 && <section className="review-center-section" aria-labelledby="recent-mistakes-title">
-          <header className="review-section-heading"><h2 id="recent-mistakes-title">{t("review.recentMistakes")}</h2><span>{queue.count}</span></header>
-          <details className="review-recent-details" onToggle={event => setRecentOpen(event.currentTarget.open)}><summary>{t("review.showRecent")}</summary>{recentOpen && <div className="recent-mistake-list">{queue.results.map((item) => <RecentMistake key={item.id} item={item} />)}</div>}</details>
+        {queue?.results.length > 0 && <section className="review-center-section review-recent-card" aria-labelledby="recent-mistakes-title">
+          <details className="review-recent-details" onToggle={event => setRecentOpen(event.currentTarget.open)}>
+            <summary className="review-recent-summary">
+              <h2 id="recent-mistakes-title">{t("review.recentMistakes")}</h2>
+              <span className="review-recent-meta">
+                <span className="review-recent-count">{queue.count}</span>
+                <Icon className="review-recent-chevron" name="chevron-right" size={16} aria-hidden="true" />
+              </span>
+            </summary>
+            {recentOpen && <div className="recent-mistake-list">{queue.results.map((item) => <RecentMistake key={item.id} item={item} />)}</div>}
+          </details>
         </section>}
 
         {STUDY_TOOLS_ENABLED && user?.id && <Suspense fallback={null}><KnowledgeShelf key={user.id} userId={user.id} /></Suspense>}
-        <BiweeklyHistory type="review" biweekly={biweekly} />
+        <BiweeklyHistory type="review" biweekly={biweekly} compact />
       </div>
     </Page>
+  );
+}
+
+function SubjectCard({ subject }) {
+  const { t } = useI18n();
+  const material = { slug: subject.subject_key, title: subject.subject_label_snapshot };
+  return (
+    <Link className="review-subject-card" style={subjectCardStyle(material)} to={`/review/bank/${encodeURIComponent(subject.subject_key)}`}>
+      <span className="review-subject-card-head">
+        <span className="review-subject-art-well" aria-hidden="true">
+          <SubjectCardArt material={material} className="review-subject-art" />
+        </span>
+        <Icon className="review-subject-chevron" name="chevron-right" size={16} aria-hidden="true" />
+      </span>
+      <span className="review-subject-card-body">
+        <strong dir="auto">{subject.subject_label_snapshot}</strong>
+        <small dir="auto">{subject.due_count > 0 ? t("review.subjectDue", { count: subject.due_count }) : subject.repeated_count ? t("review.repeatedMistakes", { count: subject.repeated_count }) : t("review.readyForReview")}</small>
+      </span>
+      <span className="review-subject-count" dir="auto">{t("review.questionCount", { count: subject.question_count })}</span>
+    </Link>
   );
 }
 
@@ -137,7 +203,7 @@ function RecentMistake({ item }) {
   // One row per mistake: the question, what you chose struck through beside
   // what was right, and where it came from. The answer labels stay for
   // assistive technology; sighted readers get the strike and the check.
-  const content = <><div className="recent-mistake-marker" aria-hidden="true"><Icon name="x" size={16} /></div><div className="recent-mistake-copy"><h3 dir="auto">{item.prompt}</h3><dl className="recent-mistake-answers"><div className="is-wrong"><dt>{t("review.yourAnswer")}</dt><dd dir="auto">{selected}</dd></div><Icon className="recent-mistake-arrow" name="chevron-right" size={14} aria-hidden="true" /><div className="is-correct"><dt>{t("review.correctAnswer")}</dt><dd dir="auto">{correct}</dd></div></dl><p className="recent-mistake-source" dir="auto">{item.subject_label || t("review.otherSubject")} · {item.source_label || item.original_source?.label || t("review.sourceUnavailable")}{item.source_question_index ? ` · ${t("review.questionIndex", { index: item.source_question_index })}` : ""}{item.mistake_count > 1 ? ` · ${t("review.missedTimes", { count: item.mistake_count })}` : ""} · <time dateTime={item.answered_at}>{relativeTime(item.answered_at, t)}</time></p></div>{item.subject_key && <Icon className="recent-mistake-chevron" name="chevron-right" size={17} aria-hidden="true" />}</>;
+  const content = <><div className="recent-mistake-copy"><h3 dir="auto">{item.prompt}</h3><dl className="recent-mistake-answers"><div className="is-wrong"><dt className="visually-hidden">{t("review.yourAnswer")}</dt><dd dir="auto">{selected}</dd></div><Icon className="recent-mistake-arrow" name="chevron-right" size={14} aria-hidden="true" /><div className="is-correct"><dt className="visually-hidden">{t("review.correctAnswer")}</dt><dd dir="auto">{correct}</dd></div></dl><p className="recent-mistake-source" dir="auto">{item.subject_label || t("review.otherSubject")} · {item.source_label || item.original_source?.label || t("review.sourceUnavailable")}{item.source_question_index ? ` · ${t("review.questionIndex", { index: item.source_question_index })}` : ""}{item.mistake_count > 1 ? ` · ${t("review.missedTimes", { count: item.mistake_count })}` : ""} · <time dateTime={item.answered_at}>{relativeTime(item.answered_at, t)}</time></p></div>{item.subject_key && <Icon className="recent-mistake-chevron" name="chevron-right" size={17} aria-hidden="true" />}</>;
   return item.subject_key ? <Link className="recent-mistake" to={`/review/bank/${encodeURIComponent(item.subject_key)}`}>{content}</Link> : <article className="recent-mistake">{content}</article>;
 }
 

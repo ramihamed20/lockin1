@@ -156,3 +156,9 @@ test("a My Group write invalidates a cached timetable before the student returns
   assert.equal(cache.snapshot("my-group").data.configured, true);
   returnToDashboard();
 });
+
+test("image lab attempts invalidate the group, progression and review reads", () => {
+  const matches = affectedNavigationReads("/catalog/practice/set-id/slides/slide-id/check");
+  for (const key of ["practice-directory:student", "progress:xp", "review:bank", "ranking:weekly"]) assert.equal(matches(key), true);
+  assert.equal(matches("catalog:materials"), false);
+});

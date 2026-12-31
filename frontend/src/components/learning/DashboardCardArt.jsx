@@ -6,7 +6,7 @@ import { useId } from "react";
  * never depend on `data:` image URIs (blocked by strict `img-src 'self' blob:`
  * CSP), scale crisply on Retina/iPad displays, and work in light & dark themes.
  *
- * @param {{ variant: "sheet" | "plan" | "review", className?: string }} props
+ * @param {{ variant: "sheet" | "plan" | "review" | "review-center", className?: string }} props
  */
 export function DashboardCardArt({ variant, className = "" }) {
   const uid = useId().replace(/:/g, "");
@@ -26,6 +26,7 @@ export function DashboardCardArt({ variant, className = "" }) {
       {variant === "sheet" && <LastOpenSheetArt g={g} />}
       {variant === "plan" && <StudyPlanArt g={g} />}
       {variant === "review" && <ReviewArt g={g} />}
+      {variant === "review-center" && <ReviewCenterArt g={g} />}
     </svg>
   );
 }
@@ -255,6 +256,75 @@ function ReviewArt({ g }) {
         <ellipse cx="-6" cy="-7" rx="6.5" ry="3.8" transform="rotate(-28 -6 -7)" fill="#ffffff" opacity=".42" />
         <path d="M-7 -2 A7.5 7.5 0 1 1 6.2 4.2" stroke="#ffffff" strokeWidth="3.5" strokeLinecap="round" />
         <path d="M-11 -4 L-7 0.5 L-2.5 -4.2" stroke="#ffffff" strokeWidth="3.3" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
+    </>
+  );
+}
+
+function ReviewCenterArt({ g }) {
+  return (
+    <>
+      <defs>
+        <radialGradient id={g("sh")} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#172c6b" stopOpacity=".36" />
+          <stop offset="100%" stopColor="#172c6b" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={g("back")} x1="18" y1="16" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#99b6ff" />
+          <stop offset="56%" stopColor="#587ff0" />
+          <stop offset="100%" stopColor="#3152c7" />
+        </linearGradient>
+        <linearGradient id={g("edge")} x1="34" y1="22" x2="118" y2="108" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#a9c2ff" />
+          <stop offset="100%" stopColor="#4267d6" />
+        </linearGradient>
+        <linearGradient id={g("card")} x1="32" y1="16" x2="114" y2="104" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="62%" stopColor="#f1f5ff" />
+          <stop offset="100%" stopColor="#d2e0ff" />
+        </linearGradient>
+        <radialGradient id={g("badge")} cx="32%" cy="26%" r="74%">
+          <stop offset="0%" stopColor="#85a8ff" />
+          <stop offset="52%" stopColor="#3f68e0" />
+          <stop offset="100%" stopColor="#2647b5" />
+        </radialGradient>
+        <radialGradient id={g("mint")} cx="32%" cy="24%" r="76%">
+          <stop offset="0%" stopColor="#8ef5cc" />
+          <stop offset="48%" stopColor="#19b885" />
+          <stop offset="100%" stopColor="#047857" />
+        </radialGradient>
+      </defs>
+
+      <ellipse cx="74" cy="109" rx="48" ry="9" fill={`url(#${g("sh")})`} />
+
+      {/* Back fanned cobalt recall card */}
+      <g transform="rotate(-12 62 60)">
+        <rect x="20" y="22" width="80" height="76" rx="20" fill={`url(#${g("back")})`} />
+        <path d="M32 30C46 26 68 26 86 28" stroke="#ffffff" strokeOpacity=".38" strokeWidth="3" strokeLinecap="round" />
+      </g>
+
+      {/* Primary glossy 3D review card */}
+      <g transform="rotate(7 78 58)">
+        <rect x="37" y="22" width="80" height="78" rx="20" fill={`url(#${g("edge")})`} />
+        <rect x="34" y="18" width="80" height="78" rx="20" fill={`url(#${g("card")})`} />
+        <rect x="35" y="19" width="78" height="76" rx="19" stroke="#ffffff" strokeOpacity=".92" strokeWidth="1.5" />
+
+        {/* Glossy cobalt check emblem */}
+        <circle cx="74" cy="43" r="14.5" fill={`url(#${g("badge")})`} />
+        <path d="M68.2 43.2L72.2 47.2L80.2 38.8" stroke="#ffffff" strokeWidth="3.3" strokeLinecap="round" strokeLinejoin="round" />
+
+        {/* Review lines */}
+        <rect x="50" y="66" width="48" height="7.5" rx="3.75" fill="#9fb9f7" opacity=".76" />
+        <rect x="58" y="79" width="32" height="6.5" rx="3.25" fill="#b8ccf9" opacity=".82" />
+      </g>
+
+      {/* Floating 3D glossy emerald spaced-repetition loop orb */}
+      <g transform="translate(42 84)">
+        <circle cx="0" cy="4" r="19" fill="#064e3b" opacity=".28" />
+        <circle cx="0" cy="0" r="19" fill={`url(#${g("mint")})`} />
+        <ellipse cx="-5.5" cy="-6.5" rx="6.2" ry="3.5" transform="rotate(-28 -5.5 -6.5)" fill="#ffffff" opacity=".46" />
+        <path d="M-7 -2 A7.2 7.2 0 1 1 6 4" stroke="#ffffff" strokeWidth="3.3" strokeLinecap="round" />
+        <path d="M-10.8 -4 L-6.8 0.5 L-2.4 -4.1" stroke="#ffffff" strokeWidth="3.1" strokeLinecap="round" strokeLinejoin="round" />
       </g>
     </>
   );

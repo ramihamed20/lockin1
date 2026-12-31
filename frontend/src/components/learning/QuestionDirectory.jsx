@@ -29,7 +29,7 @@ export function QuestionBreadcrumbs({ category, material = null, sheetTitle = ""
   return <nav className="question-breadcrumb" aria-label={t("questions.breadcrumbs")}>
     <Link to="/questions">{t("route.questions")}</Link>
     <Icon name="chevron-right" size={14} aria-hidden="true" />
-    {material ? <Link to={`/questions/categories/${category.id}`}>{t(category.titleKey)}</Link> : <span aria-current="page">{t(category.titleKey)}</span>}
+    {material ? <Link to={category.directoryPath || `/questions/categories/${category.id}`}>{t(category.titleKey)}</Link> : <span aria-current="page">{t(category.titleKey)}</span>}
     {material && <><Icon name="chevron-right" size={14} aria-hidden="true" />{sheetTitle ? <Link to={`/questions/categories/${category.id}/subjects/${material.slug}`} dir="auto">{material.title}</Link> : <span aria-current="page" dir="auto">{material.title}</span>}</>}
     {sheetTitle && <><Icon name="chevron-right" size={14} aria-hidden="true" /><span aria-current="page" dir="auto">{sheetTitle}</span></>}
   </nav>;
