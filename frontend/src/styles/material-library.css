@@ -713,6 +713,47 @@
   }
 }
 
+/* In a multi-column sheet grid, reserve the same reading slot for every
+   card. Only an actual reading position renders text or a progress meter.
+   Single-column phone cards keep the compact unopened layout. */
+@container sheet-library (min-width: 600px) {
+  .catalog-material-detail .catalog-sheet-grid {
+    align-items: stretch;
+    grid-auto-rows: 1fr;
+  }
+
+  .catalog-material-detail .catalog-sheet-grid > .sheet-library-card.is-unopened,
+  .catalog-material-detail .catalog-sheet-grid > div > .sheet-library-card.is-unopened {
+    padding: 16px;
+  }
+
+  .catalog-material-detail .catalog-sheet-grid .sheet-library-cover {
+    flex: 1 1 auto;
+  }
+
+  .catalog-material-detail .catalog-sheet-grid .sheet-library-body,
+  .catalog-material-detail .catalog-sheet-grid .sheet-library-card.is-unopened .sheet-library-body {
+    flex: 0 0 auto;
+  }
+
+  .catalog-material-detail .sheet-library-reading {
+    line-height: 1.3;
+  }
+
+  .catalog-material-detail .sheet-library-card.is-unopened .sheet-library-body::before {
+    content: "";
+    display: block;
+    flex: none;
+    /* One reading label line, the 6px gap and 5px meter. */
+    block-size: calc(1.04rem + 11px);
+    margin: 2px 0 12px;
+  }
+
+  .catalog-material-detail .catalog-sheet-grid .sheet-library-footer {
+    min-height: 46px;
+  }
+}
+
 @container sheet-library (max-width: 840px) {
   .library-index .catalog-sheet-grid[data-materials-render-grid] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
