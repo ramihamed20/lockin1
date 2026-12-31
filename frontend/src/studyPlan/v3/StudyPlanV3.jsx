@@ -1,6 +1,5 @@
 import { Icon } from "../../lib/icons.jsx";
 import "../../styles/student-cards.css";
-import { DashboardCardArt } from "../../components/learning/DashboardCardArt.jsx";
 import { PRODUCT_ROLES } from "../../api/contracts.js";
 import { hasProductRole } from "../../lib/authz.js";
 import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +15,7 @@ import { lazyWithRecovery } from "../../lib/lazyWithRecovery.js";
 import { formatDate } from "../../lib/i18n.js";
 import { useGlide } from "../../lib/motionGlide.js";
 import { sp3Text } from "./studyPlanV3Copy.js";
+import { StudyPlanArt } from "./StudyPlanArt.jsx";
 import StudyPlanSettings, { availabilityDraft, availabilityInput, OutsideStudyFields } from "./StudyPlanSettings.jsx";
 import "./study-plan-v3.css";
 
@@ -62,6 +62,26 @@ function formatIsoDay(iso) {
   } catch {
     return iso;
   }
+}
+
+function taskArtVariant(activity) {
+  if (activity === "questions" || activity === "written" || activity === "comprehensive_exam" || activity === "review") {
+    return "sheets";
+  }
+  return "book";
+}
+
+function tasksLeftLabel(remaining, tr) {
+  if (remaining <= 0) return tr("tasksAllDone");
+  if (remaining === 1) return tr("tasksLeftOne");
+  if (remaining === 2) return tr("tasksLeftTwo");
+  if (remaining <= 10) return tr("tasksLeftMany", { count: remaining });
+  return tr("tasksLeftFew", { count: remaining });
+}
+
+function closeMenu(event) {
+  const details = event.currentTarget.closest("details");
+  if (details) details.open = false;
 }
 
 /**
@@ -358,119 +378,217 @@ export default function StudyPlanV3({
     const done = task.status === "completed";
     const activityLabel = tr(`activity_${task.activity}`);
     const hasStart = Boolean(task.start_url);
-    const reasons = Array.isArray(task.priority_reasons) ? task.priority_reasons.filter(Boolean) : [];
+    const metaParts = [task.subject, `${task.duration_minutes} ${tr("minutesUnit")}`].filter(Boolean);
+
+    if (compact) {
+      return (
+        <article
+          key={task.id}
+          className={`sp3-task sp3-task--compact ${done ? "completed" : ""} ${task.pinned ? "pinned" : ""}`}
+        >
+          <div className="sp3-task-compact-row">
+            <div className="sp3-task-description">
+              <h3 className="sp3-task-title" dir="auto">{task.title}</h3>
+              <div className="sp3-meta-row">
+                <span className="sp3-pill accent">{activityLabel}</span>
+                {task.subject && <span>{task.subject}</span>}
+                <span>{task.duration_minutes} {tr("minutesUnit")}</span>
+                {task.page_start && task.page_end && (
+                  <span>{tr("pagesRange", { start: task.page_start, end: task.page_end })}</span>
+                )}
+                {task.question_count > 0 && (
+                  <span>{tr("questionsCount", { count: task.question_count })}</span>
+                )}
+                {task.question_source === "exam" && (
+                  <span className="sp3-pill warn">{tr("pastYearsBadge")}</span>
+                )}
+                {task.pinned && <span className="sp3-pill accent">{tr("pinnedBadge")}</span>}
+              </div>
+              {(task.evidence_source === "self_reported" || task.evidence_source === "objective") && (
+                <div className="sp3-meta-badges">
+                  {task.evidence_source === "self_reported" && (
+                    <span className="sp3-pill sp3-pill--muted">{tr("selfReportedBadge")}</span>
+                  )}
+                  {task.evidence_source === "objective" && (
+                    <span className="sp3-pill ok">{tr("objectiveBadge")}</span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {!done && (
+              <div className="sp3-task-end">
+                {hasStart && (
+                  <Link className="btn btn-primary compact sp3-task-cta" to={task.start_url}>
+                    {task.status === "in_progress" ? tr("continueActivity") : tr("startActivity")}
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
+
+          {!done && (
+            <div className="sp3-task-compact-foot">
+              <details className="sp3-task-more sp3-menu">
+                <summary aria-label={tr("taskActionsLabel")} title={tr("taskActionsLabel")}>
+                  <span className="sp3-dots" aria-hidden="true">⋯</span>
+                </summary>
+                <div className="sp3-task-more-body sp3-menu-panel">
+                  <button
+                    type="button"
+                    className="sp3-menu-item"
+                    disabled={Boolean(busyKey)}
+                    onClick={(e) => {
+                      closeMenu(e);
+                      void runAction(`pin-${task.id}`, () =>
+                        studyPlanV3Api.updateTask(task.id, {
+                          expected_revision: task.revision,
+                          pinned: !task.pinned
+                        })
+                      );
+                    }}
+                  >
+                    {task.pinned ? tr("unpinTask") : tr("pinTask")}
+                  </button>
+                  <button
+                    type="button"
+                    className="sp3-menu-item"
+                    disabled={Boolean(busyKey)}
+                    onClick={(e) => { closeMenu(e); openDeferModal(task); }}
+                  >
+                    {tr("deferTask")}
+                  </button>
+                  <button
+                    type="button"
+                    className="sp3-menu-item sp3-menu-item--danger"
+                    disabled={Boolean(busyKey)}
+                    onClick={(e) => { closeMenu(e); setDismissTarget(task); }}
+                  >
+                    {tr("dismissTask")}
+                  </button>
+                </div>
+              </details>
+            </div>
+          )}
+        </article>
+      );
+    }
+
     return (
       <article
         key={task.id}
         className={`sp3-task ${done ? "completed" : ""} ${task.pinned ? "pinned" : ""}`}
       >
-        <div className="sp3-task-head">
-          <span className="sp3-task-symbol" aria-hidden="true"><Icon name={done ? "check" : "clock"} /></span>
-          <div className="sp3-task-description" style={{ minWidth: 0 }}>
-            <h3 className="sp3-task-title">{task.title}</h3>
-            <div className="sp3-meta-row" style={{ marginTop: 4 }}>
-              <span className="sp3-pill accent">{activityLabel}</span>
-              {task.subject && <span>{task.subject}</span>}
-              <span>{task.duration_minutes} {tr("minutesUnit")}</span>
-              {task.page_start && task.page_end && (
-                <span>{tr("pagesRange", { start: task.page_start, end: task.page_end })}</span>
-              )}
-              {task.question_count > 0 && (
-                <span>{tr("questionsCount", { count: task.question_count })}</span>
-              )}
+        <div className="sp3-task-row-main">
+          <span className={`sp3-task-visual ${done ? "is-done" : ""}`} aria-hidden="true">
+            {done ? (
+              <span className="sp3-task-check-circle">
+                <Icon name="check" size={18} />
+              </span>
+            ) : (
+              <StudyPlanArt variant={taskArtVariant(task.activity)} className="sp3-task-art" />
+            )}
+          </span>
+
+          <div className="sp3-task-description">
+            <h3 className="sp3-task-title" dir="auto">{task.title}</h3>
+            <div className="sp3-meta-row">
+              <strong className="sp3-meta-activity">{activityLabel}</strong>
+              {metaParts.map((part, idx) => (
+                <span key={idx} className="sp3-meta-sep">· {part}</span>
+              ))}
               {task.question_source === "exam" && (
                 <span className="sp3-pill warn">{tr("pastYearsBadge")}</span>
               )}
               {task.pinned && <span className="sp3-pill accent">{tr("pinnedBadge")}</span>}
               {task.evidence_source === "self_reported" && (
-                <span className="sp3-pill">{tr("selfReportedBadge")}</span>
+                <span className="sp3-pill sp3-pill--muted">{tr("selfReportedBadge")}</span>
               )}
               {task.evidence_source === "objective" && (
                 <span className="sp3-pill ok">{tr("objectiveBadge")}</span>
               )}
             </div>
           </div>
-          {hasStart && !done && (
-            <Link className="btn btn-primary compact" to={task.start_url}>
-              {task.status === "in_progress" ? tr("continueActivity") : tr("startActivity")}
-            </Link>
+
+          {!done && (
+            <div className="sp3-task-end">
+              {hasStart && (
+                <Link className="btn btn-primary compact sp3-task-cta" to={task.start_url}>
+                  {task.status === "in_progress" ? tr("continueActivity") : tr("startActivity")}
+                </Link>
+              )}
+              <details className="sp3-task-more sp3-menu">
+                <summary aria-label={tr("taskActionsLabel")} title={tr("taskActionsLabel")}>
+                  <span className="sp3-dots" aria-hidden="true">⋯</span>
+                </summary>
+                <div className="sp3-task-more-body sp3-menu-panel">
+                  <button
+                    type="button"
+                    className="sp3-menu-item"
+                    disabled={Boolean(busyKey)}
+                    onClick={(e) => { closeMenu(e); openProgressModal(task); }}
+                  >
+                    {tr("recordProgress")}
+                  </button>
+                  <button
+                    type="button"
+                    className="sp3-menu-item"
+                    disabled={Boolean(busyKey)}
+                    onClick={(e) => {
+                      closeMenu(e);
+                      void runAction(`manual-${task.id}`, () => studyPlanV3Api.completeManualTask(task.id));
+                    }}
+                  >
+                    {tr("markDoneManual")}
+                  </button>
+                  <button
+                    type="button"
+                    className="sp3-menu-item"
+                    disabled={Boolean(busyKey)}
+                    onClick={(e) => {
+                      closeMenu(e);
+                      void runAction(`pin-${task.id}`, () =>
+                        studyPlanV3Api.updateTask(task.id, {
+                          expected_revision: task.revision,
+                          pinned: !task.pinned
+                        })
+                      );
+                    }}
+                  >
+                    {task.pinned ? tr("unpinTask") : tr("pinTask")}
+                  </button>
+                  <button
+                    type="button"
+                    className="sp3-menu-item"
+                    disabled={Boolean(busyKey)}
+                    onClick={(e) => { closeMenu(e); openDeferModal(task); }}
+                  >
+                    {tr("deferTask")}
+                  </button>
+                  <button
+                    type="button"
+                    className="sp3-menu-item"
+                    disabled={Boolean(busyKey)}
+                    onClick={(e) => {
+                      closeMenu(e);
+                      void runAction(`replace-${task.id}`, () => studyPlanV3Api.replaceTask(task.id));
+                    }}
+                  >
+                    {tr("replaceTask")}
+                  </button>
+                  <button
+                    type="button"
+                    className="sp3-menu-item sp3-menu-item--danger"
+                    disabled={Boolean(busyKey)}
+                    onClick={(e) => { closeMenu(e); setDismissTarget(task); }}
+                  >
+                    {tr("dismissTask")}
+                  </button>
+                </div>
+              </details>
+            </div>
           )}
         </div>
-
-        {reasons.length > 0 && !compact && (
-          <p className="sp3-reason">
-            <strong>{tr("reasonPrefix")}</strong> {reasons.join(" · ")}
-          </p>
-        )}
-
-        {!done && (
-          <div className="sp3-task-actions">
-            {!compact && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-soft compact"
-                  disabled={Boolean(busyKey)}
-                  onClick={() => openProgressModal(task)}
-                >
-                  {tr("recordProgress")}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-soft compact"
-                  disabled={Boolean(busyKey)}
-                  onClick={() => runAction(`manual-${task.id}`, () => studyPlanV3Api.completeManualTask(task.id))}
-                >
-                  {tr("markDoneManual")}
-                </button>
-              </>
-            )}
-            <details className="sp3-task-more">
-              <summary>{tr("workspaceMoreActions")} <span aria-hidden="true">⋯</span></summary>
-              <div className="sp3-task-more-body">
-            <button
-              type="button"
-              className="btn btn-soft compact"
-              disabled={Boolean(busyKey)}
-              onClick={() => runAction(`pin-${task.id}`, () =>
-                studyPlanV3Api.updateTask(task.id, {
-                  expected_revision: task.revision,
-                  pinned: !task.pinned
-                })
-              )}
-            >
-              {task.pinned ? tr("unpinTask") : tr("pinTask")}
-            </button>
-            <button
-              type="button"
-              className="btn btn-soft compact"
-              disabled={Boolean(busyKey)}
-              onClick={() => openDeferModal(task)}
-            >
-              {tr("deferTask")}
-            </button>
-            {!compact && (
-              <button
-                type="button"
-                className="btn btn-soft compact"
-                disabled={Boolean(busyKey)}
-                onClick={() => runAction(`replace-${task.id}`, () => studyPlanV3Api.replaceTask(task.id))}
-              >
-                {tr("replaceTask")}
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-soft compact"
-              disabled={Boolean(busyKey)}
-              onClick={() => setDismissTarget(task)}
-            >
-              {tr("dismissTask")}
-            </button>
-              </div>
-            </details>
-          </div>
-        )}
       </article>
     );
   }
@@ -483,10 +601,25 @@ export default function StudyPlanV3({
   const dayTotal = Number(summary.total_tasks) || 0;
   const dayCompleted = Number(summary.completed_tasks) || 0;
   const dayPercent = dayTotal > 0 ? Math.min(100, Math.max(0, Math.round(dayCompleted / dayTotal * 100))) : 0;
-  const activePlan = plans.find((p) => p.status === "active" || p.status === "rescue_active");
   const todayIso = todayData?.today || initialToday?.today || new Date().toISOString().slice(0, 10);
   const weekDates = Array.from({ length: 7 }, (_, i) => shiftIsoDate(todayIso, i));
   const filteredTasks = todayTasks.filter((task) => taskFilter === "all" || (taskFilter === "done" ? task.status === "completed" : task.status !== "completed"));
+
+  useEffect(() => {
+    const closeOpenMenus = (event) => {
+      if (event.type === "keydown" && event.key !== "Escape") return;
+      document.querySelectorAll("details.sp3-menu[open]").forEach((node) => {
+        if (event.type === "pointerdown" && node.contains(event.target)) return;
+        node.open = false;
+      });
+    };
+    document.addEventListener("pointerdown", closeOpenMenus);
+    document.addEventListener("keydown", closeOpenMenus);
+    return () => {
+      document.removeEventListener("pointerdown", closeOpenMenus);
+      document.removeEventListener("keydown", closeOpenMenus);
+    };
+  }, []);
 
   return (
     <Page title={tr("title")} headingHandled>
@@ -604,10 +737,10 @@ export default function StudyPlanV3({
 
         {/* TAB 1: TODAY */}
         {activeTab === "today" && (
-          <section className="sp3-today" aria-label={tr("tabToday")}>
+          <section className="sp3-today sp3-view-enter" aria-label={tr("tabToday")}>
             {emptyWorkspace ? (
               <div className="sp3-welcome">
-                <DashboardCardArt variant="plan" className="sp3-welcome-art" />
+                <StudyPlanArt variant="calendar" className="sp3-welcome-art" />
                 <div className="sp3-welcome-copy">
                   <span className="sp3-eyebrow">{formatIsoDay(todayData?.today || calStart)}</span>
                   <h2>{tr("workspaceWelcome")}</h2>
@@ -616,40 +749,39 @@ export default function StudyPlanV3({
               </div>
             ) : (
               <div className="sp3-day-hero">
-                <div className="sp3-day-hero-copy">
-                  <span className="sp3-eyebrow">{formatIsoDay(todayData?.today || calStart)}</span>
-                  <h2>{activePlan?.title || tr("workspaceToday")}</h2>
-                  <p>{tr("workspaceTodayProgress")} · {dayCompleted} / {dayTotal}</p>
-                  {activePlan?.target_date && <p>{tr("wizardTargetDate")} · {formatIsoDay(activePlan.target_date)}</p>}
-                  <button type="button" className="btn btn-soft compact" onClick={() => { setCalStart(todayIso); selectTab("plan"); }}>{tr("tabPlan")}</button>
+                <div className="sp3-day-hero-top">
+                  <div className="sp3-day-hero-copy">
+                    <span className="sp3-eyebrow">{formatIsoDay(todayData?.today || calStart)}</span>
+                    <h2>{tasksLeftLabel(Math.max(0, dayTotal - dayCompleted), tr)}</h2>
+                    <p>{tr("tasksCompletedOf", { completed: dayCompleted, total: dayTotal })}</p>
+                  </div>
+                  <StudyPlanArt variant="calendar" className="sp3-hero-art" />
                 </div>
-                <div className="sp3-progress-ring" role="progressbar" aria-label={tr("workspaceTodayProgress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={dayPercent}>
-                  <svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">
-                    <circle className="sp3-ring-track" cx="50" cy="50" r="42" />
-                    <circle className="sp3-ring-fill" cx="50" cy="50" r="42" pathLength="100" strokeDasharray="100" strokeDashoffset={100 - dayPercent} transform="rotate(-90 50 50)" />
-                  </svg>
-                  <span>{dayPercent}%</span>
+                <div
+                  className="sp3-hero-progress"
+                  role="progressbar"
+                  aria-label={tr("workspaceTodayProgress")}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={dayPercent}
+                >
+                  <span className="sp3-hero-progress-fill" style={{ width: `${dayPercent}%` }} />
                 </div>
               </div>
             )}
+
             <div className="sp3-kpis sp3-today-kpis">
               <div className="sp3-kpi">
-                <small><Icon name="calendar" size={17} />{tr("summaryPlanned")}</small>
+                <small><Icon name="calendar" size={16} />{tr("summaryPlanned")}</small>
                 <strong>{summary.planned_minutes ?? 0} {tr("minutesUnit")}</strong>
               </div>
               <div className="sp3-kpi" data-testid="sp3-actual-study-kpi">
-                <small><Icon name="clock" size={17} />{tr("summaryActualStudy")}</small>
+                <small><Icon name="clock" size={16} />{tr("summaryActualStudy")}</small>
                 <strong>{summary.actual_study_minutes ?? 0} {tr("minutesUnit")}</strong>
-              </div>
-              <div className="sp3-kpi">
-                <small><Icon name="check" size={17} />{tr("summaryCompleted")}</small>
-                <strong>
-                  {summary.completed_tasks ?? 0} / {summary.total_tasks ?? 0}
-                </strong>
               </div>
               {((summary.additional_pages_count ?? 0) > 0 || (summary.additional_study_minutes ?? 0) > 0) ? (
                 <div className="sp3-kpi" data-testid="sp3-additional-study-kpi">
-                  <small><Icon name="plus" size={17} />{tr("summaryAdditionalStudy")}</small>
+                  <small><Icon name="plus" size={16} />{tr("summaryAdditionalStudy")}</small>
                   <strong>
                     {(summary.additional_pages_count ?? 0) > 0
                       ? `+${summary.additional_pages_count} ${tr("pagesUnit")}`
@@ -657,8 +789,8 @@ export default function StudyPlanV3({
                   </strong>
                 </div>
               ) : (
-                <Link to="/review/daily" className="sp3-kpi" style={{ textDecoration: "none", color: "inherit" }}>
-                  <small><Icon name="list-checks" size={17} />{tr("summaryReviews")}</small>
+                <Link to="/review/daily" className="sp3-kpi sp3-kpi--link">
+                  <small><Icon name="list-checks" size={16} />{tr("summaryReviews")}</small>
                   <strong>{todayData?.due_reviews_count ?? 0}</strong>
                 </Link>
               )}
@@ -692,8 +824,14 @@ export default function StudyPlanV3({
             {!emptyWorkspace && (
               <div className="sp3-week" aria-label={tr("workspaceWeek")}>
                 {weekDates.map((date, index) => (
-                  <button key={date} type="button" className="sp3-week-day" aria-current={index === 0 ? "date" : undefined}
-                    aria-label={formatIsoDay(date)} onClick={() => { setCalStart(date); selectTab("plan"); }}>
+                  <button
+                    key={date}
+                    type="button"
+                    className="sp3-week-day"
+                    aria-current={index === 0 ? "date" : undefined}
+                    aria-label={formatIsoDay(date)}
+                    onClick={() => { setCalStart(date); selectTab("plan"); }}
+                  >
                     <small>{formatDate(new Date(date + "T12:00:00Z"), { weekday: "short" })}</small>
                     <strong>{Number(date.slice(-2))}</strong>
                   </button>
@@ -702,8 +840,8 @@ export default function StudyPlanV3({
             )}
 
             {emptyWorkspace ? null : todayTasks.length === 0 ? (
-              <div className="sp3-card" style={{ textAlign: "center", padding: 24 }}>
-                <h2 style={{ margin: 0 }}>{tr("noTodayTasksTitle")}</h2>
+              <div className="sp3-card sp3-empty-card">
+                <h2>{tr("noTodayTasksTitle")}</h2>
                 <p className="sp3-reason">{tr("noTodayTasksBody")}</p>
                 <div className="sp3-task-actions" style={{ justifyContent: "center" }}>
                   <button
@@ -722,7 +860,14 @@ export default function StudyPlanV3({
                   <h2 className="sp3-section-title">{tr("workspaceToday")}</h2>
                   <div ref={filterRef} className="sp3-task-filters" role="group" aria-label={tr("workspaceFilter")}>
                     {["all", "pending", "done"].map((value) => (
-                      <button key={value} type="button" aria-pressed={taskFilter === value} onClick={() => setTaskFilter(value)}>{tr("workspaceFilter_" + value)}</button>
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={taskFilter === value}
+                        onClick={() => setTaskFilter(value)}
+                      >
+                        {tr("workspaceFilter_" + value)}
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -733,7 +878,7 @@ export default function StudyPlanV3({
                 <div className="sp3-task-actions">
                   <button
                     type="button"
-                    className="btn btn-soft"
+                    className="btn btn-soft sp3-pull-next-btn"
                     disabled={Boolean(busyKey) || todayData?.offline}
                     onClick={() => runAction("pull-next", () => studyPlanV3Api.pullNextTask())}
                   >
@@ -747,81 +892,103 @@ export default function StudyPlanV3({
 
         {/* TAB 2: PLAN & CALENDAR */}
         {activeTab === "plan" && (
-          <section style={{ display: "grid", gap: 18 }} aria-label={tr("tabPlan")}>
-            <div className="sp3-card">
-              <div className="sp3-task-head">
-                <h2 style={{ margin: 0 }}>{tr("settingsPlansTitle")}</h2>
-                <button type="button" className="btn btn-primary compact" onClick={() => setWizardOpen(true)}>
-                  + {tr("newPlanBtn")}
-                </button>
+          <section className="sp3-plan-tab sp3-view-enter" aria-label={tr("tabPlan")}>
+            <div className="sp3-card sp3-plans-card">
+              <div className="sp3-section-bar">
+                <h2>{tr("settingsPlansTitle")}</h2>
               </div>
               {plans.length === 0 ? (
                 <p className="sp3-reason">{tr("noPlansBody")}</p>
               ) : (
-                <div className="sp3-task-list">
+                <div className="sp3-plan-list">
                   {plans.map((p) => (
-                    <div key={p.id} className="sp3-task">
-                      <div className="sp3-task-head">
-                        <div>
-                          <h3 className="sp3-task-title">{p.title}</h3>
-                          <div className="sp3-meta-row" style={{ marginTop: 4 }}>
-                            <span className={`sp3-pill ${p.status === "rescue_active" ? "warn" : p.status === "paused" ? "" : "ok"}`}>
-                              {tr(`planStatus_${p.status}`)}
-                            </span>
-                            <span>{formatIsoDay(p.target_date)}</span>
-                          </div>
+                    <div key={p.id} className="sp3-plan-item">
+                      <StudyPlanArt variant="calendar" className="sp3-plan-art" />
+                      <div className="sp3-plan-info">
+                        <h3 className="sp3-task-title" dir="auto">{p.title}</h3>
+                        <div className="sp3-meta-row">
+                          <span className={`sp3-pill ${p.status === "rescue_active" ? "warn" : p.status === "paused" ? "" : "ok"}`}>
+                            {tr(`planStatus_${p.status}`)}
+                          </span>
+                          <span>{formatIsoDay(p.target_date)}</span>
                         </div>
-                        <div className="sp3-task-actions">
-                          <button type="button" className="btn btn-soft compact" disabled={Boolean(busyKey)}
-                            onClick={() => setOutsidePlan({
-                              plan: p,
-                              selected: (p.exclusions || []).filter((item) => item.reason === "studied_externally").map((item) => item.sheet_id)
-                            })}>
+                      </div>
+                      <details className="sp3-plan-more sp3-menu">
+                        <summary aria-label={tr("planActionsLabel")} title={tr("planActionsLabel")}>
+                          <span className="sp3-dots" aria-hidden="true">⋯</span>
+                        </summary>
+                        <div className="sp3-menu-panel">
+                          <button
+                            type="button"
+                            className="sp3-menu-item"
+                            disabled={Boolean(busyKey)}
+                            onClick={(e) => {
+                              closeMenu(e);
+                              setOutsidePlan({
+                                plan: p,
+                                selected: (p.exclusions || []).filter((item) => item.reason === "studied_externally").map((item) => item.sheet_id)
+                              });
+                            }}
+                          >
                             {tr("wizardExternalExclude")}
                           </button>
                           {p.status === "paused" ? (
                             <button
                               type="button"
-                              className="btn btn-primary compact"
+                              className="sp3-menu-item"
                               disabled={Boolean(busyKey)}
-                              onClick={() => runAction(`resume-${p.id}`, () => studyPlanV3Api.resumePlan(p.id), { reloadPlan: true })}
+                              onClick={(e) => {
+                                closeMenu(e);
+                                void runAction(`resume-${p.id}`, () => studyPlanV3Api.resumePlan(p.id), { reloadPlan: true });
+                              }}
                             >
                               {tr("resumePlan")}
                             </button>
                           ) : p.status !== "completed" && p.status !== "archived" ? (
                             <button
                               type="button"
-                              className="btn btn-soft compact"
+                              className="sp3-menu-item"
                               disabled={Boolean(busyKey)}
-                              onClick={() => runAction(`pause-${p.id}`, () => studyPlanV3Api.pausePlan(p.id), { reloadPlan: true })}
+                              onClick={(e) => {
+                                closeMenu(e);
+                                void runAction(`pause-${p.id}`, () => studyPlanV3Api.pausePlan(p.id), { reloadPlan: true });
+                              }}
                             >
                               {tr("pausePlan")}
                             </button>
                           ) : null}
                           <button
                             type="button"
-                            className="btn btn-danger compact"
+                            className="sp3-menu-item sp3-menu-item--danger"
                             disabled={Boolean(busyKey) || Boolean(todayData?.offline)}
-                            onClick={() => setDeletePlanTarget(p)}
+                            onClick={(e) => { closeMenu(e); setDeletePlanTarget(p); }}
                           >
-                            {locale === "ar" ? "حذف الخطة" : "Delete plan"}
+                            {tr("deletePlan")}
                           </button>
                         </div>
-                      </div>
+                      </details>
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="sp3-card">
-              <div className="sp3-task-head">
-                <h2 style={{ margin: 0 }}>{tr("calendarWindow")}</h2>
-                <div className="sp3-task-actions">
-                  <button type="button" className="btn btn-soft compact" onClick={() => { calendarRequest.current?.abort(); calendarFresh.current.at = 0; setCalData(null); setCalStart((d) => shiftIsoDate(d, -14)); }}>
+            <div className="sp3-card sp3-schedule-card">
+              <div className="sp3-section-bar">
+                <h2>{tr("calendarWindow")}</h2>
+                <div className="sp3-schedule-nav">
+                  <button
+                    type="button"
+                    className="btn btn-soft compact"
+                    onClick={() => { calendarRequest.current?.abort(); calendarFresh.current.at = 0; setCalData(null); setCalStart((d) => shiftIsoDate(d, -14)); }}
+                  >
                     {tr("prevWindow")}
                   </button>
-                  <button type="button" className="btn btn-soft compact" onClick={() => { calendarRequest.current?.abort(); calendarFresh.current.at = 0; setCalData(null); setCalStart((d) => shiftIsoDate(d, 14)); }}>
+                  <button
+                    type="button"
+                    className="btn btn-soft compact"
+                    onClick={() => { calendarRequest.current?.abort(); calendarFresh.current.at = 0; setCalData(null); setCalStart((d) => shiftIsoDate(d, 14)); }}
+                  >
                     {tr("nextWindow")}
                   </button>
                 </div>
@@ -834,33 +1001,44 @@ export default function StudyPlanV3({
                 <div className="sp3-calendar-grid">
                   {(calData?.days || []).map((day) => (
                     <div key={day.date} className="sp3-day-col">
-                      <strong>{formatIsoDay(day.date)}</strong>
-                      {(day.items || []).map((item) => renderTaskCard(item, { compact: true }))}
+                      <strong className="sp3-day-col-date">{formatIsoDay(day.date)}</strong>
+                      <div className="sp3-day-col-items">
+                        {(day.items || []).map((item) => renderTaskCard(item, { compact: true }))}
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="sp3-card">
-              <button type="button" className="btn btn-soft compact" aria-expanded={recoveryOpen} aria-controls="sp3-task-recovery"
+            <div className="sp3-card sp3-recovery-card">
+              <button
+                type="button"
+                className="btn btn-soft compact"
+                aria-expanded={recoveryOpen}
+                aria-controls="sp3-task-recovery"
                 onClick={() => {
                   if (recoveryOpen) poolRequest.current?.abort();
                   else poolFresh.current.at = 0;
                   setRecoveryOpen(!recoveryOpen);
-                }}>
+                }}
+              >
                 {tr("recoverTasksTitle")}
               </button>
               {recoveryOpen && (
                 <div id="sp3-task-recovery" className="sp3-task-list" style={{ marginTop: 12 }}>
                   <div className="sp3-field">
                     <label htmlFor="sp3-recovery-state">{tr("poolFilterState")}</label>
-                    <select id="sp3-recovery-state" value={poolState} onChange={(e) => {
-                      poolRequest.current?.abort();
-                      poolFresh.current.at = 0;
-                      setPoolData({ total: 0, results: [], offset: 0, limit: 25 });
-                      setPoolState(e.target.value);
-                    }}>
+                    <select
+                      id="sp3-recovery-state"
+                      value={poolState}
+                      onChange={(e) => {
+                        poolRequest.current?.abort();
+                        poolFresh.current.at = 0;
+                        setPoolData({ total: 0, results: [], offset: 0, limit: 25 });
+                        setPoolState(e.target.value);
+                      }}
+                    >
                       <option value="dismissed">{tr("state_dismissed")}</option>
                       <option value="deferred">{tr("state_deferred")}</option>
                     </select>
@@ -870,18 +1048,27 @@ export default function StudyPlanV3({
                     poolData.results.map((item) => (
                       <article key={item.id} className="sp3-task">
                         <div className="sp3-task-head">
-                          <h3 className="sp3-task-title">{item.title}</h3>
-                          <button type="button" className="btn btn-primary compact"
+                          <h3 className="sp3-task-title" dir="auto">{item.title}</h3>
+                          <button
+                            type="button"
+                            className="btn btn-primary compact"
                             disabled={Boolean(busyKey) || Boolean(todayData?.offline)}
-                            onClick={() => runAction(`restore-${item.id}`, () => studyPlanV3Api.restoreTask(item.id), { reloadPool: true })}>
+                            onClick={() => runAction(`restore-${item.id}`, () => studyPlanV3Api.restoreTask(item.id), { reloadPool: true })}
+                          >
                             {tr("restoreTask")}
                           </button>
                         </div>
                       </article>
                     ))}
                   {poolData.results.length < poolData.total && (
-                    <button type="button" className="btn btn-soft" disabled={poolLoading}
-                      onClick={() => loadPool(poolData.results.length, true)}>{tr("poolLoadMore")}</button>
+                    <button
+                      type="button"
+                      className="btn btn-soft"
+                      disabled={poolLoading}
+                      onClick={() => loadPool(poolData.results.length, true)}
+                    >
+                      {tr("poolLoadMore")}
+                    </button>
                   )}
                 </div>
               )}

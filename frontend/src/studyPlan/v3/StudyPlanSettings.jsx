@@ -58,7 +58,7 @@ export function StudyAvailabilityFields({ locale, tr, draft, setDraft, busy }) {
 
   return <fieldset className="sp3-settings-fields" disabled={busy}>
     <div className="sp3-availability-block">
-      <div className="sp3-availability-heading"><label htmlFor={`${id}-minutes`}>{copy("Daily study time", "وقت الدراسة اليومي")}</label><small>{copy("How much time can you study on a regular day?", "كم من الوقت تستطيع الدراسة في يوم عادي؟")}</small></div>
+      <div className="sp3-availability-heading"><label htmlFor={`${id}-minutes`}>{copy("Daily study time", "وقت الدراسة اليومي")}</label></div>
       <div className="sp3-time-presets" role="group" aria-label={copy("Suggested study time", "أوقات مقترحة للدراسة")}>
         {[60, 120, 180, 240, 360, 480].map(minutes => <button type="button" key={minutes} aria-pressed={Number(draft.daily_minutes) === minutes} onClick={() => update({ daily_minutes: minutes })}>{new Intl.NumberFormat(locale).format(minutes / 60)} {copy(minutes === 60 ? "hr" : "hrs", "س")}</button>)}
       </div>
@@ -115,7 +115,7 @@ export function OutsideStudyFields({ materials, selected, onChange, tr }) {
     id: sheet.learningObjectId || sheet.id, title: sheet.title, subject: material.title
   }))).filter((sheet) => sheet.id);
   if (!sheets.length) return null;
-  return <details className="sp3-card">
+  return <details className="sp3-card sp3-outside-details">
     <summary>{tr("wizardExternalExclude")} ({selected.length})</summary>
     <div className="sp3-task-list">
       {sheets.map((sheet) => (
@@ -132,9 +132,9 @@ export function OutsideStudyFields({ materials, selected, onChange, tr }) {
 
 export default function StudyPlanSettings({ locale, tr, draft, setDraft, busyKey, onSave, onReset }) {
   const [confirmReset, setConfirmReset] = useState(false);
-  return <section className="sp3-settings" aria-label={tr("tabSettings")}>
-    <div className="sp3-settings-intro"><h2>{locale === "ar" ? "إعدادات الخطة" : "Plan settings"}</h2><p>{locale === "ar" ? "اضبط وقتك، وسيتولى Lock-in تنظيم دراستك." : "Set your availability. Lock-in organizes your study schedule."}</p></div>
-    <form onSubmit={onSave} className="sp3-card sp3-settings-form">
+  return <section className="sp3-settings sp3-view-enter" aria-label={tr("tabSettings")}>
+    <div className="sp3-settings-intro"><h2>{locale === "ar" ? "إعدادات الخطة" : "Plan settings"}</h2></div>
+    <form onSubmit={onSave} className="sp3-settings-form">
       <StudyAvailabilityFields locale={locale} tr={tr} draft={draft} setDraft={setDraft} busy={Boolean(busyKey)} />
       <div className="sp3-settings-save">
         <button type="submit" className="btn btn-primary" disabled={Boolean(busyKey) || Number(draft.daily_minutes) < 10 || Number(draft.daily_minutes) > 960 || (overEightHours(draft) && !draft.acknowledge_over_8h)}>

@@ -385,7 +385,8 @@ test("Study Plan 3.0 V3-enabled workspace covers Today, Plan (history and pool h
   await expect(page.locator(".sp3-shell")).toBeVisible();
   await expect(page.getByText("Oral Histology — Sheet 1")).toBeVisible();
 
-  // Complete a task manually and pull the next task from backlog
+  // Complete a task manually via the three-dots menu and pull the next task from backlog
+  await page.locator(".sp3-task-more summary").first().click();
   await page.getByRole("button", { name: "Mark Done (Self-reported)" }).click();
   await expect.poll(() => calls.completedManual).toBe(1);
   await page.getByRole("button", { name: "Pull Next Task" }).click();
@@ -461,7 +462,7 @@ test("automatic Study Plan creation uses the selected goal, outside study, and d
   const calls = await mountStudyPlanV3(page, { locale: "en" });
   await page.goto("/#/study-plan");
   await expect(page.locator(".sp3-day-hero")).toBeVisible();
-  await expect(page.locator(".sp3-progress-ring")).toContainText("0%");
+  await expect(page.locator(".sp3-hero-progress")).toHaveAttribute("aria-valuenow", "0");
   await page.getByRole("button", { name: "+ New Plan", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Create Study Plan" });
   await expect(dialog).toBeVisible();
@@ -497,14 +498,15 @@ test("Study Plan 3.1 filters actual tasks, reflects completion, and opens select
   await page.setViewportSize({ width: 390, height: 844 });
   const calls = await mountStudyPlanV3(page, { locale: "en" });
   await page.goto("/#/study-plan");
-  const ring = page.getByRole("progressbar", { name: "Today's progress" });
-  await expect(ring).toHaveAttribute("aria-valuenow", "0");
+  const bar = page.getByRole("progressbar", { name: "Today's progress" });
+  await expect(bar).toHaveAttribute("aria-valuenow", "0");
   await page.locator(".sp3-task-filters").getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByText("No tasks in this view.")).toBeVisible();
   await page.locator(".sp3-task-filters").getByRole("button", { name: "To do", exact: true }).click();
+  await page.locator(".sp3-task-more summary").first().click();
   await page.getByRole("button", { name: "Mark Done (Self-reported)" }).click();
   await expect.poll(() => calls.completedManual).toBe(1);
-  await expect(ring).toHaveAttribute("aria-valuenow", "100");
+  await expect(bar).toHaveAttribute("aria-valuenow", "100");
   await expect(page.getByText("No tasks in this view.")).toBeVisible();
   await page.locator(".sp3-task-filters").getByRole("button", { name: "Done", exact: true }).click();
   await expect(page.getByText("Oral Histology — Sheet 1")).toBeVisible();
@@ -661,3 +663,63 @@ test("student loading shows plan tabs and the dashboard bar", async ({ page }) =
   await mountStudyPlanV3(page, { locale: "ar" });
   await checkStudentLoading(page, { path: "study-plan", request: "study-plan/v3/today", ready: ".sp3-shell" });
 });
+
+for (const scenario of [
+  { name: "Phone EN Light", viewport: { width: 390, height: 844 }, locale: "en", theme: "day" },
+  { name: "iPad AR Dark", viewport: { width: 820, height: 1180 }, locale: "ar", theme: "night" },
+  { name: "Desktop EN Dark", viewport: { width: 1280, height: 800 }, locale: "en", theme: "night" },
+  { name: "Desktop AR Light", viewport: { width: 1280, height: 800 }, locale: "ar", theme: "day" },
+]) {
+  test(`Study Plan 0.1.7 redesign passes all tabs, plan menu & wizard on ${scenario.name}`, async ({ page }) => {
+    await page.setViewportSize(scenario.viewport);
+    await page.addInitScript((theme) => {
+      localStorage.setItem("lock-in.theme", theme);
+    }, scenario.theme);
+    await mountStudyPlanV3(page, { locale: scenario.locale });
+    await page.goto("/#/study-plan");
+    await page.evaluate((theme) => {
+      document.documentElement.setAttribute("data-theme", theme);
+    }, scenario.theme);
+
+    const ar = scenario.locale === "ar";
+    await expect(page.locator(".sp3-shell")).toBeVisible();
+    await expect(page.locator(".sp3-day-hero .sp3-hero-art")).toBeVisible();
+    await expect(page.locator(".sp3-today-kpis .sp3-kpi")).toHaveCount(3);
+
+    // Check overflow on Today
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+    // Plan tab + unified three-dots plan menu
+    await page.getByRole("tab", { name: ar ? "الخطة" : "Plan", exact: true }).click();
+    await expect(page.locator(".sp3-plan-item")).toBeVisible();
+    await page.locator(".sp3-plan-more summary").first().click();
+    await expect(page.locator(".sp3-plan-more .sp3-menu-panel")).toBeVisible();
+    await expect(page.getByRole("button", { name: ar ? "حذف الخطة" : "Delete plan" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+    // Progress tab + approved subject art
+    await page.getByRole("tab", { name: ar ? "تقدمي" : "Progress", exact: true }).click();
+    await expect(page.locator(".sp3-analytics-hero-art")).toBeVisible();
+    await expect(page.locator(".sp3-analytics-subject-art")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+    // Settings tab + full clear hour & rest-day buttons
+    await page.getByRole("tab", { name: ar ? "الإعدادات" : "Settings", exact: true }).click();
+    await expect(page.locator(".sp3-time-presets button")).toHaveCount(6);
+    await expect(page.locator(".sp3-rest-days .sp3-rest-day")).toHaveCount(7);
+    await page.locator(".sp3-time-presets button").nth(2).click();
+    await expect(page.locator(".sp3-time-presets button").nth(2)).toHaveAttribute("aria-pressed", "true");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+
+    // Create Plan wizard stages
+    await page.getByRole("button", { name: ar ? "+ خطة جديدة" : "+ New Plan", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: ar ? "إنشاء خطة دراسية" : "Create Study Plan" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator(".sp3-wizard-steps li")).toHaveCount(4);
+    await dialog.getByRole("button", { name: ar ? "التالي" : "Next" }).click();
+    await dialog.getByRole("button", { name: ar ? "التالي" : "Next" }).click();
+    await expect(dialog.locator(".sp3-time-presets button")).toHaveCount(6);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+    await dialog.getByRole("button", { name: ar ? "إغلاق" : "Close" }).click();
+  });
+}
