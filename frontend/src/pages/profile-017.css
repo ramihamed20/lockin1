@@ -1,0 +1,631 @@
+/* ==========================================================================
+   Lock-in 0.1.7 Profile — Navy Digital Student Card, Clean Stats & Edit Modal
+   ========================================================================== */
+
+.app-shell:has(.profile-017),
+.content-frame:has(.profile-017) {
+  background: #0e1117;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.profile-017),
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .content-frame:has(.profile-017) {
+  background: #f3f5f9;
+}
+
+.profile-017 {
+  --pf-card: #1c2029;
+  --pf-surface-soft: #242a38;
+  --pf-border: rgb(255 255 255 / 0.08);
+  --pf-border-strong: rgb(255 255 255 / 0.15);
+  --pf-shadow: 0 1px 2px rgb(0 0 0 / 0.30), 0 10px 24px -14px rgb(0 0 0 / 0.54);
+  --pf-ink: #f8fafc;
+  --pf-muted: #94a3b8;
+  --pf-blue: #3b6cf5;
+  --pf-blue-hover: #4e7cf8;
+  --pf-blue-text: #87a6ff;
+  --pf-blue-soft: rgb(59 108 245 / 0.16);
+  --pf-heat-0: #252b38;
+  --pf-heat-1: #1e3a6e;
+  --pf-heat-2: #2554a8;
+  --pf-heat-3: #3b6cf5;
+  --pf-heat-4: #60a5fa;
+
+  display: grid;
+  gap: 18px;
+  max-width: 860px;
+  width: 100%;
+  margin-inline: auto;
+  padding-bottom: 28px;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .profile-017 {
+  --pf-card: #ffffff;
+  --pf-surface-soft: #eef2f9;
+  --pf-border: rgb(23 36 60 / 0.08);
+  --pf-border-strong: rgb(23 36 60 / 0.15);
+  --pf-shadow: 0 1px 3px rgb(23 36 60 / 0.04), 0 10px 24px -14px rgb(23 36 60 / 0.13);
+  --pf-ink: #17243c;
+  --pf-muted: #5b6980;
+  --pf-blue: #2563eb;
+  --pf-blue-hover: #1d4ed8;
+  --pf-blue-text: #2563eb;
+  --pf-blue-soft: #e8eefe;
+  --pf-heat-0: #e9eef6;
+  --pf-heat-1: #c7d9fe;
+  --pf-heat-2: #8cb2fc;
+  --pf-heat-3: #3b6cf5;
+  --pf-heat-4: #1d4ed8;
+}
+
+/* 1. Lock-in Digital Student Card (Deep Navy) */
+.profile-student-card {
+  position: relative;
+  border-radius: 26px;
+  overflow: hidden;
+  background: linear-gradient(142deg, #0d1f4d 0%, #153175 56%, #1c449e 100%);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.22),
+    0 18px 38px -20px rgb(10 25 68 / 0.72);
+  color: #ffffff;
+}
+
+.profile-card-arcs {
+  position: absolute;
+  inset-block-start: -70px;
+  inset-inline-end: -70px;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 24px solid rgb(255 255 255 / 0.06);
+  box-shadow: 0 0 0 28px rgb(255 255 255 / 0.04);
+  pointer-events: none;
+}
+
+.profile-card-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px 0;
+}
+
+.profile-card-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.profile-card-logo-wrap {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 5px;
+  box-shadow: 0 4px 12px rgb(6 14 40 / 0.28);
+}
+
+.profile-card-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.profile-card-brand strong {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.profile-card-type {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: rgb(255 255 255 / 0.78);
+  text-transform: uppercase;
+}
+
+.profile-card-identity {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px 22px 22px;
+}
+
+.profile-card-avatar-frame {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  padding: 4px;
+  border-radius: 22px;
+  border: 1.5px solid rgb(255 255 255 / 0.32);
+  background: rgb(255 255 255 / 0.10);
+}
+
+.profile-card-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 17px;
+  object-fit: cover;
+  display: block;
+}
+
+.profile-card-meta {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.profile-card-name {
+  margin: 0;
+  font-size: clamp(1.4rem, 4vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+}
+
+.profile-card-academic {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: rgb(255 255 255 / 0.86);
+  line-height: 1.4;
+}
+
+.profile-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.profile-card-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.profile-card-status.is-active i {
+  background: #34d399;
+}
+
+.profile-card-footer {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 15px 22px 17px;
+  border-top: 2px solid #eab308;
+  background: #eef3fc;
+  color: #17243c;
+}
+
+.profile-card-footer-item {
+  display: grid;
+  gap: 3px;
+}
+
+.profile-card-footer-item span {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #5b6980;
+  text-transform: uppercase;
+}
+
+.profile-card-footer-item strong {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #102454;
+  font-variant-numeric: tabular-nums;
+  justify-self: start;
+}
+
+/* 2. Level Progress Bar & Edit Profile Action Row */
+.profile-action-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.profile-level-strip {
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--pf-card);
+  border: 1px solid var(--pf-border);
+  box-shadow: var(--pf-shadow);
+}
+
+.profile-level-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.profile-level-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--pf-ink);
+  font-size: 0.96rem;
+}
+
+.profile-level-label svg {
+  color: var(--pf-blue-text);
+}
+
+.profile-level-label strong {
+  font-weight: 800;
+}
+
+.profile-level-xp {
+  color: var(--pf-muted);
+  font-size: 0.84rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-level-strip .progress-line {
+  height: 8px;
+  border-radius: 999px;
+}
+
+/* Full Unified Profile Buttons */
+.profile-017-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 130ms ease;
+}
+
+.profile-017-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.profile-017-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.profile-017-btn-primary {
+  background: var(--pf-blue);
+  color: #ffffff;
+}
+
+.profile-017-btn-primary:hover:not(:disabled) {
+  background: var(--pf-blue-hover);
+}
+
+.profile-017-btn-surface {
+  background: var(--pf-card);
+  border-color: var(--pf-border);
+  color: var(--pf-ink);
+  box-shadow: var(--pf-shadow);
+}
+
+.profile-017-btn-surface:hover:not(:disabled) {
+  background: var(--pf-surface-soft);
+}
+
+.profile-017-btn-secondary {
+  background: var(--pf-surface-soft);
+  color: var(--pf-ink);
+}
+
+.profile-017-btn-soft {
+  background: var(--pf-blue-soft);
+  color: var(--pf-blue-text);
+}
+
+.profile-017-btn-soft:hover:not(:disabled) {
+  background: var(--pf-blue);
+  color: #ffffff;
+}
+
+.profile-edit-trigger {
+  min-height: 54px;
+  border-radius: 18px;
+}
+
+/* 3. Sections & Stat Cards */
+.profile-017-section {
+  display: grid;
+  gap: 12px;
+}
+
+.profile-017-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-017-section-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--pf-ink);
+  letter-spacing: -0.02em;
+}
+
+.profile-017-link {
+  color: var(--pf-blue-text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.profile-017-link:hover {
+  text-decoration: underline;
+}
+
+.profile-017-meta {
+  color: var(--pf-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.profile-017-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.profile-017-stat {
+  display: grid;
+  gap: 6px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: var(--pf-card);
+  border: 1px solid var(--pf-border);
+  box-shadow: var(--pf-shadow);
+}
+
+.profile-017-stat span {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--pf-muted);
+}
+
+.profile-017-stat strong {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--pf-ink);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 4. Cards, Heatmap & Rows */
+.profile-017-card {
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--pf-card);
+  border: 1px solid var(--pf-border);
+  box-shadow: var(--pf-shadow);
+}
+
+.profile-017 .profile-heat-cell.level-0 { background: var(--pf-heat-0); }
+.profile-017 .profile-heat-cell.level-1 { background: var(--pf-heat-1); }
+.profile-017 .profile-heat-cell.level-2 { background: var(--pf-heat-2); }
+.profile-017 .profile-heat-cell.level-3 { background: var(--pf-heat-3); }
+.profile-017 .profile-heat-cell.level-4 { background: var(--pf-heat-4); }
+
+.profile-017-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.profile-017-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--pf-card);
+  border: 1px solid var(--pf-border);
+  box-shadow: var(--pf-shadow);
+}
+
+.profile-017-row--bare {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.profile-017-row-icon {
+  flex: none;
+  color: var(--pf-blue-text);
+}
+
+.profile-017-row-body {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-017-row-body strong {
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--pf-ink);
+}
+
+.profile-017-row-body small {
+  font-size: 0.82rem;
+  color: var(--pf-muted);
+}
+
+.profile-017-row-val {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--pf-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.profile-path-card {
+  display: grid;
+  gap: 14px;
+}
+
+.profile-path-btn {
+  width: 100%;
+}
+
+.profile-017-status {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--pf-blue-text);
+}
+
+/* 5. Edit Profile Modal */
+.profile-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(6 10 22 / 0.68);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.profile-modal {
+  width: min(500px, 100%);
+  max-height: min(90dvh, 720px);
+  overflow-y: auto;
+  background: var(--pf-card);
+  color: var(--pf-ink);
+  border: 1px solid var(--pf-border-strong);
+  border-radius: 24px;
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+  box-shadow: 0 24px 56px -16px rgb(0 0 0 / 0.55);
+}
+
+.profile-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profile-modal-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--pf-ink);
+}
+
+.profile-modal-close {
+  flex: 0 0 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 12px;
+}
+
+.profile-modal-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+/* Responsive */
+@media (max-width: 720px) {
+  .profile-017-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .profile-action-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .profile-card-identity {
+    gap: 14px;
+    padding: 18px 18px 20px;
+  }
+
+  .profile-card-avatar-frame {
+    width: 82px;
+    height: 82px;
+    border-radius: 19px;
+  }
+
+  .profile-card-top {
+    padding: 18px 18px 0;
+  }
+
+  .profile-card-footer {
+    padding: 14px 18px 16px;
+  }
+}
+
+@keyframes profile-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-lockin-motion="reduced"]) .profile-student-card,
+  :root:not([data-lockin-motion="reduced"]) .profile-modal {
+    animation: profile-fade-up 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-017 *,
+  .profile-017 *::before {
+    transition: none !important;
+    animation: none !important;
+  }
+}
