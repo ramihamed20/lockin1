@@ -1,0 +1,412 @@
+/* ==========================================================================
+   Lock-in 0.1.7 Paper Workspace — Approved Blue Identity, Materials Cards,
+   Halo-Free Icons, Calm Session Timer & Unified Questions Dialog
+   ========================================================================== */
+
+.app-shell:has(.paper-017),
+.content-frame:has(.paper-017) {
+  background: #0e1117;
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.paper-017),
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .content-frame:has(.paper-017) {
+  background: #f3f5f9;
+}
+
+.paper-017 {
+  --pw-card: #1c2029;
+  --pw-surface-soft: #242a38;
+  --pw-border: rgb(255 255 255 / 0.08);
+  --pw-border-strong: rgb(255 255 255 / 0.15);
+  --pw-shadow: 0 1px 2px rgb(0 0 0 / 0.30), 0 10px 24px -14px rgb(0 0 0 / 0.54);
+  --pw-ink: #f8fafc;
+  --pw-muted: #94a3b8;
+  --pw-blue: #3b6cf5;
+  --pw-blue-hover: #4e7cf8;
+  --pw-blue-text: #87a6ff;
+  --pw-blue-soft: rgb(59 108 245 / 0.16);
+}
+
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .paper-017 {
+  --pw-card: #ffffff;
+  --pw-surface-soft: #eef2f9;
+  --pw-border: rgb(23 36 60 / 0.08);
+  --pw-border-strong: rgb(23 36 60 / 0.15);
+  --pw-shadow: 0 1px 3px rgb(23 36 60 / 0.04), 0 10px 24px -14px rgb(23 36 60 / 0.13);
+  --pw-ink: #17243c;
+  --pw-muted: #5b6980;
+  --pw-blue: #2563eb;
+  --pw-blue-hover: #1d4ed8;
+  --pw-blue-text: #2563eb;
+  --pw-blue-soft: #e8eefe;
+}
+
+/* 1. Setup Hero Banner (Navy/Blue + 3D Art) */
+.paper-017 .paper-setup-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(20px, 3.6vw, 28px) clamp(20px, 4vw, 30px);
+  border-radius: 24px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background:
+    radial-gradient(ellipse 72% 96% at 14% 0%, rgb(255 255 255 / 0.14), transparent 68%),
+    linear-gradient(138deg, #132c68 0%, #1d4ed8 58%, #1a3f9e 100%);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.24),
+    0 16px 34px -18px rgb(16 39 102 / 0.65);
+  margin-bottom: 4px;
+}
+
+.paper-setup-hero-copy {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.paper-setup-kicker {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: rgb(255 255 255 / 0.82);
+}
+
+.paper-017 .paper-setup-hero h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 4.2vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  line-height: 1.15;
+}
+
+.paper-017 .paper-setup-progress {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.paper-017 .paper-setup-progress span {
+  width: 28px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.24);
+  transition: background-color 180ms ease;
+}
+
+.paper-017 .paper-setup-progress span.is-on {
+  background: #fbbf24;
+}
+
+.paper-setup-hero-art {
+  flex: none;
+}
+
+.paper-setup-hero-art svg {
+  width: clamp(90px, 18vw, 126px);
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 10px 18px rgb(7 19 56 / 0.34));
+}
+
+/* 2. Materials-Style Subject & Halo-Free Sheet Cards */
+.paper-017 .paper-label {
+  color: var(--pw-ink);
+  font-size: 0.94rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.paper-017 .paper-picked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: var(--pw-card);
+  border: 1px solid var(--pw-border);
+  box-shadow: var(--pw-shadow);
+}
+
+.paper-017 .paper-picked strong {
+  color: var(--pw-ink);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.paper-subject-art-wrap {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+
+.paper-subject-art {
+  width: 42px;
+  height: 42px;
+  display: block;
+}
+
+.paper-017 .paper-sheet {
+  border-radius: 18px;
+  background: var(--pw-card);
+  border: 1px solid var(--pw-border);
+  box-shadow: var(--pw-shadow);
+  padding: 14px 16px;
+  transition: border-color 160ms ease, background-color 160ms ease, transform 140ms ease;
+}
+
+.paper-017 .paper-sheet[aria-checked="true"] {
+  border-color: var(--pw-blue);
+  background: var(--pw-blue-soft);
+}
+
+.paper-017 .paper-sheet-glyph,
+.paper-017 .paper-status-glyph {
+  width: 28px;
+  height: 28px;
+  border-radius: 0;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--pw-blue-text);
+}
+
+.paper-017 .paper-sheet.is-pending .paper-sheet-glyph {
+  color: var(--pw-muted);
+  opacity: 0.7;
+}
+
+.paper-017 .paper-sheet-meta strong {
+  color: var(--pw-ink);
+  font-weight: 800;
+}
+
+.paper-017 .paper-sheet-meta small {
+  color: var(--pw-muted);
+  font-weight: 600;
+}
+
+.paper-017 .paper-change {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--pw-border);
+  background: var(--pw-surface-soft);
+  color: var(--pw-ink);
+  font-weight: 700;
+}
+
+.paper-017 .paper-segmented {
+  background: var(--pw-card);
+  border: 1px solid var(--pw-border);
+  border-radius: 16px;
+  box-shadow: var(--pw-shadow);
+}
+
+.paper-017 .paper-segmented-thumb {
+  background: var(--pw-blue);
+  border-radius: 12px;
+}
+
+.paper-017 .paper-segmented [aria-checked="true"] {
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.paper-017 .paper-primary,
+.paper-017 .paper-checkpoint {
+  background: var(--pw-blue);
+  color: #ffffff;
+  border: 0;
+  border-radius: 16px;
+  font-weight: 800;
+  box-shadow: 0 10px 24px -12px rgb(37 99 235 / 0.65);
+}
+
+.paper-017 .paper-primary:hover:not(:disabled),
+.paper-017 .paper-checkpoint:hover:not(:disabled) {
+  background: var(--pw-blue-hover);
+}
+
+.paper-017 .paper-error {
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--pw-surface-soft);
+  border: 1px solid var(--pw-border-strong);
+  color: var(--pw-ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* 3. Active Session Timer Bar (Approved Royal Blue, Halo-Free Controls) */
+.paper-017 .paper-timer {
+  border-radius: 22px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background:
+    radial-gradient(ellipse 72% 96% at 14% 0%, rgb(255 255 255 / 0.14), transparent 68%),
+    linear-gradient(135deg, #132c68 0%, #1d4ed8 56%, #183d9a 100%);
+  color: #ffffff;
+  box-shadow: 0 14px 30px -18px rgb(16 39 102 / 0.68);
+}
+
+.paper-017 .paper-time {
+  color: #ffffff;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.paper-017 .paper-timer .paper-ring {
+  background: conic-gradient(#ffffff calc(var(--paper-progress, 0) * 1turn), rgb(255 255 255 / 0.24) 0);
+  color: #ffffff;
+}
+
+.paper-017 .paper-timer .paper-ring::before {
+  background: #173a99;
+}
+
+.paper-017 .paper-timer .paper-ring svg {
+  color: #ffffff !important;
+}
+
+.paper-017 .paper-timer .paper-chip {
+  background: rgb(255 255 255 / 0.16);
+  color: #ffffff;
+  border: 0;
+  font-weight: 700;
+}
+
+.paper-017 .paper-timer .paper-round {
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.14);
+  border: 1px solid rgb(255 255 255 / 0.2);
+  color: #ffffff;
+}
+
+.paper-017 .paper-timer .paper-round.is-accent {
+  background: #ffffff;
+  color: #1d4ed8;
+  border-color: #ffffff;
+}
+
+.paper-017 .paper-timer .paper-round.is-active {
+  background: #ffffff;
+  color: #1d4ed8;
+}
+
+/* 4. Status Card, Facts, Stepper & Smooth Notes Panel */
+.paper-017 .paper-box {
+  background: var(--pw-card);
+  border: 1px solid var(--pw-border);
+  border-radius: 22px;
+  box-shadow: var(--pw-shadow);
+}
+
+.paper-017 .paper-facts > div {
+  background: var(--pw-surface-soft);
+  border-radius: 14px;
+  border: 1px solid var(--pw-border);
+}
+
+.paper-017 .paper-facts dt {
+  color: var(--pw-muted);
+  font-weight: 600;
+}
+
+.paper-017 .paper-facts dd {
+  color: var(--pw-ink);
+  font-weight: 800;
+}
+
+.paper-017 .paper-step.is-current .paper-step-node,
+.paper-017 .paper-step.is-done .paper-step-node {
+  border-color: var(--pw-blue);
+}
+
+.paper-017 .paper-step.is-done .paper-step-node {
+  background: var(--pw-blue);
+  color: #ffffff;
+}
+
+.paper-notes-head-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.paper-notes-close {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--pw-surface-soft);
+  color: var(--pw-ink);
+  cursor: pointer;
+}
+
+/* 5. Unified Active Study Questions Dialog */
+.paper-dialog {
+  border-radius: 24px;
+}
+
+.paper-dialog .paper-dialog-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 440px) {
+  .paper-dialog .paper-dialog-top .paper-chip,
+  .paper-dialog .paper-dialog-top .paper-ghost {
+    padding-inline: 10px;
+    font-size: 0.78rem;
+  }
+}
+
+.paper-dialog .paper-chip.is-gold {
+  background: #e8eefe;
+  color: #2563eb;
+  border: 0;
+  font-weight: 800;
+}
+
+:root:not([data-theme="day"]):not([data-theme="light"]):not([data-theme="dawn"]):not([data-theme="sunset"]) .paper-dialog .paper-chip.is-gold {
+  background: rgb(59 108 245 / 0.18);
+  color: #87a6ff;
+}
+
+.paper-dialog .question-player-actions .btn-primary {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 15px;
+  background: #2563eb;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.paper-dialog .question-player-actions .btn-primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.paper-dialog .paper-result-icon {
+  background: transparent;
+  border: 0;
+  color: #2563eb;
+}
+
+.paper-dialog .paper-result-view.is-passed .paper-result-icon {
+  color: #10b981;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paper-017 *,
+  .paper-dialog * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
