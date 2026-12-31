@@ -5,7 +5,7 @@ import { useI18n } from "../I18nProvider.jsx";
 import { FreeAccessUpgradeModal } from "../subscription/FreeAccessUpgradeModal.jsx";
 import { sheetCoverTone, sheetReadingPosition } from "../../lib/sheetPresentation.js";
 
-/** Shared sheet affordance for Materials and Questions catalogue routes. */
+/** Sheet affordance for Materials; written practice belongs to Questions. */
 export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail = "", readingEntry = null }) {
   const { t, locale } = useI18n();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -43,8 +43,8 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
         <span className="sheet-library-meter" role="progressbar" aria-label={t("dashboard.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={position.percent}><span style={{ width: `${position.percent}%` }} /></span>
       </span>}
       <span className="sheet-library-footer">
-        {(detail || sheet.writtenQuestions) && (
-          <span className="sheet-library-detail"><Icon name={sheet.writtenQuestions ? "file-question" : "book-open"} size={16} aria-hidden="true" /><span dir="auto">{detail || (t("questions.questionCount", { count: sheet.writtenQuestions.count }) + " · " + (isAr ? "كتابي" : "Written"))}</span></span>
+        {detail && (
+          <span className="sheet-library-detail"><Icon name="book-open" size={16} aria-hidden="true" /><span dir="auto">{detail}</span></span>
         )}
         {showFreeBadge && <span className="free-badge-pill">{isAr ? "مجاني" : "Free"}</span>}
         {locked && <span className="locked-badge-pill">{isAr ? "للمشتركين" : "Subscribers only"}</span>}

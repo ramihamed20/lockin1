@@ -163,7 +163,16 @@ test("Materials subject navigation shows inline skeleton and transitions smoothl
                   page_count: 14,
                   has_pdf: true,
                   access_state: "unlocked",
-                  tags: ["high-yield"]
+                  tags: ["high-yield"],
+                  number: 1,
+                  pageCount: 14,
+                  deliverable: true,
+                  learningObjectId: "written-anatomy-sheet",
+                  writtenQuestions: { count: 36, subjectId: "written-anatomy" },
+                  editions: [
+                    { edition: "university", slug: "cranial-nerves-1", deliverable: true, pageCount: 14 },
+                    { edition: "lockin", slug: "cranial-nerves-1-lockin", deliverable: true, pageCount: 12 }
+                  ]
                 },
                 {
                   id: "sheet-anat-2",
@@ -220,6 +229,19 @@ test("Materials subject navigation shows inline skeleton and transitions smoothl
   await expect(page.locator("[data-materials-sheets-skeleton]")).toHaveCount(0);
   await expect(subjectView).toHaveAttribute("data-stable-marker", "kept");
   await maybeScreenshot(page, "04-materials-subject-loaded-ipad");
+
+  const writtenSheet = sheetGrid.getByRole("link", { name: /Cranial Nerves Overview/ });
+  await expect(writtenSheet).toBeVisible();
+  await expect(writtenSheet.locator(".sheet-library-detail")).toHaveCount(0);
+  await writtenSheet.click();
+  const sheetDetail = page.locator(".catalog-sheet-detail");
+  await expect(sheetDetail.locator(".catalog-edition-option")).toHaveCount(2);
+  await expect(sheetDetail.getByText("University Sheet", { exact: true })).toBeVisible();
+  await expect(sheetDetail.getByText("Lock-in Sheet", { exact: true })).toBeVisible();
+  await expect(sheetDetail.getByRole("link", { name: /Written Questions|الأسئلة الكتابية/ })).toHaveCount(0);
+  await expect(sheetDetail.locator('a[href*="/questions/categories/written"]')).toHaveCount(0);
+  await page.goBack();
+  await expect(sheetGrid).toBeVisible();
 
   await page.goBack();
   await expect(page.getByRole("link", { name: /Human Anatomy/i }).first()).toBeVisible();

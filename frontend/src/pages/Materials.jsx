@@ -176,7 +176,7 @@ export function CatalogMaterialSheets({ user = null }) {
 export function CatalogSheetStudy({ user = null }) {
   const { materialSlug, sheetSlug } = useParams();
   const location = useLocation();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { materials, loading, error, reload } = useCatalogMaterials(user, { materialSlug });
   const material = materials.find((item) => item.slug === materialSlug) || null;
   const { sheet, edition, editions } = resolveSheetEdition(material, sheetSlug);
@@ -218,14 +218,6 @@ export function CatalogSheetStudy({ user = null }) {
         />
         <SheetEditionChooser material={material} editions={editions} navigationState={navigationState} userId={user?.id || ""} />
         <ContextualIntelligenceStrip surface="sheet_detail" sheetId={sheet.learningObjectId || ""} limit={1} compact />
-        {sheet.writtenQuestions && <div className="catalog-action-list">
-          <Link className="catalog-action-row" to={`/questions/categories/written?${new URLSearchParams({ subject: sheet.writtenQuestions.subjectId, sheet: sheet.learningObjectId })}`}>
-            <span className="catalog-action-icon"><Icon name="file-question" size={20} aria-hidden="true" /></span>
-            <span><strong>{locale === "ar" ? "الأسئلة الكتابية" : "Written Questions"}</strong>
-              <small>{t("questions.questionCount", { count: sheet.writtenQuestions.count })}</small></span>
-            <Icon name="chevron-right" size={18} aria-hidden="true" />
-          </Link>
-        </div>}
         {edition.summaryPdf?.viewUrl && <section className="catalog-sheet-section" aria-labelledby="catalog-resources-heading">
           <div className="catalog-sheet-section-heading"><h2 id="catalog-resources-heading">{t("materials.resourcesSection")}</h2></div>
           <div className="catalog-action-list"><Link className="catalog-action-row" to={`/materials/catalog/${material.slug}/sheets/${edition.slug}/summary`}><span className="catalog-action-icon"><Icon name="file" size={20} /></span><span><strong>{t("materials.sheetSummary")}</strong><small>{t("materials.summaryDescription")}</small></span><Icon name="chevron-right" size={18} aria-hidden="true" /></Link></div>
