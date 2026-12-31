@@ -261,7 +261,10 @@ function SheetEditionChooser({ material, editions, navigationState, userId }) {
               <Icon name={item.edition === "lockin" ? "book-open" : "file"} size={17} />
               <span>
                 <strong>{t(`materials.edition.${item.edition}`)}</strong>
-                <small>{t(`materials.editionDescription.${item.edition}`)}{item.pageCount ? ` · ${t("materials.pageCount", { count: item.pageCount })}` : ""}</small>
+                <small>
+                  <bdi>{t(`materials.editionDescription.${item.edition}`)}</bdi>
+                  {item.pageCount ? <>{" · "}<bdi>{t("materials.pageCount", { count: item.pageCount })}</bdi></> : ""}
+                </small>
               </span>
               <span className="catalog-edition-open"><Icon name="book-open" size={17} aria-hidden="true" /><span>{t("common.open")}</span></span>
             </Link>

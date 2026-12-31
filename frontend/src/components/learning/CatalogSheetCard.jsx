@@ -25,7 +25,6 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
       : hasUniversity
         ? t("materials.editionsAvailable.university")
         : t("materials.editionsAvailable.none");
-  const meta = detail || availability;
   const unavailable = sheet.deliverable === false;
   const locked = !unavailable && sheet.is_locked === true;
   const showFreeBadge = !unavailable && !locked && sheet.access_status === "free";
@@ -44,16 +43,17 @@ export function CatalogSheetCard({ material, sheet, to, actionLabel = "", detail
         <span className="sheet-library-meter" role="progressbar" aria-label={t("dashboard.readingPosition")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={position.percent}><span style={{ width: `${position.percent}%` }} /></span>
       </span>}
       <span className="sheet-library-footer">
-        <span className="sheet-library-detail"><Icon name={sheet.writtenQuestions ? "file-question" : "book-open"} size={16} aria-hidden="true" /><span dir="auto">{detail || (sheet.writtenQuestions
-          ? t("questions.questionCount", { count: sheet.writtenQuestions.count }) + " · " + (isAr ? "كتابي" : "Written")
-          : (sheet.summary ? meta : (sheet.number ? t("materials.coverSheet", { number: sheet.number }) : meta)))}</span></span>
+        {(detail || sheet.writtenQuestions) && (
+          <span className="sheet-library-detail"><Icon name={sheet.writtenQuestions ? "file-question" : "book-open"} size={16} aria-hidden="true" /><span dir="auto">{detail || (t("questions.questionCount", { count: sheet.writtenQuestions.count }) + " · " + (isAr ? "كتابي" : "Written"))}</span></span>
+        )}
         {showFreeBadge && <span className="free-badge-pill">{isAr ? "مجاني" : "Free"}</span>}
         {locked && <span className="locked-badge-pill">{isAr ? "للمشتركين" : "Subscribers only"}</span>}
         {!unavailable && !locked && <span className="sheet-library-open" aria-hidden="true"><span>{action}</span><Icon name="chevron-right" size={17} /></span>}
       </span>
     </span>
   </>;
-  const className = `sheet-card catalog-sheet-card sheet-library-card${unavailable ? " is-unavailable" : ""}${locked ? " is-locked" : ""}`;
+  const hasReading = Boolean(!unavailable && !locked && position);
+  const className = `sheet-card catalog-sheet-card sheet-library-card${unavailable ? " is-unavailable" : ""}${locked ? " is-locked" : ""}${hasReading ? " has-reading" : " is-unopened"}`;
   if (unavailable) {
     return <article className={className} data-unavailable="true">{contents}</article>;
   }

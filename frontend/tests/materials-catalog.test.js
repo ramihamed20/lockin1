@@ -442,7 +442,7 @@ test("a sheet opens either edition directly and keeps resources below", async ()
   assert.doesNotMatch(workspace, /sheets\.find\(\(item\) => item\.slug === sheetSlug\)/);
   assert.match(materials, /t\(`materials\.edition\.\$\{item\.edition\}`\)/);
   assert.match(catalogue, /"materials\.edition\.university": "University Sheet"/);
-  assert.match(catalogue, /"materials\.edition\.lockin": "Lockin Sheet"/);
+  assert.match(catalogue, /"materials\.edition\.lockin": "Lock-in Sheet"/);
   // The edition chooser is the primary action; redundant Study and Practice
   // sections are gone, and supporting resources follow the editions.
   const chooserAt = materials.indexOf("<SheetEditionChooser");

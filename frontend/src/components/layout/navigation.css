@@ -32,16 +32,19 @@
   border-color: var(--separator);
 }
 
-.app-shell .topbar.study-bar {
+.app-shell .topbar.study-bar,
+.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail) .topbar {
   background: #0e1117;
   border-bottom-color: transparent;
 }
 
-.app-shell .topbar.study-bar[data-scrolled] {
+.app-shell .topbar.study-bar[data-scrolled],
+.app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail) .topbar[data-scrolled] {
   border-bottom-color: var(--nav-bar-border);
 }
 
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell .topbar.study-bar {
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell .topbar.study-bar,
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.library-index, .catalog-material-detail, .catalog-sheet-detail) .topbar {
   background: #f3f5f9;
 }
 
@@ -60,6 +63,11 @@
   min-inline-size: 44px;
 }
 
+:root .app-shell .topbar .notifications-menu-wrap .notification-bell:is([aria-expanded="true"], :active, :focus-visible) {
+  background: var(--nav-control-bg) !important;
+  border-color: var(--nav-control-border) !important;
+}
+
 .topbar :is(.mobile-menu, .topbar-search-action, .notification-bell) > svg {
   width: 21px;
   height: 21px;
@@ -74,24 +82,36 @@
 
 /* Align desktop/iPad sidebar active state with the unified cobalt identity while
    keeping each destination icon's distinct semantic hue intact. */
-.app-shell:has(.dashboard--refresh) .sidebar {
+.app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar {
   background: var(--nav-bar-bg);
   border-inline-end-color: var(--nav-bar-border);
 }
 
-:root .app-shell:has(.dashboard--refresh) .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"] {
+:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-list:not([data-gliding]) .nav-btn[aria-current="page"] {
   background-color: var(--nav-active-bg) !important;
   color: var(--nav-active-ink);
 }
 
-:root .app-shell:has(.dashboard--refresh) .sidebar .nav-btn.active,
-:root .app-shell:has(.dashboard--refresh) .sidebar .nav-btn[aria-current="page"] {
+:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn.active,
+:root .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn[aria-current="page"] {
   color: #87a6ff;
 }
 
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.dashboard--refresh) .sidebar .nav-btn.active,
-:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.dashboard--refresh) .sidebar .nav-btn[aria-current="page"] {
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn.active,
+:root:is([data-theme="day"], [data-theme="light"], [data-theme="dawn"], [data-theme="sunset"]) .app-shell:has(.dashboard--refresh, .library-index, .catalog-material-detail, .catalog-sheet-detail) .sidebar .nav-btn[aria-current="page"] {
   color: #345ad6;
+}
+
+/* Override unlayered icon-palette hues on the Materials hub tab strip so only
+   the active tab is blue while inactive icons remain neutral slate. */
+:root .hub-tabs--materials .hub-tab:not(.is-current) > :is([data-lockin-icon], .lucide) {
+  --icon-ink: var(--hub-tab-muted);
+  color: var(--hub-tab-muted);
+}
+
+:root .hub-tabs--materials .hub-tab.is-current > :is([data-lockin-icon], .lucide) {
+  --icon-ink: var(--hub-tab-accent);
+  color: var(--hub-tab-accent);
 }
 
 @media (max-width: 639px) {

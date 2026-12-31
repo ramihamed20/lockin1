@@ -84,7 +84,7 @@ export const studyPlanMessages = {
     "plan.examChoose": "Exam period",
     "plan.examEdition": "Sheet edition",
     "plan.examUniversity": "University Sheet",
-    "plan.examLockin": "Lockin Sheet",
+    "plan.examLockin": "Lock-in Sheet",
     "plan.examLoading": "Preparing preview…",
     "plan.examPreview": "Preview reading",
     "plan.examConfirmed": "Confirmed date",
