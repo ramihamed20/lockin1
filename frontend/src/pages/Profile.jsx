@@ -1,4 +1,5 @@
 import "../styles/route-profile.css";
+import "./profile-017.css";
 import { useEffect, useState } from "react";
 import { accountsApi } from "../api/accounts.js";
 import { motivationApi } from "../api/motivation.js";
@@ -9,6 +10,7 @@ import { LoadingPanel, Page, ProgressLine } from "../components/ui/index.jsx";
 import { AccountFieldErrors, AccountFormAlert, fieldErrorAttributes } from "../components/account/AccountFormErrors.jsx";
 import { useAsyncData } from "../hooks/useAsyncData.js";
 import { formatDate, formatNumber as formatLocaleNumber } from "../lib/i18n.js";
+import { assetPath } from "../lib/utils.js";
 import { UserAvatar } from "../components/shared/UserAvatar.jsx";
 import { ProfilePictureEditor } from "../components/account/ProfilePictureEditor.jsx";
 import { ConfirmDialog } from "../components/shared/ConfirmDialog.jsx";
@@ -19,7 +21,6 @@ import { educationPathFor, isSelectableStudyPath, uniqueEducationOptions } from 
 
 const ACCOUNT_STATUSES = new Set(["active", "suspended", "deleted"]);
 
-/** The account's status in the reader's language, never the raw server value. */
 function accountStatusLabel(status, t) {
   return ACCOUNT_STATUSES.has(status) ? t(`profile.status.${status}`) : t("profile.unknown");
 }
@@ -102,6 +103,32 @@ function activityCells(entries, days = 91) {
   });
 }
 
+function formatAcademicSubtitle(cohort, locale) {
+  if (!cohort) return "";
+  const raw = locale === "ar" ? (cohort.name_ar || cohort.name_en || "") : (cohort.name_en || cohort.name_ar || "");
+  if (raw) {
+    const seen = new Set();
+    return raw.split("·").map((s) => s.trim()).filter((s) => {
+      const key = s.toLowerCase();
+      if (!s || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).join(" · ");
+  }
+  const path = educationPathFor(cohort, locale);
+  const seen = new Set();
+  return [path.specialtyLabel, path.yearLabel, path.collegeLabel]
+    .flatMap((part) => String(part || "").split("·"))
+    .map((s) => s.trim())
+    .filter((s) => {
+      const key = s.toLowerCase();
+      if (!s || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .join(" · ");
+}
+
 function ActivityHeatmap({ cells, onSelect, compact = false }) {
   const { t } = useI18n();
   const [activeIndex, setActiveIndex] = useState(() => Math.max(0, cells.length - 1));
@@ -118,7 +145,6 @@ function ActivityHeatmap({ cells, onSelect, compact = false }) {
 
   function handleKeyDown(event) {
     const rtl = document.documentElement.dir === "rtl";
-    // One column per week, one row per weekday: across moves a week, down a day.
     const horizontal = event.key === "ArrowRight" ? (rtl ? -7 : 7) : event.key === "ArrowLeft" ? (rtl ? 7 : -7) : 0;
     const vertical = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
     const next = event.key === "Home" ? 0 : event.key === "End" ? cells.length - 1 : activeIndex + horizontal + vertical;
@@ -159,6 +185,7 @@ function ActivityHeatmap({ cells, onSelect, compact = false }) {
 
 export default function Profile({ user, onUserUpdate }) {
   const { t, locale } = useI18n();
+  const isAr = locale === "ar";
   const profile = useAsyncData(loadProfileWorkspace, [user?.id]);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ name: user?.name || "", preferredLanguage: user?.preferredLanguage || "en" });
@@ -198,6 +225,7 @@ export default function Profile({ user, onUserUpdate }) {
     const path = educationPathFor(cohort);
     return path.collegeId === selectedCollegeId && path.specialtyId === selectedSpecialtyId;
   });
+
   const learning = workspace.learning || {};
   const xp = workspace.xp || {};
   const streak = workspace.streak || {};
@@ -215,10 +243,20 @@ export default function Profile({ user, onUserUpdate }) {
       : t("profile.insightNone");
   const profileRank = optionalNumber(ranking.own_entry?.position);
   const rankScore = optionalNumber(ranking.own_entry?.score);
+  const academicSubtitle = formatAcademicSubtitle(activeCohort, locale);
 
   useEffect(() => {
     setForm({ name: account?.name || user?.name || "", preferredLanguage: account?.preferredLanguage || user?.preferredLanguage || "en" });
   }, [account?.id, account?.name, account?.preferredLanguage, user?.name, user?.preferredLanguage]);
+
+  useEffect(() => {
+    if (!editing) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape" && !saving) setEditing(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editing, saving]);
 
   async function saveProfile(event) {
     event.preventDefault();
@@ -291,101 +329,307 @@ export default function Profile({ user, onUserUpdate }) {
     finally { setChangingCohort(false); }
   }
 
-  if (profile.loading) return <Page title="Profile"><LoadingPanel variant="profile" routePending /></Page>;
+  if (profile.loading) return <Page title={t("nav.profile")}><LoadingPanel variant="profile" routePending /></Page>;
 
   const displayName = account?.name || t("profile.learner");
   const bestStreak = optionalNumber(streak.longest_days);
+  const shortId = (account?.id || "—").slice(0, 8).toUpperCase();
 
   return (
-    <Page title="Profile" headingHandled>
-      <div className="profile-v2">
-        {workspace.unavailableCount > 0 && <p className="profile-v2-note" role="status"><Icon name="activity" size={15} />{t("profile.syncNote")}</p>}
+    <Page title={t("nav.profile")} headingHandled>
+      <div className="profile-v2 profile-017">
+        {workspace.unavailableCount > 0 && (
+          <p className="profile-v2-note" role="status">
+            <Icon name="activity" size={15} />
+            <span>{t("profile.syncNote")}</span>
+          </p>
+        )}
 
-        {/* The academy ID card: who you are, your level and XP, and the one
-            edit action. Editing happens inside the card, in place of the
-            details. The name is the page's heading. */}
-        <article className={`panel student-id-card profile-academy-id${editing ? " is-editing" : ""}`}>
-          <div className="id-card-header"><div className="id-card-logo"><Icon name="award" size={18} /><span>{t("profile.academy")}</span></div><span className="id-card-chip" /></div>
-          <div className="id-card-body">
-            <div className="profile-avatar-wrap"><UserAvatar user={account} className="profile-avatar-image" alt={t("profile.avatarPreviewAlt")} loading="eager" /><div className="profile-level-badge"><span>{t("profile.lvl")}</span><strong>{level}</strong></div></div>
-            {editing ? <form id="profile-id-edit" onSubmit={saveProfile} className="profile-edit-form profile-id-edit-form">
-              <h1 className="visually-hidden" dir="auto">{displayName}</h1>
-              <label className="field"><span>{t("profile.displayName")}</span><input type="text" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required {...fieldErrorAttributes(profileError, "full_name", "profile-name-error")} /><AccountFieldErrors error={profileError} field="full_name" id="profile-name-error" /></label>
-              <ProfilePictureEditor user={account} onSaved={handleAvatarSaved} />
-              <AccountFormAlert error={profileError} />
-              <div className="profile-edit-actions"><button className="btn btn-primary compact" type="submit" aria-busy={saving || undefined} disabled={saving}>{t(saving ? "profile.saving" : "profile.saveChanges")}</button><button className="btn btn-soft compact" type="button" onClick={() => setEditing(false)}>{t("common.cancel")}</button></div>
-            </form> : <div className="id-card-info">
-              <div className="id-card-field"><span className="id-card-label">{t("profile.academyMember")}</span><h1 className="id-card-value" dir="auto">{displayName}</h1><p className="id-card-value email" dir="auto">{t("profile.studentId", { id: (account?.id || "—").slice(0, 8) })}</p></div>
-              <div className="profile-id-tags"><span className="id-card-value-pill"><Icon name="award" size={13} /> {t("profile.scholar")}</span><span className={`id-card-value-pill ${account?.status === "active" ? "active" : ""}`}>{accountStatusLabel(account?.status, t)}</span></div>
-              <div className="id-card-row"><div className="id-card-field"><span className="id-card-label">{t("profile.memberSince")}</span><span className="profile-id-data" dir="auto">{dateLabel(account?.dateJoined, t)}</span></div><div className="id-card-field"><span className="id-card-label">{t("profile.language")}</span><span className="profile-id-data">{t(account?.preferredLanguage === "ar" ? "profile.arabic" : "profile.english")}</span></div></div>
-              <div className="profile-id-progress"><div><span>{t("profile.xpProgressLabel")}</span><strong dir="auto">{t("profile.xpOf", { current: formatNumber(xp.level_progress), target: formatNumber(xp.level_target) })}</strong></div><ProgressLine value={levelProgress} /></div>
-              <button className="btn btn-soft compact edit-id-btn" type="button" onClick={() => setEditing(true)}><Icon name="settings" size={14} /> {t("profile.editProfile")}</button>
-            </div>}
+        {/* Lock-in Digital Student ID Card (Navy) */}
+        <article className="profile-student-card" data-testid="profile-student-card">
+          <div className="profile-card-arcs" aria-hidden="true" />
+          <div className="profile-card-top">
+            <div className="profile-card-brand">
+              <span className="profile-card-logo-wrap">
+                <img
+                  src={assetPath("/icons/lockin-logo-transparent.svg")}
+                  alt=""
+                  className="profile-card-logo"
+                  draggable="false"
+                />
+              </span>
+              <strong lang="en">Lock-in</strong>
+            </div>
+            <span className="profile-card-type">
+              {isAr ? "بطاقة الطالب" : "STUDENT CARD"}
+            </span>
           </div>
-          <div className="id-card-footer" aria-hidden="true"><div className="id-card-barcode">{["thin", "thick", "medium", "thin", "thick", "thin", "medium", "thin", "thick", "medium"].map((kind, index) => <span className={`barcode-line ${kind}`} key={index} />)}</div><span className="id-card-serial">LOCK-IN · {(account?.id || "ACCOUNT").slice(0, 8)}</span></div>
+
+          <div className="profile-card-identity">
+            <div className="profile-card-avatar-frame">
+              <UserAvatar
+                user={account}
+                className="profile-card-avatar"
+                alt={t("profile.avatarPreviewAlt")}
+                loading="eager"
+              />
+            </div>
+            <div className="profile-card-meta">
+              <h1 className="profile-card-name" dir="auto">{displayName}</h1>
+              {academicSubtitle && (
+                <p className="profile-card-academic" dir="auto">{academicSubtitle}</p>
+              )}
+              <span className={`profile-card-status${account?.status === "active" ? " is-active" : ""}`}>
+                <i aria-hidden="true" />
+                <span>{accountStatusLabel(account?.status, t)}</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="profile-card-footer">
+            <div className="profile-card-footer-item">
+              <span>{isAr ? "معرّف الطالب" : "STUDENT ID"}</span>
+              <strong dir="ltr">{shortId}</strong>
+            </div>
+            <div className="profile-card-footer-item">
+              <span>{t("profile.memberSince")}</span>
+              <strong dir="auto">{dateLabel(account?.dateJoined, t)}</strong>
+            </div>
+          </div>
         </article>
 
-        <section className="profile-v2-section" aria-labelledby="profile-v2-progress-heading">
-          <div className="profile-v2-section-head">
-            <h2 id="profile-v2-progress-heading">{t("profile.progressHeading")}</h2>
-            <Link className="ui-section-link" to="/progress">{t("profile.seeProgress")}</Link>
+        {/* Level Progress + Full Edit Profile Button */}
+        <div className="profile-action-bar">
+          <div className="profile-level-strip">
+            <div className="profile-level-head">
+              <span className="profile-level-label">
+                <Icon name="trophy" size={18} />
+                <strong>{isAr ? `المستوى ${formatNumber(level)}` : `LVL ${formatNumber(level)}`}</strong>
+              </span>
+              <span className="profile-level-xp" dir="auto">
+                {t("profile.xpOf", { current: formatNumber(xp.level_progress), target: formatNumber(xp.level_target) })}
+              </span>
+            </div>
+            <ProgressLine value={levelProgress} />
           </div>
-          <div className="ui-stat-row profile-v2-stats">
-            <div className="ui-stat"><span>{t("profile.totalXp")}</span><strong dir="auto">{formatOptionalNumber(xp.total_points, "—")}</strong></div>
-            <div className="ui-stat"><span>{t("profile.currentStreak")}</span><strong dir="auto">{formatOptionalNumber(streak.current_days, "—")}</strong></div>
-            <div className="ui-stat"><span>{t("profile.bestStreak")}</span><strong dir="auto">{bestStreak === null ? "—" : formatNumber(bestStreak)}</strong></div>
-            <div className="ui-stat"><span>{t("profile.reviewQueue")}</span><strong dir="auto">{formatOptionalNumber(dueReviewCount, "—")}</strong></div>
+
+          <button
+            className="profile-017-btn profile-017-btn-surface profile-edit-trigger"
+            type="button"
+            onClick={() => {
+              setProfileError(null);
+              setEditing(true);
+            }}
+            data-testid="profile-edit-btn"
+          >
+            <Icon name="settings" size={17} />
+            <span>{t("profile.editProfile")}</span>
+          </button>
+        </div>
+
+        {/* Consistent Stat Cards: Total XP, Study Days, Current Streak, Best Streak */}
+        <section className="profile-017-section" aria-labelledby="profile-v2-progress-heading">
+          <div className="profile-017-section-head">
+            <h2 id="profile-v2-progress-heading">{t("profile.progressHeading")}</h2>
+            <Link className="profile-017-link" to="/progress">{t("profile.seeProgress")}</Link>
+          </div>
+          <div className="profile-017-stats" data-testid="profile-stats-grid">
+            <div className="profile-017-stat">
+              <span>{t("profile.totalXp")}</span>
+              <strong dir="ltr">{formatOptionalNumber(xp.total_points, "—")}</strong>
+            </div>
+            <div className="profile-017-stat">
+              <span>{isAr ? "أيام الدراسة" : "Study days"}</span>
+              <strong dir="ltr">{formatNumber(activeDays)}</strong>
+            </div>
+            <div className="profile-017-stat">
+              <span>{t("profile.currentStreak")}</span>
+              <strong dir="ltr">{formatOptionalNumber(streak.current_days, "—")}</strong>
+            </div>
+            <div className="profile-017-stat">
+              <span>{t("profile.bestStreak")}</span>
+              <strong dir="ltr">{bestStreak === null ? "—" : formatNumber(bestStreak)}</strong>
+            </div>
           </div>
         </section>
 
-        <section className="profile-v2-section" aria-labelledby="profile-v2-activity-heading">
-          <div className="profile-v2-section-head">
+        {/* Study Activity Heatmap */}
+        <section className="profile-017-section" aria-labelledby="profile-v2-activity-heading">
+          <div className="profile-017-section-head">
             <h2 id="profile-v2-activity-heading">{t("profile.studyActivity")}</h2>
-            <span className="profile-v2-section-meta">{t("profile.last13")}</span>
+            <span className="profile-017-meta">{t("profile.last13")}</span>
           </div>
-          <div className="ui-group profile-v2-activity">
+          <div className="profile-017-card profile-v2-activity">
             <ActivityHeatmap cells={recentActivity} onSelect={setSelectedActivity} />
             <div className="profile-v2-activity-foot">
-              <p dir="auto" role="status">{selectedActivity ? <><strong dir="auto">{selectedActivity.key}</strong> · {t("profile.awardsRecorded", { count: selectedActivity.value })}</> : studyInsight}</p>
-              <div className="profile-v2-legend" aria-hidden="true"><small>{t("profile.less")}</small>{[0, 1, 2, 3, 4].map((cellLevel) => <i key={cellLevel} className={`profile-heat-cell level-${cellLevel}`} />)}<small>{t("profile.more")}</small></div>
+              <p dir="auto" role="status">
+                {selectedActivity ? (
+                  <>
+                    <strong dir="auto">{selectedActivity.key}</strong> · {t("profile.awardsRecorded", { count: selectedActivity.value })}
+                  </>
+                ) : studyInsight}
+              </p>
+              <div className="profile-v2-legend" aria-hidden="true">
+                <small>{t("profile.less")}</small>
+                {[0, 1, 2, 3, 4].map((cellLevel) => <i key={cellLevel} className={`profile-heat-cell level-${cellLevel}`} />)}
+                <small>{t("profile.more")}</small>
+              </div>
             </div>
           </div>
-          {(profileRank !== null || totalStudyTime) && <ul className="ui-group">
-            {profileRank !== null && <li className="ui-row">
-              <span className="ui-row-icon"><Icon name="trophy" size={17} /></span>
-              <span className="ui-row-body"><strong>{t("profile.rankingRow")}</strong><small dir="auto">{ranking.definition?.title || t("profile.currentPosition")}</small></span>
-              <span className="ui-row-value" dir="auto">#{formatNumber(profileRank)}{rankScore !== null ? ` · ${t("profile.pointsValue", { count: rankScore })}` : ""}</span>
-            </li>}
-            {totalStudyTime && <li className="ui-row">
-              <span className="ui-row-icon"><Icon name="clock" size={17} /></span>
-              <span className="ui-row-body"><strong>{t("profile.totalStudyTime")}</strong></span>
-              <span className="ui-row-value" dir="auto">{totalStudyTime}</span>
-            </li>}
-          </ul>}
+
+          {(profileRank !== null || totalStudyTime) && (
+            <ul className="profile-017-list">
+              {profileRank !== null && (
+                <li className="profile-017-row">
+                  <Icon name="trophy" size={18} className="profile-017-row-icon" />
+                  <span className="profile-017-row-body">
+                    <strong>{t("profile.rankingRow")}</strong>
+                    <small dir="auto">{ranking.definition?.title || t("profile.currentPosition")}</small>
+                  </span>
+                  <span className="profile-017-row-val" dir="auto">
+                    #{formatNumber(profileRank)}
+                    {rankScore !== null ? ` · ${t("profile.pointsValue", { count: rankScore })}` : ""}
+                  </span>
+                </li>
+              )}
+              {totalStudyTime && (
+                <li className="profile-017-row">
+                  <Icon name="clock" size={18} className="profile-017-row-icon" />
+                  <span className="profile-017-row-body">
+                    <strong>{t("profile.totalStudyTime")}</strong>
+                  </span>
+                  <span className="profile-017-row-val" dir="auto">{totalStudyTime}</span>
+                </li>
+              )}
+            </ul>
+          )}
         </section>
 
-        <section className="profile-v2-section" aria-labelledby="profile-v2-path-heading">
-          <div className="profile-v2-section-head"><h2 id="profile-v2-path-heading">{t("profile.studyPath")}</h2></div>
-          <div className="ui-group">
-            <div className="ui-row">
-              <span className="ui-row-icon"><Icon name="book-open" size={17} /></span>
-              <span className="ui-row-body"><strong>{t("profile.studyPathTitle")}</strong><small dir="auto">{activeCohort?.name_en || t("profile.noStudyPath")}</small></span>
-            </div>
-            {!studyPathOpen && <button className="ui-row profile-v2-path-action" type="button" onClick={openStudyPathChange} disabled={cohortLoading} aria-busy={cohortLoading || undefined}>
-              <span className="ui-row-body"><span>{cohortLoading ? t("profile.loadingPaths") : t("profile.changeStudyPath")}</span></span>
-            </button>}
-            {studyPathOpen && <div className="profile-v2-path-form">
-              <label className="field"><span>{t("profile.college")}</span><select value={selectedCollegeId} onChange={(event) => { setSelectedCollegeId(event.target.value); setSelectedSpecialtyId(""); setSelectedCohortId(""); }}><option value="">{t("profile.chooseCollege")}</option>{studyPathColleges.map((college) => <option key={college.id} value={college.id}>{college.label}</option>)}</select></label>
-              <label className="field"><span>{t("profile.specialty")}</span><select value={selectedSpecialtyId} disabled={!selectedCollegeId} onChange={(event) => { setSelectedSpecialtyId(event.target.value); setSelectedCohortId(""); }}><option value="">{t("profile.chooseSpecialty")}</option>{studyPathSpecialties.map((specialty) => <option key={specialty.id} value={specialty.id}>{specialty.label}</option>)}</select></label>
-              <label className="field"><span>{t("profile.yearBatch")}</span><select value={selectedCohortId} disabled={!selectedSpecialtyId} onChange={(event) => setSelectedCohortId(event.target.value)}><option value="">{t("profile.chooseYear")}</option>{studyPathYears.map((cohort) => <option key={cohort.id} value={cohort.id}>{educationPathFor(cohort, locale).yearLabel}</option>)}</select></label>
-              <div className="profile-v2-edit-actions"><button className="btn btn-soft compact" type="button" onClick={() => setStudyPathOpen(false)}>{t("common.cancel")}</button><button className="btn btn-primary compact" type="button" disabled={!selectedCohortId || selectedCohortId === activeCohortId} onClick={reviewStudyPathChange}>{t("profile.reviewChange")}</button></div>
-            </div>}
+        {/* Study Path Card */}
+        <section className="profile-017-section" aria-labelledby="profile-v2-path-heading">
+          <div className="profile-017-section-head">
+            <h2 id="profile-v2-path-heading">{t("profile.studyPath")}</h2>
           </div>
-          {studyPathMessage && <p className="ui-group-footer" role="status">{studyPathMessage}</p>}
+          <div className="profile-017-card profile-path-card">
+            <div className="profile-017-row profile-017-row--bare">
+              <Icon name="book-open" size={19} className="profile-017-row-icon" />
+              <span className="profile-017-row-body">
+                <strong>{t("profile.studyPathTitle")}</strong>
+                <small dir="auto">{academicSubtitle || activeCohort?.name_en || t("profile.noStudyPath")}</small>
+              </span>
+            </div>
+            {!studyPathOpen ? (
+              <button
+                className="profile-017-btn profile-017-btn-soft profile-path-btn"
+                type="button"
+                onClick={openStudyPathChange}
+                disabled={cohortLoading}
+                aria-busy={cohortLoading || undefined}
+              >
+                {cohortLoading ? t("profile.loadingPaths") : t("profile.changeStudyPath")}
+              </button>
+            ) : (
+              <div className="profile-v2-path-form">
+                <label className="field">
+                  <span>{t("profile.college")}</span>
+                  <select value={selectedCollegeId} onChange={(event) => { setSelectedCollegeId(event.target.value); setSelectedSpecialtyId(""); setSelectedCohortId(""); }}>
+                    <option value="">{t("profile.chooseCollege")}</option>
+                    {studyPathColleges.map((college) => <option key={college.id} value={college.id}>{college.label}</option>)}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{t("profile.specialty")}</span>
+                  <select value={selectedSpecialtyId} disabled={!selectedCollegeId} onChange={(event) => { setSelectedSpecialtyId(event.target.value); setSelectedCohortId(""); }}>
+                    <option value="">{t("profile.chooseSpecialty")}</option>
+                    {studyPathSpecialties.map((specialty) => <option key={specialty.id} value={specialty.id}>{specialty.label}</option>)}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>{t("profile.yearBatch")}</span>
+                  <select value={selectedCohortId} disabled={!selectedSpecialtyId} onChange={(event) => setSelectedCohortId(event.target.value)}>
+                    <option value="">{t("profile.chooseYear")}</option>
+                    {studyPathYears.map((cohort) => <option key={cohort.id} value={cohort.id}>{educationPathFor(cohort, locale).yearLabel}</option>)}
+                  </select>
+                </label>
+                <div className="profile-modal-actions">
+                  <button className="profile-017-btn profile-017-btn-secondary" type="button" onClick={() => setStudyPathOpen(false)}>
+                    {t("common.cancel")}
+                  </button>
+                  <button className="profile-017-btn profile-017-btn-primary" type="button" disabled={!selectedCohortId || selectedCohortId === activeCohortId} onClick={reviewStudyPathChange}>
+                    {t("profile.reviewChange")}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+          {studyPathMessage && <p className="profile-017-status" role="status">{studyPathMessage}</p>}
           {!editing && <AccountFormAlert error={profileError} />}
         </section>
 
-        <ConfirmDialog open={Boolean(pendingCohortId)} title={t(isFounder ? "profile.contextTitle" : "profile.changePathTitle")} message={t(isFounder ? "profile.contextMessage" : "profile.changePathMessage")} confirmLabel={changingCohort ? t("profile.changing") : t(isFounder ? "profile.contextConfirm" : "profile.changePathConfirm")} busy={changingCohort} onCancel={() => setPendingCohortId("")} onConfirm={confirmStudyPathChange} />
+        {/* Redesigned Edit Profile Modal (Name & Picture) */}
+        {editing && (
+          <div
+            className="profile-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="profile-edit-modal-title"
+            data-testid="profile-edit-modal"
+            onClick={(event) => {
+              if (event.target === event.currentTarget && !saving) setEditing(false);
+            }}
+          >
+            <div className="profile-modal">
+              <div className="profile-modal-head">
+                <h2 id="profile-edit-modal-title">{t("profile.editProfile")}</h2>
+                <button
+                  type="button"
+                  className="profile-017-btn profile-017-btn-secondary profile-modal-close"
+                  aria-label={t("common.cancel")}
+                  onClick={() => setEditing(false)}
+                  disabled={saving}
+                >
+                  <Icon name="x" size={17} />
+                </button>
+              </div>
+
+              <form id="profile-id-edit" onSubmit={saveProfile} className="profile-edit-form">
+                <label className="field">
+                  <span>{t("profile.displayName")}</span>
+                  <input
+                    type="text"
+                    value={form.name}
+                    onChange={(event) => setForm({ ...form, name: event.target.value })}
+                    required
+                    {...fieldErrorAttributes(profileError, "full_name", "profile-name-error")}
+                  />
+                  <AccountFieldErrors error={profileError} field="full_name" id="profile-name-error" />
+                </label>
+
+                <ProfilePictureEditor user={account} onSaved={handleAvatarSaved} />
+                <AccountFormAlert error={profileError} />
+
+                <div className="profile-modal-actions">
+                  <button className="profile-017-btn profile-017-btn-secondary" type="button" onClick={() => setEditing(false)} disabled={saving}>
+                    {t("common.cancel")}
+                  </button>
+                  <button className="profile-017-btn profile-017-btn-primary" type="submit" aria-busy={saving || undefined} disabled={saving}>
+                    {t(saving ? "profile.saving" : "profile.saveChanges")}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        <ConfirmDialog
+          open={Boolean(pendingCohortId)}
+          title={t(isFounder ? "profile.contextTitle" : "profile.changePathTitle")}
+          message={t(isFounder ? "profile.contextMessage" : "profile.changePathMessage")}
+          confirmLabel={changingCohort ? t("profile.changing") : t(isFounder ? "profile.contextConfirm" : "profile.changePathConfirm")}
+          busy={changingCohort}
+          onCancel={() => setPendingCohortId("")}
+          onConfirm={confirmStudyPathChange}
+        />
       </div>
     </Page>
   );

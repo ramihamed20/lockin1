@@ -213,13 +213,13 @@
 
   .notifications-dropdown .notification-item {
     position: relative;
-    grid-template-columns: 38px minmax(0, 1fr);
+    grid-template-columns: 24px minmax(0, 1fr);
     align-items: start;
-    gap: 12px;
-    padding: 11px 12px;
-    border: 1px solid transparent;
-    border-radius: 14px;
-    background: transparent;
+    gap: 11px;
+    padding: 12px 13px;
+    border: 1px solid var(--separator);
+    border-radius: 16px;
+    background: var(--surface);
     color: var(--text);
     text-align: start;
     transition:
@@ -229,39 +229,42 @@
   }
 
   .notifications-dropdown .notification-item:last-child {
-    border-bottom: 1px solid transparent;
+    border-bottom: 1px solid var(--separator);
   }
 
   .notifications-dropdown .notification-item.unread {
-    background: color-mix(in srgb, var(--notification-tone) 9%, var(--surface-2));
-    border-color: color-mix(in srgb, var(--notification-tone) 18%, var(--separator));
+    background: color-mix(in srgb, #2563eb 9%, var(--surface));
+    border-color: color-mix(in srgb, #2563eb 28%, var(--separator));
   }
 
   .notifications-dropdown .notification-item:not([aria-disabled="true"]):hover:where(html.ix-hover *) {
-    background: color-mix(in srgb, var(--notification-tone) 12%, var(--surface-2));
-    border-color: color-mix(in srgb, var(--notification-tone) 24%, var(--border));
+    background: color-mix(in srgb, #2563eb 13%, var(--surface));
+    border-color: color-mix(in srgb, #2563eb 34%, var(--border));
   }
 
   .notifications-dropdown .notification-item.read:not([aria-disabled="true"]):hover:where(html.ix-hover *) {
     background: var(--surface-2);
-    border-color: var(--separator);
+    border-color: var(--border);
   }
 
+  /* Halo-free crisp category icon */
   .notifications-dropdown .notification-item-icon {
-    inline-size: 38px;
-    block-size: 38px;
+    inline-size: 24px;
+    block-size: 24px;
+    margin-top: 1px;
     display: grid;
     place-items: center;
-    border-radius: 12px;
-    color: var(--notification-tone);
-    background: color-mix(in srgb, var(--notification-tone) 14%, var(--surface-3));
-    border: 1px solid color-mix(in srgb, var(--notification-tone) 20%, transparent);
+    border-radius: 0;
+    color: var(--notification-tone, #2563eb);
+    background: transparent;
+    border: 0;
     flex: 0 0 auto;
   }
 
   .notifications-dropdown .notification-item.read .notification-item-icon {
-    background: color-mix(in srgb, var(--notification-tone) 10%, var(--surface-2));
-    border-color: var(--separator);
+    background: transparent;
+    border: 0;
+    opacity: 0.78;
   }
 
   .notification-item[aria-busy="true"] .notification-item-icon,
@@ -284,20 +287,21 @@
 
   .notifications-dropdown .notification-item-heading strong {
     font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
+    font-weight: 800;
     line-height: 1.35;
     color: var(--text);
   }
 
   .notifications-dropdown .notification-item.read .notification-item-heading strong {
-    font-weight: var(--weight-medium);
+    font-weight: 600;
     color: color-mix(in srgb, var(--text) 86%, var(--muted));
   }
 
   .notifications-dropdown .notification-item-heading i {
-    inline-size: 7px;
-    block-size: 7px;
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--notification-tone) 20%, transparent);
+    inline-size: 8px;
+    block-size: 8px;
+    background: #2563eb;
+    box-shadow: none;
   }
 
   .notifications-dropdown .notification-item-copy small {
@@ -319,12 +323,12 @@
   }
 
   .notification-item-category {
-    font-weight: var(--weight-semibold);
-    color: var(--notification-tone);
+    font-weight: 700;
+    color: var(--muted);
   }
 
-  .notifications-dropdown .notification-item.read .notification-item-category {
-    color: var(--muted);
+  .notifications-dropdown .notification-item.unread .notification-item-category {
+    color: #2563eb;
   }
 
   .notification-item-sep {
@@ -337,26 +341,30 @@
   }
 
   .notifications-dropdown .notifications-empty {
-    gap: 12px;
+    display: grid;
+    justify-items: center;
+    gap: 8px;
     padding: 36px 20px;
     text-align: center;
   }
 
   .notifications-empty-icon {
-    inline-size: 48px;
-    block-size: 48px;
+    inline-size: auto;
+    block-size: auto;
     display: grid;
     place-items: center;
-    border-radius: 50%;
-    color: var(--muted);
-    background: var(--surface-2);
-    border: 1px solid var(--separator);
+    border-radius: 0;
+    color: #2563eb;
+    background: transparent;
+    border: 0;
+    opacity: 0.85;
   }
 
   .notifications-dropdown .notifications-empty p {
+    margin: 0;
     color: var(--muted);
     font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
+    font-weight: 600;
   }
 
   .notifications-loading {
@@ -498,29 +506,88 @@
 :is(.notification-item, .notification-feed-row) {
   --category-ink: color-mix(in srgb, var(--notification-tone) 55%, var(--text));
 }
-.notifications-dropdown .notification-item.unread,
-.notifications-inbox-refined .notification-feed-row[data-unread] {
-  background: color-mix(in srgb, var(--notification-tone) 8%, var(--surface));
-  border-color: color-mix(in srgb, var(--notification-tone) 22%, var(--separator));
+
+/* 0.1.7 Notification Bell Popover Polish (halo-free icons, approved blue) */
+.notifications-dropdown {
+  border-radius: 22px;
 }
-.notifications-dropdown .notification-item-category,
-.notification-row .notification-item-meta > span:first-child {
-  color: var(--category-ink);
-  font-weight: 650;
+
+.notifications-dropdown .notification-panel-badge {
+  background: #e8eefe;
+  border-color: rgb(37 99 235 / 0.22);
+  color: #2563eb;
 }
-:is(.notification-item, .notification-feed-row) .notification-status-dot {
-  background: var(--notification-tone);
+
+.notifications-dropdown .notification-mark-all,
+.notifications-dropdown .notification-view-all {
+  color: #2563eb;
+  font-weight: 700;
 }
-.notifications-dropdown .notification-item-icon,
-.notification-feed-row .notification-category-icon {
+
+.notifications-dropdown .notification-item {
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: 16px;
+}
+
+.notifications-dropdown .notification-item.unread {
+  background: #f1f5ff;
+  border-color: rgb(37 99 235 / 0.26);
+}
+
+.notifications-dropdown .notification-item-category {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.notifications-dropdown .notification-item.unread .notification-item-category {
+  color: #2563eb;
+}
+
+.notifications-dropdown .notification-status-dot {
+  background: #2563eb;
+  box-shadow: none;
+}
+
+.notifications-dropdown .notification-item-icon {
   display: grid;
   place-items: center;
-  color: var(--category-ink);
-  border: 1px solid color-mix(in srgb, var(--notification-tone) 26%, transparent);
-  background: color-mix(in srgb, var(--notification-tone) 16%, var(--surface));
-  border-radius: 14px;
-  width: 40px;
-  height: 40px;
+  color: var(--category-ink, #2563eb);
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  width: 24px;
+  height: 24px;
+  box-shadow: none;
 }
-.notifications-dropdown .notification-item { grid-template-columns: 40px minmax(0, 1fr); }
-:is(.notification-item-icon, .notification-category-icon) svg { width: 23px; height: 23px; }
+
+.notifications-dropdown .notification-item-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.notifications-dropdown .notifications-empty-icon {
+  width: auto;
+  height: auto;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  color: #2563eb;
+}
+
+:root:not([data-theme="day"]):not([data-theme="light"]):not([data-theme="dawn"]):not([data-theme="sunset"]) .notifications-dropdown .notification-item.unread {
+  background: rgb(59 108 245 / 0.14);
+  border-color: rgb(135 166 255 / 0.34);
+}
+
+:root:not([data-theme="day"]):not([data-theme="light"]):not([data-theme="dawn"]):not([data-theme="sunset"]) .notifications-dropdown .notification-panel-badge {
+  background: rgb(59 108 245 / 0.18);
+  color: #87a6ff;
+}
+
+:root:not([data-theme="day"]):not([data-theme="light"]):not([data-theme="dawn"]):not([data-theme="sunset"]) .notifications-dropdown .notification-mark-all,
+:root:not([data-theme="day"]):not([data-theme="light"]):not([data-theme="dawn"]):not([data-theme="sunset"]) .notifications-dropdown .notification-view-all,
+:root:not([data-theme="day"]):not([data-theme="light"]):not([data-theme="dawn"]):not([data-theme="sunset"]) .notifications-dropdown .notification-item.unread .notification-item-category {
+  color: #87a6ff;
+}
