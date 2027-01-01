@@ -88,5 +88,5 @@ export function isFinancialRequestAllowed(path, method = "GET", mode = getPaymen
   if (["/subscriptions/current", "/payments", "/invoices"].includes(route) && read) return true;
   return !/^\/(?:payments|subscriptions|wallet(?:-pilot|-admin-pilot)?|refunds|refund-requests|invoices|billing)(?:\/|$)/i.test(route)
     && route !== "/catalog/products"
-    && !/^\/(?:admin|operations\/admin)\/(?:refunds|refund-requests)(?:\/|$)/i.test(route);
+    && !/^\/(?:admin|operations\/admin|entitlements\/admin|wallet-gateway-live)(?:\/|$)/i.test(route);
 }
