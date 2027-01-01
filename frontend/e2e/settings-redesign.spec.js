@@ -334,7 +334,7 @@ for (const [locale, width, height] of [["ar", 390, 844], ["en", 1024, 768]]) {
     await expect(page.locator(".profile-companion-card")).toHaveCount(0);
     await page.goto("/#/profile");
     await waitForStartupReady(page);
-    await expect(page.locator(".profile-academy-id")).toBeVisible();
+    await expect(page.getByTestId("profile-student-card")).toBeVisible();
     await expect(page.locator(".profile-companion-card")).toHaveCount(0);
   });
 }

@@ -5,7 +5,6 @@ import test from "node:test";
 
 const avatarComponent = readFileSync(fileURLToPath(new URL("../src/components/shared/UserAvatar.jsx", import.meta.url)), "utf8");
 const editor = readFileSync(fileURLToPath(new URL("../src/components/account/ProfilePictureEditor.jsx", import.meta.url)), "utf8");
-const editorStyles = readFileSync(fileURLToPath(new URL("../src/components/account/profile-picture-editor.css", import.meta.url)), "utf8");
 const profile = readFileSync(fileURLToPath(new URL("../src/pages/Profile.jsx", import.meta.url)), "utf8");
 const layout = readFileSync(fileURLToPath(new URL("../src/components/layout/index.jsx", import.meta.url)), "utf8");
 const responsive = readFileSync(fileURLToPath(new URL("../src/responsive.css", import.meta.url)), "utf8");
@@ -42,14 +41,15 @@ test("the profile editor presents both default-avatar selection and validated cu
   assert.match(editor, /accountsApi\.updateProfile\(\{ avatarDefault/);
 });
 
-test("the profile card keeps its ID-card frame while using an inset avatar image", () => {
-  // The academy ID card was brought back after V2 briefly replaced it with a
-  // plain account header.
-  assert.match(profile, /student-id-card profile-academy-id/);
-  assert.match(profile, /<UserAvatar user=\{account\} className="profile-avatar-image"/);
-  assert.match(editorStyles, /\.profile-academy-id \.profile-avatar-wrap \.profile-avatar-image/);
-  assert.match(editorStyles, /inline-size: 70px/);
-  assert.match(editorStyles, /block-size: 70px/);
+test("the redesigned student card keeps its ID metadata and a framed avatar responsive to screen size", () => {
+  const cardStyles = readFileSync(new URL("../src/pages/profile-017.css", import.meta.url), "utf8");
+  assert.match(profile, /className="profile-student-card" data-testid="profile-student-card"/);
+  assert.match(profile, /className="profile-card-avatar-frame">\s*<UserAvatar\s+user=\{account\}\s+className="profile-card-avatar"/);
+  assert.match(profile, /STUDENT CARD/);
+  assert.match(profile, /STUDENT ID/);
+  assert.match(cardStyles, /\.profile-card-avatar-frame\s*\{[^}]*width:\s*96px;[^}]*height:\s*96px;[^}]*padding:\s*4px;[^}]*border:/);
+  assert.match(cardStyles, /\.profile-card-avatar-frame\s*\{[^}]*width:\s*82px;[^}]*height:\s*82px;/);
+  assert.match(cardStyles, /\.profile-card-avatar\s*\{[^}]*width:\s*100%;[^}]*height:\s*100%;[^}]*object-fit:\s*cover;/);
 });
 
 test("the account menu uses the same resolved profile avatar as the header and profile page", () => {

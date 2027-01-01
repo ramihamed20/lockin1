@@ -34,7 +34,7 @@ const readers = [
   [() => progressApi.listBookmarks(), "The bookmark list response was incomplete."]
 ];
 
-test("API readers retain invalid-response status, payload and endpoint-specific messages", async () => {
+test("API readers retain invalid-response status, payload and endpoint-specific diagnostics while displaying safe copy", async () => {
   for (const [read, message] of readers) {
     for (const payload of [null, "unexpected", 42]) {
       serve(payload);
@@ -42,7 +42,8 @@ test("API readers retain invalid-response status, payload and endpoint-specific 
         assert.ok(error instanceof ApiError);
         assert.equal(error.status, 500);
         assert.equal(error.code, "invalid_response");
-        assert.equal(error.message, message);
+        assert.equal(error.rawMessage, message);
+        assert.equal(error.message, "The server returned an incomplete response. Check the current state before trying again.");
         assert.deepEqual(error.payload, payload);
         return true;
       });

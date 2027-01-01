@@ -69,15 +69,15 @@ test("icons are decorative unless they are given a name", () => {
   assert.match(source, /focusable="false"/);
 });
 
-test("EmptyState keeps its old behaviour and only adds an opt-in concept icon", () => {
+test("EmptyState keeps an accessible default illustration and accepts an opt-in concept icon", () => {
   const ui = readFileSync(new URL("../src/components/ui/index.jsx", import.meta.url), "utf8");
   const emptyState = ui.split("export function EmptyState")[1].split("\n}")[0];
 
-  // Callers that pass nothing render exactly what they rendered before.
   assert.match(emptyState, /icon = ""/);
-  assert.match(emptyState, /icon \? <LockinIcon name=\{icon\} size=\{30\} \/> : <Icon name="sparkles" \/>/);
-  // 30px: the system reserves concept icons for 20 and up, and an empty state
-  // is the one place with room for the larger end of that.
+  assert.match(emptyState, /icon \? <LockinIcon name=\{icon\} size=\{34\} \/> : <StudentStateArt kind="empty" \/>/);
+  assert.match(emptyState, /<h2 dir="auto">\{title\}<\/h2>/);
+  assert.match(emptyState, /text && <p dir="auto">\{text\}<\/p>/);
+  assert.match(emptyState, /action && <Link[^>]+to=\{action\.to\}/);
 });
 
 test("every concept icon a page asks for actually exists", () => {
