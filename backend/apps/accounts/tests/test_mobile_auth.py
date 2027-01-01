@@ -3,12 +3,11 @@ from __future__ import annotations
 import json
 
 import pytest
+from apps.accounts.models import AccountSession, MobileSessionToken, User
+from apps.accounts.services import invalidate_sessions
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
-
-from apps.accounts.models import AccountSession, MobileSessionToken, User
-from apps.accounts.services import invalidate_sessions
 
 
 def _create_verified_student(email: str = "android.student@example.com") -> User:
@@ -195,29 +194,42 @@ def test_play_mobile_session_blocks_financial_routes_and_preserves_educational_s
     client = APIClient()
     response = client.post(
         "/api/v1/auth/mobile/login",
-        {"email": user.email, "password": "StrongPassword!123",
-         "platform": "android", "app_version": "0.1.7-play"},
+        {
+            "email": user.email,
+            "password": "StrongPassword!123",
+            "platform": "android",
+            "app_version": "0.1.7-play",
+        },
         format="json",
     )
     assert response.status_code == 200, response.content
     payload = response.json()
     headers = {"HTTP_AUTHORIZATION": f"Bearer {payload['access_token']}"}
     assert client.get("/api/v1/auth/session", **headers).status_code == 200
-    for path in ("/payments/intents", "/payments/manual-libyana", "/refund-requests",
-                 "/payments/lockin-codes/redeem", "/subscriptions/current/cancel"):
+    for path in (
+        "/payments/intents",
+        "/payments/manual-libyana",
+        "/refund-requests",
+        "/payments/lockin-codes/redeem",
+        "/subscriptions/current/cancel",
+    ):
         result = client.post("/api/v1" + path, {}, format="json", **headers)
         assert result.status_code == 403, result.content
     for path in ("/wallet/summary", "/catalog/products"):
         assert client.get("/api/v1" + path, **headers).status_code == 403
 
     refreshed = client.post(
-        "/api/v1/auth/mobile/refresh", {"refresh_token": payload["refresh_token"]},
-        format="json", HTTP_X_LOCKIN_APP_VERSION="0.1.7",
+        "/api/v1/auth/mobile/refresh",
+        {"refresh_token": payload["refresh_token"]},
+        format="json",
+        HTTP_X_LOCKIN_APP_VERSION="0.1.7",
     )
     assert refreshed.status_code == 200, refreshed.content
     assert MobileSessionToken.objects.get(user=user).app_version == "0.1.7-play"
     result = client.post(
-        "/api/v1/payments/manual-libyana", {}, format="json",
+        "/api/v1/payments/manual-libyana",
+        {},
+        format="json",
         HTTP_AUTHORIZATION=f"Bearer {refreshed.json()['access_token']}",
     )
     assert result.status_code == 403, result.content
