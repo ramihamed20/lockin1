@@ -134,7 +134,12 @@ test("warm installed-mode refresh waits for a slow session and hands off without
  await page.addInitScript(() => Object.defineProperty(navigator,"standalone",{value:true,configurable:true}));
  await page.goto("/#/bookmarks");
  await expect(page.locator("#startup-intro")).toHaveCount(0,{timeout:20000});
- await page.evaluate(() => localStorage.setItem("synthetic-saved-work","keep-me"));
+ await page.evaluate(() => {
+  localStorage.setItem("synthetic-saved-work","keep-me");
+  // A preserved non-secret profile snapshot paints the screen immediately by design.
+  // Simulate an installed-browser document that was recreated without that snapshot.
+  sessionStorage.removeItem("lock-in.session-user");
+ });
  const gate = Promise.withResolvers();
  await page.route("**/api/v1/auth/session", async route => {
   await gate.promise;

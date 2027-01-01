@@ -42,15 +42,19 @@ test("mobile tab selection glides with transform and remains visible with reduce
   const all = tabs.getByRole("tab", { name: "All" });
   const unread = tabs.getByRole("tab", { name: "Unread" });
   await tabs.evaluate((list) => {
+    const transforms = new Set();
     const observer = new MutationObserver(() => {
       const glider = list.querySelector(".ix-glider");
-      if (glider) list.dataset.glideTransition = getComputedStyle(glider).transitionProperty;
+      if (glider?.style.transform) {
+        transforms.add(glider.style.transform);
+        list.dataset.glideFrames = String(transforms.size);
+      }
     });
-    observer.observe(list, { childList: true });
+    observer.observe(list, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
   });
   await unread.click();
   await expect(unread).toHaveAttribute("aria-selected", "true");
-  await expect(tabs).toHaveAttribute("data-glide-transition", "transform");
+  await expect.poll(async () => Number(await tabs.getAttribute("data-glide-frames"))).toBeGreaterThan(1);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect(tabs.locator(".ix-glider")).toHaveCount(0);
   await unread.focus();

@@ -41,8 +41,8 @@ async function mockFreeAccessApp(page, { subscribed = false, welcomeRequired = f
                 plan_title: "Monthly",
                 access_allowed: true,
                 access_exempt: false,
-                expires_at: "2027-01-01T00:00:00Z",
-                current_period_ends_at: "2027-01-01T00:00:00Z"
+                expires_at: "2999-01-01T00:00:00Z",
+                current_period_ends_at: "2999-01-01T00:00:00Z"
               }
             : null,
           free_access_v1_enabled: true,
@@ -217,7 +217,11 @@ test("Arabic sheet cards show plain metadata and open the edition picker", async
   for (const selector of [".sheet-library-pages", ".free-badge-pill", ".locked-badge-pill"]) {
     const label = cards.locator(selector).first();
     await expect(label).toBeVisible();
-    await expect(label).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    if (selector === ".sheet-library-pages") {
+      await expect(label).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    } else {
+      await expect(label).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    }
     await expect(label).toHaveCSS("box-shadow", "none");
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

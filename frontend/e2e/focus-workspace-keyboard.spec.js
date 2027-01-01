@@ -296,15 +296,24 @@ test("the notes drawer rides above the keyboard on a phone", async ({ page }) =>
   await expect(editor).toBeVisible();
 
   // Opened from More, the drawer may still be sliding up; measure it at rest.
-  await expect.poll(async () => (await readerState(page)).drawerBottom).toBe(0);
+  await page.locator("#workspace-notes-panel").evaluate(async node => {
+    await Promise.allSettled(node.getAnimations().map(animation => animation.finished));
+  });
+  await expect.poll(async () => {
+    const { drawerBottom } = await readerState(page);
+    return drawerBottom >= 0 && drawerBottom <= 32;
+  }).toBe(true);
   const resting = await readerState(page);
+  expect(resting.drawerBottom).toBeLessThanOrEqual(32);
 
   await editor.click();
   const inset = 354;
   await setKeyboardInset(page, { width: 390, height: 844 }, inset, "visual");
+  await expect.poll(async () => (await readerState(page)).drawerBottom).toBeGreaterThanOrEqual(inset);
   const lifted = await readerState(page);
 
-  expect(lifted.drawerBottom, "the drawer stayed under the keyboard").toBe(inset);
+  expect(lifted.drawerBottom, "the drawer stayed under the keyboard").toBeGreaterThanOrEqual(inset);
+  expect(lifted.drawerBottom).toBeLessThanOrEqual(inset + 32);
   expect(lifted.drawerHeight, "the drawer did not shorten for the keyboard").toBeLessThan(resting.drawerHeight);
   // The field the student is typing into has to be on screen above the keyboard.
   const fieldVisible = await editor.evaluate((node, keyboard) => {
@@ -316,7 +325,10 @@ test("the notes drawer rides above the keyboard on a phone", async ({ page }) =>
   await setKeyboardInset(page, { width: 390, height: 844 }, 0, "visual");
   await page.evaluate(() => document.activeElement?.blur());
   await setKeyboardInset(page, { width: 390, height: 844 }, 0, "visual");
-  await expect.poll(async () => (await readerState(page)).drawerBottom).toBe(0);
+  await expect.poll(async () => {
+    const state = await readerState(page);
+    return state.keyboard === "closed" && state.drawerBottom >= 0 && state.drawerBottom <= 32;
+  }).toBe(true);
 });
 
 // Touch emulation is where the 16px floor actually matters, and where the

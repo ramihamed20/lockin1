@@ -550,3 +550,7 @@ surfaces are removed; account, support, privacy, educational visibility and
 progress semantics are unchanged. The published web claims retain their scope.
 Verified the previous LF digests before replacing only the two affected
 evidence entries. This is a source review, not physical-device acceptance.
+
+### 1 January 2027 — Reader page-navigation regression (source review)
+
+Reviewed the two changed evidence paths against 82bfc8ae. The thumbnail jump and close actions now close the page popovers and restore focus to the persistent page indicator. A programmatic page-centering scroll no longer auto-dismisses freshly reopened transient controls; no access, annotation, PDF rendering, or Active Study progression changes. The Pomodoro assertion verifies the existing accessible question-count label rather than outdated visible wording. No public Arabic or English claims or verification dates change. Only these two evidence digests are refreshed; runtime CI remains required.

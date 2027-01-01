@@ -81,7 +81,7 @@ function readSidebar() {
   const links = [...list.querySelectorAll("a[href^='#/']")];
   return {
     density: sidebar.dataset.density,
-    destinations: links.length,
+    destinations: links.map(link => link.getAttribute("href")),
     hidden: Math.max(list.scrollHeight - list.clientHeight, sidebar.scrollHeight - sidebar.clientHeight),
     cue: list.dataset.overflow,
     masked: window.getComputedStyle(list).maskImage !== "none",
@@ -94,9 +94,13 @@ for (const viewport of DESKTOP_VIEWPORTS) {
     await openShell(page, viewport, OPERATIONS_ACCOUNT);
     const sidebar = await page.evaluate(readSidebar);
 
-    // Five primary destinations, four standalone rail entries, and the two
-    // operations workspaces must all remain reachable.
-    expect(sidebar.destinations).toBe(11);
+    // The 0.1.7 rail includes the expanded student destinations and role tools.
+    expect(sidebar.destinations).toHaveLength(17);
+    expect(new Set(sidebar.destinations).size).toBe(17);
+    for (const path of ["/", "/materials", "/questions", "/review", "/progress", "/study-plan", "/paper-workspace", "/bookmarks", "/analysis", "/ranked", "/achievements", "/notifications", "/settings", "/moderation"]) {
+      expect(sidebar.destinations).toContain("#" + path);
+    }
+    expect(sidebar.destinations.some(path => path.startsWith("#/operations/admin/"))).toBe(true);
     // The whole rail owns scrolling on tablets, while wider layouts can keep
     // the list as their scroller. In either case the behavior that matters is
     // that the final destination remains reachable.
