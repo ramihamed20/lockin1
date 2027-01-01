@@ -34,6 +34,13 @@
   // An entry script or its module graph can fail before React ever starts.
   // The CSS-only watchdog offers a neutral wait/reload action when no
   // definitive failure is known, including when this script never loads.
+  // Explicit state avoids relying on animated visibility inheritance in
+  // WebKit; CSS is still the fallback if this script cannot run at all.
+  setTimeout(() => {
+    if (intro.isConnected && !intro.hasAttribute("data-exit") && intro.dataset.recovery !== "visible") {
+      intro.dataset.recovery = "waiting";
+    }
+  }, 20_000);
   const showRecovery = () => {
     if (!intro.isConnected || intro.hasAttribute("data-exit")) return;
     updateRecovery(true);

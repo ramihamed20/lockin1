@@ -125,6 +125,12 @@ for (const [locale, viewport] of [
 test("warm installed-mode refresh waits for a slow session and hands off without failure", async ({page}) => {
  test.setTimeout(80000);
  await setup(page);
+ // This scenario specifically exercises an online session waiting past the
+ // slow-start watchdog, not the separate valid-lease offline fast path.
+ // Prevent the first opening from acquiring an offline lease.
+ await page.route("**/api/v1/offline/lease/", route => route.fulfill({
+  status:404, json:{error:{code:"not_found",message:"No offline lease in this fixture"}}
+ }));
  await page.addInitScript(() => Object.defineProperty(navigator,"standalone",{value:true,configurable:true}));
  await page.goto("/#/bookmarks");
  await expect(page.locator("#startup-intro")).toHaveCount(0,{timeout:20000});

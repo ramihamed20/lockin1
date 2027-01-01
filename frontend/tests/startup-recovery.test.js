@@ -75,6 +75,7 @@ test("elapsed startup time alone is not rendered as a confirmed application fail
 
 async function bootMotion({ locale = "en", boot = true } = {}) {
   const listeners = new Map();
+  const timers = new Map();
   const fields = Object.fromEntries(["title", "description", "retry"].map(key => [key, {
     textContent: "", addEventListener(type, handler) { listeners.set(type, handler); }
   }]));
@@ -95,6 +96,7 @@ async function bootMotion({ locale = "en", boot = true } = {}) {
     navigator: { language: "en" },
     localStorage: { getItem: key => key === "lock-in.locale" ? locale : null },
     matchMedia: () => ({ matches: true }),
+    setTimeout(callback, delay) { timers.set(delay, callback); },
     clearTimeout() {},
     HTMLScriptElement: Script,
     window: {
@@ -102,7 +104,7 @@ async function bootMotion({ locale = "en", boot = true } = {}) {
       location: { reload() { reloads++; } }
     }
   });
-  return { intro, fields, listeners, Script, reloads: () => reloads };
+  return { intro, fields, listeners, Script, timers, reloads: () => reloads };
 }
 
 test("only a confirmed module error changes the slow startup state to failure", async () => {
@@ -113,6 +115,9 @@ test("only a confirmed module error changes the slow startup state to failure", 
     const b = await bootMotion({ locale });
     assert.equal(b.fields.title.textContent, pending);
     assert.equal(b.intro.dataset.recovery, undefined);
+    b.timers.get(20_000)();
+    assert.equal(b.intro.dataset.recovery, "waiting");
+    assert.equal(b.fields.title.textContent, pending);
     b.listeners.get("error")({ target: {} });
     assert.equal(b.fields.title.textContent, pending);
     const module = new b.Script();
@@ -120,6 +125,8 @@ test("only a confirmed module error changes the slow startup state to failure", 
     b.listeners.get("error")({ target: module });
     assert.equal(b.intro.dataset.recovery, "visible");
     assert.equal(b.fields.title.textContent, failed);
+    b.timers.get(20_000)();
+    assert.equal(b.intro.dataset.recovery, "visible");
     b.listeners.get("click")({ preventDefault() {} });
     assert.equal(b.reloads(), 1);
   }

@@ -550,5 +550,6 @@ body {
   animation:lockin-startup-recovery 1ms 20s linear forwards;
 }
 @keyframes lockin-startup-recovery { from { visibility:hidden; } to { visibility:visible; } }
+.startup-intro[data-recovery="waiting"] [data-recovery-boot],
 .startup-intro[data-recovery="visible"] [data-recovery-boot] { visibility:visible; animation:none; }
 .startup-intro[data-exit] [data-recovery-boot] { pointer-events:none; }
