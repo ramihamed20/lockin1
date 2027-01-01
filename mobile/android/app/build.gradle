@@ -24,9 +24,35 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasProdKeystore) {
+            productionRelease {
+                storeFile file(prodKeystorePath)
+                storePassword System.getenv("LOCKIN_KEYSTORE_PASSWORD") ?: ""
+                keyAlias System.getenv("LOCKIN_KEY_ALIAS") ?: ""
+                keyPassword System.getenv("LOCKIN_KEY_PASSWORD") ?: ""
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+        if (hasStagingKeystore) {
+            stagingRelease {
+                storeFile file(stagingKeystorePath)
+                storePassword System.getenv("LOCKIN_STAGING_KEYSTORE_PASSWORD") ?: ""
+                keyAlias System.getenv("LOCKIN_STAGING_KEY_ALIAS") ?: ""
+                keyPassword System.getenv("LOCKIN_STAGING_KEY_PASSWORD") ?: ""
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     flavorDimensions += "environment"
     productFlavors {
         staging {
+            if (hasStagingKeystore) signingConfig = signingConfigs.stagingRelease
             dimension = "environment"
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
@@ -37,6 +63,7 @@ android {
         // Google Play test release: keep the permanent package ID, but route
         // exclusively to the isolated Staging backend. Not a Production build.
         closedTesting {
+            if (hasProdKeystore) signingConfig = signingConfigs.productionRelease
             dimension = "environment"
             versionNameSuffix = "-closed-testing"
             manifestPlaceholders = [appLinkHost: "staging.lockin.ly"]
@@ -44,6 +71,7 @@ android {
             buildConfigField "String", "LOCKIN_API_ORIGIN", '"https://staging.lockin.ly"'
         }
         production {
+            if (hasProdKeystore) signingConfig = signingConfigs.productionRelease
             dimension = "environment"
             manifestPlaceholders = [appLinkHost: "lockin.ly"]
             buildConfigField "String", "LOCKIN_ENVIRONMENT", '"production"'
@@ -71,30 +99,6 @@ android {
         }
     }
 
-    signingConfigs {
-        if (hasProdKeystore) {
-            productionRelease {
-                storeFile file(prodKeystorePath)
-                storePassword System.getenv("LOCKIN_KEYSTORE_PASSWORD") ?: ""
-                keyAlias System.getenv("LOCKIN_KEY_ALIAS") ?: ""
-                keyPassword System.getenv("LOCKIN_KEY_PASSWORD") ?: ""
-                enableV1Signing = true
-                enableV2Signing = true
-                enableV3Signing = true
-            }
-        }
-        if (hasStagingKeystore) {
-            stagingRelease {
-                storeFile file(stagingKeystorePath)
-                storePassword System.getenv("LOCKIN_STAGING_KEYSTORE_PASSWORD") ?: ""
-                keyAlias System.getenv("LOCKIN_STAGING_KEY_ALIAS") ?: ""
-                keyPassword System.getenv("LOCKIN_STAGING_KEY_PASSWORD") ?: ""
-                enableV1Signing = true
-                enableV2Signing = true
-                enableV3Signing = true
-            }
-        }
-    }
 
     buildTypes {
         debug {
@@ -105,16 +109,6 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-    }
-
-    applicationVariants.configureEach { variant ->
-        if (variant.buildType.name == "release") {
-            if (variant.flavorName in ["production", "closedTesting"] && hasProdKeystore) {
-                variant.signingConfig = signingConfigs.productionRelease
-            } else if (variant.flavorName == "staging" && hasStagingKeystore) {
-                variant.signingConfig = signingConfigs.stagingRelease
-            }
         }
     }
 
