@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { Lock, CreditCard, Wallet, ArrowRight, X } from "lucide-react";
 import { useI18n } from "../I18nProvider.jsx";
+import { getPaymentDistributionMode } from "../../platform/mobile/paymentsModule.js";
 import { billingApi } from "../../api/billing.js";
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
 import { usePresence } from "../../lib/motion.js";
@@ -17,6 +18,7 @@ export function FreeAccessUpgradeModal({ open, onClose, surface = "content", res
   const presence = usePresence(open, 175);
   useSheetDrag(dialogRef, { open: Boolean(open), onClose: () => onClose?.() });
   const isAr = locale === "ar";
+  const consumptionOnly = getPaymentDistributionMode() === "consumption_only";
   const walletPath = import.meta.env.VITE_WALLET_PILOT === "true" ? "/wallet" : "/subscription";
 
   useEffect(() => {
@@ -104,12 +106,12 @@ export function FreeAccessUpgradeModal({ open, onClose, surface = "content", res
           {isAr ? "أكمل رحلتك الدراسية" : "Continue your study journey"}
         </h2>
         <p id="free-upgrade-body">
-          {isAr
+          {consumptionOnly ? (isAr ? "هذا المحتوى غير متاح لحسابك حاليًا. يمكنك متابعة دراسة المحتوى المتاح." : "This content is not currently available to your account. You can continue studying available content.") : isAr
             ? "لقد وصلت إلى محتوى مخصص للمشتركين. اشترك الآن وافتح المزيد من الشيتات والأسئلة وأدوات الدراسة."
             : "You have reached subscriber-only content. Subscribe now to unlock more sheets, questions, and study tools."}
         </p>
         <div className="free-upgrade-actions">
-          <button
+          {!consumptionOnly && <><button
             className="btn btn-primary free-upgrade-btn-primary"
             type="button"
             onClick={() => { onClose?.(); navigate("/subscription"); }}
@@ -124,7 +126,7 @@ export function FreeAccessUpgradeModal({ open, onClose, surface = "content", res
           >
             <Wallet size={17} aria-hidden="true" />
             <span>{isAr ? "المحفظة" : "Wallet"}</span>
-          </button>
+          </button></>}
           <button
             className="free-upgrade-btn-continue"
             type="button"
