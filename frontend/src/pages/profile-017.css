@@ -382,6 +382,9 @@
 }
 
 .profile-017-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   color: var(--pf-blue-text);
   font-size: 0.9rem;
   font-weight: 700;
