@@ -7,9 +7,30 @@ export const homePages = ["home/index.html", "en/home/index.html"];
 const maxCardBytes = 2 * 1024 * 1024;
 const assetName = /^[a-z\d-]+(?:\/[a-z\d-]+)*\.(?:css|js|webp|svg|woff2)$/;
 
-export function writeCardRelease(publicDir, outDir) {
+export function writeCardRelease(publicDir, outDir, { consumptionOnly = false } = {}) {
   const assets = new Map();
-  const pages = cardPages.map((path) => readFileSync(join(publicDir, path), "utf8"));
+  // Website pricing remains public. In the Play distribution the bundled
+  // educational showcase must not navigate users to outside purchase flows.
+  const removePricingLink = html => html.replace(/<a\b[^>]*href="\/(?:en\/)?pricing\/?"[^>]*>[^<]*<\/a>\s*·\s*/gi, "");
+  const pages = cardPages.map((path) => {
+    const html = readFileSync(join(publicDir, path), "utf8");
+    return consumptionOnly ? removePricingLink(html) : html;
+  });
+  if (consumptionOnly) {
+    for (const [index, page] of cardPages.entries()) {
+      const path = join(outDir, page);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, pages[index]);
+    }
+    // Legacy English presentation alias ships as a static asset as well.
+    const legacy = "card/en/index.html";
+    try {
+      const html = readFileSync(join(publicDir, legacy), "utf8");
+      writeFileSync(join(outDir, legacy), removePricingLink(html));
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
   function include(name) {
     if (!assetName.test(name)) throw new Error(`Invalid Card asset: ${name}`);
     if (assets.has(name)) return;
@@ -54,7 +75,7 @@ export function writeCardRelease(publicDir, outDir) {
   return { token, bytes };
 }
 
-export function cardReleasePlugin() {
+export function cardReleasePlugin(options = {}) {
   let publicDir;
   return {
     name: "lock-in-card-release",
@@ -63,7 +84,7 @@ export function cardReleasePlugin() {
       publicDir = config.publicDir;
     },
     writeBundle({ dir }) {
-      writeCardRelease(publicDir, dir);
+      writeCardRelease(publicDir, dir, options);
     }
   };
 }
