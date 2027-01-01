@@ -63,8 +63,9 @@ def test_seed_lockin_demo_is_idempotent_and_validates_catalog() -> None:
     assert first_sheets == 12
     assert first_questions == 144
     assert first_exams == 8
-    assert first_written_q == 56
+    assert first_written_q == 80
     assert first_written_e == 8
+    assert not WrittenExam.objects.filter(subject__cohort__is_demo=True).exclude(total=10).exists()
     assert first_as_settings == 12
     assert first_as_banks == 36
 

@@ -31,6 +31,8 @@ def _subject(
     lessons: tuple[Lesson, ...],
     written: tuple[Written, ...],
 ) -> DemoSubjectSpec:
+    if len(written) not in (10, 20):
+        raise ValueError(f"{slug} must contain 10 or 20 written questions")
     pages: list[tuple[str, tuple[str, ...]]] = []
     questions: list[DemoQuestionSpec] = []
     for index, (
@@ -193,6 +195,39 @@ GENERAL_DEMO_SUBJECTS = (
                     ("Product", 50, ("multiply", "product")),
                 ),
             ),
+            (
+                "Solve 5x - 8 = 17 and explain each operation.",
+                "Add 8 to both sides to obtain 5x = 25, then divide both sides by 5; x = 5.",
+                (("Balance", 50, ("add", "25")), ("Solution", 50, ("5",))),
+            ),
+            (
+                "Find the slope of the line through (-1, 1) and (3, 9).",
+                "The change in y is 8 and the change in x is 4; slope equals 8/4 = 2.",
+                (("Differences", 50, ("8", "4")), ("Slope", 50, ("2",))),
+            ),
+            (
+                "Factor x^2 - 9x + 20 and find its roots.",
+                "Factor as (x - 4)(x - 5). Setting each factor to zero gives x = 4 or x = 5.",
+                (("Factors", 50, ("4", "5")), ("Roots", 50, ("zero", "root"))),
+            ),
+            (
+                "Let f(x) = 3x and g(x) = x - 2. Explain how to calculate f(g(5)).",
+                "First g(5) = 3; then f(3) = 9.",
+                (("Inner value", 50, ("3",)), ("Composition", 50, ("9",))),
+            ),
+            (
+                "Two independent fair coins are tossed. Calculate the probability of two heads.",
+                "Each head has probability 1/2, so multiply to get 1/4.",
+                (
+                    ("Individual probabilities", 50, ("1/2", "half")),
+                    ("Joint probability", 50, ("1/4", "quarter")),
+                ),
+            ),
+            (
+                "Use the discriminant to describe the real roots of x^2 - 2x + 1 = 0.",
+                "The discriminant is 4 - 4 = 0, so there is one repeated real root.",
+                (("Discriminant", 50, ("0", "zero")), ("Root count", 50, ("repeated", "one"))),
+            ),
         ),
     ),
     _subject(
@@ -283,6 +318,36 @@ GENERAL_DEMO_SUBJECTS = (
                 "Calculate current through a 6 ohm resistor at 18 V.",
                 "I = V/R = 18/6 = 3 A.",
                 (("Formula", 50, ("v/r", "divide", "resistance")), ("Current", 50, ("3",))),
+            ),
+            (
+                "A walker travels 90 m in 15 s. Calculate the average speed.",
+                "Average speed is distance divided by time: 90/15 = 6 m/s.",
+                (("Formula", 50, ("distance", "time")), ("Speed", 50, ("6",))),
+            ),
+            (
+                "Velocity changes from 4 to 16 m/s in 6 s. Calculate uniform acceleration.",
+                "The velocity change is 12 m/s. Divide by 6 s to obtain 2 m/s^2.",
+                (("Change", 50, ("12",)), ("Acceleration", 50, ("2",))),
+            ),
+            (
+                "A 3 kg object experiences a 12 N net force. Explain its acceleration.",
+                "Newton's second law gives a = F/m = 12/3 = 4 m/s^2.",
+                (("Relationship", 50, ("force", "mass")), ("Result", 50, ("4",))),
+            ),
+            (
+                "A constant 7 N force moves an object 5 m along its direction. Calculate work.",
+                "Work equals force times distance: 7 times 5 = 35 J.",
+                (("Formula", 50, ("force", "distance")), ("Work", 50, ("35",))),
+            ),
+            (
+                "A 10 V supply is connected to a 5 ohm resistor. Calculate current.",
+                "Ohm's law rearranges to I = V/R, so current is 2 A.",
+                (("Relationship", 50, ("v/r", "divide")), ("Current", 50, ("2",))),
+            ),
+            (
+                "Two 4 ohm resistors are in series across 16 V. Explain the source power.",
+                "Total resistance is 8 ohms, current is 2 A, and power is 16 times 2 = 32 W.",
+                (("Resistance and current", 50, ("8", "2")), ("Power", 50, ("32",))),
             ),
         ),
     ),
@@ -389,6 +454,48 @@ GENERAL_DEMO_SUBJECTS = (
                     ("Association", 50, ("association", "correlation")),
                 ),
             ),
+            (
+                "Classify number of books and preferred course format as variable types.",
+                "Number of books is discrete quantitative; preferred course format is categorical.",
+                (
+                    ("Book count", 50, ("discrete", "quantitative")),
+                    ("Course format", 50, ("categorical",)),
+                ),
+            ),
+            (
+                "Find the mean and median of 2, 4, 6, 8, 10.",
+                "Sum is 30; mean is 6. The third ordered value is 6, the median.",
+                (("Mean", 50, ("30", "6")), ("Median", 50, ("middle", "third", "6"))),
+            ),
+            (
+                "Explain what a standard deviation of zero says about a set of observations.",
+                "All observations are equal to their mean, so there is no spread around the mean.",
+                (
+                    ("Equal values", 50, ("equal", "same")),
+                    ("No spread", 50, ("no spread", "zero deviation")),
+                ),
+            ),
+            (
+                "Describe a random sampling method for a class of 30 students.",
+                "Assign each student a number and select numbers randomly without favoring a subgroup.",
+                (
+                    ("Numbered population", 50, ("number", "student")),
+                    ("Random selection", 50, ("random",)),
+                ),
+            ),
+            (
+                "Compare confidence interval width when the same method gives a narrower interval.",
+                "A narrower interval indicates greater precision, but does not rule out bias.",
+                (("Precision", 50, ("precision",)), ("Bias caveat", 50, ("bias",))),
+            ),
+            (
+                "A positive association is found between practice time and scores. State a valid conclusion.",
+                "More practice time is associated with higher scores; causation requires further evidence.",
+                (
+                    ("Association", 50, ("associated", "association")),
+                    ("Causal limit", 50, ("causation", "causal")),
+                ),
+            ),
         ),
     ),
     _subject(
@@ -491,6 +598,42 @@ GENERAL_DEMO_SUBJECTS = (
                 (
                     ("Defect detection", 50, ("defect", "error", "bug")),
                     ("Boundary example", 50, ("empty", "extreme", "edge")),
+                ),
+            ),
+            (
+                "Describe the inputs, output and stopping condition of an algorithm that adds two integers.",
+                "Input two integers, add them, output their sum, then stop.",
+                (
+                    ("Input and output", 50, ("integers", "sum")),
+                    ("Termination", 50, ("stop", "finish")),
+                ),
+            ),
+            (
+                "Explain the result of the Boolean expression x > 5 when x = 7.",
+                "The comparison is true because 7 is greater than 5.",
+                (("Comparison", 50, ("greater", "7")), ("Result", 50, ("true",))),
+            ),
+            (
+                "A loop starts at total = 0 and adds 3 a total of five times. Calculate the result.",
+                "Five repetitions of adding 3 produce 15.",
+                (("Repetitions", 50, ("five", "5")), ("Total", 50, ("15",))),
+            ),
+            (
+                "Describe the maximum number of checks needed by linear search of an unsorted array with 8 elements.",
+                "If the target is last or absent, all eight elements may need to be checked.",
+                (("Worst case", 50, ("last", "absent")), ("Check count", 50, ("8", "eight"))),
+            ),
+            (
+                "Compare the growth of a single traversal and a pairwise traversal as n increases.",
+                "A single traversal grows as O(n), while examining all pairs grows as O(n^2). The latter grows faster.",
+                (("Linear", 50, ("o(n)", "linear")), ("Quadratic", 50, ("o(n^2)", "quadratic"))),
+            ),
+            (
+                "Give a boundary test for a function that returns the maximum value of a list.",
+                "Use an empty list to verify the specified error or empty-input behavior.",
+                (
+                    ("Input", 50, ("empty",)),
+                    ("Expected behavior", 50, ("error", "behavior", "behaviour")),
                 ),
             ),
         ),
