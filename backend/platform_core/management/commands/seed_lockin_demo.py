@@ -19,12 +19,6 @@ from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
-from platform_core.demo_environment import (
-    DEMO_COHORT_CODE,
-    DEMO_PROGRAM_CODE,
-    DEMO_ROOT_SLUG,
-    is_demo_environment,
-)
 
 from platform_core.demo_catalog_data import (
     DEMO_SUBJECTS as MEDICAL_DEMO_SUBJECTS,
@@ -34,6 +28,12 @@ from platform_core.demo_catalog_data import (
     DemoSheetSpec,
     DemoSubjectSpec,
     build_educational_pdf,
+)
+from platform_core.demo_environment import (
+    DEMO_COHORT_CODE,
+    DEMO_PROGRAM_CODE,
+    DEMO_ROOT_SLUG,
+    is_demo_environment,
 )
 from platform_core.demo_general_catalog import GENERAL_DEMO_SUBJECTS
 
@@ -134,9 +134,10 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(self._format_summary(summary)))
 
     def _ensure_curator(self) -> Any:
+        from django.contrib.auth.models import Group
+
         from apps.accounts.models import User
         from apps.accounts.roles import Role
-        from django.contrib.auth.models import Group
 
         now = timezone.now()
         curator, created = User.objects.get_or_create(

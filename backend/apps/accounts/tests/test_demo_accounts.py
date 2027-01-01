@@ -5,6 +5,11 @@ from __future__ import annotations
 from datetime import timedelta
 
 import pytest
+from django.core.management import CommandError, call_command
+from django.test import override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+
 from apps.accounts.deletion_processing import begin_deletion, erase_personal_data
 from apps.accounts.models import MobileSessionToken, User
 from apps.accounts.tests.helpers import create_user
@@ -29,10 +34,6 @@ from apps.progress.events import LessonCompleted
 from apps.questions.models import Question, WrittenExam, WrittenQuestion
 from apps.rankings.models import RankingDefinition, RankingEntry, RankingFact
 from apps.rankings.services import build_snapshot
-from django.core.management import CommandError, call_command
-from django.test import override_settings
-from django.utils import timezone
-from rest_framework.test import APIClient
 
 pytestmark = pytest.mark.django_db
 
@@ -227,8 +228,9 @@ def test_demo_isolation_blocks_production_content_and_real_cohort_visibility() -
     )
     real_cohort.content_nodes.add(real_subject)
 
-    from apps.content.admin_services import create_sheet
     from django.core.files.base import ContentFile
+
+    from apps.content.admin_services import create_sheet
 
     pdf_payload = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n%%EOF\n"
     managed = ManagedFile.objects.create(

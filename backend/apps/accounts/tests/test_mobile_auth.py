@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 
 import pytest
-from apps.accounts.models import AccountSession, MobileSessionToken, User
-from apps.accounts.services import invalidate_sessions
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
+
+from apps.accounts.models import AccountSession, MobileSessionToken, User
+from apps.accounts.services import invalidate_sessions
 
 
 def _create_verified_student(email: str = "android.student@example.com") -> User:
