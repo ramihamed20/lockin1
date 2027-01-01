@@ -158,6 +158,10 @@ export default function AuthenticatedApp({
     );
   }
 
+  if (consumptionOnly && /^\/(admin|operations)(?:\/|$)/.test(location.pathname)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
   if (/^\/(admin|operations)(?:\/|$)/.test(location.pathname)) {
     return (
       <Suspense fallback={<StartupPending />}>
