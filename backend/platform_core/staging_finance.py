@@ -4,13 +4,15 @@ No view, provider, database balance or checkout service is called by this
 middleware for financial requests. The Play client does not use these fixtures.
 """
 
-from django.http import JsonResponse
+from collections.abc import Callable
+
+from django.http import HttpRequest, HttpResponse, JsonResponse
 
 from apps.accounts.play_distribution import FINANCIAL_PREFIXES
 
 READ_METHODS = {"GET", "HEAD"}
-EMPTY_LIST = {"count": 0, "results": [], "next": None, "previous": None}
-WALLET_FIXTURE = {
+EMPTY_LIST: dict[str, object] = {"count": 0, "results": [], "next": None, "previous": None}
+WALLET_FIXTURE: dict[str, object] = {
     "test_only": True,
     "balance_millimes": "68000",
     "wallet_code": "MOCK-PREVIEW",
@@ -33,7 +35,7 @@ WALLET_FIXTURE = {
         },
     ],
 }
-MOCK_READS = {
+MOCK_READS: dict[str, dict[str, object]] = {
     "/wallet-pilot": WALLET_FIXTURE,
     "/wallet/summary": {"test_only": True, "transactions_enabled": False},
     "/catalog/products": {
@@ -64,15 +66,15 @@ STAGING_PREFIXES = (
 )
 
 
-def matches(route, prefix):
+def matches(route: str, prefix: str) -> bool:
     return route == prefix or route.startswith(prefix + "/")
 
 
 class StagingFinancePreviewMiddleware:
-    def __init__(self, get_response):
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
 
-    def __call__(self, request):
+    def __call__(self, request: HttpRequest) -> HttpResponse:
         path = request.path_info.rstrip("/")
         route = path.removeprefix("/api/v1")
         if path.startswith("/api/v1/"):
@@ -101,7 +103,7 @@ class StagingFinancePreviewMiddleware:
         return self.get_response(request)
 
     @staticmethod
-    def denied():
+    def denied() -> JsonResponse:
         return JsonResponse(
             {
                 "error": {
