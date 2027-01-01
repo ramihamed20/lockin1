@@ -16,7 +16,8 @@ import { useI18n } from "./components/I18nProvider.jsx";
 import { NavigationDataProvider } from "./hooks/navigationData.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
-import { SubscriptionSessionProvider } from "./lib/SubscriptionSessionContext.jsx";
+import { SubscriptionSessionProvider, useSubscriptionSession } from "./lib/SubscriptionSessionContext.jsx";
+import { getPaymentDistributionMode } from "./platform/mobile/paymentsModule.js";
 import { NotificationInboxProvider } from "./components/notifications/NotificationInboxProvider.jsx";
 import { Shell } from "./components/layout/index.jsx";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute.jsx";
@@ -81,6 +82,16 @@ const WalletPilot = lazyWithRecovery(() => loadNavigationRoute("/wallet"));
 const WelcomeOnboarding = lazyWithRecovery(() => import("./pages/WelcomeOnboarding.jsx"));
 const Moderation = lazyWithRecovery(() => loadNavigationRoute("/moderation"));
 
+function EducationalAccessSummary() {
+  const { locale, t } = useI18n();
+  const { subscription } = useSubscriptionSession();
+  return <section className="panel">
+    <h2>{locale === "ar" ? "الوصول إلى الدراسة" : "Study access"}</h2>
+    <p>{subscription?.plan_title || subscription?.plan?.title || t("subscription.noPlan")}</p>
+    <p>{locale === "ar" ? "يمكنك استخدام المحتوى المتاح لحسابك. لا تتوفر عمليات شراء أو تعبئة داخل هذه النسخة." : "You can study content available to your account. Purchases and top-ups are not available in this version."}</p>
+  </section>;
+}
+
 export default function AuthenticatedApp({
   user,
   setUser,
@@ -107,6 +118,7 @@ export default function AuthenticatedApp({
 }) {
   const { locale, t } = useI18n();
   const location = useLocation();
+  const consumptionOnly = getPaymentDistributionMode() === "consumption_only";
 
   if (user.welcomeRequired) {
     return (
@@ -248,8 +260,8 @@ export default function AuthenticatedApp({
                         <Route path="/store" element={<Store user={user} onLockBalanceChange={setLockBalance} onCartCountChange={setStoreCartCount} onActiveThemeApplied={setActiveStoreTheme} />} />
                         <Route path="/profile" element={<Profile user={user} onUserUpdate={setUser} />} />
                         <Route path="/security" element={<Navigate to="/settings" replace />} />
-                        <Route path="/subscription" element={<Subscription user={user} onPoliciesAccepted={setUser} />} />
-                        {import.meta.env.VITE_WALLET_PILOT === "true" && <Route path="/wallet" element={<WalletPilot />} />}
+                        <Route path="/subscription/*" element={consumptionOnly ? <EducationalAccessSummary /> : <Subscription user={user} onPoliciesAccepted={setUser} />} />
+                        {consumptionOnly ? <Route path="/wallet/*" element={<Navigate to="/subscription" replace />} /> : import.meta.env.VITE_WALLET_PILOT === "true" && <Route path="/wallet" element={<WalletPilot />} />}
                         <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} activeStoreTheme={activeStoreTheme} onActiveThemeApplied={setActiveStoreTheme} onSettingsChange={updateThemeSettings} onLogout={requestLogout} onSignedOut={clearAuthenticatedUi} />} />
                         <Route path="/creator/*" element={<Navigate to="/operations/admin/content" replace />} />
                         <Route path="/moderation/*" element={<Moderation user={user} />} />
