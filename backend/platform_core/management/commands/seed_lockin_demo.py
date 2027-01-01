@@ -19,14 +19,6 @@ from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
-
-from platform_core.demo_catalog_data import (
-    DEMO_SUBJECTS as MEDICAL_DEMO_SUBJECTS,
-    DemoQuestionSpec,
-    DemoSheetSpec,
-    DemoSubjectSpec,
-    build_educational_pdf,
-)
 from platform_core.demo_environment import (
     DEMO_COHORT_CODE,
     DEMO_PROGRAM_CODE,
@@ -34,6 +26,15 @@ from platform_core.demo_environment import (
     is_demo_environment,
 )
 
+from platform_core.demo_catalog_data import (
+    DEMO_SUBJECTS as MEDICAL_DEMO_SUBJECTS,
+)
+from platform_core.demo_catalog_data import (
+    DemoQuestionSpec,
+    DemoSheetSpec,
+    DemoSubjectSpec,
+    build_educational_pdf,
+)
 from platform_core.demo_general_catalog import GENERAL_DEMO_SUBJECTS
 
 DEMO_SUBJECTS = MEDICAL_DEMO_SUBJECTS + GENERAL_DEMO_SUBJECTS
@@ -133,10 +134,9 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(self._format_summary(summary)))
 
     def _ensure_curator(self) -> Any:
-        from django.contrib.auth.models import Group
-
         from apps.accounts.models import User
         from apps.accounts.roles import Role
+        from django.contrib.auth.models import Group
 
         now = timezone.now()
         curator, created = User.objects.get_or_create(
@@ -711,7 +711,9 @@ class Command(BaseCommand):
             if summary[field] < minimum:
                 raise CommandError(f"Expected >= {minimum} demo {field}, got {summary[field]}.")
         if min(mcq_count, tf_count, easy_count, medium_count, hard_count) == 0:
-            raise CommandError("Demo catalog must include both question types and all difficulties.")
+            raise CommandError(
+                "Demo catalog must include both question types and all difficulties."
+            )
 
         return summary
 
