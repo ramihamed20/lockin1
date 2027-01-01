@@ -1,6 +1,7 @@
 import { useSettingsLoading } from "./SettingsPanel.jsx";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { getPaymentDistributionMode } from "../../platform/mobile/paymentsModule.js";
 import { billingApi } from "../../api/billing.js";
 import { useAsyncData } from "../../hooks/useAsyncData.js";
 import { formatDateTime } from "../../lib/i18n.js";
@@ -47,6 +48,6 @@ export default function PaymentHistory({ userId }) {
         <button type="button" className="btn btn-soft compact" disabled={!state.data.hasNext || state.refreshing} onClick={() => setPage(value => value + 1)}>{t("settings.payment.next")}</button>
       </div>}
     </>}
-    <Link className="settings-text-link" to="/subscription">{t("settings.payment.manage")}<Icon name="chevron-right" size={16} /></Link>
+    {getPaymentDistributionMode() !== "consumption_only" && <Link className="settings-text-link" to="/subscription">{t("settings.payment.manage")}<Icon name="chevron-right" size={16} /></Link>}
   </div>;
 }

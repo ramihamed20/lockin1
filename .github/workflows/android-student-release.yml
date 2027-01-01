@@ -39,6 +39,10 @@ on:
         required: false
         default: "0.1.7"
         type: string
+      version_code:
+        description: "Optional owner-verified unused Play versionCode (must exceed 10010)"
+        required: false
+        type: string
       upload_play_internal:
         description: "Upload signed Production AAB to Google Play Internal Testing (requires owner approval & secrets)"
         required: false
@@ -58,9 +62,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      TARGET_ENV: ${{ inputs.environment || (github.event_name == 'pull_request' && github.base_ref == '0.1.7' && github.head_ref == 'feat/android-play-closed-testing-017' && github.event.pull_request.head.repo.full_name == github.repository && 'closedTesting') || 'staging' }}
+      TARGET_ENV: ${{ inputs.environment || (github.event_name == 'pull_request' && github.base_ref == '0.1.7' && (github.head_ref == 'feat/android-play-closed-testing-017' || github.head_ref == 'fix/play-education-compliance-017') && github.event.pull_request.head.repo.full_name == github.repository && 'closedTesting') || 'staging' }}
       BUILD_TYPE: ${{ inputs.build_type || 'debug_apk' }}
       PAYMENT_MODE: ${{ inputs.payment_mode || 'standard' }}
+      REQUESTED_VERSION_CODE: ${{ inputs.version_code }}
       APP_VERSION_NAME: ${{ inputs.version_name || '0.1.7' }}
 
     steps:
@@ -71,8 +76,14 @@ jobs:
 
       - name: Compute unique monotonic versionCode
         run: |
-          # Base offset 10000 + GitHub run_number guarantees unique monotonically increasing codes
-          CODE=$((10000 + ${{ github.run_number }}))
+          # Account for the previously hardcoded submitted 10010. Owner must verify unused code in Play Console.
+          CODE=$((10010 + ${{ github.run_number }}))
+          if [ -n "$REQUESTED_VERSION_CODE" ]; then
+            CODE="$REQUESTED_VERSION_CODE"
+          fi
+          if ! [[ "$CODE" =~ ^[1-9][0-9]{0,8}$ ]] || [ "$CODE" -le 10010 ]; then
+            echo "versionCode must be numeric and greater than 10010" >&2; exit 1
+          fi
           echo "APP_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
           if [ "${{ env.TARGET_ENV }}" = "production" ]; then
             echo "FLAVOR_CAP=Production" >> "$GITHUB_ENV"
@@ -119,7 +130,7 @@ jobs:
           pnpm --dir mobile --config.engine-strict=false install
 
       - name: Run targeted mobile frontend unit tests
-        run: node --test frontend/tests/mobile-platform.test.js
+        run: node --test frontend/tests/mobile-platform.test.js frontend/tests/mobile-consumption-only.test.js
 
       - name: Build bundled web assets for target flavor
         env:
@@ -236,7 +247,10 @@ jobs:
             grep 'SHA256:' "$RUNNER_TEMP/lockin-cert.txt"
           else
             echo "SIGNED_UPLOAD_AAB=false (upload key not configured; do not upload)"
+            exit 1
           fi
+          python3 mobile/scripts/verify_play_bundle.py "$AAB" "$APP_VERSION_CODE"
+          sha256sum "$AAB" > "$AAB.sha256"
 
       - name: Upload Debug APK artifact
         if: env.BUILD_TYPE == 'debug_apk' || env.BUILD_TYPE == 'both'
@@ -251,7 +265,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: lockin-student-${{ env.TARGET_ENV }}-release-aab-${{ env.APP_VERSION_CODE }}
-          path: mobile/android/app/build/outputs/bundle/${{ env.TARGET_ENV }}Release/app-${{ env.TARGET_ENV }}-release.aab
+          path: |
+            mobile/android/app/build/outputs/bundle/${{ env.TARGET_ENV }}Release/app-${{ env.TARGET_ENV }}-release.aab
+            mobile/android/app/build/outputs/bundle/${{ env.TARGET_ENV }}Release/app-${{ env.TARGET_ENV }}-release.aab.sha256
           retention-days: 30
 
       - name: Upload Android Lint report

@@ -249,7 +249,7 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
           <section className="store-v1-header" aria-label={isAr ? "رصيد Lock Coin" : "Lock Coin balance"}>
             <div className="store-v1-balance-group">
               <span className="store-v1-balance-label">
-                {isAr ? "رصيدك الحالي" : "Your balance"}
+                {isAr ? "نقاط الدراسة" : "Study points"}
               </span>
               <div className="store-v1-balance-value" data-testid="store-coin-balance">
                 <strong dir="ltr">{formatCoins(balance)}</strong>
@@ -260,6 +260,8 @@ function StoreMain({ user, onLockBalanceChange, onCartCountChange, onActiveTheme
               <LockCoinHeroArt className="store-hero-coin-art" />
             </div>
           </section>
+
+          <p className="store-v1-points-info">{isAr ? "Lock Coin نقاط تعليمية غير نقدية تُكتسب من نشاط الدراسة وتُستخدم لتخصيص المظهر، وليست رصيدًا ماليًا أو وسيلة تحويل أو سحب الأموال." : "Lock Coin is a non-monetary study reward used for appearance customization, not a financial balance or a means of transferring or withdrawing money."}</p>
 
           {/* Segmented Navigation Tabs */}
           <div className="store-v1-tabs" role="tablist" aria-label={t("nav.store")}>

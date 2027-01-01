@@ -187,3 +187,50 @@ def test_assetlinks_public_legal_and_client_config_endpoints() -> None:
     assert cfg_json["min_version_code"] >= 1
     assert cfg_json["privacy_url"] == "/privacy/"
     assert cfg_json["account_deletion_url"] == "/delete-account/"
+
+
+@pytest.mark.django_db
+def test_play_mobile_session_blocks_financial_routes_and_preserves_educational_session() -> None:
+    user = _create_verified_student()
+    client = APIClient()
+    response = client.post(
+        "/api/v1/auth/mobile/login",
+        {
+            "email": user.email,
+            "password": "StrongPassword!123",
+            "platform": "android",
+            "app_version": "0.1.7-play",
+        },
+        format="json",
+    )
+    assert response.status_code == 200, response.content
+    payload = response.json()
+    headers = {"HTTP_AUTHORIZATION": f"Bearer {payload['access_token']}"}
+    assert client.get("/api/v1/auth/session", **headers).status_code == 200
+    for path in (
+        "/payments/intents",
+        "/payments/manual-libyana",
+        "/refund-requests",
+        "/payments/lockin-codes/redeem",
+        "/subscriptions/current/cancel",
+    ):
+        result = client.post("/api/v1" + path, {}, format="json", **headers)
+        assert result.status_code == 403, result.content
+    for path in ("/wallet/summary", "/catalog/products"):
+        assert client.get("/api/v1" + path, **headers).status_code == 403
+
+    refreshed = client.post(
+        "/api/v1/auth/mobile/refresh",
+        {"refresh_token": payload["refresh_token"]},
+        format="json",
+        HTTP_X_LOCKIN_APP_VERSION="0.1.7",
+    )
+    assert refreshed.status_code == 200, refreshed.content
+    assert MobileSessionToken.objects.get(user=user).app_version == "0.1.7-play"
+    result = client.post(
+        "/api/v1/payments/manual-libyana",
+        {},
+        format="json",
+        HTTP_AUTHORIZATION=f"Bearer {refreshed.json()['access_token']}",
+    )
+    assert result.status_code == 403, result.content

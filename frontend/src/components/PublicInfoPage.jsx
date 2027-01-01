@@ -51,6 +51,11 @@ export function PublicInfoPage({ page }) {
             <p><a href={POLICY_CONTACT.telegram} target="_blank" rel="noreferrer" dir="ltr">Telegram: @LockinTeam</a></p>
             <p><a href={`tel:${POLICY_CONTACT.phone}`} dir="ltr">{POLICY_CONTACT.phone}</a></p>
           </section>
+          <section className="public-info-section" dir={arabic ? "rtl" : "ltr"} lang={locale}>
+            <h2>{arabic ? "النطاق التعليمي ونسخة Google Play" : "Educational scope and Google Play distribution"}</h2>
+            <p>{arabic ? "Lock-in منصة تعليمية عامة مصممة لطلاب الجامعات والشهادة الثانوية. المحتوى الطبي للدراسة الأكاديمية فقط. ليست جهازًا طبيًا ولا تشخّص أو تعالج أو تشفي أو تقي من أي حالة طبية. استشر مختصًا صحيًا مؤهلًا للمشورة الطبية أو التشخيص أو العلاج." : "Lock-in is an educational platform. It is not a medical device and does not diagnose, treat, cure or prevent any medical condition. Medical content is for academic study only. Consult a qualified healthcare professional for medical advice, diagnosis or treatment."}</p>
+            <p>{arabic ? "توضح السياسات المالية أدناه الخدمات المتاحة على الموقع وفي التوزيعات الأخرى. نسخة Google Play للاستخدام التعليمي بالمحتوى المتاح للحساب ولا توفر الشراء أو تعبئة المحفظة أو تحويل الأموال أو الاسترداد من داخل التطبيق." : "The financial policy below explains services available on the website and other distributions. The Google Play consumption-only build provides educational access to existing entitlements and does not offer in-app purchases, wallet top-ups, transfers or refunds."}</p>
+          </section>
           {sections.map((section) => <section className="public-info-section" key={section.id} id={`terms-${section.id}`}>
             <h2>{section.title}</h2>
             {section.items.map((item) => <p key={item}>{item}</p>)}

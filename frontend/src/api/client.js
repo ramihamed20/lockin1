@@ -21,6 +21,8 @@ import {
   saveMobileTokens,
 } from "../platform/mobile/authStorage.js";
 
+import { isFinancialRequestAllowed } from "../platform/mobile/paymentsModule.js";
+
 const configuredBasePath = import.meta.env?.VITE_API_BASE_URL || "/api/v1";
 const SESSION_MARKER_KEY = "lock-in.session";
 const CSRF_COOKIE_NAMES = ["__Host-lockin_csrf", "csrftoken"];
@@ -533,6 +535,9 @@ async function parseResponse(response, responseType, signal) {
  */
 export async function request(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
+  if (!isFinancialRequestAllowed(path, method)) {
+    throw new ApiError(403, null, "Purchases and wallet services are unavailable in this distribution.", "consumption_only");
+  }
   const writeObservers = isUnsafe(method) ? [...writeSubscribers] : [];
   if (isOffline() && isUnsafe(method) && !options.allowOfflineQueue) {
     throw new ApiError(0, null, "You’re offline. This action needs a connection before it can be confirmed.", "offline");

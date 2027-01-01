@@ -431,8 +431,8 @@
   },
   "pages": {
     "/about/": {
-      "title": "Lockin | Study app for medicine and dentistry in Libya",
-      "description": "Discover Lockin, a study environment that brings sheets, questions, notes, Active Study and mistake review together for medicine and dentistry students in Libya.",
+      "title": "Lock-in | Learning platform for university and secondary school students",
+      "description": "Lock-in is a general learning platform designed for university and secondary school certificate students. Study sheets, questions, notes, Active Study and review are available according to published study paths.",
       "eyebrow": "A connected study environment",
       "heading": "Your studies. In sync.",
       "lead": [
@@ -468,7 +468,7 @@
         [
           "Available now in Libya.",
           [
-            "Lockin started with medicine and dentistry students in Libya. The content available depends on the university, the supported study path and your account’s access."
+            "Lock-in began with medicine and dentistry students in Libya. It is designed for university students across disciplines and secondary school certificate students; available content depends on published study paths and account access."
           ]
         ]
       ]
@@ -659,8 +659,8 @@
       ]
     },
     "questions": {
-      "title": "Medicine and dentistry questions in Libya | Lockin",
-      "description": "Test your understanding with the study questions available for medicine and dentistry subjects in Lockin, including theory and practical questions, depending on your study path and published content.",
+      "title": "Academic question banks and exams | Lock-in",
+      "description": "Practise academic questions and exams in Lock-in, including theory and practical questions where available, according to your study path and published content.",
       "eyebrow": "Questions",
       "heading": "Every question shows you something.",
       "lead": [

@@ -225,11 +225,21 @@ export default defineConfig(async ({ mode, command }) => {
     __E2E_CATALOG_MATERIALS__: JSON.stringify(e2eCatalogMaterials)
   },
   plugins: [
+    ...(env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only" ? [{
+      name: "lock-in-play-exclude-financial-pages",
+      enforce: "pre",
+      resolveId(source) {
+        if (/\/pages\/(?:Subscription|WalletPilot)\.jsx$/.test(source)) {
+          return fileURLToPath(new URL("./src/pages/PlayFinancialUnavailable.jsx", import.meta.url));
+        }
+        return null;
+      }
+    }] : []),
     pdfWorkerCompatibilityPlugin(),
     react(),
     brandMotionPlugin(),
     prunePublicOriginalsPlugin(),
-    cardReleasePlugin(),
+    cardReleasePlugin({ consumptionOnly: env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only" }),
     localeChunks(),
     releaseNotesFile(WHATS_NEW),
     publicKnowledgeInDevelopment(),

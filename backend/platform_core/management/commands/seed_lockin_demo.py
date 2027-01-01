@@ -21,7 +21,9 @@ from django.db import transaction
 from django.utils import timezone
 
 from platform_core.demo_catalog_data import (
-    DEMO_SUBJECTS,
+    DEMO_SUBJECTS as MEDICAL_DEMO_SUBJECTS,
+)
+from platform_core.demo_catalog_data import (
     DemoQuestionSpec,
     DemoSheetSpec,
     DemoSubjectSpec,
@@ -33,6 +35,9 @@ from platform_core.demo_environment import (
     DEMO_ROOT_SLUG,
     is_demo_environment,
 )
+from platform_core.demo_general_catalog import GENERAL_DEMO_SUBJECTS
+
+DEMO_SUBJECTS = MEDICAL_DEMO_SUBJECTS + GENERAL_DEMO_SUBJECTS
 
 DEMO_NAMESPACE = uuid.UUID("7a49c993-0f42-4d7c-9c4f-24a78c8b6e10")
 DEMO_CURATOR_EMAIL = "demo.curator@demo.lockin.local"
@@ -682,23 +687,34 @@ class Command(BaseCommand):
             "active_study_banks": active_study_banks,
         }
 
-        if summary["subjects"] < 4:
-            raise CommandError(f"Expected >= 4 demo subjects, got {summary['subjects']}.")
-        if summary["sheets"] < 8:
-            raise CommandError(f"Expected >= 8 demo PDF sheets, got {summary['sheets']}.")
-        if summary["questions_mcq"] == 0 or summary["questions_true_false"] == 0:
-            raise CommandError("Demo catalog must include both MCQ and True/False questions.")
-        if (
-            min(summary["questions_easy"], summary["questions_medium"], summary["questions_hard"])
-            == 0
-        ):
-            raise CommandError("Demo catalog must include Easy, Medium, and Hard questions.")
-        if summary["final_exams"] < 4:
-            raise CommandError(f"Expected >= 4 demo final exams, got {summary['final_exams']}.")
-        if summary["written_questions"] < 20 or summary["written_exams"] < 4:
-            raise CommandError("Demo catalog must include published written questions and exams.")
-        if summary["active_study_sheets"] < 8 or summary["active_study_banks"] < 24:
-            raise CommandError("Demo catalog must include Active Study banks for all sheets.")
+        expected_subjects = len(DEMO_SUBJECTS)
+        expected_sheets = sum(len(spec.sheets) for spec in DEMO_SUBJECTS)
+        expected_questions = sum(
+            len(sheet.questions) for spec in DEMO_SUBJECTS for sheet in spec.sheets
+        )
+        expected_written = sum(len(spec.written_questions) for spec in DEMO_SUBJECTS)
+        missing_subjects = {spec.slug for spec in DEMO_SUBJECTS} - set(
+            subjects.values_list("slug", flat=True)
+        )
+        if missing_subjects:
+            raise CommandError(f"Missing demo study paths: {sorted(missing_subjects)}")
+        minimum_counts = {
+            "subjects": expected_subjects,
+            "sheets": expected_sheets,
+            "questions_total": expected_questions,
+            "final_exams": expected_subjects,
+            "written_questions": expected_written,
+            "written_exams": expected_subjects,
+            "active_study_sheets": expected_sheets,
+            "active_study_banks": expected_sheets * 3,
+        }
+        for field, minimum in minimum_counts.items():
+            if summary[field] < minimum:
+                raise CommandError(f"Expected >= {minimum} demo {field}, got {summary[field]}.")
+        if min(mcq_count, tf_count, easy_count, medium_count, hard_count) == 0:
+            raise CommandError(
+                "Demo catalog must include both question types and all difficulties."
+            )
 
         return summary
 

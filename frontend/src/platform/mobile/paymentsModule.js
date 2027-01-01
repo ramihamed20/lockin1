@@ -38,7 +38,8 @@ export function getPaymentDistributionMode() {
   const configured = String(env?.VITE_PAYMENT_DISTRIBUTION_MODE || "standard")
     .trim()
     .toLowerCase();
-  if (configured === "consumption_only" && isNativeApp()) {
+  // A consumption-only bundle remains restricted even if the native bridge is not ready.
+  if (configured === "consumption_only") {
     return "consumption_only";
   }
   return "standard";
@@ -71,4 +72,21 @@ export function getPaymentDistributionConfig() {
 export function isPaymentSurfaceEnabled(surface) {
   const cfg = getPaymentDistributionConfig();
   return Boolean(cfg.surfaces[surface]);
+}
+
+/** Defence in depth for the bundled API client; server enforcement remains required. */
+export function isFinancialRequestAllowed(path, method = "GET", mode = getPaymentDistributionMode()) {
+  if (mode !== "consumption_only") return true;
+  let route;
+  try {
+    route = new URL(String(path), "https://lockin.invalid").pathname
+      .replace(/^\/api\/v1(?=\/|$)/, "").replace(/\/+$/, "");
+  } catch {
+    return false;
+  }
+  const read = ["GET", "HEAD", "OPTIONS"].includes(String(method).toUpperCase());
+  if (["/subscriptions/current", "/payments", "/invoices"].includes(route) && read) return true;
+  return !/^\/(?:payments|subscriptions|wallet(?:-pilot|-admin-pilot)?|refunds|refund-requests|invoices|billing)(?:\/|$)/i.test(route)
+    && route !== "/catalog/products"
+    && !/^\/(?:admin|operations\/admin|entitlements\/admin|wallet-gateway-live)(?:\/|$)/i.test(route);
 }

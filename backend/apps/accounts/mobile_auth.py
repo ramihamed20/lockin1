@@ -19,6 +19,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import AccountSecurityEvent, AccountSession, MobileSessionToken, User
+from .play_distribution import pin_play_version
 from .services import AccountStateError
 
 ACCESS_TOKEN_PREFIX = "lka_"  # noqa: S105
@@ -245,7 +246,7 @@ def rotate_mobile_session_tokens(
     record.rotated_at = now
     record.last_used_at = now
     if app_version:
-        record.app_version = str(app_version).strip()[:32]
+        record.app_version = pin_play_version(record.app_version, app_version)
     record.save(
         update_fields=(
             "access_token_hash",

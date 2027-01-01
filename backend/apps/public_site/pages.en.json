@@ -2,9 +2,9 @@
   "home": {
     "label": "Home",
     "heading": "Everything in sync.",
-    "lead": "Lock-in is an independent educational platform for students, currently available in Libya. It brings together course sheets, a PDF reader, Active Study, practice questions, mistake review and study planning.",
+    "lead": "Lock-in is an independent general learning platform designed for university and secondary school certificate students in Libya. It brings together course sheets, question banks, exams and review tools according to published study paths.",
     "title": "Lock-in | Educational platform for students in Libya",
-    "description": "Read course sheets, annotate PDFs, practise with Active Study and available past questions, revisit mistakes and plan your study on Lock-in in Libya.",
+    "description": "General learning tools for university and secondary school certificate students: course sheets, PDF annotation, question banks, active study, review and plans where available.",
     "image": "workspace",
     "blocks": [
       {
@@ -26,7 +26,7 @@
     "heading": "Explore Lock-in study features",
     "lead": "Explore tools that connect reading, understanding, practice and revision in one workflow.",
     "title": "Study and review features | Lock-in",
-    "description": "Study tools for medical and dental students in Libya: Active Study, PDF reader, practice questions, revision, Study Plan, Starmo and Starsea.",
+    "description": "Explore Lock-in's study and revision tools for university and secondary school: PDF reading, annotations, question banks and study planning.",
     "image": "",
     "blocks": [
       {
@@ -126,7 +126,7 @@
   "dentistry": {
     "label": "Dentistry",
     "heading": "Lock-in for dentistry students",
-    "lead": "Read dental course sheets, revise terminology and practise questions linked to your cohort’s curriculum where available.",
+    "lead": "Read dental course sheets, revise terminology and practise questions linked to your cohort’s curriculum where available. Lock-in is an educational platform. It is not a medical device and does not diagnose, treat, cure or prevent any medical condition. Medical content is for academic study only. Consult a qualified healthcare professional for medical advice, diagnosis or treatment.",
     "title": "Dentistry course sheets and past exam questions in Libya | Lock-in",
     "description": "Read dental course sheets and practise past exam questions published for your cohort, with a PDF reader and mistake review.",
     "image": "",
@@ -148,7 +148,7 @@
   "medicine": {
     "label": "Medicine",
     "heading": "Lock-in for medical students",
-    "lead": "Break long course sheets into reading and practice sessions, and revise medical terms and concepts within your cohort’s available content.",
+    "lead": "Break long course sheets into reading and practice sessions, and revise medical terms and concepts within your cohort’s available content. Lock-in is an educational platform. It is not a medical device and does not diagnose, treat, cure or prevent any medical condition. Medical content is for academic study only. Consult a qualified healthcare professional for medical advice, diagnosis or treatment.",
     "title": "Medical course sheets and practice questions in Libya | Lock-in",
     "description": "Read medical course sheets, practise questions published for your cohort, and use Active Study and revision tools where available.",
     "image": "",
@@ -330,9 +330,9 @@
   "about": {
     "label": "About",
     "heading": "What is Lock-in?",
-    "lead": "Lock-in is an independent educational platform for students in Libya. Its official website, lockin.ly, explains the study tools and lists the paths open for registration.",
+    "lead": "Lock-in is an independent general learning platform designed for university and secondary school certificate students in Libya. It brings together course sheets, question banks, exams and review tools according to published study paths.",
     "title": "About Lock-in | Independent educational platform in Libya",
-    "description": "Learn about the independent Libyan education platform Lock-in, its official website and channels, and the study paths and tools it supports.",
+    "description": "Learn about Lock-in, an independent educational platform in Libya for university and secondary school students, and its approach to academic study and exam preparation.",
     "image": "",
     "blocks": [
       {
