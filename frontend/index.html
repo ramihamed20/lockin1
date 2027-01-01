@@ -27,7 +27,7 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="stylesheet" href="%BASE_URL%startup.css" />
-    <script defer src="%BASE_URL%startup-motion.js"></script>
+    <script defer src="%BASE_URL%startup-motion-v2.js"></script>
     <link id="app-favicon-32" rel="icon" type="image/svg+xml" sizes="any" href="/icons/lockin-logo.svg" />
     <link id="app-favicon-16" rel="icon" type="image/svg+xml" sizes="any" href="/icons/lockin-logo.svg" />
     <link id="app-shortcut-icon" rel="shortcut icon" type="image/svg+xml" href="/icons/lockin-logo.svg" />
@@ -47,9 +47,9 @@
           <rect x="78" y="46" width="51" height="49" rx="15" fill="#397ce5"/>
           <path d="M104 59v13" stroke="white" stroke-width="4" stroke-linecap="round"/><circle cx="104" cy="80" r="2.6" fill="white"/>
         </svg>
-        <h1 id="recovery-heading" data-recovery-title>Could not open Lock-in</h1>
-        <p data-recovery-description>Check your connection and try again.</p>
-        <a href="%BASE_URL%" class="startup-recovery-action" data-recovery-retry>Try again</a>
+        <h1 id="recovery-heading" data-recovery-title>Still opening Lock-in</h1>
+        <p data-recovery-description>Loading is taking longer than usual. You can wait or reload.</p>
+        <a href="%BASE_URL%" class="startup-recovery-action" data-recovery-retry>Reload</a>
       </section>
     </div>
     <script type="module" src="/src/main.jsx"></script>

@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// CI installs Chromium only, so the Safari gate is opt-in and runs on request:
-// `npx playwright test --project=webkit-focus`.
+// Other Safari suites are opt-in; CI also runs webkit-startup for recovery.
+// Local example: `pnpm exec playwright test --project=webkit-focus`.
 const webkitRequested = process.env.PLAYWRIGHT_WEBKIT === "1"
   || process.argv.some((argument) => argument.includes("webkit-"));
 const externalServer = process.env.PLAYWRIGHT_EXTERNAL_SERVER === "1";
@@ -48,6 +48,7 @@ export default defineConfig({
       { name: "webkit-focus", testMatch: /focus-.*\.spec\.js/, grepInvert: /@chromium-only/, use: { ...devices["Desktop Safari"] } },
       { name: "webkit-study-plan", testMatch: /study-plan-v3\.spec\.js/, use: { ...devices["Desktop Safari"] } },
       { name: "webkit-wallet", testMatch: /(?:wallet-libyana|student-settings-checkout)\.spec\.js/, use: { ...devices["iPad (gen 7)"] } },
+      { name: "webkit-startup", testMatch: /startup-recovery\.spec\.js/, use: { ...devices["iPad (gen 7)"] } },
       { name: "webkit-navigation", testMatch: /(?:shell-navigation|interaction-states|store-v1-and-curriculum)\.spec\.js/, use: { ...devices["iPad (gen 7)"] } }
     ]
     : [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chromium" } }],

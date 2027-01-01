@@ -4,7 +4,7 @@ import "./styles/v2.css";
 import "./styles/apple-skeleton.css";
 
 import { Suspense } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { hasOperationalCapability } from "./lib/authz.js";
 import { MOTION_LAB } from "./components/motion-lab/labAvailability.js";
 import { MOTION_SHOWCASE } from "./lib/motionPolicy.js";
@@ -82,6 +82,12 @@ const WalletPilot = lazyWithRecovery(() => loadNavigationRoute("/wallet"));
 const WelcomeOnboarding = lazyWithRecovery(() => import("./pages/WelcomeOnboarding.jsx"));
 const Moderation = lazyWithRecovery(() => loadNavigationRoute("/moderation"));
 
+function FinancePreview({ children }) {
+  const { locale } = useI18n();
+  if (import.meta.env.VITE_STAGING_FINANCIAL_PREVIEW !== "true") return children;
+  return <><section className="panel" role="status"><strong>{locale === "ar" ? "معاينة فقط — بيانات وهمية" : "Preview only — mock data"}</strong><p>{locale === "ar" ? "لا توجد معاملات مالية. لا تدخل بيانات دفع حقيقية." : "No transactions are possible. Do not enter real payment details."}</p><Link to="/wallet">{locale === "ar" ? "المحفظة" : "Wallet"}</Link>{" · "}<Link to="/subscription">{locale === "ar" ? "الاشتراكات" : "Subscriptions"}</Link></section><div ref={node => { if (node) node.inert = true; }} aria-disabled="true">{children}</div></>;
+}
+
 function EducationalAccessSummary() {
   const { locale, t } = useI18n();
   const { subscription } = useSubscriptionSession();
@@ -158,7 +164,7 @@ export default function AuthenticatedApp({
     );
   }
 
-  if (consumptionOnly && /^\/(admin|operations)(?:\/|$)/.test(location.pathname)) {
+  if (consumptionOnly && /^\/(admin|operations|store|wallet)(?:\/|$)/.test(location.pathname)) {
     return <Navigate to="/dashboard" replace />;
   }
 
@@ -261,12 +267,12 @@ export default function AuthenticatedApp({
                         <Route path="/progression" element={<Progress user={user} />} />
                         <Route path="/achievements" element={<Achievements />} />
                         <Route path="/notifications" element={<Notifications />} />
-                        <Route path="/store" element={<Store user={user} onLockBalanceChange={setLockBalance} onCartCountChange={setStoreCartCount} onActiveThemeApplied={setActiveStoreTheme} />} />
+                        {!consumptionOnly && <Route path="/store" element={<Store user={user} onLockBalanceChange={setLockBalance} onCartCountChange={setStoreCartCount} onActiveThemeApplied={setActiveStoreTheme} />} />}
                         <Route path="/profile" element={<Profile user={user} onUserUpdate={setUser} />} />
                         <Route path="/security" element={<Navigate to="/settings" replace />} />
-                        <Route path="/subscription" element={consumptionOnly ? <EducationalAccessSummary /> : <Subscription user={user} onPoliciesAccepted={setUser} />} />
+                        <Route path="/subscription" element={consumptionOnly ? <EducationalAccessSummary /> : <FinancePreview><Subscription user={user} onPoliciesAccepted={setUser} /></FinancePreview>} />
                         {consumptionOnly && <Route path="/subscription/*" element={<Navigate to="/subscription" replace />} />}
-                        {consumptionOnly ? <Route path="/wallet/*" element={<Navigate to="/subscription" replace />} /> : import.meta.env.VITE_WALLET_PILOT === "true" && <Route path="/wallet" element={<WalletPilot />} />}
+                        {!consumptionOnly && import.meta.env.VITE_WALLET_PILOT === "true" && <Route path="/wallet" element={<FinancePreview><WalletPilot /></FinancePreview>} />}
                         <Route path="/settings" element={<Settings user={user} onUserUpdate={setUser} settings={themeSettings} activeTheme={activeTheme} activeStoreTheme={activeStoreTheme} onActiveThemeApplied={setActiveStoreTheme} onSettingsChange={updateThemeSettings} onLogout={requestLogout} onSignedOut={clearAuthenticatedUi} />} />
                         <Route path="/creator/*" element={<Navigate to="/operations/admin/content" replace />} />
                         <Route path="/moderation/*" element={<Moderation user={user} />} />

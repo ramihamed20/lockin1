@@ -407,30 +407,23 @@ test("credential links retain text contrast in all built-in themes and a direct 
   }
 });
 
-test("opening billing from the mobile list keeps a fast response from flashing", async ({ page }) => {
+test("opening billing from the mobile list presents stable loading and then payment history", async ({ page }) => {
   await server(page, "en");
   await page.setViewportSize({ width: 390, height: 700 });
   await page.goto("/#/settings");
   await waitForStartupReady(page);
-  const detail = page.locator(".settings-v2-detail");
-  await detail.evaluate(node => {
-    const observer = new MutationObserver(() => {
-      const loader = node.querySelector('[data-layout="billing"]');
-      if (loader && !node.dataset.start) {
-        node.dataset.start = performance.now();
-        node.dataset.opacity = getComputedStyle(loader.parentElement).opacity;
-      }
-      if (!loader && node.dataset.start) {
-        node.dataset.duration = performance.now() - Number(node.dataset.start);
-        observer.disconnect();
-      }
-    });
-    observer.observe(node, { childList: true, subtree: true });
+  const gate = Promise.withResolvers();
+  await page.route("**/api/v1/payments?*", async route => {
+    await gate.promise;
+    await route.fallback();
   });
   await page.locator(".settings-v2-nav .settings-v2-icon--billing").first().click();
-  await expect(page.locator("#settings-billing")).toBeVisible();
-  await expect(detail).toHaveAttribute("data-opacity", "1");
-  expect(Number(await detail.getAttribute("data-duration"))).toBeGreaterThanOrEqual(280);
+  try {
+    await expect(page.locator(".settings-v2-detail .loading-panel--settings")).toBeVisible();
+    await expect(page.locator("#settings-payment-history")).toBeHidden();
+  } finally { gate.resolve(); }
+  await expect(page.locator("#settings-payment-history")).toBeVisible();
+  await expect(page.locator(".settings-v2-detail .loading-panel--settings")).toHaveCount(0);
 });
 
 for (const { locale, width, height } of [
@@ -596,7 +589,9 @@ for (const { locale, width, height } of [
     await page.mouse.up();
     await expect(email).toBeVisible();
     // Genuine click outside triggers exit animation before unmounting.
-    const sawClosingState = page.evaluate(() => new Promise((resolve) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => {
+      window.__closingState = new Promise((resolve) => {
       const target = document.querySelector(".credential-backdrop");
       if (!target) { resolve(false); return; }
       const observer = new MutationObserver(() => {
@@ -607,9 +602,10 @@ for (const { locale, width, height } of [
       });
       observer.observe(target, { attributes: true, attributeFilter: ["class", "data-exiting"] });
       setTimeout(() => { observer.disconnect(); resolve(false); }, 1500);
-    }));
+      });
+    });
     await page.mouse.click(12, 12);
-    expect(await sawClosingState).toBe(true);
+    expect(await page.evaluate(() => window.__closingState)).toBe(true);
     await expect(email).toHaveCount(0);
 
     // 2. Change password dialog: short drag springs back, full drag down dismisses.

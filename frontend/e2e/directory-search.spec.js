@@ -45,7 +45,7 @@ for (const locale of ['en','ar']) {
   // Questions by subject and the Review Bank still support genuine filtering:
   // one result, an empty result, and restoration of all seven on clear.
   for(const [path,query,selector] of [
-   ['/questions/categories/ai-sheet','اساسيات تشريح','.catalog-material-grid'],
+   ['/questions/categories/ai-sheet','اساسيات تشريح','.question-subject-grid'],
    ['/review/bank','اساسيات تشريح','.review-bank-subjects']
   ]){
    await page.goto('/#'+path);

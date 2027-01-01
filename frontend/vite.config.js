@@ -4,7 +4,7 @@ import { cardReleasePlugin } from "./scripts/card-release.mjs";
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
 import { prunePublicOriginalsPlugin } from "./scripts/prune-public-originals.mjs";
 import { publicKnowledgeInDevelopment } from "./scripts/public-knowledge-dev.mjs";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
@@ -85,14 +85,21 @@ function releaseNotesFile(release) {
  * language -- and serves `virtual:lockin-locale/<locale>` as that locale's
  * catalogue merged over English, which loadLocaleMessages() imports on demand.
  */
-function localeChunks() {
+function localeChunks(consumptionOnly = false) {
   const prefix = "virtual:lockin-locale/";
   const source = new URL("./src/lib/i18n.js", import.meta.url);
   let catalogues;
   let building = false;
   async function catalogue(locale) {
     catalogues ??= await import(source.href);
-    return catalogues.messageCatalog(locale);
+    const messages = catalogues.messageCatalog(locale);
+    if (!consumptionOnly) return messages;
+    return Object.fromEntries(Object.entries(messages).filter(([key]) =>
+      !/^(?:wallet|store|payment|payments|invoice|refund|refunds|lockCoin|cosmetics)\./i.test(key) &&
+      !/^settings\.(?:payment|billing|hint\.billing|keywords\.billing)/i.test(key) &&
+      (!key.startsWith("subscription.") || ["subscription.noPlan", "subscription.title"].includes(key)) &&
+      !/^(?:route|nav)\.(?:wallet|store|subscription)$/.test(key)));
+
   }
   return {
     name: "lock-in-locale-chunks",
@@ -228,9 +235,25 @@ export default defineConfig(async ({ mode, command }) => {
     ...(env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only" ? [{
       name: "lock-in-play-exclude-financial-pages",
       enforce: "pre",
+      transform(code, id) {
+        if (id.endsWith("/src/lib/whatsNew.js")) {
+          const release = { ...WHATS_NEW, items: WHATS_NEW.items.filter(item => item.icon !== "palette") };
+          return code.replace(/export const WHATS_NEW = [\s\S]*?\n};/, "export const WHATS_NEW = " + JSON.stringify(release) + ";");
+        }
+        return null;
+      },
       resolveId(source) {
-        if (/\/pages\/(?:Subscription|WalletPilot)\.jsx$/.test(source)) {
+        if (/\/pages\/(?:Subscription|WalletPilot|Store|OperationsAdmin)\.jsx$/.test(source)) {
           return fileURLToPath(new URL("./src/pages/PlayFinancialUnavailable.jsx", import.meta.url));
+        }
+        if (/\/api\/billing\.js$/.test(source)) {
+          return fileURLToPath(new URL("./src/api/studyAccessPlay.js", import.meta.url));
+        }
+        if (/\/api\/(?:adminControl|store)\.js$/.test(source)) {
+          return fileURLToPath(new URL("./src/api/playUnavailable.js", import.meta.url));
+        }
+        if (/\/components\/settings\/(?:PaymentHistory|AppearanceThemesSection)\.jsx$/.test(source)) {
+          return fileURLToPath(new URL("./src/pages/PlayEmpty.jsx", import.meta.url));
         }
         return null;
       }
@@ -239,9 +262,23 @@ export default defineConfig(async ({ mode, command }) => {
     react(),
     brandMotionPlugin(),
     prunePublicOriginalsPlugin(),
-    cardReleasePlugin({ consumptionOnly: env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only" }),
-    localeChunks(),
-    releaseNotesFile(WHATS_NEW),
+    ...(env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only" ? [{
+      name: "lock-in-play-prune-web-pages",
+      writeBundle: { order: "post", sequential: true, handler({ dir }) {
+        for (const name of ["about", "en", "dentistry", "medicine", "features", "help", "home", "public-site", "public-search-routes.json", "robots.txt", "sitemap.xml", "llms.txt"]) {
+          rmSync(dir + "/" + name, { recursive: true, force: true });
+        }
+        for (const name of readdirSync(dir + "/assets")) {
+          if (/^store-hero-/.test(name)) rmSync(dir + "/assets/" + name, { force: true });
+        }
+        // Two locally packaged font files are shared by the native UI.
+        for (const name of readdirSync(dir + "/card")) {
+          if (!name.endsWith(".woff2")) rmSync(dir + "/card/" + name, { recursive: true, force: true });
+        }
+      }}
+    }] : [cardReleasePlugin()]),
+    localeChunks(env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only"),
+    releaseNotesFile(env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only" ? { ...WHATS_NEW, items: WHATS_NEW.items.filter(item => item.icon !== "palette") } : WHATS_NEW),
     publicKnowledgeInDevelopment(),
     ...(mode === "development" ? [removeLegacyWorkerInDevelopment()] : []),
     VitePWA({
@@ -259,7 +296,7 @@ export default defineConfig(async ({ mode, command }) => {
         "icons/lockin-light-512-v3.png",
         "icons/lockin-light-maskable-512-v3.png",
         "startup.css",
-        "startup-motion.js",
+        "startup-motion-v2.js",
         "recovery-unavailable.html"
       ],
       manifest: {

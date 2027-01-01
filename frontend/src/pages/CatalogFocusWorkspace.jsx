@@ -2738,6 +2738,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
       if (
         gesture.mode === INTERACTION_STATE.PINCHING
         || gesture.drawingPointerId !== null
+        || gesture.centering // A page jump is programmatic, not deliberate user scrolling.
         || (performance.now() - openedAt < 350 && !hidden)
       ) {
         anchorTop = stage.scrollTop;
@@ -7656,8 +7657,8 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
               accessibleCount={accessiblePageCount}
               currentPage={activeVirtualPageId === null ? page : 0}
               labels={{ title: t("focus.pageThumbnails"), close: t("focus.closePageThumbnails"), page: (number) => t("focus.thumbnailPage", { page: number }), locked: (number) => t("focus.thumbnailLocked", { page: number }) }}
-              onJump={(target) => { jumpToPagePosition(target); setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
-              onClose={() => { setPageThumbsOpen(false); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-thumbs-toggle")?.focus(), 0); }}
+              onJump={(target) => { jumpToPagePosition(target); setPageThumbsOpen(false); setOpenSurface(null); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-number")?.focus({ preventScroll: true }), 0); }}
+              onClose={() => { setPageThumbsOpen(false); setOpenSurface(null); window.setTimeout(() => rootRef.current?.querySelector(".workspace-v2-page-number")?.focus({ preventScroll: true }), 0); }}
             /></Suspense>}
             {showPageNumber && <PageNavigator zoomLocked={zoomLocked} accessiblePageCount={accessiblePageCount} accessiblePageStart={accessiblePageStart} activeVirtualPageId={activeVirtualPageId} addBlankPage={addBlankPage} commitPageJump={commitPageJump} deleteBlankPage={deleteBlankPage} fitPdfWidth={fitPdfWidth} jumpToPagePosition={jumpToPagePosition} minimumAllowedZoom={minimumAllowedZoom} minimumPdfZoom={minimumPdfZoom} page={page} pageJumpDraft={pageJumpDraft} pageNavigatorOpen={pageNavigatorOpen} pageThumbsOpen={pageThumbsOpen} searchDocumentProxy={searchDocumentProxy} setPageJumpDraft={setPageJumpDraft} setPageThumbsOpen={setPageThumbsOpen} sheet={sheet} t={t} whiteboard={whiteboard} zoom={zoom} zoomByStep={zoomByStep} zoomToFitMultiple={zoomToFitMultiple} />}
             <div className="workspace-v2-page-dock-pills">

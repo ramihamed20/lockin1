@@ -25,11 +25,11 @@ test("study navigation remains usable while dashboard statistics are pending", a
   try {
     await page.goto("/#/dashboard");
     await expect.poll(held.requested).toBe(true);
-    await expect(page.locator(".continue-card").getByRole("link", { name: "Browse materials" })).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.continue-card a[href="#/materials"]')).toBeVisible({ timeout: 5000 });
     await expect(page.getByTestId("home-summary-pair")).toHaveAttribute("aria-busy", "true");
     await expect(page.getByTestId("dashboard-review-link")).toHaveAttribute("aria-busy", "true");
     await expect(page.getByText("No spaced reviews due right now", { exact: true })).toHaveCount(0);
-    await page.locator(".continue-card").getByRole("link", { name: "Browse materials" }).click();
+    await page.locator('.continue-card a[href="#/materials"]').click();
     await expect(page.getByRole("link", { name: /Synthetic Subject 1\b/ }).first()).toBeVisible();
   } finally { held.release(); }
 });

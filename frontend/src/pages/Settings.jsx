@@ -34,6 +34,7 @@ const AppearanceThemesSection = lazyWithRecovery(() => import("../components/set
 const LearnFromOthersSettings = lazyWithRecovery(() => import("../components/settings/LearnFromOthersSettings.jsx"));
 const ConnectedAccountsCard = lazyWithRecovery(() => import("../components/settings/ConnectedAccountsCard.jsx").then((m) => ({ default: m.ConnectedAccountsCard })));
 const AccountDataExport = lazyWithRecovery(() => import("../components/settings/AccountDataExport.jsx"));
+const playBuild = import.meta.env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only";
 const PaymentHistory = lazyWithRecovery(() => import("../components/settings/PaymentHistory.jsx"));
 const LinkDeviceCard = lazyWithRecovery(() => import("../components/account/LinkDeviceCard.jsx").then((m) => ({ default: m.LinkDeviceCard })));
 const PasskeyManager = lazyWithRecovery(() => import("../components/account/PasskeyManager.jsx").then((m) => ({ default: m.PasskeyManager })));
@@ -167,7 +168,7 @@ export default function Settings({
         const builtinActive = { source: "builtin", code: normalized.theme, auto_theme: normalized.autoTheme };
         onActiveThemeApplied?.(builtinActive);
         if (user?.id) writeAccountThemeCache(user.id, { activeTheme: builtinActive, pendingThemeCode: null });
-        storeApi.applyTheme(source === "reset-default" ? "default" : normalized.theme, normalized.autoTheme).catch(() => {});
+        if (!playBuild) storeApi.applyTheme(source === "reset-default" ? "default" : normalized.theme, normalized.autoTheme).catch(() => {});
       }
       onUserUpdate(updated);
     } catch (requestError) {
@@ -257,7 +258,7 @@ export default function Settings({
             <AccountSummary user={user} />
             <UsernameCard key={user?.id} user={user} onUserUpdate={onUserUpdate} initialOpen={focusedAction === "username"} />
             <div className="ui-group">
-              {["security", "devices", "billing", "privacy"].map(id => <button type="button" className="ui-row" key={id} onClick={() => openSection(id)}>
+              {["security", "devices", "billing", "privacy"].filter(id => !playBuild || id !== "billing").map(id => <button type="button" className="ui-row" key={id} onClick={() => openSection(id)}>
                 <span className={`ui-row-icon settings-v2-icon settings-v2-icon--${id}`}><Icon name={SECTIONS.find(section => section.id === id).icon} size={23} absoluteStrokeWidth strokeWidth={2} /></span>
                 <span className="ui-row-body"><strong>{t(SECTIONS.find(section => section.id === id).labelKey)}</strong></span>
                 <Icon className="ui-row-chevron" name="chevron-right" size={17} />
@@ -294,8 +295,8 @@ export default function Settings({
             <SessionList key={user?.id} refreshKey={sessionsRefreshKey} onCurrentSessionRevoked={onSignedOut} />
           </section>}
 
-          {activeSection === "billing" && <section className="settings-v2-section" id="settings-billing" aria-labelledby="settings-billing-heading">
-            <AccountSubscriptionGroup />
+          {!playBuild && activeSection === "billing" && <section className="settings-v2-section" id="settings-billing" aria-labelledby="settings-billing-heading">
+            {import.meta.env.VITE_STAGING_FINANCIAL_PREVIEW === "true" ? <p role="status">{locale === "ar" ? "بيانات وهمية — معاينة غير قابلة للدفع" : "Mock data — payment preview only"}</p> : <AccountSubscriptionGroup />}
             <PaymentHistory key={user?.id} userId={user?.id} />
           </section>}
 
@@ -334,7 +335,7 @@ export default function Settings({
               </div>
             </div>
 
-            {user?.id && (
+            {!playBuild && user?.id && (
               <AppearanceThemesSection
                 userId={user.id}
                 activeStoreTheme={activeStoreTheme}

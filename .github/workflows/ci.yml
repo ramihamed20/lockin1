@@ -548,6 +548,14 @@ jobs:
         run: >-
           pnpm run test:e2e --shard=${{ matrix.shard }}/16
           --retries="$E2E_RETRIES" --trace="$E2E_TRACE"
+      # Verify the startup handoff in WebKit as well as Chromium; Safari/iPad
+      # was affected by the reported false recovery state.
+      - name: WebKit startup and recovery regression
+        if: matrix.shard == 1
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_WEBKIT: "1"
+        run: pnpm exec playwright test e2e/startup-recovery.spec.js --project=webkit-startup --workers=2 --retries=0 --trace=retain-on-failure
       - name: Upload browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -147,11 +147,11 @@ test("the single static startup signature is available before React and offline"
 
   assert.match(config, /background_color: "#070b16"/);
   assert.match(config, /theme_color: "#070b16"/);
-  assert.match(config, /"startup\.css",\s*"startup-motion\.js"/);
+  assert.match(config, /"startup\.css",\s*"startup-motion-v2\.js"/);
   assert.match(html, /rel="stylesheet" href="%BASE_URL%startup\.css"/);
   assert.match(opening, /<div id="root"><\/div>\s*(?:<noscript>[\s\S]*?<\/noscript>\s*)?<div id="startup-intro"/);
   assert.equal((opening.match(/class="signature-mark"/g) || []).length, 1);
-  assert.match(opening, /<script defer src="%BASE_URL%startup-motion\.js"/);
+  assert.match(opening, /<script defer src="%BASE_URL%startup-motion-v2\.js"/);
   assert.doesNotMatch(opening, /lock-in:signature|startup-progress|startup-message/);
   assert.match(startupStyles, /prefers-reduced-motion: no-preference/);
   assert.match(app, /if \(booting\) return <StartupPending \/>/);
@@ -399,12 +399,12 @@ test("optional runtime fetch listener skips assets already precached by Workbox"
   const cache = { match: async () => undefined, put: async () => {}, keys: async () => [] };
   const dispatch = await optionalWorker({
     cache,
-    manifest: [{ url: "assets/index-abc123.js", revision: null }, "startup.css", "startup-motion.js"],
+    manifest: [{ url: "assets/index-abc123.js", revision: null }, "startup.css", "startup-motion-v2.js"],
     fetch: async () => { fetches += 1; return assetResponse(); }
   });
   assert.equal(dispatch("/assets/index-abc123.js").response, undefined);
   assert.equal(dispatch("/startup.css").response, undefined);
-  assert.equal(dispatch("/startup-motion.js").response, undefined);
+  assert.equal(dispatch("/startup-motion-v2.js").response, undefined);
   const optional = dispatch("/assets/runtime-only.webp");
   assert.ok(optional.response);
   await optional.response;

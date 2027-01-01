@@ -290,7 +290,10 @@ function discountedMinorForOffer(offer, appliedDiscount) {
 
 export default function Subscription({ user, onPoliciesAccepted }) {
   const { locale, direction, t } = useI18n();
-  const subscriptionSession = useSubscriptionSession();
+  const liveSession = useSubscriptionSession();
+  const subscriptionSession = import.meta.env.VITE_STAGING_FINANCIAL_PREVIEW === "true"
+    ? { ...liveSession, subscription: null, manualPaymentReview: null, pendingManualPayment: false, directAccess: true, accessExempt: false }
+    : liveSession;
   const details = useAsyncData(signal => billingApi.details({ signal }), [], { cacheKey: "billing:details", freshMs: 0, maxAge: 15_000 });
   const myCodes = useAsyncData(signal => billingApi.myLockinCodes({ signal }), [], { cacheKey: "billing:codes", freshMs: 0, maxAge: 15_000 });
   const walletCapability = useAsyncData(signal => walletLiveEnabled ? walletApi.capability(signal) : Promise.resolve(null), []);

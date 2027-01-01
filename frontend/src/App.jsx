@@ -146,6 +146,7 @@ function App() {
     : themeSettings.theme;
 
   useEffect(() => {
+    if (import.meta.env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only") return undefined;
     const hasWebMcp =
       typeof document !== "undefined" &&
       (Boolean(Reflect.get(document, "modelContext")) ||
@@ -177,6 +178,11 @@ function App() {
   }, []);
 
   const loadOperationsSession = useCallback(async () => {
+    if (import.meta.env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only") {
+      setOperationsSession(null);
+      setOperationsSessionPending(false);
+      return null;
+    }
     const requestId = operationsRequestRef.current + 1;
     operationsRequestRef.current = requestId;
     setOperationsSessionPending(true);
@@ -366,7 +372,7 @@ function App() {
   }, [clearAuthenticatedUi, loadOperationsSession]);
 
   useEffect(() => {
-    if (!activeUserId) {
+    if (!activeUserId || import.meta.env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only") {
       setActiveStoreTheme(null);
       clearStoreThemeOverrides();
       return undefined;

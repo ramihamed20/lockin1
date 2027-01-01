@@ -80,9 +80,10 @@ test("the page dock opens thumbnails, marks the current page and jumps on click"
   await panel.locator('[data-thumb-page="7"]').click();
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 7 of 41");
   await expect(panel).toBeHidden();
-  await expect(page.locator(".workspace-v2-page-thumbs-toggle")).toBeFocused();
+  await expect(page.locator(".workspace-v2-page-number")).toBeFocused();
+  await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-expanded", "false");
 
-  await page.locator(".workspace-v2-page-thumbs-toggle").click();
+  await openThumbnails(page);
   await expect(page.locator('#workspace-page-thumbnails [data-thumb-page="7"]')).toHaveAttribute("aria-current", "page");
 });
 
@@ -104,8 +105,9 @@ test("thumbnails support arrow keys and Escape returns focus to the dock", async
   await page.keyboard.press("Enter");
   await expect(page.locator(".workspace-v2-page-number")).toHaveAttribute("aria-label", "PDF page 41 of 41");
 
-  // The dock stays open after a jump; reopen the grid and dismiss it with Escape.
-  await page.locator(".workspace-v2-page-thumbs-toggle").click();
+  // The jump closes the popovers and returns focus to the persistent page indicator.
+  await expect(page.locator(".workspace-v2-page-number")).toBeFocused();
+  await openThumbnails(page);
   await expect(page.locator("#workspace-page-thumbnails")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#workspace-page-thumbnails")).toHaveCount(0);

@@ -223,7 +223,8 @@ test("a rejected settings save keeps the student's draft for retry", async ({ pa
   await page.getByLabel("Subjects", { exact: true }).fill("Anatomy, Physiology");
   await saveWizard(page);
   await expect(page.getByRole("alert").filter({ hasText: "Timezone: Choose a valid timezone." })).toBeVisible();
-  await expect(page.getByRole("alert")).toContainText("planner-field-error");
+  // Preserve actionable field feedback without exposing an internal request ID.
+  await expect(page.getByRole("alert")).not.toContainText("planner-field-error");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByLabel("Subjects", { exact: true })).toHaveValue("Anatomy, Physiology");
   state.reject(false);

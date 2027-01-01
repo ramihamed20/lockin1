@@ -140,6 +140,8 @@ def _grant_demo_entitlements(user: User) -> None:
 
 def _seed_demo_store_coins(user: User) -> None:
     """Credit simulated non-monetary Lock Coins so demo users can test the Store."""
+    if getattr(settings, "STAGING_FINANCIAL_PREVIEW_ONLY", False):
+        return
     try:
         from apps.cosmetics.lock_coin_services import (
             ensure_store_v1_catalog,

@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      TARGET_ENV: ${{ inputs.environment || (github.event_name == 'pull_request' && github.base_ref == '0.1.7' && (github.head_ref == 'feat/android-play-closed-testing-017' || github.head_ref == 'fix/play-education-compliance-017') && github.event.pull_request.head.repo.full_name == github.repository && 'closedTesting') || 'staging' }}
+      TARGET_ENV: ${{ inputs.environment || (github.event_name == 'pull_request' && github.base_ref == '0.1.7' && (github.head_ref == 'feat/android-play-closed-testing-017' || github.head_ref == 'fix/play-education-compliance-017' || github.head_ref == 'release/017-play-finance-free') && github.event.pull_request.head.repo.full_name == github.repository && 'closedTesting') || 'staging' }}
       BUILD_TYPE: ${{ inputs.build_type || 'debug_apk' }}
       PAYMENT_MODE: ${{ inputs.payment_mode || 'standard' }}
       REQUESTED_VERSION_CODE: ${{ inputs.version_code }}
@@ -195,6 +195,9 @@ jobs:
             echo "$STAGING_KS_B64" | base64 -d > "$RUNNER_TEMP/lockin-staging.jks"
             echo "LOCKIN_STAGING_KEYSTORE_FILE=$RUNNER_TEMP/lockin-staging.jks" >> "$GITHUB_ENV"
           else
+            if [ "$TARGET_ENV" = "closedTesting" ]; then
+              echo "Closed testing requires the existing upload key." >&2; exit 1
+            fi
             echo "No release keystore secret set for ${{ env.TARGET_ENV }}; building unsigned AAB for verification only."
           fi
 
@@ -211,7 +214,11 @@ jobs:
           LOCKIN_STAGING_KEY_ALIAS: ${{ secrets.ANDROID_STAGING_KEY_ALIAS }}
           LOCKIN_STAGING_KEY_PASSWORD: ${{ secrets.ANDROID_STAGING_KEY_PASSWORD }}
         run: |
-          ./gradlew ":app:bundle${FLAVOR_CAP}Release" --no-daemon
+          if [ "$TARGET_ENV" = "closedTesting" ]; then
+            ./gradlew ":app:bundle${FLAVOR_CAP}Release" ":app:assemble${FLAVOR_CAP}Release" --no-daemon
+          else
+            ./gradlew ":app:bundle${FLAVOR_CAP}Release" --no-daemon
+          fi
 
       - name: Verify APK compliance (flavor appId, targetSdk 36, minSdk 26, 16KB align, zero SMS)
         run: |
@@ -236,7 +243,7 @@ jobs:
         run: |
           set -euo pipefail
           AAB="mobile/android/app/build/outputs/bundle/closedTestingRelease/app-closedTesting-release.aab"
-          APK="mobile/android/app/build/outputs/apk/closedTesting/debug/app-closedTesting-debug.apk"
+          APK="mobile/android/app/build/outputs/apk/closedTesting/release/app-closedTesting-release.apk"
           test -s "$AAB" && test -s "$APK"
           unzip -tq "$AAB"
           unzip -p "$AAB" base/assets/capacitor.config.json | python3 -c 'import json,sys; c=json.load(sys.stdin); assert c["appId"]=="ly.lockin.app" and c["server"]["hostname"]=="staging-app.lockin.ly" and not c["android"]["webContentsDebuggingEnabled"]'
@@ -250,7 +257,32 @@ jobs:
             exit 1
           fi
           python3 mobile/scripts/verify_play_bundle.py "$AAB" "$APP_VERSION_CODE"
+          BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK")
+          echo "$BADGING" | grep -q "name='ly.lockin.app'"
+          echo "$BADGING" | grep -q "versionCode='$APP_VERSION_CODE'"
+          echo "$BADGING" | grep -q "targetSdkVersion:'36'"
+          echo "$BADGING" | grep -q "minSdkVersion:'26'"
+          if echo "$BADGING" | grep -qi 'uses-permission:.*SMS'; then exit 1; fi
+          APK_CERT=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK")
+          echo "$APK_CERT"
+          echo "$APK_CERT" | grep -qi 'certificate SHA-256 digest: 8d60c6c474746d35bc325ef42bda2e2d0d21f66008c35714eac354f27b45f12f'
+          python3 - "$APK" <<'PYCODE'
+          import sys, zipfile
+          sys.path.insert(0, "mobile/scripts")
+          from verify_play_bundle import verify_web_assets
+          with zipfile.ZipFile(sys.argv[1]) as archive:
+              verify_web_assets(archive, "assets/public/")
+          PYCODE
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 -v 4 "$APK" >/dev/null
           sha256sum "$AAB" > "$AAB.sha256"
+          sha256sum "$APK" > "$APK.sha256"
+
+      - name: Upload verified signed closed-testing APK
+        if: env.TARGET_ENV == 'closedTesting'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: lockin-student-closedTesting-signed-apk-${{ env.APP_VERSION_CODE }}
+          path: mobile/android/app/build/outputs/apk/closedTesting/release/app-closedTesting-release.apk*
 
       - name: Upload Debug APK artifact
         if: env.BUILD_TYPE == 'debug_apk' || env.BUILD_TYPE == 'both'

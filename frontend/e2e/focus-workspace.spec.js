@@ -706,25 +706,25 @@ test("an Active Study checkpoint asks before closing, saves or discards only the
   await openCheckpoint();
   await quiz.getByRole("radio", { name: /Vitamin C/ }).click();
   await quiz.getByRole("button", { name: /Next/ }).click();
-  await expect(quiz.getByText("Question 2 of 2")).toBeVisible();
+  await expect(quiz.getByLabel("Question 2 of 2")).toBeVisible();
   await quiz.getByRole("button", { name: "Close test" }).click();
   await expect(exit.getByRole("button")).toHaveText(["Cancel", "Exit Without Saving", "Exit & Save"]);
   await exit.getByRole("button", { name: "Cancel" }).click();
-  await expect(quiz.getByText("Question 2 of 2")).toBeVisible();
+  await expect(quiz.getByLabel("Question 2 of 2")).toBeVisible();
 
   // Exit & Save: reopening resumes on question 2 with question 1 still chosen.
   await page.keyboard.press("Escape");
   await exit.getByRole("button", { name: "Exit & Save" }).click();
   await expect(quiz).toHaveCount(0);
   await openCheckpoint();
-  await expect(quiz.getByText("Question 2 of 2")).toBeVisible();
+  await expect(quiz.getByLabel("Question 2 of 2")).toBeVisible();
   await expect(quiz.getByText("1 of 2 answered")).toBeVisible();
   expect(calls).not.toContain("discard-attempt");
 
   // Restart asks, then clears the attempt and starts at question 1.
   await quiz.getByRole("button", { name: "Restart" }).click();
   await page.getByRole("alertdialog", { name: "Restart this checkpoint?" }).getByRole("button", { name: "Restart" }).click();
-  await expect(quiz.getByText("Question 1 of 2")).toBeVisible();
+  await expect(quiz.getByLabel("Question 1 of 2")).toBeVisible();
   await expect(quiz.getByText("0 of 2 answered")).toBeVisible();
   expect(calls.filter((call) => call === "discard-attempt")).toHaveLength(1);
 

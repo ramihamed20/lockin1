@@ -31,7 +31,7 @@ async function expectComingSoon(page, feature) {
   const surface = page.locator(`.feature-coming-soon[data-feature-id="${feature.id}"][data-feature-status="coming-soon"]`);
   await expect(surface).toBeVisible();
   await expect(surface).toContainText("Coming soon");
-  await expect(surface.locator(".feature-coming-soon-icon svg")).toBeVisible();
+  await expect(surface.locator(feature.id === "lock-in" ? ".lockin-cs-art svg" : ".feature-coming-soon-icon svg").first()).toBeVisible();
 }
 
 test("desktop navigation displays scheduled features without navigating", async ({ page }) => {

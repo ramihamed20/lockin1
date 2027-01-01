@@ -11,6 +11,11 @@ def _resolve_flag(setting_name: str, config_key: str) -> bool:
 
     Fails closed (False) when settings default is False and no active database override enables it.
     """
+    if getattr(settings, "STAGING_FINANCIAL_PREVIEW_ONLY", False) and setting_name in {
+        "LOCK_COIN_REWARDS_ENABLED",
+        "PAID_THEMES_ENABLED",
+    }:
+        return False
     setting_value = bool(getattr(settings, setting_name, False))
     try:
         entry = ConfigurationEntry.objects.filter(key=config_key).only("value").first()

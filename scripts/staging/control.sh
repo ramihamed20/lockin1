@@ -34,6 +34,7 @@ case "${1:-status}" in
         expected_key=$(sed -n 's/^LOCKIN_OFFLINE_LEASE_PUBLIC_KEY=//p' .env.staging)
         built_key=$(docker --context default image inspect --format '{{index .Config.Labels "io.lockin.staging.offline-public-key"}}' "$edge_image")
         [ "$built_key" = "$expected_key" ] || { echo "The staging build uses a different Offline public key. Rebuild it with this host staging key." >&2; exit 2; }
+        compose --profile staging-workers stop operations-scheduler
         compose up -d db mailpit
         compose run --rm -T --interactive=false --no-deps release
         compose run --rm -T --interactive=false --no-deps preflight

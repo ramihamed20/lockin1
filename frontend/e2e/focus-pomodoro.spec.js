@@ -113,7 +113,7 @@ test("phone 390: countdown survives reload and tests pages one to seven with up 
   await count.fill("40");
   await page.screenshot({ path: testInfo.outputPath("pomodoro-phone-test-setup.png") });
   await dialog.getByRole("button", { name: "Start page test", exact: true }).click();
-  await expect(page.locator(".workspace-v2-quiz-dialog")).toContainText("Question 1 of 40");
+  await expect(page.locator(".workspace-v2-quiz-dialog").getByLabel("Question 1 of 40")).toBeVisible();
   expect(calls.find((call) => call.action === "complete-reading").body).toEqual({ part: 1, end_page: 7, question_count: 40 });
 });
 

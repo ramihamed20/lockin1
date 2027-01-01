@@ -96,6 +96,32 @@ def arm64_alignment(data):
     return alignments
 
 
+def verify_web_assets(archive, prefix):
+    names = [name[len(prefix):] for name in archive.namelist() if name.startswith(prefix)]
+    assert "index.html" in names and "startup-motion-v2.js" in names, "Missing current app shell"
+    prohibited = [name for name in names if re.search(
+        r"^assets/(?:Subscription-|SubscriptionWalletCheckout-|WalletPilot-|WalletTopupSuccess-|Store-|OperationsAdmin-|BankRefundForm-|PaymentHistory-|AppearanceThemesSection-|adminControl-)", name
+    ) or re.match(r"^(?:about|en|dentistry|medicine|features|help|home|public-site)/", name)
+       or name.startswith("card/") and not name.endswith(".woff2") and not name.endswith("/")
+       or name in {"robots.txt", "sitemap.xml", "llms.txt", "public-search-routes.json"}]
+    assert not prohibited, f"Financial or website assets present: {prohibited}"
+    forbidden = (
+        b"/payments/manual-libyana", b"/payments/lockin-codes/redeem",
+        b"/payments/intents", b"/wallet-pilot/operation",
+        b"/subscriptions/current/cancel", b"/store/themes/",
+        b"Lock Coin through eligible study activities", b"https://lockin.ly/pricing",
+    )
+    for name in names:
+        if name.endswith((".js", ".html", ".json")) and not name.startswith("policies/"):
+            data = archive.read(prefix + name)
+            for marker in forbidden:
+                assert marker not in data, f"Financial implementation/copy: {name}: {marker!r}"
+    for name in names:
+        if re.match(r"^assets/(?:en|ar)-.+\.js$", name):
+            data = archive.read(prefix + name)
+            assert not re.search(rb'"(?:wallet|store|payments|refunds)\.[^"]+"\s*:', data), name
+
+
 def verify(path, code, *, require_financial_exclusion=True):
     with zipfile.ZipFile(path) as archive:
         assert archive.testzip() is None
@@ -113,12 +139,7 @@ def verify(path, code, *, require_financial_exclusion=True):
         for name in libs:
             arm64_alignment(archive.read(name))
         if require_financial_exclusion:
-            prohibited = [name for name in archive.namelist() if re.search(r"/assets/(Subscription|WalletPilot)-[^/]+\.js$", name)]
-            assert not prohibited, f"Financial pages present: {prohibited}"
-            for page in ("card/index.html", "en/card/index.html", "home/index.html", "en/home/index.html", "card/en/index.html"):
-                name = "base/assets/public/" + page
-                if name in archive.namelist():
-                    assert not re.search(rb'href="/(?:en/)?pricing/?"', archive.read(name)), name
+            verify_web_assets(archive, "base/assets/public/")
     output = subprocess.check_output(["keytool", "-printcert", "-jarfile", str(path)], text=True)
     assert EXPECTED_CERT in output, "AAB certificate differs from rejected signed release"
     subprocess.run(["jarsigner", "-verify", str(path)], check=True, stdout=subprocess.DEVNULL)

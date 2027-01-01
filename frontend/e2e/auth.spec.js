@@ -1613,7 +1613,8 @@ test("the two-step form fits every width from a small phone to a wide desktop, i
       expect(metrics.overflow, `${locale} ${viewport.width}`).toBe(0);
       expect(metrics.columnWidth, `${locale} ${viewport.width}`).toBeLessThanOrEqual(520);
       expect(metrics.centred, `${locale} ${viewport.width}`).toBe(true);
-      expect(metrics.shortestControl, `${locale} ${viewport.width}`).toBeGreaterThanOrEqual(48);
+      // Ignore sub-millipixel floating-point transform/measurement noise only.
+      expect(Math.round(metrics.shortestControl * 1000) / 1000, `${locale} ${viewport.width}`).toBeGreaterThanOrEqual(48);
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({ path: `output/playwright/auth-signup-step1-${locale}.png`, fullPage: true });
