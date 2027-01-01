@@ -5,19 +5,34 @@ session is marked, the restriction survives access and refresh-token rotation.
 Client metadata is not device attestation; do not use it as proof of app origin
 for privileged actions or use this policy to replace endpoint authorization.
 """
+
 from __future__ import annotations
 
 PLAY_SUFFIX = "-play"
 CLOSED_TESTING_SUFFIX = "-closed-testing"
 READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-READ_ONLY_FINANCIAL_PATHS = frozenset({
-    "/subscriptions/current", "/payments", "/invoices",
-})
+READ_ONLY_FINANCIAL_PATHS = frozenset(
+    {
+        "/subscriptions/current",
+        "/payments",
+        "/invoices",
+    }
+)
 FINANCIAL_PREFIXES = (
-    "/payments", "/subscriptions", "/wallet", "/wallet-pilot",
-    "/wallet-admin-pilot", "/refunds", "/refund-requests", "/invoices",
-    "/billing", "/catalog/products", "/admin", "/operations/admin",
-    "/entitlements/admin", "/wallet-gateway-live",
+    "/payments",
+    "/subscriptions",
+    "/wallet",
+    "/wallet-pilot",
+    "/wallet-admin-pilot",
+    "/refunds",
+    "/refund-requests",
+    "/invoices",
+    "/billing",
+    "/catalog/products",
+    "/admin",
+    "/operations/admin",
+    "/entitlements/admin",
+    "/wallet-gateway-live",
 )
 
 
