@@ -1,11 +1,11 @@
 from typing import Any
 
+from apps.accounts.models import MobileSessionToken, User
 from django.contrib.auth.backends import ModelBackend
 from rest_framework.authentication import BaseAuthentication, SessionAuthentication
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 
 from apps.accounts.mobile_auth import authenticate_mobile_access_token
-from apps.accounts.models import MobileSessionToken, User
 from apps.accounts.play_distribution import is_play_version, play_financial_request_blocked
 
 
