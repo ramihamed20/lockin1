@@ -40,6 +40,50 @@ def scanner_is_reachable() -> bool:
         return False
 
 
+STAGING_PREVIEW_DISABLED_FLAGS = (
+    "WALLET2_ISSUANCE_ENABLED",
+    "WALLET2_TRANSFERS_ENABLED",
+    "WALLET2_CHECKOUT_ENABLED",
+    "WALLET2_RENEWALS_ENABLED",
+    "WALLET2_UPGRADES_ENABLED",
+    "WALLET2_INSTALLMENTS_ENABLED",
+    "WALLET2_TRIAL_CONVERSION_ENABLED",
+    "WALLET2_REFUNDS_ENABLED",
+    "WALLET2_LIBYANA_DEMO_CARDS_ENABLED",
+    "WALLET2_PEER_TRANSFERS_ENABLED",
+    "LIBYANA_STAGING_GATEWAY_PROBES_ENABLED",
+    "LIBYANA_STAGING_GATEWAY_TRANSFERS_ENABLED",
+    "LIBYANA_STAGING_SMS_TEST_AUTOPAY_ENABLED",
+    "LIBYANA_STAGING_TELEGRAM_NOTIFICATIONS_ENABLED",
+    "LIBYANA_STAGING_TELEGRAM_CALLBACKS_ENABLED",
+    "LOCK_COIN_REWARDS_ENABLED",
+    "PAID_THEMES_ENABLED",
+)
+
+
+def validate_staging_wallet_feature_flags() -> None:
+    if not all(
+        getattr(settings, flag, False) is True
+        for flag in (
+            "WALLET2_ENABLED",
+            "WALLET2_STUDENT_API_ENABLED",
+            "WALLET2_ADMIN_API_ENABLED",
+            "WALLET3_LEDGER_ENABLED",
+        )
+    ):
+        raise CommandError("Staging wallet feature flags are incomplete.")
+    if getattr(settings, "STAGING_FINANCIAL_PREVIEW_ONLY", False) is True:
+        middleware = "platform_core.staging_finance.StagingFinancePreviewMiddleware"
+        if middleware not in settings.MIDDLEWARE:
+            raise CommandError("Staging financial preview middleware is missing.")
+        if any(
+            getattr(settings, flag, None) is not False for flag in STAGING_PREVIEW_DISABLED_FLAGS
+        ):
+            raise CommandError("Staging financial preview requires all financial writes disabled.")
+    elif getattr(settings, "WALLET2_CHECKOUT_ENABLED", False) is not True:
+        raise CommandError("Staging wallet feature flags are incomplete.")
+
+
 class Command(BaseCommand):
     help = "Fail closed unless the running production image/database pass launch preflight."
 
@@ -66,17 +110,7 @@ class Command(BaseCommand):
         if getattr(settings, "DEPLOYMENT_ENVIRONMENT", "") == "staging":
             if not staging_wallet_environment() or not apps.is_installed("apps.wallet2"):
                 raise CommandError("Staging wallet profile is not active.")
-            if not all(
-                getattr(settings, flag, False) is True
-                for flag in (
-                    "WALLET2_ENABLED",
-                    "WALLET2_STUDENT_API_ENABLED",
-                    "WALLET2_ADMIN_API_ENABLED",
-                    "WALLET2_CHECKOUT_ENABLED",
-                    "WALLET3_LEDGER_ENABLED",
-                )
-            ):
-                raise CommandError("Staging wallet feature flags are incomplete.")
+            validate_staging_wallet_feature_flags()
             for route in ("/api/v1/wallet-pilot", "/api/v1/wallet-admin-pilot/trial-balance"):
                 resolve(route)
             with connection.cursor() as cursor:
