@@ -2,7 +2,7 @@ export const SETTINGS_SECTIONS = [
   { id: "account", group: "account", labelKey: "common.account", icon: "user" },
   { id: "security", group: "account", labelKey: "settings.security", icon: "lock" },
   { id: "devices", group: "account", labelKey: "settings.devices", icon: "devices" },
-  { id: "billing", group: "account", labelKey: "settings.billing", icon: "coins" },
+  ...(import.meta.env?.VITE_PAYMENT_DISTRIBUTION_MODE !== "consumption_only" ? [{ id: "billing", group: "account", labelKey: "settings.billing", icon: "coins" }] : []),
   { id: "privacy", group: "account", labelKey: "settings.privacy", icon: "shield-alert" },
   { id: "companion", group: "preferences", labelKey: "settings.companion", icon: "sparkles" },
   { id: "appearance", group: "preferences", labelKey: "common.appearance", icon: "palette" },

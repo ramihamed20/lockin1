@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from django.conf import settings
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
@@ -62,7 +63,8 @@ class CurrentSubscriptionView(APIView):
                     "access_tier": user_access_tier(user),
                 }
             )
-        subscription = refresh_subscription(subscription=subscription)
+        if not getattr(settings, "STAGING_FINANCIAL_PREVIEW_ONLY", False):
+            subscription = refresh_subscription(subscription=subscription)
         return Response(
             {
                 "subscription": SubscriptionSerializer(subscription).data,

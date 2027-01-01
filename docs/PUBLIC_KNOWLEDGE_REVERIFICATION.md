@@ -542,3 +542,11 @@ Reviewed the AuthPage source delta against the previously registered digest and 
 
 ### Review Bank E2E locator alignment — 25 December 2026
 Reviewed the single-line delta in `frontend/e2e/review-bank.spec.js` (`dashboard starts the existing daily review route directly`) against the Lock-in Visual Refresh Dashboard (`289ca635`): the test now targets the Visual Refresh Review summary link (`data-testid="dashboard-review-link"`) while preserving the exact `#/review/daily` route attribute and Review Bank question heading assertions. Published Arabic and English Review Bank copy (`review`, `find-mistakes`, `saved-mistakes`, `repeat-mistake`), routes, and verification dates remain unchanged. Full CI browser verification remains required.
+
+## 1 January 2027 — Closed testing financial exclusion (source review)
+
+Reviewed the exact App and Settings diffs: only Play financial and store
+surfaces are removed; account, support, privacy, educational visibility and
+progress semantics are unchanged. The published web claims retain their scope.
+Verified the previous LF digests before replacing only the two affected
+evidence entries. This is a source review, not physical-device acceptance.

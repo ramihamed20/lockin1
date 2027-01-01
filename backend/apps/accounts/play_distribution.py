@@ -14,8 +14,6 @@ READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 READ_ONLY_FINANCIAL_PATHS = frozenset(
     {
         "/subscriptions/current",
-        "/payments",
-        "/invoices",
     }
 )
 FINANCIAL_PREFIXES = (
@@ -33,6 +31,11 @@ FINANCIAL_PREFIXES = (
     "/operations/admin",
     "/entitlements/admin",
     "/wallet-gateway-live",
+    "/wallet-gateway-pilot",
+    "/store",
+    "/cosmetics",
+    "/operations/actions",
+    "/operations/configuration",
 )
 
 

@@ -1878,7 +1878,7 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "afcf790fc2fdaa99aad2220abe3e495f59db8c03bcf9f4bd68574c5be305ac0e",
+    "frontend/src/App.jsx": "8181e74d3b84cc577a222b7ede04cd580c20652b19fac526989eecab940bb7ed",
     "frontend/src/lib/materialCatalog.js": "dfa6d4b2142f2f69bd1bf067824acde311ddc5caf43f5267694bcc4f3f62220a",
     "frontend/tests/materials-catalog.test.js": "b0c062de9105c2555bbccf60bc0c2132ccfeb1b8ab5503558025e34ee38a014a",
     "frontend/src/lib/i18n.js": "3672a03ea2e3c2ee0d20af2ff51b62228cf5c60d09aed4a257caf52f16ef3c66",
@@ -1907,7 +1907,7 @@
     "backend/apps/biweekly/services.py": "406b87bc93e2c508c3eb3f31570d9583772ebf86a056962bcea182f5163a2fb1",
     "backend/apps/biweekly/tests/test_biweekly.py": "7c72e6de21d58ff812244a013cceebd4b595bab0d71ca579f9e921225d48cabf",
     "frontend/src/components/auth/AuthPage.jsx": "0eaffa5c876cd456e2cc933c4e59ad0bc1c24ce37448a4933a640102b2013c7e",
-    "frontend/src/pages/Settings.jsx": "150d7e33e0d46be6495bf8f3904189f2168394814993760a94bfdd3263350224",
+    "frontend/src/pages/Settings.jsx": "f787756f134ff63209bc541b373e1eeeba586736d11f78a268419f5bf4c5a8b5",
     "frontend/src/api/accounts.js": "daeca3219e3c43393afc9a58327dde7a5e9faba78f37f40bffb5cc67ef3c8441",
     "backend/apps/accounts/tests/test_api.py": "d7e0571992881856b9dabe3728987070a693300de62b6ffe3b0ed77db96f3363",
     "frontend/src/pages/Feedback.jsx": "4e212d3ade8effa61cfa88509f3dcbf99936a023d797396e6f480fc4756c7efb",

@@ -63,8 +63,8 @@ export function getPaymentDistributionConfig() {
       [PAYMENT_SURFACES.DISCOUNT_CODES]: standard,
       [PAYMENT_SURFACES.ACTIVATION_CODES]: standard,
       [PAYMENT_SURFACES.REFUNDS]: standard,
-      // Earned-only study reward themes (Lock Coin, no real-money purchase) stay enabled.
-      [PAYMENT_SURFACES.STORE_EARNED_REWARDS]: true,
+      // Redeemable rewards are unavailable in the Play distribution.
+      [PAYMENT_SURFACES.STORE_EARNED_REWARDS]: standard,
     },
   };
 }
@@ -85,8 +85,8 @@ export function isFinancialRequestAllowed(path, method = "GET", mode = getPaymen
     return false;
   }
   const read = ["GET", "HEAD", "OPTIONS"].includes(String(method).toUpperCase());
-  if (["/subscriptions/current", "/payments", "/invoices"].includes(route) && read) return true;
-  return !/^\/(?:payments|subscriptions|wallet(?:-pilot|-admin-pilot)?|refunds|refund-requests|invoices|billing)(?:\/|$)/i.test(route)
+  if (route === "/subscriptions/current" && read) return true;
+  return !/^\/(?:payments|subscriptions|wallet(?:-pilot|-admin-pilot|-gateway-pilot|-gateway-live)?|refunds|refund-requests|invoices|billing|store|cosmetics)(?:\/|$)/i.test(route)
     && route !== "/catalog/products"
-    && !/^\/(?:admin|operations\/admin|entitlements\/admin|wallet-gateway-live)(?:\/|$)/i.test(route);
+    && !/^\/(?:admin|operations\/(?:admin|actions|configuration)|entitlements\/admin|wallet-gateway-live)(?:\/|$)/i.test(route);
 }

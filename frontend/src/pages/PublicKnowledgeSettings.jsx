@@ -42,6 +42,13 @@ function KnowledgeRows({ items, includePresentation = false }) {
 export default function PublicKnowledgeSettings({ section }) {
   const { t, locale } = useI18n();
   const about = section === "about";
+  if (import.meta.env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only") {
+    return <section className="settings-v2-section settings-public">
+      <h3>{about ? "Lock-in" : t("settings.public.supportGroup")}</h3>
+      <p>{locale === "ar" ? "منصة تعليمية لطلاب الجامعات والثانوية. المحتوى الطبي للدراسة الأكاديمية فقط وليس للتشخيص أو العلاج." : "Educational platform for university and secondary students. Medical materials are for academic study only, not diagnosis or treatment."}</p>
+      <Link className="ui-row" to="/settings?section=suggest">{t("settings.public.report")}</Link>
+    </section>;
+  }
   return (
     <section className="settings-v2-section settings-public" id={"settings-" + section} aria-labelledby={"settings-" + section + "-heading"}>
       {about ? <>

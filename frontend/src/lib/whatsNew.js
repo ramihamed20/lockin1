@@ -144,7 +144,7 @@ export function whatsNewDecision({ seenId, dateJoined, release = WHATS_NEW }) {
 /** Items marked with an audience are shown only to that audience. */
 export function releaseItemsFor(release, user) {
   const dentistry = String(user?.cohort?.program?.code || "").startsWith("dentistry-");
-  return release.items.filter((item) => !item.audience || (item.audience === "dentistry" && dentistry));
+  return release.items.filter((item) => (import.meta.env?.VITE_PAYMENT_DISTRIBUTION_MODE !== "consumption_only" || item.icon !== "palette") && (!item.audience || (item.audience === "dentistry" && dentistry)));
 }
 
 export function whatsNewText(value, locale) {
