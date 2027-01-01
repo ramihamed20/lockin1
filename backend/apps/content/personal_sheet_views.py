@@ -74,6 +74,11 @@ def _sheet_payload(sheet: PersonalSheet) -> dict[str, Any]:
         "title": sheet.title,
         "page_count": sheet.page_count,
         "size_bytes": managed_file.size_bytes,
+        "checksum_sha256": (
+            managed_file.checksum_sha256
+            if sheet_status == "ready" and sheet.source_document_id is None
+            else ""
+        ),
         "created_at": sheet.created_at.isoformat(),
         "status": sheet_status,
         "view_url": f"/api/v1/files/{managed_file.id}/view" if sheet_status == "ready" else None,
@@ -146,7 +151,11 @@ class PersonalSheetCollectionView(APIView):
         except PersonalSheetError as error:
             raise _rejected(error) from error
         return Response(
-            {"sheet": _sheet_payload(sheet), "limits": _limits_payload(user)},
+            {
+                "sheet": _sheet_payload(sheet),
+                "subject": _subject_payload(subject),
+                "limits": _limits_payload(user),
+            },
             status=status.HTTP_201_CREATED,
         )
 

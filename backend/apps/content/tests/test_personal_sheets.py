@@ -82,6 +82,9 @@ def test_student_adds_lists_and_reads_own_sheets_newest_first(subjects) -> None:
     assert first.status_code == 201, first.content
     assert first.json()["sheet"]["title"] == "Skull notes"
     assert first.json()["sheet"]["page_count"] == 3
+    assert len(first.json()["sheet"]["checksum_sha256"]) == 64
+    detail = client.get(f"/api/v1/personal-sheets/{first.json()['sheet']['id']}").json()
+    assert detail["sheet"]["checksum_sha256"] == first.json()["sheet"]["checksum_sha256"]
     assert first.json()["sheet"]["active_study"] == {"status": "unavailable"}
     assert second.json()["limits"]["used"] == 2
     listed = client.get(url(anatomy)).json()

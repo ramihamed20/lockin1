@@ -1,4 +1,6 @@
 import { API_BASE_PATH, ApiError, ensureCsrfToken, FILE_REQUEST_TIMEOUT_MS, request } from "./client.js";
+import { currentOfflineUserId, captureOfflineSession } from "../offline/sessionScope.js";
+import { warmOfflineReader } from "../offline/readerWarmerRegistry.js";
 import { generateIdempotencyKey } from "./pagination.js";
 
 export const PERSONAL_SHEET_MAX_BYTES = 20 * 1024 * 1024;
@@ -15,6 +17,7 @@ const VIEW_URL_PATTERN = /^\/api\/v1\/files\/[0-9a-f-]+\/view$/i;
  *   title: string,
  *   pageCount: number,
  *   sizeBytes: number,
+ *   checksum: string,
  *   createdAt: string,
  *   status: "ready" | "processing" | "unavailable",
  *   viewUrl: string,
@@ -34,6 +37,7 @@ export function parsePersonalSheet(value) {
     title: String(value.title || ""),
     pageCount: Number(value.page_count) || 0,
     sizeBytes: Number(value.size_bytes) || 0,
+    checksum: /^[a-f0-9]{64}$/i.test(String(value.checksum_sha256 || "")) ? String(value.checksum_sha256).toLowerCase() : "",
     createdAt: String(value.created_at || ""),
     status: viewUrl ? status : status === "ready" ? "unavailable" : status,
     viewUrl,
@@ -115,10 +119,28 @@ export const personalSheetsApi = {
    * @param {{ signal?: AbortSignal }} [options]
    */
   async list(materialSlug, { signal } = {}) {
-    const payload = await request(collectionPath(materialSlug), { signal });
+    const userId = currentOfflineUserId();
+    const assertCurrent = userId ? captureOfflineSession(userId) : null;
+    const requestedAt = Date.now();
+    let payload;
+    try {
+      payload = await request(collectionPath(materialSlug), { signal });
+    } catch (error) {
+      if (!signal?.aborted && error?.status === 0 && ["network_error", "timeout", "offline"].includes(error?.code) && userId) {
+        const { cachedPersonalList } = await import("../offline/personalPdfCache.js");
+        const cached = await cachedPersonalList(userId, materialSlug).catch(() => null);
+        if (cached) return { ...cached, limits: parseLimits({ used: cached.sheets.length }) };
+      }
+      throw error;
+    }
+    const sheets = (Array.isArray(payload?.results) ? payload.results : []).map(parsePersonalSheet).filter(Boolean);
+    if (assertCurrent?.isCurrent() && Array.isArray(payload?.results)) {
+      void import("../offline/personalPdfCache.js").then(({ reconcilePersonalPdfs }) =>
+        reconcilePersonalPdfs(userId, materialSlug, sheets, requestedAt, assertCurrent)).catch(() => undefined);
+    }
     return {
       subject: { slug: String(payload?.subject?.slug || materialSlug), title: String(payload?.subject?.title || "") },
-      sheets: (Array.isArray(payload?.results) ? payload.results : []).map(parsePersonalSheet).filter(Boolean),
+      sheets,
       limits: parseLimits(payload?.limits)
     };
   },
@@ -128,12 +150,19 @@ export const personalSheetsApi = {
    * @param {{ onProgress?: (fraction: number) => void, signal?: AbortSignal }} [options]
    */
   async add(materialSlug, { title, file }, options = {}) {
+    const userId = currentOfflineUserId();
+    const assertCurrent = userId ? captureOfflineSession(userId) : null;
     const body = new FormData();
     body.append("title", title);
     body.append("file", file);
     const payload = await uploadWithProgress(collectionPath(materialSlug), body, options);
     const sheet = parsePersonalSheet(payload?.sheet);
     if (!sheet) throw new ApiError(0, payload, "The upload response was incomplete.");
+    if (assertCurrent?.isCurrent()) {
+      const { savePersonalPdf } = await import("../offline/personalPdfCache.js");
+      const saved = await savePersonalPdf(userId, sheet, { slug: materialSlug, title: String(payload?.subject?.title || "") }, file, assertCurrent).catch(() => false);
+      if (saved) void warmOfflineReader().catch(() => undefined);
+    }
     return { sheet, limits: parseLimits(payload?.limits) };
   },
   /**
@@ -141,15 +170,40 @@ export const personalSheetsApi = {
    * @param {{ signal?: AbortSignal }} [options]
    */
   async get(sheetId, { signal } = {}) {
-    const payload = await request(`/personal-sheets/${encodeURIComponent(sheetId)}`, { signal });
+    const userId = currentOfflineUserId();
+    const assertCurrent = userId ? captureOfflineSession(userId) : null;
+    let payload;
+    try {
+      payload = await request(`/personal-sheets/${encodeURIComponent(sheetId)}`, { signal });
+    } catch (error) {
+      if (assertCurrent?.isCurrent() && !signal?.aborted) {
+        const { cachedPersonalDetail, forgetPersonalPdfs } = await import("../offline/personalPdfCache.js");
+        if ([403, 404].includes(error?.status)) await forgetPersonalPdfs(userId, [sheetId], assertCurrent).catch(() => undefined);
+        if (error?.status === 0 && ["network_error", "timeout", "offline"].includes(error?.code)) {
+          const cached = await cachedPersonalDetail(userId, sheetId).catch(() => null);
+          if (cached && assertCurrent.isCurrent()) return cached;
+        }
+      }
+      throw error;
+    }
     const sheet = parsePersonalSheet(payload?.sheet);
     if (!sheet) throw new ApiError(404, payload, "Sheet not found.", "not_found");
+    if (assertCurrent?.isCurrent() && sheet.status !== "ready") {
+      const { forgetPersonalPdfs } = await import("../offline/personalPdfCache.js");
+      await forgetPersonalPdfs(userId, [sheetId], assertCurrent).catch(() => undefined);
+    }
     const seed = payload?.sheet?.seed && typeof payload.sheet.seed === "object" ? payload.sheet.seed : null;
     return { sheet, seed, subject: { slug: String(payload?.subject?.slug || ""), title: String(payload?.subject?.title || "") } };
   },
   /** @param {string[]} ids */
   async remove(ids) {
+    const userId = currentOfflineUserId();
+    const assertCurrent = userId ? captureOfflineSession(userId) : null;
     const payload = await request("/personal-sheets/delete", { method: "POST", body: { ids } });
+    if (assertCurrent?.isCurrent()) {
+      const { forgetPersonalPdfs } = await import("../offline/personalPdfCache.js");
+      await forgetPersonalPdfs(userId, ids, assertCurrent).catch(() => undefined);
+    }
     return { deleted: Number(payload?.deleted) || 0, limits: parseLimits(payload?.limits) };
   }
 };

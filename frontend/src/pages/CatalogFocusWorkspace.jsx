@@ -185,7 +185,7 @@ import {
 import { WORKSPACE_PAGE_BACKGROUNDS, addSummaryPages, composeWorkspacePages, createVirtualPageId, insertVirtualPage, isVirtualPageKey, removeSummaryPages, removeVirtualPage, sanitizeVirtualPages } from "../workspace/catalog/virtualPages.js";
 import { canvasesToPdf, renderWorkspacePage } from "../workspace/catalog/workspaceExport.js";
 import { canShareFile, createExportHandle, exportFileNameFor, formatFileSize, isAppleTouchDevice, shareExportFile, triggerDownload } from "../workspace/catalog/exportDelivery.js";
-import { loadPdfLibrary } from "../workspace/catalog/pdfJsAdapter.js";
+import { loadPdfLibrary, openPdfDocument } from "../workspace/catalog/pdfJsAdapter.js";
 import { PageThumbnails } from "../workspace/catalog/PageThumbnails.jsx";
 import { activeStudyResumePage } from "../workspace/catalog/visiblePdfPages.js";
 import WorkspaceTabBar from "../workspace/catalog/WorkspaceTabBar.jsx";
@@ -354,13 +354,14 @@ function PersonalSheetWorkspace({ user = null }) {
     sheets: [{ slug: sheet.id, title: sheet.title, pdfUrl: sheet.viewUrl, pageCount: sheet.pageCount || 1, hasActiveStudy: false }]
   }] : []), [data?.subject?.title, sheet, t]);
   const syncedDocument = useMemo(() => (sheet ? { id: sheet.id, versionId: sheet.id, viewUrl: sheet.viewUrl, checksum: "" } : null), [sheet]);
+  const personalPdf = useMemo(() => sheet && !sheet.copy && sheet.checksum ? { sheet, subject: data?.subject, offline: Boolean(data?.offline) } : null, [sheet, data?.subject, data?.offline]);
   const title = t("personalSheets.readerLabel");
   if (loading) return <Page title={title}><LoadingPanel variant="document" /></Page>;
   if (error || !sheet) return <Page title={title}><ErrorPanel message={error || t("personalSheets.notFound")} onRetry={reload} /></Page>;
   if (!sheet.viewUrl) {
     return <Page title={sheet.title}><ErrorPanel message={t(sheet.status === "processing" ? "personalSheets.processing" : "personalSheets.unavailable")} onRetry={reload} /></Page>;
   }
-  return <CatalogFocusWorkspaceView key={sheet.id} user={user} materials={materials} materialSlug={PERSONAL_MATERIAL} tabMaterials={catalogMaterials} sheetSlug={sheet.id} catalogDocument={syncedDocument} documentScope={PERSONAL_SCOPE} personalBackTo={`/materials/catalog/${subjectSlug}/mine`} personalSubject={subjectSlug} preferredMode="normal" />;
+  return <CatalogFocusWorkspaceView key={sheet.id} user={user} materials={materials} materialSlug={PERSONAL_MATERIAL} tabMaterials={catalogMaterials} sheetSlug={sheet.id} catalogDocument={syncedDocument} documentScope={PERSONAL_SCOPE} personalPdf={personalPdf} personalBackTo={`/materials/catalog/${subjectSlug}/mine`} personalSubject={subjectSlug} preferredMode="normal" />;
 }
 
 const WHITEBOARD_MATERIAL = "whiteboard";
@@ -468,7 +469,7 @@ function CatalogSheetWorkspace({ user = null, variant = "study" }) {
   return <CatalogFocusWorkspaceView key={`${materialSlug}/${sheetSlug}/${documentScope.view}/${catalogDocument.document?.versionId || "fixture"}/${marks.marksSet?.id || "own"}`} marksSet={marks.marksSet} onSelectMarks={selectMarks} user={user} materials={resolvedMaterials} catalogDocument={catalogDocument.document} documentScope={documentScope} onDocumentChanged={catalogDocument.reload} summaryMode={summaryMode} preferredMode={preferredMode} />;
 }
 
-function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", user = null, materials = [], tabMaterials = materials, materialSlug: materialSlugProp = "", sheetSlug: sheetSlugProp = "", whiteboard = false, personalBackTo = "", personalSubject = "", catalogDocument = null, documentScope = null, onDocumentChanged = () => {}, summaryMode = false, preferredMode = "", marksSet = null, onSelectMarks = /** @type {(marksId: string) => void} */ (() => {}) }) {
+function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", user = null, materials = [], tabMaterials = materials, materialSlug: materialSlugProp = "", sheetSlug: sheetSlugProp = "", whiteboard = false, personalBackTo = "", personalSubject = "", personalPdf = null, catalogDocument = null, documentScope = null, onDocumentChanged = () => {}, summaryMode = false, preferredMode = "", marksSet = null, onSelectMarks = /** @type {(marksId: string) => void} */ (() => {}) }) {
   // A student's own sheet: no Active Study and no reading credit.
   const personal = Boolean(personalBackTo);
   const managedStudyApi = useMemo(() => curriculum ? curriculumStudyApi(curriculum) : focusApi, [curriculum]);
@@ -6672,7 +6673,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
         // A downloaded sheet is read from its stored bytes: the edge CSP
         // blocks PDF.js from fetching a blob: URL (see offline/pdfSource.js).
         const { pdfDocumentSource } = await import("../offline/pdfSource.js");
-        ownLoadingTask = pdfjs.getDocument(await pdfDocumentSource(sheet.pdfUrl, assetPath));
+        ownLoadingTask = openPdfDocument(pdfjs, await pdfDocumentSource(sheet.pdfUrl, assetPath));
         pdf = await ownLoadingTask.promise;
       }
       let blob;
@@ -7192,7 +7193,7 @@ function CatalogFocusWorkspaceView({ curriculum = "", curriculumBackTo = "", use
             onLostPointerCapture={lostWorkspacePointer}
             onPointerLeave={() => { hideStylusHover(); hideEraserHitbox(); }}
           >
-            {sheet.pdfUrl ? <ContinuousA4Pdf pageDirection={pageDirection === "horizontal" ? "horizontal" : "vertical"} pdfUrl={sheet.pdfUrl} onlineOnly={Boolean(curriculum)} pageCount={pageCount} visiblePageStart={accessiblePageStart} visiblePageCount={accessiblePageCount} zoom={zoom} stageRef={stageRef} documentRootRef={documentRef} onPageCount={syncPdfPageCount} onDocumentReady={markPdfDocumentReady} onDocumentLoaded={handlePdfDocumentLoaded} onCurrentPageChange={handleCurrentWorkspacePage} virtualPages={readerVirtualPages} renderPageOverlay={renderPdfPageOverlay} onPdfPageRendered={recordPdfPageRender} documentFooter={whiteboard ? <div className="workspace-whiteboard-footer"><button type="button" onClick={addWhiteboardPage}><Plus size={18} /><span>{t("workspaceTabs.addPage")}</span></button></div> : null} /> : <article ref={documentRef} className="workspace-v2-document" onDoubleClick={smartZoom} style={cssVars({ "--workspace-document-width": `${PAGE_WIDTH * zoom}px`, "--workspace-document-min-height": `${760 * zoom}px`, "--workspace-document-max-width": "none" })}>
+            {sheet.pdfUrl ? <ContinuousA4Pdf pageDirection={pageDirection === "horizontal" ? "horizontal" : "vertical"} pdfUrl={sheet.pdfUrl} personalPdf={personalPdf} onlineOnly={Boolean(curriculum)} pageCount={pageCount} visiblePageStart={accessiblePageStart} visiblePageCount={accessiblePageCount} zoom={zoom} stageRef={stageRef} documentRootRef={documentRef} onPageCount={syncPdfPageCount} onDocumentReady={markPdfDocumentReady} onDocumentLoaded={handlePdfDocumentLoaded} onCurrentPageChange={handleCurrentWorkspacePage} virtualPages={readerVirtualPages} renderPageOverlay={renderPdfPageOverlay} onPdfPageRendered={recordPdfPageRender} documentFooter={whiteboard ? <div className="workspace-whiteboard-footer"><button type="button" onClick={addWhiteboardPage}><Plus size={18} /><span>{t("workspaceTabs.addPage")}</span></button></div> : null} /> : <article ref={documentRef} className="workspace-v2-document" onDoubleClick={smartZoom} style={cssVars({ "--workspace-document-width": `${PAGE_WIDTH * zoom}px`, "--workspace-document-min-height": `${760 * zoom}px`, "--workspace-document-max-width": "none" })}>
               <svg className={annotationLayerClass} viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label={t("focus.documentAnnotations")}>
                 <AnnotationVisuals annotations={annotationsHidden ? [] : pageAnnotations} prefix={`document-${page}`} includeHitTargets={activeTool === "select" && !annotationsHidden} revealedIds={revealedCoverIds} />
                 <DraftAnnotationLayer ref={draftLayerRef} latest={draftAnnotationRef} />

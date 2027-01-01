@@ -57,6 +57,14 @@ export function warmOfflinePdfReader() {
     ]);
     const workerSrc = pdfjsLib?.GlobalWorkerOptions?.workerSrc;
     const warmUrls = new Set();
+    if (pdfjsLib?.version) {
+      const { pdfDocumentOptions } = await import("../workspace/catalog/pdfDocumentOptions.js");
+      const support = pdfDocumentOptions(pdfjsLib.version, import.meta.env.BASE_URL, document.baseURI);
+      if (support.wasmUrl) {
+        warmUrls.add(new URL("openjpeg_nowasm_fallback.js", support.wasmUrl).href);
+        warmUrls.add(new URL("jbig2_nowasm_fallback.js", support.wasmUrl).href);
+      }
+    }
     if (typeof workerSrc === "string" && workerSrc) {
       warmUrls.add(new URL(workerSrc, globalThis.location.origin).href);
     }

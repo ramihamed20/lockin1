@@ -4,7 +4,7 @@ import { assetPath } from "../../lib/utils.js";
 import { pdfPageAspectRatio } from "../document/coordinateTransforms.js";
 import { WORKSPACE_RENDER } from "../config.js";
 import { PdfRenderQueue, pdfRenderGenerationIsCurrent, releasePdfPageResources } from "./pdfRenderQueue.js";
-import { getSharedPdfWorker, loadPdfLibrary } from "./pdfJsAdapter.js";
+import { getSharedPdfWorker, loadPdfLibrary, openPdfDocument } from "./pdfJsAdapter.js";
 import { claimPreparedReaderDocument, setReaderGestureActive } from "../../offline/preparedReader.js";
 import { currentOfflineUserId } from "../../offline/sessionScope.js";
 import { catalogCanvasPixelBudget, catalogDetailCanvasPixelBudget, catalogPageBitmapScale, catalogRenderOverscan, deferDuringScroll, limitCatalogBitmapScale } from "./renderBudget.js";
@@ -533,6 +533,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
  *   stageRef: import("react").RefObject<HTMLDivElement>,
  *   documentRootRef: import("react").RefObject<HTMLDivElement>,
  *   onlineOnly?: boolean,
+ *   personalPdf?: { sheet: any, subject: any, offline: boolean } | null,
  *   onPageCount: (count: number) => void,
  *   onDocumentReady?: () => void,
  *   onDocumentLoaded?: (documentProxy: any) => void,
@@ -545,6 +546,7 @@ function A4PdfCanvas({ documentProxy, pageNumber, pageAspectRatio, renderZoom, s
 export function ContinuousA4Pdf({
   pdfUrl,
   onlineOnly = false,
+  personalPdf = null,
   pageCount,
   visiblePageStart = 1,
   visiblePageCount = pageCount,
@@ -1025,6 +1027,7 @@ export function ContinuousA4Pdf({
   useEffect(() => {
     let cancelled = false;
     let loadingTask;
+    const personalTransfer = new AbortController();
     let finishPdfRead = () => {};
     let geometryFrame = 0;
     let cancelOfflineCapture = () => {};
@@ -1042,7 +1045,7 @@ export function ContinuousA4Pdf({
         setPageAspectRatios(new Map());
 
         const ownerId = currentOfflineUserId();
-        const prepared = !onlineOnly && ownerId
+        const prepared = !personalPdf && !onlineOnly && ownerId
           ? await claimPreparedReaderDocument(ownerId, pdfUrl).catch(() => null)
           : null;
         if (cancelled) {
@@ -1089,17 +1092,21 @@ export function ContinuousA4Pdf({
           const libraryReady = window.performance.now();
           libraryMs = Math.round(libraryReady - started);
           if (cancelled) return;
-          if (!onlineOnly) finishPdfRead = beginReaderPdfLoad(pdfUrl);
+          if (!personalPdf && !onlineOnly) finishPdfRead = beginReaderPdfLoad(pdfUrl);
           // A downloaded PDF arrives as its stored bytes, read for this open only.
-          const source = onlineOnly
+          const personalSource = personalPdf && ownerId
+            ? await import("../../offline/personalPdfCache.js").then(({ personalPdfSource }) =>
+              personalPdfSource(ownerId, personalPdf.sheet, personalPdf.subject, personalTransfer.signal, personalPdf.offline))
+            : null;
+          const source = personalSource || (onlineOnly
             ? { url: assetPath(pdfUrl) }
-            : await pdfDocumentSource(pdfUrl, assetPath, { timing: sourceTiming });
+            : await pdfDocumentSource(pdfUrl, assetPath, { timing: sourceTiming }));
           usingStoredBytes = "data" in source;
           if (cancelled) return;
           const sourceReady = window.performance.now();
           sourceMs = Math.round(sourceReady - libraryReady);
           const sharedWorker = getSharedPdfWorker(pdfjs);
-          const openWith = (src) => pdfjs.getDocument(sharedWorker ? { ...src, worker: sharedWorker } : src);
+          const openWith = (src) => openPdfDocument(pdfjs, sharedWorker ? { ...src, worker: sharedWorker } : src);
           loadingTask = openWith(source);
           try {
             nextDocument = await loadingTask.promise;
@@ -1206,7 +1213,7 @@ export function ContinuousA4Pdf({
           };
           geometryFrame = window.requestAnimationFrame(() => void measureRemaining().catch(() => undefined));
         }
-        if (!onlineOnly && !usingStoredBytes && rememberOpenedPdf) {
+        if (!personalPdf && !onlineOnly && !usingStoredBytes && rememberOpenedPdf) {
           const capture = () => {
             if (!cancelled) void rememberOpenedPdf(pdfUrl, nextDocument).catch(() => undefined);
           };
@@ -1229,13 +1236,14 @@ export function ContinuousA4Pdf({
     load();
     return () => {
       cancelled = true;
+      personalTransfer.abort();
       window.cancelAnimationFrame(geometryFrame);
       cancelOfflineCapture();
       finishPdfRead();
       renderQueueRef.current?.clear();
       void loadingTask?.destroy().catch(() => undefined);
     };
-  }, [applyMeasuredGeometry, loadRevision, onPageCount, onlineOnly, pdfUrl, stageRef]);
+  }, [applyMeasuredGeometry, loadRevision, onPageCount, onlineOnly, pdfUrl, personalPdf, stageRef]);
 
   useEffect(() => {
     if (documentProxy || pdfError) {

@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.utils.text import slugify
 
 from apps.accounts.tests.helpers import create_user
@@ -28,7 +29,11 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
-def mixed(settings):
+def mixed(settings, monkeypatch):
+    # These seeded exam dates are fixed. Hold the test clock before them so
+    # CI does not lose the planning days as the real calendar advances.
+    now = datetime(2026, 12, 29, 12, tzinfo=ZoneInfo("Africa/Tripoli"))
+    monkeypatch.setattr(timezone, "now", lambda: now)
     settings.STUDY_PLAN_V2_ENABLED = True
     settings.STUDY_PLAN_V2_USER_IDS = []
     settings.COHORT_CONTENT_ENFORCEMENT = True
