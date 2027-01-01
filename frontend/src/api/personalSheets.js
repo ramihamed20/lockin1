@@ -1,5 +1,6 @@
 import { API_BASE_PATH, ApiError, ensureCsrfToken, FILE_REQUEST_TIMEOUT_MS, request } from "./client.js";
 import { currentOfflineUserId, captureOfflineSession } from "../offline/sessionScope.js";
+import { warmOfflineReader } from "../offline/readerWarmerRegistry.js";
 import { generateIdempotencyKey } from "./pagination.js";
 
 export const PERSONAL_SHEET_MAX_BYTES = 20 * 1024 * 1024;
@@ -160,7 +161,7 @@ export const personalSheetsApi = {
     if (assertCurrent?.isCurrent()) {
       const { savePersonalPdf } = await import("../offline/personalPdfCache.js");
       const saved = await savePersonalPdf(userId, sheet, { slug: materialSlug, title: String(payload?.subject?.title || "") }, file, assertCurrent).catch(() => false);
-      if (saved) void import("../offline/warmReader.js").then(({ warmOfflinePdfReader }) => warmOfflinePdfReader()).catch(() => undefined);
+      if (saved) void warmOfflineReader().catch(() => undefined);
     }
     return { sheet, limits: parseLimits(payload?.limits) };
   },

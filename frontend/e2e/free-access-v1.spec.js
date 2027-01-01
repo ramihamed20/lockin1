@@ -3,6 +3,7 @@ import { withoutServiceWorker } from "./helpers/serviceWorker.js";
 
 async function mockFreeAccessApp(page, { subscribed = false, welcomeRequired = false, locale = "ar" } = {}) {
   const events = [];
+  const subscriptionExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
   await withoutServiceWorker(page);
   await page.addInitScript((lang) => {
     localStorage.setItem("lock-in.locale", lang);
@@ -41,8 +42,8 @@ async function mockFreeAccessApp(page, { subscribed = false, welcomeRequired = f
                 plan_title: "Monthly",
                 access_allowed: true,
                 access_exempt: false,
-                expires_at: "2027-01-01T00:00:00Z",
-                current_period_ends_at: "2027-01-01T00:00:00Z"
+                expires_at: subscriptionExpiry,
+                current_period_ends_at: subscriptionExpiry
               }
             : null,
           free_access_v1_enabled: true,
