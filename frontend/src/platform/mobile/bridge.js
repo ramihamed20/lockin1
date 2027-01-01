@@ -125,11 +125,13 @@ export function getCachedAppVersionInfo() {
 export function mobileClientHeaders() {
   if (!isNativeApp()) return {};
   const info = cachedAppInfo;
+  const version = String(info?.versionName || globalThis.__LOCKIN_BUILD__?.version || "0.1.7");
+  // Pin the Play distribution marker even before the native version bridge resolves.
+  const play = readEnv("VITE_PAYMENT_DISTRIBUTION_MODE") === "consumption_only";
+  const reportedVersion = play ? `${version.slice(0, 27)}-play` : version;
   const headers = {
     "X-Lockin-Platform": getMobilePlatform(),
-    "X-Lockin-App-Version": String(
-      info?.versionName || globalThis.__LOCKIN_BUILD__?.version || "0.1.7"
-    ),
+    "X-Lockin-App-Version": reportedVersion,
     "X-Lockin-Build-Code": String(info?.versionCode || 1),
   };
   if (info?.deviceName) {
