@@ -189,7 +189,7 @@ export async function prepareReaderDocument({
 
       const tParse0 = perf ? perf.now() : 0;
       const docParams = worker ? { data: bytes, worker } : { data: bytes };
-      const loadingTask = pdfjs.getDocument(docParams);
+      const loadingTask = adapter.openPdfDocument ? adapter.openPdfDocument(pdfjs, docParams) : pdfjs.getDocument(docParams);
       slot.loadingTask = loadingTask;
       const nextDocument = await loadingTask.promise;
       if (isCancelled()) {

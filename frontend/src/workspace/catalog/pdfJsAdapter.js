@@ -1,3 +1,4 @@
+import { pdfDocumentOptions } from "./pdfDocumentOptions.js";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 
 // Keep the legacy runtime and worker from the same maintained package. Load
@@ -45,3 +46,11 @@ export function releaseSharedPdfWorker() {
   }
 }
 
+
+/** Open every reader document with the same PDF.js support configuration. */
+export function openPdfDocument(pdfjsLib, source) {
+  return pdfjsLib.getDocument({
+    ...source,
+    ...pdfDocumentOptions(pdfjsLib.version, import.meta.env.BASE_URL, globalThis.document.baseURI)
+  });
+}

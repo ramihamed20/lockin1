@@ -1,3 +1,4 @@
+import { pdfSupportAssetsPlugin } from "./scripts/pdf-support-assets.mjs";
 import { brandMotionPlugin } from "./scripts/brand-motion.mjs";
 import { cardReleasePlugin } from "./scripts/card-release.mjs";
 import { writePublicKnowledge } from "./scripts/build-public-knowledge.mjs";
@@ -210,6 +211,7 @@ export default defineConfig(async ({ mode, command }) => {
   },
   plugins: [
     react(),
+    pdfSupportAssetsPlugin(),
     brandMotionPlugin(),
     prunePublicOriginalsPlugin(),
     cardReleasePlugin(),

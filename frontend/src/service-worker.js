@@ -54,6 +54,7 @@ const optionalAssetCache = `${runtimeCachePrefix}${__APP_VERSION__}`;
 const codeAssetCachePrefix = "lock-in-code-assets-";
 const codeAssetCache = `${codeAssetCachePrefix}${__APP_VERSION__}`;
 const codeAssetPattern = /^assets\/[^/]+\.(?:m?js|css)$/i;
+const pdfSupportAssetPattern = /^assets\/pdf-support-[0-9.]+\/(?:cmaps|standard_fonts|iccs|wasm)\/[a-zA-Z0-9_.-]+\.(?:bcmap|pfb|ttf|otf|icc|wasm|js)$/;
 const optionalAssetExtensions = /\.(?:avif|webp|png|jpe?g|svg|gif|woff2?|m?js|css)$/i;
 const publicAssetDirectory = /^(?:assets|avatars|card|icons|static)\//;
 const publicStyles = new Set(["startup.css", "public-search.css", "public-search-tokens.css"]);
@@ -168,9 +169,10 @@ workerScope.addEventListener("fetch", (event) => {
       .catch(() => undefined).then((cached) => cached || fetch(request)));
     return;
   }
-  if (!publicStyles.has(path) && !(publicAssetDirectory.test(path) && optionalAssetExtensions.test(path))) return;
+  const isPdfSupport = pdfSupportAssetPattern.test(path);
+  if (!isPdfSupport && !publicStyles.has(path) && !(publicAssetDirectory.test(path) && optionalAssetExtensions.test(path))) return;
 
-  const isCodeAsset = codeAssetPattern.test(path);
+  const isCodeAsset = isPdfSupport || codeAssetPattern.test(path);
   const targetCacheName = isCodeAsset ? codeAssetCache : optionalAssetCache;
   let cacheWrite = Promise.resolve();
   const delivery = (async () => {

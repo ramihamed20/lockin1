@@ -27,3 +27,12 @@ test("obsolete public PDF.js assets are absent and Welcome assets remain present
     access(projectFile("public/assets/mascot-study-640.webp"))
   ]);
 });
+
+test("PDF support URLs are local, versioned, and safe under the production CSP", async () => {
+  const { pdfDocumentOptions } = await import("../src/workspace/catalog/pdfDocumentOptions.js");
+  const options = pdfDocumentOptions("6.3.289", "/app/", "https://lockin.test/app/index.html");
+  assert.equal(options.wasmUrl, "https://lockin.test/app/assets/pdf-support-6.3.289/wasm/");
+  assert.equal(options.cMapUrl, "https://lockin.test/app/assets/pdf-support-6.3.289/cmaps/");
+  assert.equal(options.standardFontDataUrl, "https://lockin.test/app/assets/pdf-support-6.3.289/standard_fonts/");
+  assert.equal(options.useWasm, false);
+});
