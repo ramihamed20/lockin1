@@ -48,12 +48,13 @@ export default function PublicKnowledgeSettings({ section }) {
         <div className="settings-public-intro">
           <p className="settings-public-eyebrow">{t("settings.public.eyebrow")}</p>
           <h3>{t("settings.public.headline")}</h3>
-          <p>{t("settings.public.lead")}</p>
+          <p>{locale === "ar" ? "منصة تعليمية عامة مصممة لطلاب الجامعات والشهادة الثانوية. تجمع الشيتات وبنوك الأسئلة والامتحانات وأدوات الدراسة والمراجعة. يختلف المحتوى حسب المسار المنشور." : "A general learning platform designed for university and secondary school certificate students. Study sheets, question banks, exams and review tools depend on published study paths."}</p>
           <p className="settings-public-brandline" lang="en" dir="ltr">Everything in sync.</p>
         </div>
         <div className="ui-group-block settings-v2-block">
           <KnowledgeRows items={ABOUT_LINKS} includePresentation />
           <p className="ui-group-footer">{t("settings.public.available")}</p>
+          <p className="ui-group-footer">{locale === "ar" ? "Lock-in منصة تعليمية. ليست جهازًا طبيًا، ولا تشخّص أو تعالج أو تشفي أو تقي من أي حالة طبية. المحتوى الطبي مخصص للدراسة الأكاديمية فقط. استشر مختصًا صحيًا مؤهلًا للحصول على المشورة الطبية أو التشخيص أو العلاج." : "Lock-in is an educational platform. It is not a medical device and does not diagnose, treat, cure or prevent any medical condition. Medical content is for academic study only. Consult a qualified healthcare professional for medical advice, diagnosis or treatment."}</p>
         </div>
       </> : <>
         <div className="ui-group-block settings-v2-block">
