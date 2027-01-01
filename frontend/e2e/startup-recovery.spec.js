@@ -110,11 +110,17 @@ for (const [locale, viewport] of [
   });
   await page.goto("/#/bookmarks", {waitUntil:"commit"});
   const recovery = page.locator("[data-recovery-boot]");
+  const reload = recovery.locator("a");
   try {
-   await expect(recovery).toBeVisible({timeout:30000});
+   // A commit navigation can return before the blocking stylesheet arrives.
+   // Wait for the actual styled watchdog, not the briefly unstyled HTML.
+   await expect(recovery).toHaveCSS("position", "absolute");
+   await expect(recovery).toBeHidden();
+   await expect(reload).toBeHidden();
+   await expect(reload).toBeVisible({timeout:30000});
+   await expect(recovery).toBeVisible();
    await expect(recovery).toContainText(locale==="ar"?"لا يزال Lock-in قيد الفتح":"Still opening Lock-in");
    await expect(recovery).not.toContainText(/Could not open Lock-in|تعذر فتح Lock-in/);
-   await expect(recovery.locator("a")).toBeVisible();
   } finally { gate.resolve(); }
   await expect(page.locator("#startup-intro")).toHaveCount(0,{timeout:25000});
   await expect(page.locator(".pwa-app-root")).toBeVisible();
