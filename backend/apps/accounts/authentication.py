@@ -2,10 +2,11 @@ from typing import Any
 
 from django.contrib.auth.backends import ModelBackend
 from rest_framework.authentication import BaseAuthentication, SessionAuthentication
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 
 from apps.accounts.mobile_auth import authenticate_mobile_access_token
 from apps.accounts.models import MobileSessionToken, User
+from apps.accounts.play_distribution import is_play_version, play_financial_request_blocked
 
 
 class MobileBearerTokenAuthentication(BaseAuthentication):
@@ -33,6 +34,18 @@ class MobileBearerTokenAuthentication(BaseAuthentication):
                 "Invalid or expired mobile session token.", code="invalid_token"
             )
         user, token_record = result
+        reported = str(request.headers.get("X-Lockin-App-Version") or "")[:32]
+        if is_play_version(reported) and not is_play_version(token_record.app_version):
+            # Upgrade an existing native session when it first uses the Play build.
+            MobileSessionToken.objects.filter(pk=token_record.pk).update(app_version=reported)
+            token_record.app_version = reported
+        if is_play_version(token_record.app_version) and play_financial_request_blocked(
+            request.path, request.method
+        ):
+            raise PermissionDenied(
+                "Purchases and wallet services are unavailable in this distribution.",
+                code="consumption_only",
+            )
         raw_request = getattr(request, "_request", request)
         raw_request.lockin_mobile_token = token_record
         raw_request.lockin_mobile_session_key = token_record.account_session.session_key
