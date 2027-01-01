@@ -59,14 +59,21 @@ def test_seed_lockin_demo_is_idempotent_and_validates_catalog() -> None:
     first_as_settings = ActiveStudySettings.objects.filter(enabled=True).count()
     first_as_banks = ActiveStudyQuestionContent.objects.count()
 
-    assert first_subjects == 4
-    assert first_sheets == 8
-    assert first_questions == 96
-    assert first_exams == 4
-    assert first_written_q == 40
-    assert first_written_e == 4
-    assert first_as_settings == 8
-    assert first_as_banks == 24
+    assert first_subjects == 8
+    assert first_sheets == 12
+    assert first_questions == 144
+    assert first_exams == 8
+    assert first_written_q == 56
+    assert first_written_e == 8
+    assert first_as_settings == 12
+    assert first_as_banks == 36
+
+    assert {
+        "demo-secondary-math", "demo-secondary-physics",
+        "demo-university-statistics", "demo-university-computing",
+    }.issubset(
+        set(CatalogSubject.objects.filter(cohort__is_demo=True).values_list("slug", flat=True))
+    )
 
     # Re-running must produce identical counts with zero duplication.
     _seed_demo_catalog()
