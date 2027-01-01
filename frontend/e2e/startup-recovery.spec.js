@@ -44,20 +44,21 @@ test("initial module fails, standalone recovery displays, retry restores the app
  await expect(page.locator(".pwa-app-root")).toBeVisible();
  expect(await page.evaluate(()=>localStorage.getItem("synthetic-saved-work"))).toBe("keep-me");
 });
-test("CSS watchdog displays recovery even when both entry and startup script fail",async({page})=>{
+test("CSS watchdog offers a neutral reload even when both entry and startup script fail",async({page})=>{
  test.setTimeout(55000);
  await page.setViewportSize({width:820,height:1180});
  await setup(page);
  let fails=true, blocked=0;
  await page.route(entryPattern,route=>{if(fails){blocked++;return route.abort("failed");}return route.continue();});
- await page.route("**/startup-motion.js",route=>fails?route.abort("failed"):route.continue());
+ await page.route("**/startup-motion-v2.js",route=>fails?route.abort("failed"):route.continue());
  await page.goto("/#/bookmarks",{waitUntil:"domcontentloaded"});
  const recovery=page.locator("[data-recovery-boot]");
  await expect(recovery).toBeHidden();
  await expect(recovery).toBeVisible({timeout:26000});
  expect(blocked).toBeGreaterThan(0);
  await expect(page.locator("#root")).toBeEmpty();
- await expect(recovery).toContainText("Could not open Lock-in");
+ await expect(recovery).toContainText("Still opening Lock-in");
+ await expect(recovery).not.toContainText("Could not open Lock-in");
  fails=false;
  await recovery.locator("a").click();
  await expect(page.locator("#startup-intro")).toHaveCount(0,{timeout:20000});
@@ -92,4 +93,56 @@ test("a lazy route chunk failure offers reload without showing the module diagno
  await state.getByRole("button",{name:"Reload Lock-in"}).click();
  await expect(page.locator(".app-recovery-panel")).toHaveCount(0,{timeout:20000});
  await expect(page.locator("#startup-intro")).toHaveCount(0,{timeout:20000});
+});
+
+for (const [locale, viewport] of [
+ ["en", {width:390,height:844}],
+ ["ar", {width:820,height:1180}]
+]) {
+ test(`a slow successful entry never reports failure (${locale})`, async ({page}) => {
+  test.setTimeout(65000);
+  await page.setViewportSize(viewport);
+  await setup(page, locale);
+  const gate = Promise.withResolvers();
+  await page.route(entryPattern, async route => {
+   await gate.promise;
+   await route.continue();
+  });
+  await page.goto("/#/bookmarks", {waitUntil:"commit"});
+  const recovery = page.locator("[data-recovery-boot]");
+  try {
+   await expect(recovery).toBeVisible({timeout:30000});
+   await expect(recovery).toContainText(locale==="ar"?"لا يزال Lock-in قيد الفتح":"Still opening Lock-in");
+   await expect(recovery).not.toContainText(/Could not open Lock-in|تعذر فتح Lock-in/);
+   await expect(recovery.locator("a")).toBeVisible();
+  } finally { gate.resolve(); }
+  await expect(page.locator("#startup-intro")).toHaveCount(0,{timeout:25000});
+  await expect(page.locator(".pwa-app-root")).toBeVisible();
+  await expect(page.locator("#root")).toHaveJSProperty("inert", false);
+ });
+}
+
+test("warm installed-mode refresh waits for a slow session and hands off without failure", async ({page}) => {
+ test.setTimeout(80000);
+ await setup(page);
+ await page.addInitScript(() => Object.defineProperty(navigator,"standalone",{value:true,configurable:true}));
+ await page.goto("/#/bookmarks");
+ await expect(page.locator("#startup-intro")).toHaveCount(0,{timeout:20000});
+ await page.evaluate(() => localStorage.setItem("synthetic-saved-work","keep-me"));
+ const gate = Promise.withResolvers();
+ await page.route("**/api/v1/auth/session", async route => {
+  await gate.promise;
+  await route.fallback();
+ });
+ await page.reload({waitUntil:"domcontentloaded"});
+ const recovery=page.locator("[data-recovery-boot]");
+ try {
+  await expect(page.locator("#root [data-startup-pending]")).toBeAttached();
+  await expect(recovery).toBeVisible({timeout:28000});
+  await expect(recovery).toContainText("Still opening Lock-in");
+  await expect(recovery).not.toContainText("Could not open Lock-in");
+ } finally { gate.resolve(); }
+ await expect(page.locator("#startup-intro")).toHaveCount(0,{timeout:20000});
+ await expect(page.locator(".pwa-app-root")).toBeVisible();
+ expect(await page.evaluate(() => localStorage.getItem("synthetic-saved-work"))).toBe("keep-me");
 });

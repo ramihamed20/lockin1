@@ -4,17 +4,26 @@
   let locale = document.documentElement.lang || navigator.language || "en";
   try { locale = localStorage.getItem("lock-in.locale") || locale; } catch { /* Storage may be unavailable. */ }
   const ar = locale.startsWith("ar");
-  if (recovery) {
+  const updateRecovery = (failed = false) => {
+    if (!recovery) return;
     recovery.lang = ar ? "ar" : "en";
     recovery.dir = ar ? "rtl" : "ltr";
     const boot = recovery.hasAttribute("data-recovery-boot");
     const title = recovery.querySelector("[data-recovery-title]");
     const description = recovery.querySelector("[data-recovery-description]");
     const retry = recovery.querySelector("[data-recovery-retry]");
-    title.textContent = ar ? (boot ? "تعذر فتح Lock-in" : "Lock-in غير متاح مؤقتاً") : (boot ? "Could not open Lock-in" : "Lock-in is temporarily unavailable");
-    description.textContent = ar ? "تحقق من اتصالك بالإنترنت وحاول مجدداً بعد قليل." : "Check your connection and try again shortly.";
-    retry.textContent = ar ? "حاول مجدداً" : "Try again";
-    if (boot) retry.addEventListener("click", event => {
+    const slow = boot && !failed;
+    title.textContent = slow
+      ? (ar ? "لا يزال Lock-in قيد الفتح" : "Still opening Lock-in")
+      : (ar ? (boot ? "تعذر فتح Lock-in" : "Lock-in غير متاح مؤقتاً") : (boot ? "Could not open Lock-in" : "Lock-in is temporarily unavailable"));
+    description.textContent = slow
+      ? (ar ? "يستغرق التحميل وقتاً أطول من المعتاد. يمكنك الانتظار أو إعادة التحميل." : "Loading is taking longer than usual. You can wait or reload.")
+      : (ar ? "تحقق من اتصالك بالإنترنت وحاول مجدداً بعد قليل." : "Check your connection and try again shortly.");
+    retry.textContent = slow ? (ar ? "إعادة التحميل" : "Reload") : (ar ? "حاول مجدداً" : "Try again");
+  };
+  updateRecovery();
+  if (recovery?.hasAttribute("data-recovery-boot")) {
+    recovery.querySelector("[data-recovery-retry]").addEventListener("click", event => {
       event.preventDefault();
       // Only a deliberate action reloads. Never delete local data or caches.
       window.location.reload();
@@ -23,9 +32,11 @@
   if (!intro) return;
 
   // An entry script or its module graph can fail before React ever starts.
-  // A CSS-only watchdog also covers a blocked or hung startup script.
+  // The CSS-only watchdog offers a neutral wait/reload action when no
+  // definitive failure is known, including when this script never loads.
   const showRecovery = () => {
     if (!intro.isConnected || intro.hasAttribute("data-exit")) return;
+    updateRecovery(true);
     intro.dataset.recovery = "visible";
     intro.dataset.motion = "still";
     intro.removeAttribute("role");

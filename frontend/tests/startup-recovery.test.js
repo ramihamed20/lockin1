@@ -64,3 +64,78 @@ test("edge document recovery is scoped and preserves the original error status",
     assert.doesNotMatch(source,/error_page[^;]+=200\s+\/recovery-unavailable/);
   }
 });
+
+test("elapsed startup time alone is not rendered as a confirmed application failure", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const boot = html.split("data-recovery-boot")[1];
+  assert.match(boot, /data-recovery-title>Still opening Lock-in</);
+  assert.match(boot, /data-recovery-retry>Reload</);
+  assert.doesNotMatch(boot, /Could not open Lock-in/);
+});
+
+async function bootMotion({ locale = "en", boot = true } = {}) {
+  const listeners = new Map();
+  const fields = Object.fromEntries(["title", "description", "retry"].map(key => [key, {
+    textContent: "", addEventListener(type, handler) { listeners.set(type, handler); }
+  }]));
+  const intro = { isConnected: true, dataset: {}, hasAttribute: () => false, removeAttribute() {} };
+  const recovery = {
+    hasAttribute: () => boot,
+    querySelector(selector) { return fields[selector.slice("[data-recovery-".length, -1)]; }
+  };
+  class Script {}
+  let reloads = 0;
+  const source = await readFile(new URL("../public/startup-motion-v2.js", import.meta.url), "utf8");
+  runInNewContext(source, {
+    document: {
+      documentElement: { lang: "en" },
+      getElementById: () => boot ? intro : null,
+      querySelector: () => recovery
+    },
+    navigator: { language: "en" },
+    localStorage: { getItem: key => key === "lock-in.locale" ? locale : null },
+    matchMedia: () => ({ matches: true }),
+    clearTimeout() {},
+    HTMLScriptElement: Script,
+    window: {
+      addEventListener(type, handler) { listeners.set(type, handler); },
+      location: { reload() { reloads++; } }
+    }
+  });
+  return { intro, fields, listeners, Script, reloads: () => reloads };
+}
+
+test("only a confirmed module error changes the slow startup state to failure", async () => {
+  for (const [locale, pending, failed] of [
+    ["en", "Still opening Lock-in", "Could not open Lock-in"],
+    ["ar", "لا يزال Lock-in قيد الفتح", "تعذر فتح Lock-in"]
+  ]) {
+    const b = await bootMotion({ locale });
+    assert.equal(b.fields.title.textContent, pending);
+    assert.equal(b.intro.dataset.recovery, undefined);
+    b.listeners.get("error")({ target: {} });
+    assert.equal(b.fields.title.textContent, pending);
+    const module = new b.Script();
+    module.type = "module";
+    b.listeners.get("error")({ target: module });
+    assert.equal(b.intro.dataset.recovery, "visible");
+    assert.equal(b.fields.title.textContent, failed);
+    b.listeners.get("click")({ preventDefault() {} });
+    assert.equal(b.reloads(), 1);
+  }
+});
+
+test("the standalone server recovery page remains a real failure state", async () => {
+  const b = await bootMotion({ boot: false });
+  assert.equal(b.fields.title.textContent, "Lock-in is temporarily unavailable");
+});
+
+test("new network HTML does not ask an older service worker for stale startup script", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const recovery = await readFile(new URL("../public/recovery-unavailable.html", import.meta.url), "utf8");
+  const vite = await readFile(new URL("../vite.config.js", import.meta.url), "utf8");
+  assert.match(html, /startup-motion-v2\.js/);
+  assert.match(recovery, /startup-motion-v2\.js/);
+  assert.match(vite, /"startup-motion-v2\.js"/);
+  assert.doesNotMatch(html, /startup-motion\.js/);
+});

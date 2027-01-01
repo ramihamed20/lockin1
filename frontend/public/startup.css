@@ -519,8 +519,9 @@ body {
 }
 }
 
-/* Works before the entry module, even if startup-motion.js itself never loads.
-   No external fonts, application chunks or inline script are needed. */
+/* A slow-start watchdog, not a failure detector. The HTML copy must remain
+   neutral when elapsed time is the only signal (even if all JS is blocked).
+   Only an explicit module error switches the panel to failure copy. */
 .startup-recovery-static {
   box-sizing:border-box;
   display:grid;
