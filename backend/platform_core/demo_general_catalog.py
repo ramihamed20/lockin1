@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from .demo_catalog_data import (
+    DemoQuestionSpec,
     DemoSheetSpec,
     DemoSubjectSpec,
     DemoWrittenSpec,
@@ -30,8 +31,8 @@ def _subject(
     lessons: tuple[Lesson, ...],
     written: tuple[Written, ...],
 ) -> DemoSubjectSpec:
-    pages = []
-    questions = []
+    pages: list[tuple[str, tuple[str, ...]]] = []
+    questions: list[DemoQuestionSpec] = []
     for index, (
         topic,
         notes,
