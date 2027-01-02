@@ -9,6 +9,18 @@ from apps.notifications.models import Notification
 from apps.notifications.services import create_notification
 
 MESSAGES = {
+    "night_reserved": (
+        ("Temporary access", "Study access is available pending card redemption."),
+        ("وصول مؤقت", "يمكنك الدراسة مؤقتًا حتى مراجعة الكروت."),
+    ),
+    "night_rejected": (
+        ("Temporary access ended", "A pending card was rejected; check your wallet."),
+        ("انتهى الوصول المؤقت", "رُفض كرت معلق؛ راجع محفظتك."),
+    ),
+    "night_review_needed": (
+        ("Subscription needs review", "Your confirmed card credit is in your wallet."),
+        ("الاشتراك يحتاج مراجعة", "رصيد الكروت المؤكدة موجود في محفظتك."),
+    ),
     "wallet_frozen": (
         ("Wallet activity paused", "Open your wallet to review the status and contact support."),
         ("توقفت عمليات المحفظة", "افتح المحفظة لمراجعة الحالة والتواصل مع الدعم."),
