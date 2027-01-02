@@ -1,6 +1,13 @@
 name: Android Student App CI & Release
 
 on:
+  # The release branch is isolated from main and never publishes to Play.
+  push:
+    branches: ["0.1.7"]
+    paths:
+      - "mobile/**"
+      - "frontend/src/platform/mobile/**"
+      - ".github/workflows/android-student-release.yml"
   pull_request:
     paths:
       - "mobile/**"
@@ -62,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      TARGET_ENV: ${{ inputs.environment || (github.event_name == 'pull_request' && github.base_ref == '0.1.7' && (github.head_ref == 'feat/android-play-closed-testing-017' || github.head_ref == 'fix/play-education-compliance-017' || github.head_ref == 'release/017-play-finance-free') && github.event.pull_request.head.repo.full_name == github.repository && 'closedTesting') || 'staging' }}
+      TARGET_ENV: ${{ inputs.environment || (github.event_name == 'push' && github.ref == 'refs/heads/0.1.7' && 'closedTesting') || (github.event_name == 'pull_request' && github.base_ref == '0.1.7' && (github.head_ref == 'feat/android-play-closed-testing-017' || github.head_ref == 'fix/play-education-compliance-017' || github.head_ref == 'release/017-play-finance-free') && github.event.pull_request.head.repo.full_name == github.repository && 'closedTesting') || 'staging' }}
       BUILD_TYPE: ${{ inputs.build_type || 'debug_apk' }}
       PAYMENT_MODE: ${{ inputs.payment_mode || 'standard' }}
       REQUESTED_VERSION_CODE: ${{ inputs.version_code }}
@@ -130,7 +137,7 @@ jobs:
           pnpm --dir mobile --config.engine-strict=false install
 
       - name: Run targeted mobile frontend unit tests
-        run: node --test frontend/tests/mobile-platform.test.js frontend/tests/mobile-consumption-only.test.js
+        run: node --test frontend/tests/mobile-platform.test.js frontend/tests/mobile-consumption-only.test.js frontend/tests/free-appearance.test.js
 
       - name: Build bundled web assets for target flavor
         env:
