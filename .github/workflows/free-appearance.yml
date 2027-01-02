@@ -16,6 +16,9 @@ permissions:
 jobs:
   appearance:
     runs-on: ubuntu-latest
+    # Match the project's pinned Playwright runtime instead of downloading browsers.
+    container:
+      image: mcr.microsoft.com/playwright:v1.58.2-noble
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -42,6 +45,5 @@ jobs:
         with:
           version: "11.19.0"
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm run build
       - run: pnpm exec playwright test --config=playwright.free-appearance.config.js
