@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { PERSONAL_MATERIAL, personalSheetsApi, PERSONAL_SHEET_MAX_BYTES } from "../../api/personalSheets.js";
+import { cacheablePersonalPdf, downloadPersonalPdf, personalPdfSaved } from "../../offline/personalPdfCache.js";
 import { acquireBodyScrollLock } from "../../lib/bodyScrollLock.js";
 import { formatDate, formatNumber } from "../../lib/i18n.js";
 import { Icon } from "../../lib/icons.jsx";
@@ -322,6 +323,8 @@ export function PersonalSheetsPage({ user = null }) {
               <PersonalSheetRow
                 key={sheet.id}
                 sheet={sheet}
+                userId={user?.id || ""}
+                subject={subject || { slug: materialSlug, title: subjectTitle }}
                 index={index}
                 to={`/materials/catalog/${materialSlug}/mine/${sheet.id}/workspace`}
                 selecting={selecting}
@@ -394,7 +397,7 @@ function EmptyShelf({ maxMb, onAdd }) {
   );
 }
 
-function PersonalSheetRow({ sheet, index, to, selecting, selected, leaving, fresh, onToggle }) {
+function PersonalSheetRow({ sheet, userId, subject, index, to, selecting, selected, leaving, fresh, onToggle }) {
   const { t } = useI18n();
   const ready = sheet.status === "ready";
   const meta = sheet.status === "processing"
@@ -432,7 +435,72 @@ function PersonalSheetRow({ sheet, index, to, selecting, selected, leaving, fres
   } else {
     surface = <div className="personal-sheet__surface" aria-disabled="true">{body}</div>;
   }
-  return <li className={className} style={/** @type {import("react").CSSProperties} */ ({ "--row-index": Math.min(index, 12) })}>{surface}</li>;
+  const canDownload = !selecting && !leaving && userId && cacheablePersonalPdf(sheet);
+  return (
+    <li className={className} style={/** @type {import("react").CSSProperties} */ ({ "--row-index": Math.min(index, 12) })}>
+      {canDownload ? (
+        <div className="personal-sheet__download-row">
+          {surface}
+          <PersonalPdfDownload key={`${userId}:${sheet.id}:${sheet.checksum}:${sheet.viewUrl}`} userId={userId} sheet={sheet} subject={subject} />
+        </div>
+      ) : surface}
+    </li>
+  );
+}
+
+/** The button is deliberately separate from the Open link. */
+function PersonalPdfDownload({ userId, sheet, subject }) {
+  const { t } = useI18n();
+  const [saved, setSaved] = useState(false);
+  const [progress, setProgress] = useState(/** @type {number | null} */ (null));
+  const [failed, setFailed] = useState(false);
+  const active = useRef(/** @type {AbortController | null} */ (null));
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void personalPdfSaved(userId, sheet, controller.signal)
+      .then((available) => { if (!controller.signal.aborted && !active.current) setSaved(available); })
+      .catch(() => { if (!controller.signal.aborted && !active.current) setSaved(false); });
+    return () => controller.abort();
+  }, [userId, sheet]);
+
+  useEffect(() => () => active.current?.abort(), []);
+
+  async function download() {
+    if (active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setFailed(false);
+    setProgress(0);
+    try {
+      await downloadPersonalPdf(userId, sheet, subject, {
+        signal: controller.signal,
+        onProgress: (fraction) => { if (!controller.signal.aborted) setProgress(fraction); }
+      });
+      if (!controller.signal.aborted) setSaved(true);
+    } catch {
+      if (!controller.signal.aborted) setFailed(true);
+    } finally {
+      if (active.current === controller) active.current = null;
+      if (!controller.signal.aborted) setProgress(null);
+    }
+  }
+
+  const busy = progress !== null;
+  const action = failed ? t("common.tryAgain") : saved ? t("offline.updateDownload") : t("offline.download");
+  const status = busy
+    ? progress >= 1 ? t("personalSheets.saving") : `${t("offline.downloading")} ${formatNumber(Math.round(progress * 100))}%`
+    : failed ? t("offline.incomplete") : saved ? t("offline.downloaded") : "";
+  return (
+    <div className="personal-sheet__download">
+      <button type="button" className="btn btn-soft personal-sheet__download-button" aria-label={`${busy ? t("offline.downloading") : action}: ${sheet.title}`} aria-busy={busy} disabled={busy} onClick={download}>
+        <Icon name={saved && !failed && !busy ? "refresh-cw" : "download"} size={17} />
+        <span>{busy ? t("offline.downloading") : action}</span>
+      </button>
+      {status && <small className={failed ? "is-error" : ""} role="status">{saved && !busy && !failed && <Icon name="tick" size={13} />}{status}</small>}
+      {busy && <progress className="personal-sheet__download-progress" value={progress} max={1} aria-label={t("offline.downloading")} />}
+    </div>
+  );
 }
 
 /* ------------------------------------------------------------------ *
