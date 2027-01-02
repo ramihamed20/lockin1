@@ -15,6 +15,7 @@ const loaders = {
   "/progress": () => import("../pages/Progress.jsx"),
   "/progression": () => import("../pages/Progress.jsx"),
   "/store": () => import("../pages/Store.jsx"),
+  "/themes": () => import("../pages/FreeThemes.jsx"),
   "/wallet": () => import("../pages/WalletPilot.jsx"),
   "/subscription": () => import("../pages/Subscription.jsx"),
   "/notifications": () => import("../pages/Notifications.jsx"),

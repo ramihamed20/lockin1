@@ -1,3 +1,5 @@
+import { FREE_APPEARANCE_MODE } from "./themes/freeAppearanceMode.js";
+
 export const SETTINGS_SECTIONS = [
   { id: "account", group: "account", labelKey: "common.account", icon: "user" },
   { id: "security", group: "account", labelKey: "settings.security", icon: "lock" },
@@ -56,7 +58,7 @@ export const SETTINGS_TARGETS = [
   ["privacy", "deletion", "settings.deleteAccount", "delete account حذف حساب حدف حساب"],
   ["privacy", "data-export", "settings.exportData", "export personal data تنزيل بيانات"],
   ["appearance", "themes", "settings.themeLabel", "theme themes colors appearance ثيم ثيمات الوان مظهر"],
-  ["appearance", "owned-themes", "settings.ownedThemes", "owned store themes ثيمات مملوكة متجر"],
+  ["appearance", "owned-themes", FREE_APPEARANCE_MODE ? "route.themes" : "settings.ownedThemes", FREE_APPEARANCE_MODE ? "free themes ثيمات مجانية" : "owned store themes ثيمات مملوكة متجر"],
   ["appearance", "language", "settings.language", "language english arabic لغة عربي انجليزي"],
   ["appearance", "app-icon", "settings.appIcon", "app icon ايقونة تطبيق"],
   ["notifications", "device-push", "push.title", "push device notifications اشعارات جهاز"],

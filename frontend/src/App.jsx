@@ -19,8 +19,10 @@ import { CURRENT_USER_KEY } from "./offline/sessionScope.js";
 import {
   clearActiveAccountThemePointer,
   clearStoreThemeOverrides,
-  readAccountThemeCache
+  readAccountThemeCache,
+  writeAccountThemeCache
 } from "./lib/themes/storeThemeState.js";
+import { FREE_APPEARANCE_MODE } from "./lib/themes/freeAppearanceMode.js";
 import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 import { isNativeApp } from "./platform/mobile/bridge.js";
 import { clearMobileTokens } from "./platform/mobile/authStorage.js";
@@ -372,12 +374,17 @@ function App() {
   }, [clearAuthenticatedUi, loadOperationsSession]);
 
   useEffect(() => {
-    if (!activeUserId || import.meta.env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only") {
+    if (!activeUserId) {
       setActiveStoreTheme(null);
       clearStoreThemeOverrides();
       return undefined;
     }
     const cached = readAccountThemeCache(activeUserId);
+    if (FREE_APPEARANCE_MODE) {
+      setActiveStoreTheme(cached?.activeTheme?.source === "appearance" ? cached.activeTheme : null);
+      setLockBalance(0);
+      return undefined;
+    }
     if (cached?.activeTheme?.source === "store") {
       setActiveStoreTheme(cached.activeTheme);
     } else {
@@ -394,7 +401,7 @@ function App() {
 
   useEffect(() => {
     let cancelled = false;
-    if (activeStoreTheme?.source === "store") {
+    if (activeStoreTheme?.source === "store" || activeStoreTheme?.source === "appearance") {
       void import("./lib/themes/storeThemeRuntime.js").then(({ applyStoreThemeToDocument }) => {
         if (!cancelled && userRef.current?.id === activeUserId) applyStoreThemeToDocument(activeStoreTheme);
       }).catch(() => {});
@@ -742,6 +749,14 @@ function App() {
   }, []);
 
   const setManualTheme = useCallback((nextTheme) => {
+    if (FREE_APPEARANCE_MODE) {
+      setActiveStoreTheme(null);
+      clearStoreThemeOverrides();
+      if (userRef.current?.id) writeAccountThemeCache(userRef.current.id, {
+        activeTheme: { source: "builtin", code: nextTheme, auto_theme: false },
+        pendingThemeCode: null
+      });
+    }
     setThemeSettings((current) => {
       const normalized = normalizeThemeSettings({ ...current, theme: nextTheme, autoTheme: false });
       setUser((userCurrent) => userCurrent ? { ...userCurrent, themeSettings: normalized } : userCurrent);

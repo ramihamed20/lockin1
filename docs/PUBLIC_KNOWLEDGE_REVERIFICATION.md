@@ -554,3 +554,7 @@ evidence entries. This is a source review, not physical-device acceptance.
 ### 1 January 2027 — Reader page-navigation regression (source review)
 
 Reviewed the two changed evidence paths against 82bfc8ae. The thumbnail jump and close actions now close the page popovers and restore focus to the persistent page indicator. A programmatic page-centering scroll no longer auto-dismisses freshly reopened transient controls; no access, annotation, PDF rendering, or Active Study progression changes. The Pomodoro assertion verifies the existing accessible question-count label rather than outdated visible wording. No public Arabic or English claims or verification dates change. Only these two evidence digests are refreshed; runtime CI remains required.
+
+
+## 0.1.7 free appearance in Staging and Play
+The changed App and Settings behavior is limited to account-local appearance preferences, disabling the old currency catalog in those distributions and preserving the existing web finance preview. The i18n and navigation changes add only the Themes route and label; they do not change existing public questions, curriculum availability, reader, review, authentication, or published support claims. Reviewed the changed evidence and refreshed only the four corresponding digests. Production appearance and payment behavior is unchanged. Regression tests cover free appearance metadata, account isolation, and runtime restoration; Android build and device verification remain separate.

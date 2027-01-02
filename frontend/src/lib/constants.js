@@ -1,3 +1,5 @@
+import { FREE_APPEARANCE_MODE } from "./themes/freeAppearanceMode.js";
+
 /**
  * The viewport range that gets the compact shell: bottom bar and drawer rather
  * than a sidebar. It matches the media query the stylesheet uses, so anything
@@ -34,7 +36,7 @@ export const navItems = [
   { path: "/questions", label: "Questions", labelKey: "nav.questions", icon: "help", group: "Study", groupKey: "group.study", primary: true },
   { path: "/review", label: "Review", labelKey: "nav.review", icon: "target", group: "Review", groupKey: "group.review", primary: true },
   { path: "/bookmarks", label: "Bookmarks", labelKey: "nav.bookmarks", icon: "bookmark", group: "Review", groupKey: "group.review", hub: "/review" },
-  ...(!playBuild ? [{ path: "/store", label: "Store", labelKey: "nav.store", icon: "shopping-bag", group: "Personal", groupKey: "group.personal" }] : []),
+  ...(FREE_APPEARANCE_MODE ? [{ path: "/themes", label: "Themes", labelKey: "route.themes", icon: "palette", group: "Personal", groupKey: "group.personal" }] : [{ path: "/store", label: "Store", labelKey: "nav.store", icon: "shopping-bag", group: "Personal", groupKey: "group.personal" }]),
   // Wallet is the financial entry point; its subscriptions button opens checkout.
   // Builds without wallet support keep Plans directly accessible.
   ...commerceNavigation.map(item => ({ ...item, group: "Personal", groupKey: "group.personal" })),

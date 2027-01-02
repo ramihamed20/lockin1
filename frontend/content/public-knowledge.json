@@ -1878,10 +1878,10 @@
     }
   ],
   "evidenceDigests": {
-    "frontend/src/App.jsx": "8181e74d3b84cc577a222b7ede04cd580c20652b19fac526989eecab940bb7ed",
+    "frontend/src/App.jsx": "fc18463805d449325fc93b2b9f62103723875417ee9196ac161c9c3e15f3d259",
     "frontend/src/lib/materialCatalog.js": "dfa6d4b2142f2f69bd1bf067824acde311ddc5caf43f5267694bcc4f3f62220a",
     "frontend/tests/materials-catalog.test.js": "b0c062de9105c2555bbccf60bc0c2132ccfeb1b8ab5503558025e34ee38a014a",
-    "frontend/src/lib/i18n.js": "3672a03ea2e3c2ee0d20af2ff51b62228cf5c60d09aed4a257caf52f16ef3c66",
+    "frontend/src/lib/i18n.js": "f0146cad1b3ad3ffeb262e75ff7c5c156b3cde69bfc1b09a32b31917578f2c4b",
     "frontend/src/pages/Materials.jsx": "7cbed073badfa8759c53f413699864a7ac0123a5884edb669b6e8dfded0aeaf6",
     "frontend/src/components/learning/CatalogSheetCard.jsx": "0370e28b82b03b47fcb094fec809d0fb64523374e0e9f578d38d3a3983a5cc66",
     "backend/apps/content/tests/test_catalog_workspace.py": "7817622250f10651441be944ffe93f30fe7381144d1ef9ef791e48ef4a791c99",
@@ -1907,7 +1907,7 @@
     "backend/apps/biweekly/services.py": "406b87bc93e2c508c3eb3f31570d9583772ebf86a056962bcea182f5163a2fb1",
     "backend/apps/biweekly/tests/test_biweekly.py": "7c72e6de21d58ff812244a013cceebd4b595bab0d71ca579f9e921225d48cabf",
     "frontend/src/components/auth/AuthPage.jsx": "0eaffa5c876cd456e2cc933c4e59ad0bc1c24ce37448a4933a640102b2013c7e",
-    "frontend/src/pages/Settings.jsx": "f787756f134ff63209bc541b373e1eeeba586736d11f78a268419f5bf4c5a8b5",
+    "frontend/src/pages/Settings.jsx": "9ed98b00f49d9f6450a55d3485a612335aff653c4eaff0f68d6d731a6cd68ff5",
     "frontend/src/api/accounts.js": "daeca3219e3c43393afc9a58327dde7a5e9faba78f37f40bffb5cc67ef3c8441",
     "backend/apps/accounts/tests/test_api.py": "d7e0571992881856b9dabe3728987070a693300de62b6ffe3b0ed77db96f3363",
     "frontend/src/pages/Feedback.jsx": "4e212d3ade8effa61cfa88509f3dcbf99936a023d797396e6f480fc4756c7efb",
@@ -1948,7 +1948,7 @@
     "frontend/src/review/MistakeReflection.jsx": "ec784becdba011cce4a992d88ed724a0f233f81dbe663aa4c4cba4932e03436c",
     "frontend/src/review/RecoveryPass.jsx": "6dd817301f447b99277ec1d833196c51586bd08c4fbc3dc4490b1a9af54c7e53",
     "frontend/src/pages/MaterialsDirectory.jsx": "9bc88e6748ac65b9e885f39d2c346833db6c462800a9a5231dab9f605fe4693f",
-    "frontend/src/lib/navigationRoute.js": "b6d64632bbb551b52338cff6821640dfb5b7b1ed318f7512bb77aa3660630db7",
+    "frontend/src/lib/navigationRoute.js": "e11588258ea8cdf7632a9a2dbb9dc83c47ee710df7902f95b4cb4d854ed9d821",
     "frontend/tests/catalog-visibility.test.js": "37ac58a3b70ce7e7c361a1da47ee121d7ebe62e4974cc54a2ec0ac780d4c0e04",
     "frontend/e2e/questions-sheet-practice.spec.js": "298deeae98beae084000467ed7f46513b7b03765946b136153cae7da8c911469"
   }

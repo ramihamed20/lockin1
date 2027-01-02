@@ -5,7 +5,8 @@ import { accountsApi, isTrustedOAuthAuthorizationUrl } from "../api/accounts.js"
 import { ApiError, clearCsrfToken, request, setSessionMarker } from "../api/client.js";
 import { clearMobileTokens, saveDemoRestoreToken } from "../platform/mobile/authStorage.js";
 import { storeApi } from "../api/store.js";
-import { clearStoreThemeOverrides, writeAccountThemeCache } from "../lib/themes/storeThemeEngine.js";
+import { clearStoreThemeOverrides, writeAccountThemeCache } from "../lib/themes/storeThemeState.js";
+import { FREE_APPEARANCE_MODE } from "../lib/themes/freeAppearanceMode.js";
 import { motivationApi } from "../api/motivation.js";
 import { Icon } from "../lib/icons.jsx";
 import { lazyWithRecovery } from "../lib/lazyWithRecovery.js";
@@ -31,6 +32,7 @@ import { usePwaUpdates } from "../pwa/usePwaUpdates.js";
 
 const CompanionCard = lazyWithRecovery(() => import("../components/profile/CompanionCard.jsx").then((m) => ({ default: m.CompanionCard })));
 const AppearanceThemesSection = lazyWithRecovery(() => import("../components/settings/AppearanceThemesSection.jsx"));
+const FreeAppearanceThemes = lazyWithRecovery(() => import("../components/settings/FreeAppearanceThemes.jsx"));
 const LearnFromOthersSettings = lazyWithRecovery(() => import("../components/settings/LearnFromOthersSettings.jsx"));
 const ConnectedAccountsCard = lazyWithRecovery(() => import("../components/settings/ConnectedAccountsCard.jsx").then((m) => ({ default: m.ConnectedAccountsCard })));
 const AccountDataExport = lazyWithRecovery(() => import("../components/settings/AccountDataExport.jsx"));
@@ -168,7 +170,7 @@ export default function Settings({
         const builtinActive = { source: "builtin", code: normalized.theme, auto_theme: normalized.autoTheme };
         onActiveThemeApplied?.(builtinActive);
         if (user?.id) writeAccountThemeCache(user.id, { activeTheme: builtinActive, pendingThemeCode: null });
-        if (!playBuild) storeApi.applyTheme(source === "reset-default" ? "default" : normalized.theme, normalized.autoTheme).catch(() => {});
+        if (!FREE_APPEARANCE_MODE) storeApi.applyTheme(source === "reset-default" ? "default" : normalized.theme, normalized.autoTheme).catch(() => {});
       }
       onUserUpdate(updated);
     } catch (requestError) {
@@ -181,7 +183,7 @@ export default function Settings({
   }
 
   const builtinThemeName = theme => themeOptions.find(option => option.id === theme)?.label || "Night";
-  const themeValue = activeStoreTheme?.source === "store"
+  const themeValue = (activeStoreTheme?.source === "store" || activeStoreTheme?.source === "appearance")
     ? activeStoreTheme.title_en
     : settings.autoTheme
       ? t("settings.autoThemeValue", { name: builtinThemeName(activeTheme) })
@@ -311,14 +313,14 @@ export default function Settings({
             <div className="ui-group-block settings-v2-block" id="settings-themes">
               <h3 className="ui-group-title" id="settings-themes-heading" tabIndex={-1}>{t("settings.themeLabel")}</h3>
               <div className="ui-group settings-v2-pad">
-                <RadioGroup className={`settings-v2-choices settings-v2-choices--themes ${settings.autoTheme ? "manual-disabled" : ""}`} label={t("settings.themeLabel")} value={settings.autoTheme ? "" : settings.theme} onChange={(next) => saveSettings({ ...settings, theme: next, autoTheme: false }, `theme-${next}`)}>
+                <RadioGroup className={`settings-v2-choices settings-v2-choices--themes ${settings.autoTheme && activeStoreTheme?.source !== "appearance" ? "manual-disabled" : ""}`} label={t("settings.themeLabel")} value={settings.autoTheme || activeStoreTheme?.source === "appearance" ? "" : settings.theme} onChange={(next) => saveSettings({ ...settings, theme: next, autoTheme: false }, `theme-${next}`)}>
                   {themeOptions.map((option) => {
                     return (
                       <RadioOption
                         className={`settings-v2-choice settings-v2-choice--${option.id}`}
                         key={option.id}
                         value={option.id}
-                        disabled={settings.autoTheme || Boolean(saving)}
+                        disabled={(settings.autoTheme && activeStoreTheme?.source !== "appearance") || Boolean(saving)}
                       >
                         <span className={`settings-v2-choice-art settings-theme-swatch settings-theme-swatch--${option.id}`} aria-hidden="true"><Icon name={option.id === "night" ? "moon" : "sun"} size={28} /></span>
                         <span className="settings-v2-choice-label" lang="en" dir="ltr">{option.label}</span>
@@ -330,12 +332,17 @@ export default function Settings({
               <div className="ui-group">
                 <div className="ui-row">
                   <span className="ui-row-body"><label htmlFor="settings-auto-theme">{t("settings.autoTheme")}</label></span>
-                  <Switch id="settings-auto-theme" disabled={Boolean(saving)} checked={settings.autoTheme} busy={saving === "auto"} onCheckedChange={(next) => saveSettings({ ...settings, autoTheme: next }, "auto")} />
+                  <Switch id="settings-auto-theme" disabled={Boolean(saving)} checked={settings.autoTheme && activeStoreTheme?.source !== "appearance"} busy={saving === "auto"} onCheckedChange={(next) => saveSettings({ ...settings, autoTheme: next }, "auto")} />
                 </div>
               </div>
             </div>
 
-            {!playBuild && user?.id && (
+            {FREE_APPEARANCE_MODE && user?.id && (
+              <FreeAppearanceThemes userId={user.id} activeTheme={activeStoreTheme}
+                onActiveThemeChange={onActiveThemeApplied}
+                onResetDefault={() => saveSettings({ ...settings, theme: "night", autoTheme: false }, "reset-default")} />
+            )}
+            {!FREE_APPEARANCE_MODE && user?.id && (
               <AppearanceThemesSection
                 userId={user.id}
                 activeStoreTheme={activeStoreTheme}

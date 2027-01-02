@@ -18,6 +18,7 @@ import { isFeatureComingSoon } from "./lib/featureAvailability.js";
 
 import { SubscriptionSessionProvider, useSubscriptionSession } from "./lib/SubscriptionSessionContext.jsx";
 import { getPaymentDistributionMode } from "./platform/mobile/paymentsModule.js";
+import { FREE_APPEARANCE_MODE } from "./lib/themes/freeAppearanceMode.js";
 import { NotificationInboxProvider } from "./components/notifications/NotificationInboxProvider.jsx";
 import { Shell } from "./components/layout/index.jsx";
 import { ProtectedRoute } from "./components/auth/ProtectedRoute.jsx";
@@ -74,6 +75,7 @@ const Ranked = lazyWithRecovery(() => loadNavigationRoute("/ranked"));
 const Achievements = lazyWithRecovery(() => loadNavigationRoute("/achievements"));
 const Notifications = lazyWithRecovery(() => loadNavigationRoute("/notifications"));
 const Store = lazyWithRecovery(() => loadNavigationRoute("/store"));
+const FreeThemes = lazyWithRecovery(() => loadNavigationRoute("/themes"));
 const Profile = lazyWithRecovery(() => loadNavigationRoute("/profile"));
 const Settings = lazyWithRecovery(() => loadNavigationRoute("/settings"));
 const OperationsAdmin = lazyWithRecovery(() => loadNavigationRoute("/operations"));
@@ -267,7 +269,9 @@ export default function AuthenticatedApp({
                         <Route path="/progression" element={<Progress user={user} />} />
                         <Route path="/achievements" element={<Achievements />} />
                         <Route path="/notifications" element={<Notifications />} />
-                        {!consumptionOnly && <Route path="/store" element={<Store user={user} onLockBalanceChange={setLockBalance} onCartCountChange={setStoreCartCount} onActiveThemeApplied={setActiveStoreTheme} />} />}
+                        {FREE_APPEARANCE_MODE && <Route path="/themes" element={<FreeThemes user={user} activeTheme={activeStoreTheme} onActiveThemeChange={setActiveStoreTheme} />} />}
+                        {FREE_APPEARANCE_MODE && !consumptionOnly && <Route path="/store" element={<Navigate to="/themes" replace />} />}
+                        {!FREE_APPEARANCE_MODE && <Route path="/store" element={<Store user={user} onLockBalanceChange={setLockBalance} onCartCountChange={setStoreCartCount} onActiveThemeApplied={setActiveStoreTheme} />} />}
                         <Route path="/profile" element={<Profile user={user} onUserUpdate={setUser} />} />
                         <Route path="/security" element={<Navigate to="/settings" replace />} />
                         <Route path="/subscription" element={consumptionOnly ? <EducationalAccessSummary /> : <FinancePreview><Subscription user={user} onPoliciesAccepted={setUser} /></FinancePreview>} />
