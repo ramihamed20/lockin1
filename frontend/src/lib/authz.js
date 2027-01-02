@@ -15,6 +15,7 @@ const CURRENT_AUTHENTICATED_ROUTES = new Set([
   "/ranked",
   "/bookmarks",
   "/store",
+  "/themes",
   "/progress",
   "/memory",
   "/bundles",

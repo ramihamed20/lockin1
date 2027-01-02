@@ -31,6 +31,7 @@ const prefixRoutes = [
   ["/achievements", "achievements"],
   ["/notifications", "notifications"],
   ["/store", "store"],
+  ["/themes", "themes"],
   ["/profile", "profile"],
   ["/settings", "settings"],
   ["/security", "security"],

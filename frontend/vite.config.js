@@ -148,6 +148,14 @@ export default defineConfig(async ({ mode, command }) => {
     ? (await import("./e2e/fixtures/catalog.js")).e2eCatalogMaterials()
     : null;
   const { WHATS_NEW } = await import("./src/lib/whatsNew.js");
+  const freeAppearanceBuild = env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only" ||
+    env.VITE_STAGING_FINANCIAL_PREVIEW === "true";
+  const releaseNotes = freeAppearanceBuild ? { ...WHATS_NEW, items: WHATS_NEW.items.map(item =>
+    item.icon === "palette" ? { ...item, body: {
+      en: "Choose any of the free themes to personalize your study space.",
+      ar: "اختر أيًا من الثيمات المجانية لتخصيص مساحة الدراسة."
+    }} : item
+  ) } : WHATS_NEW;
   const appVersion = env.VITE_APP_VERSION || process.env.GITHUB_SHA || "local";
   // Shown in Settings so a stale deployment can be diagnosed. The package
   // version is the human release; the build time makes every production build
@@ -232,16 +240,26 @@ export default defineConfig(async ({ mode, command }) => {
     __E2E_CATALOG_MATERIALS__: JSON.stringify(e2eCatalogMaterials)
   },
   plugins: [
-    ...(env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only" ? [{
-      name: "lock-in-play-exclude-financial-pages",
+    ...(freeAppearanceBuild ? [{
+      name: "lock-in-free-appearance-distribution",
       enforce: "pre",
-      transform(code, id) {
-        if (id.endsWith("/src/lib/whatsNew.js")) {
-          const release = { ...WHATS_NEW, items: WHATS_NEW.items.filter(item => item.icon !== "palette") };
-          return code.replace(/export const WHATS_NEW = [\s\S]*?\n};/, "export const WHATS_NEW = " + JSON.stringify(release) + ";");
+      resolveId(source) {
+        if (/\/pages\/Store\.jsx$/.test(source) ||
+            /\/components\/settings\/AppearanceThemesSection\.jsx$/.test(source)) {
+          return fileURLToPath(new URL("./src/pages/PlayEmpty.jsx", import.meta.url));
         }
         return null;
       },
+      transform(code, id) {
+        if (id.endsWith("/src/lib/whatsNew.js")) {
+          return code.replace(/export const WHATS_NEW = [\s\S]*?\n};/, "export const WHATS_NEW = " + JSON.stringify(releaseNotes) + ";");
+        }
+        return null;
+      }
+    }] : []),
+    ...(env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only" ? [{
+      name: "lock-in-play-exclude-financial-pages",
+      enforce: "pre",
       resolveId(source) {
         if (/\/pages\/(?:Subscription|WalletPilot|Store|OperationsAdmin)\.jsx$/.test(source)) {
           return fileURLToPath(new URL("./src/pages/PlayFinancialUnavailable.jsx", import.meta.url));
@@ -278,7 +296,7 @@ export default defineConfig(async ({ mode, command }) => {
       }}
     }] : [cardReleasePlugin()]),
     localeChunks(env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only"),
-    releaseNotesFile(env.VITE_PAYMENT_DISTRIBUTION_MODE === "consumption_only" ? { ...WHATS_NEW, items: WHATS_NEW.items.filter(item => item.icon !== "palette") } : WHATS_NEW),
+    releaseNotesFile(releaseNotes),
     publicKnowledgeInDevelopment(),
     ...(mode === "development" ? [removeLegacyWorkerInDevelopment()] : []),
     VitePWA({

@@ -71,7 +71,7 @@ export function readBootCachedTheme(root = typeof document !== "undefined" ? doc
     const accountId = window.localStorage.getItem(ACTIVE_ACCOUNT_KEY);
     if (!accountId) return null;
     const cache = readAccountThemeCache(accountId);
-    return cache?.activeTheme?.source === "store" && cache.activeTheme.code ? cache.activeTheme : null;
+    return (cache?.activeTheme?.source === "store" || cache?.activeTheme?.source === "appearance") && cache.activeTheme.code ? cache.activeTheme : null;
   } catch {
     return null;
   }

@@ -23,6 +23,7 @@ import { HashRouter } from "react-router-dom";
 import App from "./App.jsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import { readBootCachedTheme } from "./lib/themes/storeThemeState.js";
+import { FREE_APPEARANCE_MODE } from "./lib/themes/freeAppearanceMode.js";
 import { EXPRESSIVE_MOTION, STAGING_MOTION6 } from "./lib/motionVariant.js";
 import { prepareMotionLaunch } from "./lib/motionLaunch.js";
 import { installStartupHandoff } from "./lib/startupHandoff.js";
@@ -48,11 +49,12 @@ const PwaUpdatePrompt = React.lazy(() =>
 
 if (STAGING_MOTION6 || EXPRESSIVE_MOTION) document.documentElement.dataset.lockinMotionVersion = EXPRESSIVE_MOTION ? "6.0" : "5.2";
 if (EXPRESSIVE_MOTION) void import("./styles/motion-expressive.css").catch(() => undefined);
-const cachedStoreTheme = readBootCachedTheme();
+const cachedTheme = readBootCachedTheme();
+const cachedStoreTheme = FREE_APPEARANCE_MODE && cachedTheme?.source !== "appearance" ? null : cachedTheme;
 const storeThemeReady = cachedStoreTheme
   ? Promise.all([
       import("./lib/themes/storeThemeRuntime.js"),
-      import("./styles/store-themes.css")
+      FREE_APPEARANCE_MODE ? Promise.resolve() : import("./styles/store-themes.css")
     ])
       .then(([{ applyStoreThemeToDocument }]) => applyStoreThemeToDocument(cachedStoreTheme))
       .catch(() => undefined)
