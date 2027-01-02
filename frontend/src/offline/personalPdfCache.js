@@ -27,7 +27,13 @@ async function verifiedBytes(blob, sheet) {
   return checksum === sheet.checksum.toLowerCase() ? bytes : null;
 }
 
-/** Store the upload only after Django confirms the exact bytes and ownership. */
+/** Store the upload only after Django confirms the exact bytes and ownership.
+ * @param {string} userId
+ * @param {any} sheet
+ * @param {any} subject
+ * @param {Blob} blob
+ * @param {() => void} [assertCurrent]
+ */
 export async function savePersonalPdf(userId, sheet, subject, blob, assertCurrent = captureOfflineSession(userId)) {
   if (!cacheablePersonalPdf(sheet)) return false;
   const bytes = await verifiedBytes(blob, sheet);
@@ -139,7 +145,12 @@ async function transferPersonalPdf(sheet, signal, assertCurrent, onProgress) {
 }
 
 /** Explicit Download/Update must persist the complete verified file before reporting success.
- * Keep the previous copy until a replacement is verified and committed. */
+ * Keep the previous copy until a replacement is verified and committed.
+ * @param {string} userId
+ * @param {any} sheet
+ * @param {any} subject
+ * @param {{ signal: AbortSignal, onProgress?: (fraction: number) => void }} options
+ */
 export async function downloadPersonalPdf(userId, sheet, subject, { signal, onProgress = () => {} }) {
   if (!cacheablePersonalPdf(sheet) || currentOfflineUserId() !== String(userId)) throw new Error("This PDF cannot be downloaded.");
   const assertCurrent = captureOfflineSession(userId);
