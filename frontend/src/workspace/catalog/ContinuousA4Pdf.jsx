@@ -580,9 +580,14 @@ export function ContinuousA4Pdf({
   const [wakeToken, setWakeToken] = useState(0);
   const wasPaneActiveRef = useRef(paneActive);
   useEffect(() => {
-    if (paneActive && !wasPaneActiveRef.current) setWakeToken((token) => token + 1);
+    if (paneActive && !wasPaneActiveRef.current) {
+      setWakeToken((token) => token + 1);
+      // Returning from My sheets after a manual download should reopen a
+      // previously failed personal PDF without resetting annotation state.
+      if (personalPdf && pdfError) setLoadRevision((revision) => revision + 1);
+    }
     wasPaneActiveRef.current = paneActive;
-  }, [paneActive]);
+  }, [paneActive, personalPdf, pdfError]);
   const [defaultPageAspectRatio, setDefaultPageAspectRatio] = useState(A4_PAGE_RATIO);
   const [pageAspectRatios, setPageAspectRatios] = useState(() => new Map());
   // Page boxes only exist once the file has been measured, so anything that
@@ -1577,3 +1582,4 @@ export function ContinuousA4Pdf({
     </div>
   );
 }
+
