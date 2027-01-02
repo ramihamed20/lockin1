@@ -33,6 +33,7 @@ import {
   flushAllPendingWork,
   registerBeforeReloadFlush,
 } from "../src/platform/mobile/flushRegistry.js";
+import { syncNativePushRegistration } from "../src/platform/mobile/pushBridge.js";
 import { catalogRenderOverscan, inkCanvasOutputScale, isConstrainedMobileDevice } from "../src/workspace/catalog/renderBudget.js";
 
 function withMockCapacitor(platform, plugins, fn) {
@@ -207,4 +208,44 @@ test("renderBudget adapts ink canvas scale and overscan for low-RAM Android with
       configurable: true,
     });
   }
+});
+
+test("Android push registration skips unconfigured native Firebase before invoking the plugin", async () => {
+  let calls = 0;
+  const push = {
+    checkPermissions: async () => { calls++; return { receive: "granted" }; },
+    requestPermissions: async () => { calls++; return { receive: "granted" }; },
+    register: async () => { calls++; },
+  };
+  for (const nativeInfo of [
+    undefined,
+    { getInfo: async () => ({ nativePushAvailable: false }) },
+    { getInfo: async () => ({}) },
+    { getInfo: async () => { throw new Error("Firebase is unavailable"); } },
+  ]) {
+    await withMockCapacitor("android", { PushNotifications: push, LockinDeviceInfo: nativeInfo }, async () => {
+      assert.equal(await syncNativePushRegistration({ request: async () => {} }), false);
+    });
+  }
+  assert.equal(calls, 0);
+  await withMockCapacitor("android", {
+    PushNotifications: push,
+    LockinDeviceInfo: { getInfo: async () => ({ nativePushAvailable: true }) },
+  }, async () => {
+    assert.equal(await syncNativePushRegistration({ request: async () => {} }), true);
+  });
+  assert.equal(calls, 2);
+});
+
+test("iOS push registration does not require the Android Firebase readiness capability", async () => {
+  let registered = false;
+  await withMockCapacitor("ios", {
+    PushNotifications: {
+      checkPermissions: async () => ({ receive: "granted" }),
+      register: async () => { registered = true; },
+    },
+  }, async () => {
+    assert.equal(await syncNativePushRegistration({ request: async () => {} }), true);
+  });
+  assert.equal(registered, true);
 });

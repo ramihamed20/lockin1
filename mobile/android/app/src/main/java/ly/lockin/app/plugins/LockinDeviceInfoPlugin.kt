@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import com.google.firebase.messaging.FirebaseMessaging
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -63,8 +64,17 @@ class LockinDeviceInfoPlugin : Plugin() {
             put("totalMemoryMb", totalMemoryMb)
             put("isLowRamDevice", isLowRam)
             put("sdkInt", Build.VERSION.SDK_INT)
+            put("nativePushAvailable", isNativePushReady())
         }
         call.resolve(payload)
+    }
+
+    // A missing Firebase configuration must not escape the Capacitor plugin thread.
+    private fun isNativePushReady(): Boolean = try {
+        FirebaseMessaging.getInstance()
+        true
+    } catch (_: Exception) {
+        false
     }
 
     companion object {
