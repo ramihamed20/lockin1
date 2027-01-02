@@ -2,7 +2,7 @@
  * Native Firebase Cloud Messaging (FCM) push registration bridge for Capacitor.
  */
 
-import { getAppVersionInfo, getMobilePlatform, getPlugin, isNativeApp } from "./bridge.js";
+import { getAppVersionInfo, getMobilePlatform, getPlugin, isAndroidApp, isNativeApp } from "./bridge.js";
 
 let registeredToken = "";
 let listenersBound = false;
@@ -16,6 +16,13 @@ export async function syncNativePushRegistration({ request, locale = "ar", onOpe
   if (!push || typeof push.checkPermissions !== "function") return false;
 
   try {
+    // On Android, Capacitor's native register() can throw outside the JS promise
+    // when Firebase has no default app (e.g. the signed closed-testing build).
+    // Fail closed before calling ANY push methods. Do not rely on JS catch alone.
+    if (isAndroidApp()) {
+      const info = await getPlugin("LockinDeviceInfo")?.getInfo?.();
+      if (info?.nativePushAvailable !== true) return false;
+    }
     let perm = await push.checkPermissions();
     if (perm?.receive === "prompt" || perm?.receive === "prompt-with-rationale") {
       perm = await push.requestPermissions();
