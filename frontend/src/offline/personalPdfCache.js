@@ -2,6 +2,7 @@ import { offlineDatabase } from "./database.js";
 import { captureOfflineSession, currentOfflineUserId } from "./sessionScope.js";
 import { offlineAccessStatus } from "./lease.js";
 import { fetchPdfBlob } from "./pdfTransfer.js";
+import { warmOfflineReader } from "./readerWarmerRegistry.js";
 
 const PREFIX = "personal-pdf:";
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -26,7 +27,13 @@ async function verifiedBytes(blob, sheet) {
   return checksum === sheet.checksum.toLowerCase() ? bytes : null;
 }
 
-/** Store the upload only after Django confirms the exact bytes and ownership. */
+/** Store the upload only after Django confirms the exact bytes and ownership.
+ * @param {string} userId
+ * @param {any} sheet
+ * @param {any} subject
+ * @param {Blob} blob
+ * @param {() => void} [assertCurrent]
+ */
 export async function savePersonalPdf(userId, sheet, subject, blob, assertCurrent = captureOfflineSession(userId)) {
   if (!cacheablePersonalPdf(sheet)) return false;
   const bytes = await verifiedBytes(blob, sheet);
@@ -107,6 +114,60 @@ function delay(ms, signal) {
   });
 }
 
+/** Check the actual device bytes, not just a flag in the server list. */
+export async function personalPdfSaved(userId, sheet, signal) {
+  if (!cacheablePersonalPdf(sheet) || currentOfflineUserId() !== String(userId)) return false;
+  const assertCurrent = captureOfflineSession(userId);
+  return queuedTransfer(userId, signal, async () => {
+    signal.throwIfAborted();
+    assertCurrent();
+    const bytes = await readCached(userId, sheet, assertCurrent);
+    signal.throwIfAborted();
+    return Boolean(bytes);
+  });
+}
+
+async function transferPersonalPdf(sheet, signal, assertCurrent, onProgress) {
+  const item = { download_url: sheet.viewUrl, checksum: sheet.checksum, size: sheet.sizeBytes };
+  // Avoid immediate retries while the server's connection cap is occupied.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      onProgress(0);
+      return await fetchPdfBlob(item, { signal, assertCurrent, onProgress });
+    } catch (error) {
+      signal.throwIfAborted();
+      assertCurrent();
+      if (error?.status !== 429 || attempt === 2) throw error;
+      await delay(attempt === 0 ? 1500 : 4000, signal);
+    }
+  }
+  throw new Error("The PDF could not be downloaded. Please try again.");
+}
+
+/** Explicit Download/Update must persist the complete verified file before reporting success.
+ * Keep the previous copy until a replacement is verified and committed.
+ * @param {string} userId
+ * @param {any} sheet
+ * @param {any} subject
+ * @param {{ signal: AbortSignal, onProgress?: (fraction: number) => void }} options
+ */
+export async function downloadPersonalPdf(userId, sheet, subject, { signal, onProgress = () => {} }) {
+  if (!cacheablePersonalPdf(sheet) || currentOfflineUserId() !== String(userId)) throw new Error("This PDF cannot be downloaded.");
+  const assertCurrent = captureOfflineSession(userId);
+  const check = () => { signal.throwIfAborted(); assertCurrent(); };
+  await queuedTransfer(userId, signal, async () => {
+    check();
+    const blob = await transferPersonalPdf(sheet, signal, assertCurrent, onProgress);
+    check();
+    if (!(await savePersonalPdf(userId, sheet, subject, blob, check))) {
+      throw new Error("The PDF could not be saved on this device.");
+    }
+    check();
+  });
+  check();
+  void warmOfflineReader().catch(() => undefined);
+}
+
 export async function personalPdfSource(userId, sheet, subject, signal, offline = false) {
   if (!cacheablePersonalPdf(sheet) || currentOfflineUserId() !== String(userId)) return null;
   const assertCurrent = captureOfflineSession(userId);
@@ -122,21 +183,8 @@ export async function personalPdfSource(userId, sheet, subject, signal, offline 
     const again = await readCached(userId, sheet, assertCurrent).catch(() => null);
     check();
     if (again) return { data: again };
-    const item = { download_url: sheet.viewUrl, checksum: sheet.checksum, size: sheet.sizeBytes };
-    let blob;
-    // Avoid immediate retries while the server's connection cap is occupied.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        blob = await fetchPdfBlob(item, { signal, assertCurrent, onProgress: () => {} });
-        break;
-      } catch (error) {
-        check();
-        if (error?.status !== 429 || attempt === 2) throw error;
-        await delay(attempt === 0 ? 1500 : 4000, signal);
-      }
-    }
+    const blob = await transferPersonalPdf(sheet, signal, assertCurrent, () => {});
     check();
-    if (!blob) throw new Error("The PDF could not be downloaded. Please try again.");
     // Disk quota/eviction must not stop a valid, authorized online PDF opening.
     await savePersonalPdf(userId, sheet, subject, blob, assertCurrent).catch(() => false);
     check();

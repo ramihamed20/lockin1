@@ -18,7 +18,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 834, height: 1194 
       document.cookie = "csrftoken=test-csrf; path=/";
     });
     let downloads = 0;
-    let uploaded = false;
+    let uploaded = viewport.width === 834;
     const descriptor = { id: sheetId, title: "Personal scan", page_count: 1, size_bytes: pdf.length, checksum_sha256: createHash("sha256").update(pdf).digest("hex"), status: "ready", view_url: viewUrl };
     const subject = { slug: "biochemistry-1", title: "Biochemistry 1" };
     await page.route("**/api/v1/**", async (route) => {
@@ -54,10 +54,15 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 834, height: 1194 
       await page.locator('input[type="file"]').setInputFiles({ name: "Personal scan.pdf", mimeType: "application/pdf", buffer: pdf });
       await page.getByLabel("Sheet name").fill("Personal scan");
       await page.getByRole("button", { name: "Add sheet", exact: true }).click();
-      await page.getByRole("link", { name: /Open Personal scan/i }).click();
+      await expect(page.getByRole("button", { name: "Update Download: Personal scan" })).toBeVisible();
     } else {
-      await page.goto(`/#/materials/catalog/biochemistry-1/mine/${sheetId}/workspace`);
+      // An existing account on a new device downloads from its list first.
+      await page.goto("/#/materials/catalog/biochemistry-1/mine");
+      await page.getByRole("button", { name: "Download: Personal scan", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Update Download: Personal scan", exact: true })).toBeVisible();
+      expect(downloads).toBe(2);
     }
+    await page.getByRole("link", { name: /Open Personal scan/i }).click();
     const canvas = page.locator('[data-pdf-page="1"] .workspace-v2-a4-canvas.is-visible');
     // A canvas with nonzero dimensions can still be completely white.
     const drawnPixel = () => canvas.evaluate((node) => {

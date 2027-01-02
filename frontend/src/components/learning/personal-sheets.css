@@ -378,6 +378,53 @@ html.ix-hover button.personal-sheet__surface:hover {
 
 .personal-sheet.is-unavailable .personal-sheet__icon { opacity: 0.55; }
 
+.personal-sheet__download-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.personal-sheet__download {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.personal-sheet__download-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+.personal-sheet__download small {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--soft);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.personal-sheet__download small.is-error { color: var(--danger); }
+.personal-sheet__download-progress { inline-size: 100%; max-inline-size: 116px; block-size: 4px; accent-color: var(--accent); }
+
+@media (max-width: 30rem) {
+  .personal-sheet__download-button { padding-inline: 8px; font-size: var(--text-sm); }
+  .personal-sheet__download small { max-inline-size: 110px; }
+  .personal-sheet__download-row .personal-sheet__surface { padding-inline: 10px; }
+  .personal-sheet__download-row .personal-sheet__end { display: none; }
+  .personal-sheet__download-row .personal-sheet__surface { grid-template-columns: auto 40px minmax(0, 1fr); }
+}
+
 /* The check slot is zero wide while browsing and opens in selection mode,
    one row a moment after the one above it. */
 .personal-sheet__check {
